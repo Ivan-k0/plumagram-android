@@ -30,6 +30,7 @@ import org.thunderdog.challegram.tool.UI;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -394,19 +395,20 @@ public class ImageLoader {
       }
 
       if (!watchers.isEmpty()) {
-        // TGx101 (crash 2026-11-12 16:24, a user's POCO F5, Android 15, 0.2.934, ConcurrentModificationException here on the
-        // ImageThread): a watcher told the image is gone asks for it again at once, on this thread and under this lock, and
-        // the map changed under the walk. The records are taken out first, then told; new requests made meanwhile stay
-        ArrayList<ImageWatchers> records = new ArrayList<>(watchers.values());
-        watchers.clear();
+        // TGx101 (crash 2026-11-12 16:24, POCO F5, ConcurrentModificationException): the records are taken out first, then
+        // told — a watcher told the image is gone may ask for it again at once. Only the sleeping account's records go
+        // (TGX ee5c701b4: the others' images stopped loading)
+        ArrayList<ImageWatchers> records = new ArrayList<>();
+        Iterator<ImageWatchers> iterator = watchers.values().iterator();
+        while (iterator.hasNext()) {
+          ImageWatchers record = iterator.next();
+          if (accountId == TdlibAccount.NO_ID || record.getFile().accountId() == accountId) {
+            iterator.remove();
+            records.add(record);
+          }
+        }
 
         for (ImageWatchers record : records) {
-
-          ImageFile file = record.getFile();
-          if (accountId != TdlibAccount.NO_ID && file.accountId() != accountId) {
-            continue;
-          }
-
           record.getActor().cancel();
           // (crash 2026-11-05 21:41, a user's T 0.2.774 «Index 6 out of bounds for length 5»): a watcher told the image is gone
           // leaves the list right away; a copy is walked
