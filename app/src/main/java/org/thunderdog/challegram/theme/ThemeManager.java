@@ -122,6 +122,8 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
     throw Theme.newError(themeId, "themeId");
   }
 
+  // TGx101 (user 2026-11-28 «в следующих версиях убери темы из приложения, я их запощу в ТГ»): «Глубокая ночь»,
+  // «Фиолетовая ночь» and «Лаванда» are no longer offered — they go out as theme files; one already chosen keeps working
   public List<ThemeInfo> getAccentThemes () {
     int[] accentThemeIds = new int[] {
       ThemeId.BLUE,
@@ -129,7 +131,6 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       ThemeId.ORANGE,
       ThemeId.GREEN,
       ThemeId.PINK,
-      ThemeId.LAVENDER,
       ThemeId.CYAN,
     };
     List<ThemeInfo> themes = new ArrayList<>(accentThemeIds.length);
@@ -147,10 +148,7 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       ThemeId.ORANGE,
       ThemeId.GREEN,
       ThemeId.PINK,
-      ThemeId.LAVENDER,
       ThemeId.CYAN,
-      ThemeId.NIGHT_DEEP,
-      ThemeId.NIGHT_VIOLET,
       ThemeId.NIGHT_BLUE,
       ThemeId.NIGHT_BLACK,
       ThemeId.BLACK_WHITE,
@@ -162,10 +160,7 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       ThemeId.ORANGE,
       ThemeId.GREEN,
       ThemeId.PINK,
-      ThemeId.LAVENDER,
       ThemeId.CYAN,
-      ThemeId.NIGHT_DEEP,
-      ThemeId.NIGHT_VIOLET,
       ThemeId.NIGHT_BLUE,
       ThemeId.NIGHT_BLACK
     };
