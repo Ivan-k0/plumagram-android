@@ -143,6 +143,78 @@ public final class Tgx101SavedStore implements GlobalMessageListener {
     externalShareAt = android.os.SystemClock.uptimeMillis();
   }
 
+  private static long routeUntil;
+  private static @Nullable org.thunderdog.challegram.telegram.MessageListener routeListener;
+  private static @Nullable Tdlib routeTdlib;
+  /** sent to Saved while routing, not yet arrived (a video may finish uploading after the folder is shown again) */
+  private static final java.util.HashSet<Long> routeWaiting = new java.util.HashSet<>();
+
+  /**
+   * TGx101 (user 2026-11-28 23:07 «в папке хранилища или при нажатии на хэштег должно появляться поле ввода, чтобы туда
+   * отправить медиа, голосовое или текст, которое автоматом закрепляется за хэштегом или за папкой»): the attachment menu
+   * of a folder's / tag's field lives in the Saved feed — what is sent to Saved from this phone meanwhile goes into that
+   * folder / gets that tag once it arrives, until the folder's screen is shown again or {@code ms} pass
+   */
+  public static void routeTo (Tdlib tdlib, long folderId, @Nullable String tag, long ms) {
+    stopRoute();
+    dropRouteListener();
+    final long chatId = tdlib.selfChatId();
+    routeUntil = android.os.SystemClock.uptimeMillis() + ms;
+    routeTdlib = tdlib;
+    routeListener = new org.thunderdog.challegram.telegram.MessageListener() {
+      @Override
+      public void onNewMessage (TdApi.Message message) {
+        if (message.chatId != chatId || message.sendingState == null || message.schedulingState != null) return;
+        org.thunderdog.challegram.tool.UI.post(() -> {
+          if (android.os.SystemClock.uptimeMillis() < routeUntil) routeWaiting.add(message.id);
+        });
+      }
+
+      @Override
+      public void onMessageSendSucceeded (TdApi.Message message, long oldMessageId) {
+        org.thunderdog.challegram.tool.UI.post(() -> {
+          if (!routeWaiting.remove(oldMessageId)) return;
+          get(tdlib).remap(oldMessageId, message.id);
+          if (folderId != 0) {
+            get(tdlib).putInFolder(folderId, new long[] {message.id});
+          } else if (tag != null) {
+            java.util.List<TdApi.Message> one = new java.util.ArrayList<>();
+            one.add(message);
+            org.thunderdog.challegram.ui.Tgx101SavedActions.tagQuietly(tdlib, one, tag);
+          }
+          org.thunderdog.challegram.Tgx101Diag.mark("saved store: " + message.id + " routed to " + (folderId != 0 ? "folder " + folderId : "#" + tag));
+          if (routeUntil == 0 && routeWaiting.isEmpty()) dropRouteListener();
+        });
+      }
+
+      @Override
+      public void onMessageSendFailed (TdApi.Message message, long oldMessageId, TdApi.Error error) {
+        org.thunderdog.challegram.tool.UI.post(() -> {
+          routeWaiting.remove(oldMessageId);
+          if (routeUntil == 0 && routeWaiting.isEmpty()) dropRouteListener();
+        });
+      }
+    };
+    tdlib.listeners().subscribeToMessageUpdates(chatId, routeListener);
+    org.thunderdog.challegram.Tgx101Diag.mark("saved store: what is sent to Saved now goes to " + (folderId != 0 ? "folder " + folderId : "#" + tag));
+  }
+
+  /** no new sends are routed; the ones on their way still arrive where they were meant */
+  public static void stopRoute () {
+    if (routeUntil != 0) org.thunderdog.challegram.Tgx101Diag.mark("saved store: routing ended, " + routeWaiting.size() + " on their way");
+    routeUntil = 0;
+    if (routeWaiting.isEmpty()) dropRouteListener();
+  }
+
+  private static void dropRouteListener () {
+    if (routeListener != null && routeTdlib != null) {
+      routeTdlib.listeners().unsubscribeFromMessageUpdates(routeTdlib.selfChatId(), routeListener);
+    }
+    routeListener = null;
+    routeTdlib = null;
+    routeWaiting.clear();
+  }
+
   /** No banner for a moment (a note typed on the Saved home screen, a reminder copy) */
   public static void suppressBanner (long ms) {
     suppressUntil = android.os.SystemClock.uptimeMillis() + ms;
@@ -601,6 +673,12 @@ public final class Tgx101SavedStore implements GlobalMessageListener {
     LinkedHashSet<String> all = new LinkedHashSet<>(homeTags);
     all.addAll(localTags.keySet());
     return new ArrayList<>(all);
+  }
+
+  /** how many messages carry the tag here (given on this phone) — the tags' order in the sheet */
+  public synchronized int localTagCount (String tag) {
+    LinkedHashSet<Long> set = localTags.get(normalizeTag(tag));
+    return set != null ? set.size() : 0;
   }
 
   public synchronized void rememberTag (String tag) {

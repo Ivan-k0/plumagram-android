@@ -526,6 +526,17 @@ public class Tgx101SavedListController extends ViewController<Void> {
       column.addView(bottom);
     }
 
+    if (mode == MODE_FOLDER || (mode == MODE_TAG && tag != null)) {
+      // (user 2026-11-28 19:50, 23:07): a field at the bottom — what is sent from it goes into this folder / gets this tag
+      noteBar = new Tgx101NoteBar(context, this, mode == MODE_FOLDER ? folderId : 0, mode == MODE_TAG ? tag : null, saved -> reloadSoon());
+      root.addView(noteBar, noteBar.params());
+      // the end of the list stays reachable above the field, whatever its height (it grows with the text)
+      noteBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+        int bottom = Math.max(Screen.dp(96f), b - t + Screen.dp(24f));
+        if (list.getPaddingBottom() != bottom) list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), bottom);
+      });
+    }
+
     buildSelectionBar(context, root);
 
     if (mode == MODE_SEARCH && reach) {
@@ -1696,6 +1707,7 @@ public class Tgx101SavedListController extends ViewController<Void> {
   // Selection
 
   private Tgx101SelectionPanel selectionPanel;
+  private @Nullable Tgx101NoteBar noteBar;
 
   /** approved mockup «Панель действий при выделении», 3: the count and «All» on top, reactions, capsules */
   private void buildSelectionBar (Context context, FrameLayout root) {
@@ -1757,6 +1769,11 @@ public class Tgx101SavedListController extends ViewController<Void> {
 
   private void updateSelection () {
     boolean on = !selected.isEmpty();
+    if (noteBar != null) {
+      // the selection's actions take the bottom: the field steps aside meanwhile
+      if (on) noteBar.hideKeyboard();
+      noteBar.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
+    }
     if (on && selectionBar.getVisibility() != View.VISIBLE) {
       selectionBar.setVisibility(View.VISIBLE);
       selectionBar.setTranslationY(Screen.dp(120f));
@@ -2436,6 +2453,7 @@ public class Tgx101SavedListController extends ViewController<Void> {
   @Override
   public void onFocus () {
     super.onFocus();
+    if (noteBar != null) org.thunderdog.challegram.data.Tgx101SavedStore.stopRoute(); // back from the feed's attachment menu
     if (reach && searchField != null && !searchField.hasFocus()) {
       // (user 2026-10-16 «добавь мигающую полосу, как в обычном поле ввода»): asked while the screen was being built,
       // the focus was lost on the way in — the bottom field takes it once the screen is shown, the keyboard stays down

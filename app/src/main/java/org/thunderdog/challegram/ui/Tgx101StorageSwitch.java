@@ -323,6 +323,23 @@ public final class Tgx101StorageSwitch extends View {
         startY = getTranslationY();
         dragging = held = passing = false;
         dropDownEvent();
+        // (user 2026-11-28 23:05 «кнопка не должна нажиматься случайным нажатием во время свайпа, как птичка»; video 22:40:
+        // the list still flew after a swipe up, the next touch landed on the button and opened Saved Messages): while the
+        // list under it moves, the touch is the list's — it stops it, as anywhere else on the list
+        View list = host.passTarget();
+        if (list != null && tgx101Moving(list, 0)) {
+          getLocationInWindow(locSelf);
+          list.getLocationInWindow(locTarget);
+          passDx = locSelf[0] - locTarget[0];
+          passDy = locSelf[1] - locTarget[1];
+          passing = true;
+          org.thunderdog.challegram.Tgx101Diag.mark("storage switch: touched while the list moves — the list takes it");
+          MotionEvent down = MotionEvent.obtain(e);
+          down.offsetLocation(passDx, passDy);
+          list.dispatchTouchEvent(down);
+          down.recycle();
+          return true;
+        }
         downEvent = MotionEvent.obtain(e);
         setPressedState(true);
         postDelayed(hold, ViewConfiguration.getLongPressTimeout());
@@ -407,6 +424,28 @@ public final class Tgx101StorageSwitch extends View {
 
   private float passDx, passDy;
   private final int[] locSelf = new int[2], locTarget = new int[2];
+
+  /** a scrolling page that is no RecyclerView tells itself whether it moves */
+  public interface MovingList {
+    boolean isListMoving ();
+  }
+
+  /** a list in this view is scrolling or flinging (as the bird checks it) */
+  private static boolean tgx101Moving (View view, int depth) {
+    if (view instanceof MovingList && ((MovingList) view).isListMoving()) {
+      return true;
+    }
+    if (view instanceof androidx.recyclerview.widget.RecyclerView) {
+      return ((androidx.recyclerview.widget.RecyclerView) view).getScrollState() != androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE;
+    }
+    if (!(view instanceof ViewGroup) || depth > 12 || view.getVisibility() != VISIBLE) return false;
+    ViewGroup group = (ViewGroup) view;
+    for (int i = group.getChildCount() - 1; i >= 0; i--) {
+      View child = group.getChildAt(i);
+      if (child.getVisibility() == VISIBLE && tgx101Moving(child, depth + 1)) return true;
+    }
+    return false;
+  }
 
   /** to the other side: back if it lies right under this screen, else opened on top */
   private void go () {

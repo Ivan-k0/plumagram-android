@@ -80,6 +80,12 @@ public final class Tgx101Sheet {
 
   /** {@code overBusy}: may open while the activity is busy, e.g. over the voice recording panel */
   public static Handle show (ViewController<?> c, @Nullable Runnable onDismiss, me.vkryl.core.lambda.RunnableData<LinearLayout> fill, boolean overBusy) {
+    return show(c, onDismiss, fill, overBusy, null);
+  }
+
+  /** {@code footer}: rows under the scrolling part that always stay in sight (a «Done» button) — (user 2026-11-28 23:06
+   *  «кнопка „Готово“ должна быть видна»: in a long sheet it scrolled out under the bottom) */
+  public static Handle show (ViewController<?> c, @Nullable Runnable onDismiss, me.vkryl.core.lambda.RunnableData<LinearLayout> fill, boolean overBusy, @Nullable me.vkryl.core.lambda.RunnableData<LinearLayout> footer) {
     Context context = c.context();
     final PopupLayout popup = new PopupLayout(context);
     // above the status bar like the photo viewer: under it the sheet opened behind the viewer, unseen, and taps went
@@ -101,12 +107,21 @@ public final class Tgx101Sheet {
     // (user 2026-11-01 «убрать ручки везде»): no grip on top
 
     // the content scrolls when it is taller than ~¾ of the screen (many folders / tags)
-    final int maxBody = Math.round(Screen.currentHeight() * .72f);
+    final LinearLayout footerView;
+    if (footer != null) {
+      footerView = new LinearLayout(context);
+      footerView.setOrientation(LinearLayout.VERTICAL);
+      footer.runWithData(footerView);
+      footerView.measure(View.MeasureSpec.makeMeasureSpec(Screen.currentWidth() - Screen.dp(16f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    } else {
+      footerView = null;
+    }
+    final int maxBody = Math.round(Screen.currentHeight() * .72f) - (footerView != null ? footerView.getMeasuredHeight() : 0);
     android.widget.ScrollView scroll = new android.widget.ScrollView(context) {
       @Override
       protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
         // (user 2026-11-05, screenshot of the queue search «окно уехало вверх»): over the keyboard only what is left of the screen
-        int room = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED ? maxBody : Math.min(maxBody, MeasureSpec.getSize(heightMeasureSpec));
+        int room = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED ? maxBody : Math.min(maxBody, MeasureSpec.getSize(heightMeasureSpec) - (footerView != null ? footerView.getMeasuredHeight() : 0));
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST));
       }
     };
@@ -117,6 +132,9 @@ public final class Tgx101Sheet {
     scroll.addView(body, new android.widget.ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     fill.runWithData(body);
+    if (footerView != null) {
+      sheet.addView(footerView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
 
     final FrameLayout wrap = new FrameLayout(context);
     FrameLayout.LayoutParams sheetParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);

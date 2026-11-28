@@ -2340,8 +2340,16 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
    * TGx101 (user 2026-10-15): the home screen's own gestures — pulled down at the top it opens the search (a tick when
    * far enough, like the chat list); a sideways swipe outside the rows and the scrolling strips opens the kinds
    */
-  private final class HomeScroll extends ScrollView {
+  private final class HomeScroll extends ScrollView implements Tgx101StorageSwitch.MovingList {
     private float downX, downY;
+    private long tgx101MovedAt;
+    private boolean tgx101FingerOn;
+
+    /** (user 2026-11-28 23:05) the page flies on after a swipe, or a finger drags it: a touch on the floating button is the page's then */
+    @Override
+    public boolean isListMoving () {
+      return tgx101FingerOn || android.os.SystemClock.uptimeMillis() - tgx101MovedAt < 100;
+    }
     private boolean pulling, swiping, armed;
     // (user 2026-10-17 «при свайпе по недавним, где нет жеста назад, случайно открываются заметки»): a finger gone sideways
     // is no press — the rows get a cancel. Not over the rows that slide sideways themselves
@@ -2358,6 +2366,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     @Override
     protected void onScrollChanged (int l, int t, int oldl, int oldt) {
       super.onScrollChanged(l, t, oldl, oldt);
+      if (t != oldt) tgx101MovedAt = android.os.SystemClock.uptimeMillis();
       tgx101UpdateVeil();
       if (Math.abs(t - oldt) > 2) Tgx101SwipeRow.closeOpen(); // scrolling closes an open row
     }
@@ -2377,6 +2386,9 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
 
     @Override
     public boolean dispatchTouchEvent (MotionEvent e) {
+      int tgx101Action = e.getActionMasked();
+      if (tgx101Action == MotionEvent.ACTION_DOWN) tgx101FingerOn = true;
+      else if (tgx101Action == MotionEvent.ACTION_UP || tgx101Action == MotionEvent.ACTION_CANCEL) tgx101FingerOn = false;
       switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
           dDownX = e.getRawX();

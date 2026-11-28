@@ -342,6 +342,11 @@ public final class Tgx101SavedActions {
     UI.showToast(Lang.getString(R.string.Tgx101SavedTagDone, "#" + tag), android.widget.Toast.LENGTH_SHORT);
   }
 
+  /** the tag without a toast: a message sent from a tag's own field (user 2026-11-28 23:07) */
+  public static void tagQuietly (Tdlib tdlib, List<TdApi.Message> messages, String tag) {
+    applyTag(tdlib, messages, tag, false);
+  }
+
   private static void applyTag (Tdlib tdlib, List<TdApi.Message> messages, String tag, boolean onHome) {
     Tgx101SavedStore store = Tgx101SavedStore.get(tdlib);
     store.rememberTag(tag);
@@ -644,10 +649,15 @@ public final class Tgx101SavedActions {
 
   /** Sends the note to Saved; {@code done} gets it with its real id (scheduled ones as Telegram answered) */
   static void sendNote (ViewController<?> c, TdApi.FormattedText note, @Nullable TdApi.MessageSendOptions options, RunnableData<List<TdApi.Message>> done) {
+    sendToSaved(c, new TdApi.InputMessageText(note, null, false), options, done);
+  }
+
+  /** Sends anything to Saved (a note, a voice note); {@code done} gets it with its real id */
+  static void sendToSaved (ViewController<?> c, TdApi.InputMessageContent content, @Nullable TdApi.MessageSendOptions options, RunnableData<List<TdApi.Message>> done) {
     Tdlib tdlib = c.tdlib();
     Tgx101SavedStore.suppressBanner(15000); // a note typed here needs no «put in folder?» banner
     final int since = (int) (System.currentTimeMillis() / 1000L) - 5;
-    tdlib.send(new TdApi.SendMessage(tdlib.selfChatId(), null, null, options, null, new TdApi.InputMessageText(note, null, false)), (sent, error) -> UI.post(() -> {
+    tdlib.send(new TdApi.SendMessage(tdlib.selfChatId(), null, null, options, null, content), (sent, error) -> UI.post(() -> {
       if (error != null) {
         UI.showError(error);
         return;
@@ -943,6 +953,8 @@ public final class Tgx101SavedActions {
       }
     }
     final java.util.LinkedHashSet<String> tagPick = new java.util.LinkedHashSet<>();
+    for (java.util.Map.Entry<String, Integer> e : tagCounts.entrySet()) if (e.getValue() == messages.size()) tagPick.add(e.getKey());
+    final java.util.Set<String> tagInitial = new java.util.HashSet<>(tagPick);
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
     h[0] = Tgx101Sheet.show(c, null, body -> {
       body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101SavedSelected, messages.size())));
@@ -977,20 +989,65 @@ public final class Tgx101SavedActions {
       body.addView(folders);
 
       body.addView(label(context, Lang.getString(R.string.Tgx101SavedOrganizeTags)));
+      // (user 2026-11-28 23:06 «все хэштеги не нужно располагать в списке, а показать 5 самых популярных, а остальное
+      // спрятать под кнопкой „Ещё“, которая открывается аккуратно поверх экрана»; photo 22:39: with 9 tags «Done» was cut
+      // off at the bottom): the tags the selected messages carry, then the last used, then the most used here — at least
+      // five in sight; the rest under «More · N», a sheet over this one. A tag picked there joins the ones in sight
+      final List<String> order = new ArrayList<>(tagCounts.keySet());
+      final java.util.HashMap<String, Integer> knownIndex = new java.util.HashMap<>();
+      for (int i = 0; i < order.size(); i++) knownIndex.put(order.get(i), i);
+      final String last = store.lastTag;
+      java.util.Collections.sort(order, (a, b) -> {
+        int on = Integer.compare(tagCounts.get(b) > 0 ? 1 : 0, tagCounts.get(a) > 0 ? 1 : 0);
+        if (on != 0) return on;
+        int isLast = Boolean.compare(b.equals(last), a.equals(last));
+        if (isLast != 0) return isLast;
+        int used = Integer.compare(store.localTagCount(b), store.localTagCount(a));
+        if (used != 0) return used;
+        return Integer.compare(knownIndex.get(a), knownIndex.get(b));
+      });
+      int carried = 0;
+      for (String t : order) if (tagCounts.get(t) > 0) carried++;
+      final int inSight = Math.min(order.size(), Math.max(TAGS_IN_SIGHT, carried));
       FlowLayout tags = new FlowLayout(context);
+      final java.util.LinkedHashMap<String, TextView> tagChips = new java.util.LinkedHashMap<>();
       List<String> partial = new ArrayList<>();
-      for (java.util.Map.Entry<String, Integer> e : tagCounts.entrySet()) {
-        final String t = e.getKey();
-        int n = e.getValue();
-        if (n == messages.size()) tagPick.add(t);
-        else if (n > 0) partial.add("#" + t + " — " + n + "/" + messages.size());
-        TextView chip = chip(context, "#" + t);
-        paintChip(chip, tagPick.contains(t));
-        chip.setOnClickListener(v -> {
-          if (!tagPick.remove(t)) tagPick.add(t);
-          paintChip(chip, tagPick.contains(t));
-        });
-        tags.addView(chip);
+      for (int i = 0; i < order.size(); i++) {
+        final String t = order.get(i);
+        int n = tagCounts.get(t);
+        if (n > 0 && n < messages.size()) partial.add("#" + t + " — " + n + "/" + messages.size());
+        if (i < inSight) {
+          TextView chip = tagChip(context, t, tagPick);
+          tagChips.put(t, chip);
+          tags.addView(chip);
+        }
+      }
+      if (order.size() > inSight) {
+        TextView more = chip(context, moreLabel(order.size() - inSight));
+        paintChip(more, false);
+        final Tgx101Sheet.Handle[] moreSheet = new Tgx101Sheet.Handle[1];
+        more.setOnClickListener(v -> moreSheet[0] = Tgx101Sheet.show(c, () -> {
+          // what was picked there shows here too, before «More»
+          for (String t : order) {
+            if (tagPick.contains(t) && !tagChips.containsKey(t)) {
+              TextView chip = tagChip(context, t, tagPick);
+              tagChips.put(t, chip);
+              tags.addView(chip, tags.indexOfChild(more));
+            }
+          }
+          for (java.util.Map.Entry<String, TextView> e : tagChips.entrySet()) paintChip(e.getValue(), tagPick.contains(e.getKey()));
+          int left = order.size() - tagChips.size();
+          if (left > 0) more.setText(moreLabel(left));
+          else more.setVisibility(View.GONE);
+        }, all -> {
+          all.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101SavedOrganizeTags)));
+          FlowLayout every = new FlowLayout(context);
+          for (String t : order) every.addView(tagChip(context, t, tagPick));
+          all.addView(every);
+        }, false, foot -> foot.addView(primaryButton(context, Lang.getString(R.string.Done), v2 -> {
+          if (moreSheet[0] != null) moreSheet[0].dismiss();
+        }))));
+        tags.addView(more);
       }
       TextView newTag = chip(context, "+ " + Lang.getString(R.string.Tgx101SavedNew));
       paintChip(newTag, false);
@@ -1009,18 +1066,32 @@ public final class Tgx101SavedActions {
 
       body.addView(label(context, Lang.getString(R.string.Tgx101SavedReaction)));
       body.addView(reactionRow(c, messages, null));
+    }, false, foot -> foot.addView(primaryButton(context, Lang.getString(R.string.Done), v -> {
+      h[0].dismiss();
+      if (folderPick[0] != initialFolder) {
+        if (folderPick[0] == 0) store.removeFromFolders(ids);
+        else store.putInFolder(folderPick[0], ids);
+      }
+      for (String t : tagPick) if (!tagInitial.contains(t)) applyTag(c, messages, t, false);
+      if (after != null) after.run();
+    })));
+  }
 
-      final java.util.Set<String> tagInitial = new java.util.HashSet<>(tagPick);
-      body.addView(primaryButton(context, Lang.getString(R.string.Done), v -> {
-        h[0].dismiss();
-        if (folderPick[0] != initialFolder) {
-          if (folderPick[0] == 0) store.removeFromFolders(ids);
-          else store.putInFolder(folderPick[0], ids);
-        }
-        for (String t : tagPick) if (!tagInitial.contains(t)) applyTag(c, messages, t, false);
-        if (after != null) after.run();
-      }));
+  private static final int TAGS_IN_SIGHT = 5;
+
+  private static String moreLabel (int hidden) {
+    return Lang.getString(R.string.Tgx101SavedMore) + " · " + hidden;
+  }
+
+  /** a tag that turns on and off in the picked set */
+  private static TextView tagChip (Context context, String t, java.util.Set<String> picked) {
+    TextView chip = chip(context, "#" + t);
+    paintChip(chip, picked.contains(t));
+    chip.setOnClickListener(v -> {
+      if (!picked.remove(t)) picked.add(t);
+      paintChip(chip, picked.contains(t));
     });
+    return chip;
   }
 
   private static TextView label (Context context, String text) {
