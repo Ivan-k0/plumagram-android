@@ -77,6 +77,8 @@ public class Track {
     samplingFrequencyIndexMap.put(8000, 0xb);
   }
 
+  public static final String KEY_TGX101_PROFILE_FROM_SPS = "tgx101-profile-from-sps";
+
   public Track(int id, MediaFormat format, boolean audio) {
     trackId = id;
     isAudio = audio;
@@ -100,6 +102,7 @@ public class Track {
         visualSampleEntry.setHeight(height);
 
         AvcConfigurationBox avcConfigurationBox = new AvcConfigurationBox();
+        byte[] tgx101Sps = null;
 
         if (format.getByteBuffer("csd-0") != null) {
           ArrayList<byte[]> spsArray = new ArrayList<>();
@@ -108,6 +111,7 @@ public class Track {
           byte[] spsBytes = new byte[spsBuff.remaining()];
           spsBuff.get(spsBytes);
           spsArray.add(spsBytes);
+          tgx101Sps = spsBytes;
 
           ArrayList<byte[]> ppsArray = new ArrayList<>();
           ByteBuffer ppsBuff = format.getByteBuffer("csd-1");
@@ -185,6 +189,13 @@ public class Track {
         avcConfigurationBox.setConfigurationVersion(1);
         avcConfigurationBox.setLengthSizeMinusOne(3);
         avcConfigurationBox.setProfileCompatibility(0);
+        // TGx101 (2026-11-29, video sent while compressed): a compressed video's format has no «profile» / «level» keys —
+        // they are taken from the SPS itself (profile_idc, constraint flags, level_idc), not guessed
+        if (tgx101Sps != null && tgx101Sps.length >= 4 && format.containsKey(KEY_TGX101_PROFILE_FROM_SPS)) {
+          avcConfigurationBox.setAvcProfileIndication(tgx101Sps[1] & 0xff);
+          avcConfigurationBox.setProfileCompatibility(tgx101Sps[2] & 0xff);
+          avcConfigurationBox.setAvcLevelIndication(tgx101Sps[3] & 0xff);
+        }
 
         visualSampleEntry.addBox(avcConfigurationBox);
         sampleDescriptionBox.addBox(visualSampleEntry);

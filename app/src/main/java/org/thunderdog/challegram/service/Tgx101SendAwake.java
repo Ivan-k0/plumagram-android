@@ -250,6 +250,16 @@ public class Tgx101SendAwake extends Service {
     }
   }
 
+  private static final Set<String> streaming = new HashSet<>();
+
+  /** TGx101 (user 2026-11-28 «видео уходит сразу, без подготовки»): this video is uploaded while it is compressed —
+   *  the notification says «Sending», not «Preparing the video» */
+  public static void onGenerationStreaming (int accountId, long generationId) {
+    synchronized (sync) {
+      streaming.add("g" + accountId + ":" + generationId);
+    }
+  }
+
   /** a video's compression, 0..1 */
   public static void onGenerationProgress (int accountId, long generationId, double value) {
     setProgress("g" + accountId + ":" + generationId, (float) value);
@@ -281,7 +291,7 @@ public class Tgx101SendAwake extends Service {
       for (String key : active) {
         Float p = progress.get(key);
         if (isQuiet(key)) continue;
-        if (key.startsWith("g")) {
+        if (key.startsWith("g") && !streaming.contains(key)) {
           float v = p != null ? p : 0f;
           gen = gen < 0 ? v : Math.min(gen, v);
         } else {
@@ -371,6 +381,7 @@ public class Tgx101SendAwake extends Service {
         return;
       }
       progress.remove(key);
+      streaming.remove(key);
       if (!active.isEmpty()) handler().post(Tgx101SendAwake::dropIfQuiet); // what is left may all be quiet
       // the quiet mark stays: a voice note's upload stops and starts again as its file grows while recording, and the next
       // start came back «loud» (user 2026-11-12 «отправка голосового до сих пор висит в системных уведомлениях»)

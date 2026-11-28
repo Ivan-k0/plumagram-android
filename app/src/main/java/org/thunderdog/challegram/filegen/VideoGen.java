@@ -120,6 +120,9 @@ public class VideoGen {
     private int inputVideoRotation;
     private int tgx101Retries;
     private long tgx101StartedMs;
+    /** TGx101: the compressed file is uploaded while it is written — its expected size (TDLib picks the part size by it) */
+    private volatile long tgx101ExpectedSize;
+    private volatile boolean tgx101Streaming;
 
     private final VideoGen context;
     private final long generationId;
@@ -256,7 +259,12 @@ public class VideoGen {
               entry.cancel();
             }
           } else {
-            entry.reportBytes(0, bytesCount);
+            if (!entry.tgx101Streaming) {
+              entry.tgx101Streaming = true;
+              org.thunderdog.challegram.service.Tgx101SendAwake.onGenerationStreaming(tdlib.accountId(), info.generationId);
+              org.thunderdog.challegram.Tgx101Diag.mark("video send " + info.generationId + ": upload started while compressing, " + (android.os.SystemClock.elapsedRealtime() - entry.tgx101StartedMs) + " ms after the start, " + (bytesCount / 1024) + " KB ready of ~" + (expectedSize / 1024) + " KB");
+            }
+            entry.reportBytes(Math.max(expectedSize, bytesCount), bytesCount);
           }
         }
       }
@@ -341,6 +349,16 @@ public class VideoGen {
       sendOriginal(info, entry);
       return;
     }
+    if (Config.MODERN_VIDEO_TRANSCODING_ENABLED) {
+      // TGx101 (user 2026-11-28 «видео уходит сразу, без подготовки, как в эталоне»): a video that needs no compression
+      // goes as it is — its upload starts at once, no «Preparing the video»
+      String decision = tgx101Decide(info, sourcePath);
+      org.thunderdog.challegram.Tgx101Diag.mark("video send " + info.generationId + ": " + decision);
+      if (decision.startsWith("original")) {
+        sendOriginal(info, entry);
+        return;
+      }
+    }
 
     tgx101Failure.set(onFailure);
     entry.tgx101StartedMs = android.os.SystemClock.elapsedRealtime();
@@ -409,6 +427,7 @@ public class VideoGen {
     }
     entry.inputVideoRotation = inputVideoRotation;
     long inputVideoBitrate = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
+    long inputDurationMs = StringUtils.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
     U.closeRetriever(retriever);
 
     Settings.VideoLimit videoLimit = info.getVideoLimit();
@@ -516,6 +535,33 @@ public class VideoGen {
         .build());
     }
 
+    // TGx101 (user 2026-11-28 «видео уходит сразу, без подготовки»): the compressed file is written so that its written
+    // part never changes, and TDLib uploads it while the rest is compressed. TDLib picks the part size by the expected
+    // size, so it is estimated at once (by the bitrate and the length) and refined by the progress
+    long outputDurationMs = inputDurationMs;
+    if (info.needTrim() && inputDurationMs > 0) {
+      long endMs = info.getEndTimeUs() == -1 ? inputDurationMs : Math.min(inputDurationMs, TimeUnit.MICROSECONDS.toMillis(info.getEndTimeUs()));
+      outputDurationMs = Math.max(0, endMs - TimeUnit.MICROSECONDS.toMillis(Math.max(0, info.getStartTimeUs())));
+    }
+    long estimateBitrate = (videoEffects.isEmpty() && inputVideoBitrate > 0 ? inputVideoBitrate : outputVideoBitrate) + (info.needMute() ? 0 : 128_000);
+    long estimate = (long) (estimateBitrate / 8.0 * (outputDurationMs / 1000.0) * 1.15) + 64 * 1024;
+    long sourceBytes = getBytesCount(sourcePath, true);
+    if (sourceBytes > 0 && inputDurationMs > 0 && videoEffects.isEmpty()) {
+      estimate = Math.max(estimate, (long) (sourceBytes * ((double) outputDurationMs / inputDurationMs) * 1.05));
+    }
+    entry.tgx101ExpectedSize = estimate;
+    entry.tgx101Streaming = false;
+    if (entry.reportedBytesCount > 0) {
+      // a second try (the compression died): what TDLib took is gone, its upload starts over
+      entry.resetProgress(estimate);
+    }
+    final long tgx101GenerationId = info.generationId;
+    boolean streamable = tgx.flavor.StreamingMuxer.installStreamingMuxer(transformerBuilder,
+      bytesCount -> onProgress.onReadyToUpload(bytesCount, entry.tgx101ExpectedSize),
+      reason -> org.thunderdog.challegram.Tgx101Diag.mark("video send " + tgx101GenerationId + ": written whole, not while compressing (" + reason + ")")
+    );
+    org.thunderdog.challegram.Tgx101Diag.mark("video send " + info.generationId + ": compressing " + inputVideoWidth + "x" + inputVideoHeight + " " + (inputVideoBitrate / 1000) + " kbps → " + (outputHeightLimit > 0 ? "height " + outputHeightLimit : "same size") + ", " + (outputVideoBitrate / 1000) + " kbps, " + outputVideoFrameRate + " fps, " + (videoEffects.isEmpty() ? "no effects" : videoEffects.size() + " effects") + ", ~" + (estimate / 1024) + " KB" + (streamable ? ", uploading while compressing" : ""));
+
     entry.transformer = transformerBuilder.build();
 
     ProgressHolder progressHolder = new ProgressHolder();
@@ -540,7 +586,15 @@ public class VideoGen {
           if (progressState == Transformer.PROGRESS_STATE_AVAILABLE) {
             double progress = (double) progressHolder.progress / 100.0;
             long fileSize = outFile.length();
-            onProgress.onTranscodeProgress(progress, fileSize);
+            if (entry.tgx101Streaming) {
+              // TGx101: the expected size by what is written so far, once there is enough of it
+              if (progress >= 0.1 && fileSize > 0) {
+                entry.tgx101ExpectedSize = Math.max(fileSize, (long) (fileSize / progress * 1.05));
+              }
+              onProgress.onTranscodeProgress(progress, entry.tgx101ExpectedSize);
+            } else {
+              onProgress.onTranscodeProgress(progress, fileSize);
+            }
           }
           int percent = progressState == Transformer.PROGRESS_STATE_AVAILABLE ? progressHolder.progress : -1;
           long now = android.os.SystemClock.uptimeMillis();
@@ -622,6 +676,108 @@ public class VideoGen {
         entries.remove(destinationPath);
       }
     });
+  }
+
+  /**
+   * TGx101 (user 2026-11-28 «видео уходит сразу, без подготовки, как в эталоне»): «original…» when the video may go as
+   * it is (its upload starts at once), «compress…» when it must be compressed — with why. It goes as it is when
+   * «without compression» is on, or when it is already within the chosen quality: an MP4 with H.264 (and AAC) whose
+   * size, frame rate and bitrate are not above what the compression would give. A crop and a trim always compress
+   * (a trim without it would start at the key frame before the chosen point). A rotated video compresses too, as
+   * before: Telegram for iOS shows a video turned by the file's rotation wrong ({@link Config#TRANSCODE_ROTATED_VIDEOS_FOR_IOS_CLIENT}).
+   */
+  private String tgx101Decide (VideoGenerationInfo info, String sourcePath) {
+    if (info.hasCrop()) {
+      return "compress (crop)";
+    }
+    if (info.disableTranscoding()) {
+      return "original (without compression)";
+    }
+    if (info.needTrim()) {
+      return "compress (trim)";
+    }
+    MediaMetadataRetriever retriever = null;
+    android.media.MediaExtractor extractor = null;
+    try {
+      retriever = U.openRetriever(sourcePath);
+      if (retriever == null) {
+        return "compress (can't read the file)";
+      }
+      String container = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE);
+      int rotation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 ? StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)) : 0;
+      long bitrate = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
+      long durationMs = StringUtils.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+      if (!"video/mp4".equals(container)) {
+        return "compress (container " + container + ")";
+      }
+      if (Config.TRANSCODE_ROTATED_VIDEOS_FOR_IOS_CLIENT && (rotation != 0 || info.getRotate() != 0)) {
+        return "compress (rotated " + rotation + (info.getRotate() != 0 ? " + " + info.getRotate() : "") + ")";
+      }
+
+      extractor = new android.media.MediaExtractor();
+      extractor.setDataSource(sourcePath);
+      int width = 0, height = 0, videoTracks = 0;
+      for (int i = 0; i < extractor.getTrackCount(); i++) {
+        android.media.MediaFormat format = extractor.getTrackFormat(i);
+        String mime = format.getString(android.media.MediaFormat.KEY_MIME);
+        if (mime == null) {
+          return "compress (a track without type)";
+        }
+        if (mime.startsWith("video/")) {
+          if (!"video/avc".equals(mime)) {
+            return "compress (video " + mime + ")";
+          }
+          videoTracks++;
+          width = format.getInteger(android.media.MediaFormat.KEY_WIDTH);
+          height = format.getInteger(android.media.MediaFormat.KEY_HEIGHT);
+        } else if (mime.startsWith("audio/")) {
+          if (!info.needMute() && !"audio/mp4a-latm".equals(mime)) {
+            return "compress (audio " + mime + ")";
+          }
+        } else {
+          return "compress (a " + mime + " track)";
+        }
+      }
+      if (videoTracks != 1 || width <= 0 || height <= 0) {
+        return "compress (" + videoTracks + " video tracks)";
+      }
+
+      Settings.VideoLimit videoLimit = info.getVideoLimit();
+      if (videoLimit == null)
+        videoLimit = new Settings.VideoLimit();
+      String what = width + "x" + height;
+      if (!videoLimit.size.isUnlimited() && (Math.max(width, height) > videoLimit.size.majorSize || Math.min(width, height) > videoLimit.size.minorSize)) {
+        return "compress (" + what + " above " + videoLimit.size.majorSize + "x" + videoLimit.size.minorSize + ")";
+      }
+      int frameRate = getVideoFrameRate(AppContext.get(), sourcePath);
+      int outputFrameRate = videoLimit.getOutputFrameRate(frameRate);
+      what += " " + frameRate + " fps";
+      if (frameRate > 0 && outputFrameRate < frameRate) {
+        return "compress (" + what + " above " + outputFrameRate + " fps)";
+      }
+      if (bitrate <= 0 && durationMs > 0) {
+        bitrate = getBytesCount(sourcePath, true) * 8 * 1000 / durationMs;
+      }
+      long targetBitrate = videoLimit.bitrate != Settings.VideoLimit.BITRATE_UNKNOWN ? videoLimit.bitrate :
+        Math.round((double) width * height * (frameRate > 0 ? outputFrameRate : Settings.DEFAULT_FRAME_RATE) * Settings.VideoLimit.BITRATE_SCALE);
+      what += " " + (bitrate / 1000) + " kbps";
+      // the bitrate read is the whole file's: the sound's part (up to ~160 kbps) is allowed on top of the video's
+      if (bitrate <= 0 || bitrate > targetBitrate + 160_000) {
+        return "compress (" + what + " above " + (targetBitrate / 1000) + " kbps)";
+      }
+      return "original (" + what + ", within the chosen quality)";
+    } catch (Throwable t) {
+      return "compress (" + t.getClass().getSimpleName() + ": " + t.getMessage() + ")";
+    } finally {
+      if (extractor != null) {
+        try {
+          extractor.release();
+        } catch (Throwable ignored) { }
+      }
+      if (retriever != null) {
+        U.closeRetriever(retriever);
+      }
+    }
   }
 
   public Entry getProgressEntry (String path) {

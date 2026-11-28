@@ -72,6 +72,13 @@ public class Mp4OutputImpl extends Mp4Output {
   private boolean writeNewMdat = true;
   private HashMap<Track, long[]> track2SampleSizes = new HashMap<>();
   private ByteBuffer sizeBuffer = null;
+  private long finishedSize = 0;
+
+  /** TGx101: bytes from the start of the file that won't change any more (every mdat before the open one is closed) —
+   *  what may already be uploaded while the rest is still being written */
+  public long getFinishedSize () {
+    return finishedSize;
+  }
 
   public Mp4OutputImpl createMovie(Mp4Movie mp4Movie) throws Exception {
     currentMp4Movie = mp4Movie;
@@ -138,6 +145,7 @@ public class Mp4OutputImpl extends Mp4Output {
 
     if (flush) {
       fos.flush();
+      finishedSize = dataOffset;
     }
     return flush;
   }
