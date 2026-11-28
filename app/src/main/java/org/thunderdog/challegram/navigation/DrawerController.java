@@ -136,10 +136,43 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
       return new BaseActivity.ClickBait(clickBait.iconRes, true);
     } else if (clickBait != null) {
       return clickBait;
-    } else if (haveIncompleteLoginAttempts) {
+    } else if (haveIncompleteLoginAttempts && tgx101SignInMarkShows(tgx101SignInKey()) < TGX101_SIGN_IN_MARK_SHOWS) {
+      // (user 2026-11-29 «в боковом меню мы показываем знак пару раз, потом только в самих настройках»): the same unfinished
+      // sign-in marks «Settings» here for the first two openings of the side menu; then only «Devices» inside Settings
       return new BaseActivity.ClickBait(0, true);
     }
     return null;
+  }
+
+  private static final int TGX101_SIGN_IN_MARK_SHOWS = 2;
+  private static final String KEY_TGX101_SIGN_IN_MARK = "tgx101_signin_mark", KEY_TGX101_SIGN_IN_MARK_SHOWS = "tgx101_signin_mark_shows";
+
+  /** the unfinished sign-ins by their ids: a new one marks «Settings» anew */
+  private String tgx101SignInKey () {
+    if (sessionsInfo == null || lastTdlib == null) return "";
+    StringBuilder b = new StringBuilder().append(lastTdlib.accountId());
+    long[] ids = new long[sessionsInfo.incompleteLoginAttempts.length];
+    for (int i = 0; i < ids.length; i++) ids[i] = sessionsInfo.incompleteLoginAttempts[i].id;
+    java.util.Arrays.sort(ids);
+    for (long id : ids) b.append(':').append(id);
+    return b.toString();
+  }
+
+  private static int tgx101SignInMarkShows (String key) {
+    org.thunderdog.challegram.unsorted.Settings s = org.thunderdog.challegram.unsorted.Settings.instance();
+    return key.equals(s.pmc().getString(KEY_TGX101_SIGN_IN_MARK, null)) ? s.pmc().getInt(KEY_TGX101_SIGN_IN_MARK_SHOWS, 0) : 0;
+  }
+
+  /** the side menu opened with the mark on: one showing counted */
+  private void tgx101CountSignInMark () {
+    if (settingsClickBait == null || sessionsInfo == null || sessionsInfo.incompleteLoginAttempts.length == 0) return;
+    String key = tgx101SignInKey();
+    int shows = tgx101SignInMarkShows(key) + 1;
+    org.thunderdog.challegram.unsorted.Settings.instance().pmc().edit()
+      .putString(KEY_TGX101_SIGN_IN_MARK, key)
+      .putInt(KEY_TGX101_SIGN_IN_MARK_SHOWS, shows)
+      .apply();
+    org.thunderdog.challegram.Tgx101Diag.mark("drawer: the sign-in mark on Settings shown " + shows + " of " + TGX101_SIGN_IN_MARK_SHOWS);
   }
 
   private Tdlib lastTdlib;
@@ -220,6 +253,25 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
   public void onActivityResume () {
     super.onActivityResume();
     checkSettingsClickBait();
+    tgx101RecheckSignIns();
+  }
+
+  /**
+   * TGx101 (user 2026-11-29 «почему у меня горит знак на настройках в боковом меню»): the mark comes from the sessions kept
+   * in memory, asked again only when Telegram says the list changed. A sign-in that waited for the password and then was
+   * finished (the Web login by QR at 01:27) left «waiting for the password» there for good — none on the server. While
+   * the mark is on, the list is asked anew when the app comes back and when the side menu opens.
+   */
+  private void tgx101RecheckSignIns () {
+    Tdlib tdlib = lastTdlib;
+    if (tdlib == null || sessionsInfo == null || sessionsInfo.incompleteLoginAttempts.length == 0) return;
+    tdlib.getSessions(false, fresh -> runOnUiThreadOptional(() -> {
+      if (this.lastTdlib == tdlib && fresh != null) {
+        if (fresh.incompleteLoginAttempts.length == 0) org.thunderdog.challegram.Tgx101Diag.mark("drawer: the sign-in waiting for a password is gone — the mark on Settings off");
+        this.sessionsInfo = fresh;
+        checkSettingsClickBait();
+      }
+    }));
   }
 
   @Override
@@ -1141,6 +1193,8 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
   }
 
   private void showView () {
+    tgx101MarkSeen = settingsClickBait != null;
+    tgx101RecheckSignIns();
     if (headerView != null) {
       headerView.onAppear();
     }
@@ -1157,7 +1211,15 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     }
   }
 
+  private boolean tgx101MarkSeen;
+
   private void hideView () {
+    if (tgx101MarkSeen) {
+      // one showing counted when the side menu closes, so the mark never goes away while it is open
+      tgx101MarkSeen = false;
+      tgx101CountSignInMark();
+      checkSettingsClickBait();
+    }
     if (Views.HARDWARE_LAYER_ENABLED) {
       Views.setLayerType(contentView, View.LAYER_TYPE_NONE);
     }
