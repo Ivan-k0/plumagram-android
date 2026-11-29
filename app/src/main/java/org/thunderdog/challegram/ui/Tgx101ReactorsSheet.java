@@ -1,0 +1,251 @@
+/*
+ * This file is a part of PlumaGram
+ * Copyright © 2026 1vank0 (https://github.com/Ivan-k0/plumagram-android)
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package org.thunderdog.challegram.ui;
+
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.Nullable;
+
+import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.R;
+import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.TGMessage;
+import org.thunderdog.challegram.navigation.ViewController;
+import org.thunderdog.challegram.telegram.Tdlib;
+import org.thunderdog.challegram.telegram.TdlibUi;
+import org.thunderdog.challegram.theme.ColorId;
+import org.thunderdog.challegram.theme.Theme;
+import org.thunderdog.challegram.tool.Screen;
+import org.thunderdog.challegram.tool.UI;
+import org.thunderdog.challegram.tool.Views;
+import org.thunderdog.challegram.widget.AvatarView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * TGx101 (user 2026-11-28 20:24, photo of the old window «Нужно дорабатывать менюшку. Сделай более современно»; mockup
+ * claude.ai/artifact/81oxSTwSaoB9j2LX4AwaTW, variant А chosen 2026-11-29): who reacted — a card over the chat: «Reactions
+ * · N» and a cross, chips «All N / ❤️ 2 / 🔥 1…», rows of an avatar, the name, when, and the reaction on the right. A tap
+ * on a person opens their profile.
+ */
+final class Tgx101ReactorsSheet {
+  private Tgx101ReactorsSheet () { }
+
+  private static final int PAGE = 50;
+
+  static void show (ViewController<?> c, TGMessage message, @Nullable TdApi.ReactionType start) {
+    Context context = c.context();
+    Tdlib tdlib = c.tdlib();
+    TdApi.MessageReaction[] reactions = message.getMessage().interactionInfo != null && message.getMessage().interactionInfo.reactions != null
+      ? message.getMessage().interactionInfo.reactions.reactions : new TdApi.MessageReaction[0];
+    int total = 0;
+    for (TdApi.MessageReaction r : reactions) total += r.totalCount;
+    final int totalCount = total;
+    org.thunderdog.challegram.Tgx101Diag.mark("reactors: card for " + message.getMessage().chatId + "/" + message.getSmallestId() + ", " + reactions.length + " kinds, " + totalCount + " in all");
+
+    Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    h[0] = Tgx101Sheet.show(c, null, body -> {
+      // «Reactions · N» and a cross
+      LinearLayout head = new LinearLayout(context);
+      head.setOrientation(LinearLayout.HORIZONTAL);
+      head.setGravity(Gravity.CENTER_VERTICAL);
+      head.setPadding(Screen.dp(20f), 0, Screen.dp(8f), 0);
+      TextView title = text(context, 18f, Theme.getColor(ColorId.text), true);
+      title.setText(TextUtils.concat(Lang.getString(R.string.Tgx101ReactorsTitle), colored(" · " + totalCount, Theme.getColor(ColorId.textLight))));
+      head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      ImageView close = new ImageView(context);
+      close.setImageResource(Tgx101MessageMenu.outlined(R.drawable.baseline_close_24));
+      close.setColorFilter(Theme.getColor(ColorId.icon));
+      close.setScaleType(ImageView.ScaleType.CENTER);
+      close.setContentDescription(Lang.getString(R.string.Tgx101ReactorsClose));
+      Views.setClickable(close);
+      org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(close, Screen.dp(22f), c);
+      close.setOnClickListener(v -> h[0].dismiss());
+      head.addView(close, new LinearLayout.LayoutParams(Screen.dp(44f), Screen.dp(44f)));
+      body.addView(head);
+
+      // the rows, filled per chip
+      LinearLayout rows = new LinearLayout(context);
+      rows.setOrientation(LinearLayout.VERTICAL);
+      rows.setPadding(0, Screen.dp(6f), 0, Screen.dp(4f));
+
+      // chips: «All N», then each reaction with its count
+      HorizontalScrollView chipScroll = new HorizontalScrollView(context);
+      chipScroll.setHorizontalScrollBarEnabled(false);
+      chipScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+      LinearLayout chips = new LinearLayout(context);
+      chips.setOrientation(LinearLayout.HORIZONTAL);
+      chips.setPadding(Screen.dp(16f), Screen.dp(6f), Screen.dp(16f), Screen.dp(12f));
+      chipScroll.addView(chips);
+      final List<TextView> chipViews = new ArrayList<>();
+      final List<TdApi.ReactionType> chipTypes = new ArrayList<>();
+      chipTypes.add(null);
+      for (TdApi.MessageReaction r : reactions) chipTypes.add(r.type);
+      final Runnable[] select = new Runnable[1];
+      for (int i = 0; i < chipTypes.size(); i++) {
+        TdApi.ReactionType type = chipTypes.get(i);
+        TextView chip = text(context, 15f, Theme.getColor(ColorId.text), type == null);
+        chip.setText(type == null ? Lang.getString(R.string.Tgx101ReactorsAll) + " " + totalCount : emojiOf(type) + " " + reactions[i - 1].totalCount);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
+        Views.setClickable(chip);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(36f));
+        cp.rightMargin = Screen.dp(8f);
+        chips.addView(chip, cp);
+        chipViews.add(chip);
+        final int index = i;
+        chip.setOnClickListener(v -> {
+          paintChips(chipViews, index);
+          load(c, tdlib, message, chipTypes.get(index), rows, "", h);
+        });
+      }
+      body.addView(chipScroll);
+
+      View line = new View(context);
+      line.setBackgroundColor(Theme.separatorColor());
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Screen.dp(.5f)));
+      lp.leftMargin = lp.rightMargin = Screen.dp(16f);
+      body.addView(line, lp);
+      body.addView(rows);
+
+      int first = 0;
+      if (start != null) {
+        for (int i = 1; i < chipTypes.size(); i++) if (sameType(chipTypes.get(i), start)) first = i;
+      }
+      paintChips(chipViews, first);
+      load(c, tdlib, message, chipTypes.get(first), rows, "", h);
+      if (first > 0) {
+        final int scrollTo = first;
+        chipScroll.post(() -> chipScroll.smoothScrollTo(Math.max(0, chipViews.get(scrollTo).getLeft() - Screen.dp(16f)), 0));
+      }
+    });
+  }
+
+  /** a page of who reacted (with {@code type}, or all); the first page replaces the rows */
+  private static void load (ViewController<?> c, Tdlib tdlib, TGMessage message, @Nullable TdApi.ReactionType type, LinearLayout rows, String offset, Tgx101Sheet.Handle[] h) {
+    final Object token = new Object();
+    if (offset.isEmpty()) rows.setTag(token);
+    final Object current = rows.getTag();
+    tdlib.client().send(new TdApi.GetMessageAddedReactions(message.getChatId(), message.getSmallestId(), type, offset, PAGE), result -> UI.post(() -> {
+      if (rows.getTag() != current || c.isDestroyed()) return; // another chip was picked meanwhile
+      if (result.getConstructor() != TdApi.AddedReactions.CONSTRUCTOR) {
+        org.thunderdog.challegram.Tgx101Diag.mark("reactors: list not given — " + result);
+        return;
+      }
+      TdApi.AddedReactions added = (TdApi.AddedReactions) result;
+      if (offset.isEmpty()) rows.removeAllViews();
+      else if (rows.getChildCount() > 0) rows.removeViewAt(rows.getChildCount() - 1); // «Show more»
+      for (TdApi.AddedReaction r : added.reactions) rows.addView(row(c, tdlib, r, h));
+      if (!added.nextOffset.isEmpty()) {
+        TextView more = text(c.context(), 15f, Theme.getColor(ColorId.textLink), false);
+        more.setText(Lang.getString(R.string.Tgx101ReactorsShowMore));
+        more.setGravity(Gravity.CENTER);
+        Views.setClickable(more);
+        more.setOnClickListener(v -> load(c, tdlib, message, type, rows, added.nextOffset, h));
+        rows.addView(more, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
+      }
+    }));
+  }
+
+  private static View row (ViewController<?> c, Tdlib tdlib, TdApi.AddedReaction r, Tgx101Sheet.Handle[] h) {
+    Context context = c.context();
+    LinearLayout row = new LinearLayout(context);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(20f), Screen.dp(8f));
+    Views.setClickable(row);
+    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(row);
+
+    AvatarView avatar = new AvatarView(context);
+    avatar.setMessageSender(tdlib, r.senderId);
+    row.addView(avatar, new LinearLayout.LayoutParams(Screen.dp(42f), Screen.dp(42f)));
+
+    LinearLayout words = new LinearLayout(context);
+    words.setOrientation(LinearLayout.VERTICAL);
+    TextView name = text(context, 16f, Theme.getColor(ColorId.text), true);
+    name.setText(tdlib.senderName(r.senderId));
+    name.setSingleLine(true);
+    name.setEllipsize(TextUtils.TruncateAt.END);
+    words.addView(name);
+    TextView when = text(context, 13f, Theme.getColor(ColorId.textLight), false);
+    when.setText(Lang.getRelativeTimestamp(r.date, TimeUnit.SECONDS));
+    when.setSingleLine(true);
+    words.addView(when);
+    LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    wp.leftMargin = Screen.dp(14f);
+    wp.rightMargin = Screen.dp(10f);
+    row.addView(words, wp);
+
+    TextView emoji = text(context, 24f, Theme.getColor(ColorId.text), false);
+    emoji.setText(emojiOf(r.type));
+    row.addView(emoji);
+
+    row.setOnClickListener(v -> {
+      h[0].dismiss();
+      tdlib.ui().openSenderProfile(c, r.senderId, new TdlibUi.UrlOpenParameters());
+    });
+    return row;
+  }
+
+  private static void paintChips (List<TextView> chips, int selected) {
+    for (int i = 0; i < chips.size(); i++) {
+      boolean on = i == selected;
+      GradientDrawable bg = new GradientDrawable();
+      bg.setCornerRadius(Screen.dp(18f));
+      bg.setColor(on ? Theme.getColor(ColorId.textLink) : Theme.backgroundColor()); // the card is the filling: an unpicked chip the ground's colour
+      chips.get(i).setBackground(bg);
+      chips.get(i).setTextColor(on ? Theme.getColor(ColorId.filling) : Theme.getColor(ColorId.text));
+    }
+  }
+
+  /** a reaction as text: its emoji; a custom one ✨, a paid one ⭐ */
+  private static String emojiOf (TdApi.ReactionType type) {
+    if (type instanceof TdApi.ReactionTypeEmoji) return ((TdApi.ReactionTypeEmoji) type).emoji;
+    if (type instanceof TdApi.ReactionTypePaid) return "⭐";
+    return "✨";
+  }
+
+  private static boolean sameType (TdApi.ReactionType a, TdApi.ReactionType b) {
+    if (a == null || b == null || a.getConstructor() != b.getConstructor()) return false;
+    if (a instanceof TdApi.ReactionTypeEmoji) return ((TdApi.ReactionTypeEmoji) a).emoji.equals(((TdApi.ReactionTypeEmoji) b).emoji);
+    if (a instanceof TdApi.ReactionTypeCustomEmoji) return ((TdApi.ReactionTypeCustomEmoji) a).customEmojiId == ((TdApi.ReactionTypeCustomEmoji) b).customEmojiId;
+    return true;
+  }
+
+  private static CharSequence colored (String s, int color) {
+    android.text.SpannableString span = new android.text.SpannableString(s);
+    span.setSpan(new android.text.style.ForegroundColorSpan(color), 0, s.length(), 0);
+    span.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), 0, s.length(), 0);
+    return span;
+  }
+
+  private static TextView text (Context context, float sp, int color, boolean medium) {
+    TextView t = new TextView(context);
+    t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp);
+    t.setTextColor(color);
+    t.setTypeface(medium ? org.thunderdog.challegram.tool.Fonts.getRobotoMedium() : org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
+    return t;
+  }
+}

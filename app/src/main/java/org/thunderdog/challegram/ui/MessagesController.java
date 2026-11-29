@@ -7006,7 +7006,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   public void showMessageAddedReactions (TGMessage message, TdApi.ReactionType reactionType) {
-    showMessageOptions(null, message, reactionType, newMessageOptionDelegate(message, null, null));
+    // TGx101 (user 2026-11-29, mockup variant А): who reacted — the new card, on this reaction's chip
+    Tgx101ReactorsSheet.show(this, message, reactionType);
   }
 
   private boolean isMessageOptionsVisible;
@@ -7055,7 +7056,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         }
       }),
       // TGx101 (user 2026-10-18 «как в офф телеге»): the reactions row of the compact menu — who reacted, with tabs per reaction
-      () -> UI.post(() -> showMessageOptions(options, message, null, delegate, true), 220),
+      () -> UI.post(() -> Tgx101ReactorsSheet.show(this, message, null), 220), // (user 2026-11-29, mockup variant А) the new card
       this::onHideMessageOptions,
       () -> {
         optimizeEmojiLayoutForOptionsWindow(false);

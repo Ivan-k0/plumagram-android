@@ -2097,6 +2097,10 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101SwipeReplyStays, "«Ответить» остаётся в колонке — это обычный свайп");
     RU.put(R.string.Tgx101SelectCantHide, "«Выбрать» нельзя скрыть — только убрать в «Ещё…»");
     RU.put(R.string.Tgx101MoreStaysInMenu, "«Ещё…» остаётся в меню");
+    RU.put(R.string.Tgx101ReactorsTitle, "Реакции");
+    RU.put(R.string.Tgx101ReactorsAll, "Все");
+    RU.put(R.string.Tgx101ReactorsShowMore, "Показать ещё");
+    RU.put(R.string.Tgx101ReactorsClose, "Закрыть");
     RU.put(R.string.Tgx101MoreFixedMiddle, "«Ещё…» всегда стоит в середине меню и появляется, только когда в нём что-то есть");
     RU.put(R.string.Tgx101MenuCountOf, "%1$d из %2$d");
     RU.put(R.string.Tgx101BarShownSection, "Показаны");
