@@ -255,7 +255,9 @@ public final class Tgx101MessageMenu {
       if (blocksView() && isBlockIcon(id)) continue; // in «blocks» they are icons under the list
       menuPlaces.add(i);
     }
-    int at = menuPlaces.isEmpty() ? result.size() : menuPlaces.get(menuPlaces.size() / 2);
+    // an odd count: a row below the middle (user 2026-11-29 «лучше смещать ниже, а не выше»)
+    int half = (menuPlaces.size() + 1) / 2;
+    int at = menuPlaces.isEmpty() ? result.size() : half < menuPlaces.size() ? menuPlaces.get(half) : menuPlaces.get(menuPlaces.size() - 1) + 1;
     result.add(at, R.id.btn_messageMore);
     int[] out = new int[result.size()];
     for (int i = 0; i < out.length; i++) out[i] = result.get(i);
@@ -892,7 +894,7 @@ public final class Tgx101MessageMenu {
       int selectInPlace = -1;
       for (int i = 0; i < sorted.size(); i++) if (sorted.get(i).id == R.id.btn_tgx101SelectInPlace) selectInPlace = i;
       int rows = selectInPlace == -1 ? sorted.size() : selectInPlace;
-      sorted.add(rows / 2, moreItem);
+      sorted.add((rows + 1) / 2, moreItem); // an odd count: a row below the middle (user 2026-11-29 «лучше смещать ниже»)
     }
     shownIds.clear();
     for (ViewController.OptionItem item : iconItems) shownIds.add(item.id);

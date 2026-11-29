@@ -407,6 +407,11 @@ public final class ReactionsListAnimator implements Iterable<ReactionsListAnimat
     final float timeHeightExpand;
     if ((lastLineWidth + timeWidth > reactionsMaxWidth) || forceExpand) {
       timeHeightExpand = 1f;
+      // TGx101 (user 2026-11-29: one reaction under a two-line text, the time still went under it with room to spare):
+      // why the time takes a line of its own
+      if (metadata.timeHeightExpand.get() != 1f) {
+        org.thunderdog.challegram.Tgx101Diag.mark("reactions row: time under it — last line " + lastLineWidth + " + time " + timeWidth + " vs max " + reactionsMaxWidth + (forceExpand ? ", forced" : ""));
+      }
     } else {
       timeHeightExpand = 0f;
       totalWidth = Math.max(totalWidth, lastLineWidth + timeWidth);
