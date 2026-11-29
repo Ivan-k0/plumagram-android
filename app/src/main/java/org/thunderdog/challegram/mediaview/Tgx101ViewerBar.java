@@ -75,7 +75,7 @@ final class Tgx101ViewerBar extends FrameLayout {
     setClipToPadding(false);
     int size = Screen.dp(BUTTON_DP);
 
-    share = round(context, R.drawable.baseline_share_arrow_24, Lang.getString(R.string.Share));
+    share = round(context, R.drawable.tgx101_share_links_24, Lang.getString(R.string.Share)); // (user 2026-11-29) the dots-and-lines share icon
     LayoutParams sp = new LayoutParams(size, size, Gravity.BOTTOM | Gravity.LEFT);
     sp.leftMargin = Screen.dp(SIDE_DP);
     sp.bottomMargin = Screen.dp(BOTTOM_DP);

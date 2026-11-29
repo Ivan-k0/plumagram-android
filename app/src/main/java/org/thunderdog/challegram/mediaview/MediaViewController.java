@@ -2428,7 +2428,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       strings.append(R.string.Tgx101ImageSearch);
     }
 
-    if (mode != MODE_SECRET && mode != MODE_GALLERY && item.canBeSaved() && item.canBeShared()) {
+    // (user 2026-11-29 «поделиться в трёх точках дублирует кнопку слева снизу — удали»): with the iPhone-style bottom it is there
+    if (mode != MODE_SECRET && mode != MODE_GALLERY && item.canBeSaved() && item.canBeShared() && tgx101Bar == null) {
       ids.append(R.id.btn_share);
       strings.append(R.string.Share);
     }

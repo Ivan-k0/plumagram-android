@@ -1329,6 +1329,8 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
   private void tgx101FillMore (int[] ids, String[] titles, int[] icons, View.OnClickListener onItemClick, @Nullable ThemeListenerList themeListeners) {
     int size = ids.length;
     int childCount = moreWrap.getChildCount();
+    // the rows keep the menu's own text colour (the photo viewer's menu is dark whatever the theme); the first row is never red
+    final int textColor = childCount > 0 && moreWrap.getChildAt(0) instanceof TextView ? ((TextView) moreWrap.getChildAt(0)).getCurrentTextColor() : Theme.textAccentColor();
     for (int i = 0; i < size; i++) {
       if (i < childCount) {
         moreWrap.updateItem(i, ids[i], titles[i], icons != null ? icons[i] : 0, onItemClick, themeListeners);
@@ -1338,7 +1340,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     }
     for (int j = moreWrap.getChildCount() - 1; j >= size; j--) moreWrap.removeViewAt(j);
     for (int k = 0; k < moreWrap.getChildCount(); k++) { // (user 2026-11-26 video: «Voice chat» stayed red from the page before)
-      if (moreWrap.getChildAt(k) instanceof TextView) ((TextView) moreWrap.getChildAt(k)).setTextColor(Theme.textAccentColor());
+      if (moreWrap.getChildAt(k) instanceof TextView) ((TextView) moreWrap.getChildAt(k)).setTextColor(textColor);
     }
     tgx101TintMore(ids, icons);
   }
