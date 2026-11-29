@@ -131,17 +131,29 @@ final class Tgx101ReactorsSheet {
       chips.setOrientation(LinearLayout.HORIZONTAL);
       chips.setPadding(Screen.dp(16f), Screen.dp(6f), Screen.dp(16f), Screen.dp(12f));
       chipScroll.addView(chips);
-      final List<TextView> chipViews = new ArrayList<>();
+      final List<View> chipViews = new ArrayList<>();
+      final List<TextView> chipLabels = new ArrayList<>();
       final List<TdApi.ReactionType> chipTypes = new ArrayList<>();
       chipTypes.add(null);
       for (TdApi.MessageReaction r : reactions) chipTypes.add(r.type);
       final Runnable[] select = new Runnable[1];
       for (int i = 0; i < chipTypes.size(); i++) {
         TdApi.ReactionType type = chipTypes.get(i);
-        TextView chip = text(context, 15f, Theme.getColor(ColorId.text), type == null);
-        chip.setText(type == null ? Lang.getString(R.string.Tgx101ReactorsAll) + " " + totalCount : emojiOf(type) + " " + reactions[i - 1].totalCount);
+        // a chip: the reaction itself (a custom or premium emoji as its own picture, user 2026-11-29 «премиум или кастомные
+        // должны отображаться в полной мере») and the count
+        LinearLayout chip = new LinearLayout(context);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setGravity(Gravity.CENTER);
-        chip.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
+        chip.setPadding(Screen.dp(type == null ? 14f : 10f), 0, Screen.dp(14f), 0);
+        if (type != null) {
+          LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Screen.dp(22f), Screen.dp(22f));
+          ip.rightMargin = Screen.dp(6f);
+          chip.addView(reactionIcon(c, tdlib, type, 18f), ip);
+        }
+        TextView label = text(context, 15f, Theme.getColor(ColorId.text), type == null);
+        label.setText(type == null ? Lang.getString(R.string.Tgx101ReactorsAll) + " " + totalCount : String.valueOf(reactions[i - 1].totalCount));
+        chip.addView(label);
+        chipLabels.add(label);
         Views.setClickable(chip);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(36f));
         cp.rightMargin = Screen.dp(8f);
@@ -150,7 +162,7 @@ final class Tgx101ReactorsSheet {
         final int index = i;
         chip.setOnClickListener(v -> {
           if (chip.isSelected()) return;
-          paintChips(chipViews, index);
+          paintChips(chipViews, chipLabels, index);
           rowsScroll.scrollTo(0, 0);
           load(c, tdlib, message, chipTypes.get(index), rows, "", h);
         });
@@ -168,7 +180,7 @@ final class Tgx101ReactorsSheet {
       if (start != null) {
         for (int i = 1; i < chipTypes.size(); i++) if (sameType(chipTypes.get(i), start)) first = i;
       }
-      paintChips(chipViews, first);
+      paintChips(chipViews, chipLabels, first);
       fill(c, tdlib, message, chipTypes.get(first), rows, firstPage, false, h); // the card opens with its rows
       if (first > 0) {
         final int scrollTo = first;
@@ -244,9 +256,7 @@ final class Tgx101ReactorsSheet {
     wp.rightMargin = Screen.dp(10f);
     row.addView(words, wp);
 
-    TextView emoji = text(context, 24f, Theme.getColor(ColorId.text), false);
-    emoji.setText(emojiOf(r.type));
-    row.addView(emoji);
+    row.addView(reactionIcon(c, tdlib, r.type, 24f), new LinearLayout.LayoutParams(Screen.dp(30f), Screen.dp(30f)));
 
     row.setOnClickListener(v -> {
       h[0].dismiss();
@@ -255,16 +265,54 @@ final class Tgx101ReactorsSheet {
     return row;
   }
 
-  private static void paintChips (List<TextView> chips, int selected) {
+  private static void paintChips (List<View> chips, List<TextView> labels, int selected) {
     for (int i = 0; i < chips.size(); i++) {
       boolean on = i == selected;
       GradientDrawable bg = new GradientDrawable();
       bg.setCornerRadius(Screen.dp(18f));
       bg.setColor(on ? Theme.getColor(ColorId.textLink) : Theme.backgroundColor()); // the card is the filling: an unpicked chip the ground's colour
       chips.get(i).setBackground(bg);
-      chips.get(i).setTextColor(on ? Theme.getColor(ColorId.filling) : Theme.getColor(ColorId.text));
       chips.get(i).setSelected(on);
+      labels.get(i).setTextColor(on ? Theme.getColor(ColorId.filling) : Theme.getColor(ColorId.text));
     }
+  }
+
+  /** the reaction itself: an emoji as text; a custom (premium) emoji as its own picture; a paid one ⭐ */
+  private static View reactionIcon (ViewController<?> c, Tdlib tdlib, TdApi.ReactionType type, float emojiSp) {
+    Context context = c.context();
+    if (!(type instanceof TdApi.ReactionTypeCustomEmoji)) {
+      TextView t = text(context, emojiSp, Theme.getColor(ColorId.text), false);
+      t.setText(emojiOf(type));
+      t.setGravity(Gravity.CENTER);
+      return t;
+    }
+    org.thunderdog.challegram.component.sticker.StickerSmallView v = new org.thunderdog.challegram.component.sticker.StickerSmallView(context, 0) {
+      @Override
+      public boolean onTouchEvent (android.view.MotionEvent e) {
+        return false; // only a picture: the chip / row takes the touch (no sticker preview)
+      }
+    };
+    v.init(tdlib);
+    v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      @Override
+      public void onViewAttachedToWindow (View view) {
+        v.attach();
+      }
+
+      @Override
+      public void onViewDetachedFromWindow (View view) {
+        v.detach();
+      }
+    });
+    // the custom emoji's own sticker at full size (a reaction's «center» sticker is drawn at half its size, for the
+    // flight over the screen); TDLib has it cached, so it comes at once
+    long id = ((TdApi.ReactionTypeCustomEmoji) type).customEmojiId;
+    tdlib.client().send(new TdApi.GetCustomEmojiStickers(new long[] {id}), result -> UI.post(() -> {
+      if (result.getConstructor() != TdApi.Stickers.CONSTRUCTOR || ((TdApi.Stickers) result).stickers.length == 0) return;
+      TdApi.Sticker sticker = ((TdApi.Stickers) result).stickers[0];
+      v.setSticker(new org.thunderdog.challegram.component.sticker.TGStickerObj(tdlib, sticker, null, sticker.fullType).setReactionType(type));
+    }));
+    return v;
   }
 
   /** a reaction as text: its emoji; a custom one ✨, a paid one ⭐ */
