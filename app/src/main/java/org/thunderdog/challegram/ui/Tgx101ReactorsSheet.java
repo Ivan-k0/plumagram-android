@@ -55,7 +55,33 @@ final class Tgx101ReactorsSheet {
 
   private static final int PAGE = 50;
 
+  /**
+   * (user 2026-11-29 «посмотри, как открывается, как переключается между реакциями — пока всё выглядит плохо»; recording
+   * 08:14: the card came up empty — the title and chips — and a moment later jumped up as the rows arrived; each chip gave
+   * the card its own height, the chips moved from under the finger): the first page is asked first and the card opens
+   * with it, whole; the rows' place has one height for every chip (all the reactions', up to six rows, then it scrolls)
+   */
   static void show (ViewController<?> c, TGMessage message, @Nullable TdApi.ReactionType start) {
+    TdApi.ReactionType first = null;
+    TdApi.MessageReaction[] kinds = message.getMessage().interactionInfo != null && message.getMessage().interactionInfo.reactions != null
+      ? message.getMessage().interactionInfo.reactions.reactions : new TdApi.MessageReaction[0];
+    if (start != null) for (TdApi.MessageReaction r : kinds) if (sameType(r.type, start)) first = r.type;
+    final TdApi.ReactionType firstType = first;
+    c.tdlib().client().send(new TdApi.GetMessageAddedReactions(message.getChatId(), message.getSmallestId(), firstType, "", PAGE), result -> UI.post(() -> {
+      if (c.isDestroyed()) return;
+      if (result.getConstructor() != TdApi.AddedReactions.CONSTRUCTOR) {
+        org.thunderdog.challegram.Tgx101Diag.mark("reactors: list not given — " + result);
+        UI.showError(result);
+        return;
+      }
+      open(c, message, firstType, (TdApi.AddedReactions) result);
+    }));
+  }
+
+  private static final float ROW_DP = 58f;
+  private static final int MAX_ROWS = 6;
+
+  private static void open (ViewController<?> c, TGMessage message, @Nullable TdApi.ReactionType start, TdApi.AddedReactions firstPage) {
     Context context = c.context();
     Tdlib tdlib = c.tdlib();
     TdApi.MessageReaction[] reactions = message.getMessage().interactionInfo != null && message.getMessage().interactionInfo.reactions != null
@@ -86,10 +112,16 @@ final class Tgx101ReactorsSheet {
       head.addView(close, new LinearLayout.LayoutParams(Screen.dp(44f), Screen.dp(44f)));
       body.addView(head);
 
-      // the rows, filled per chip
+      // the rows, filled per chip, in a place of one height for every chip
       LinearLayout rows = new LinearLayout(context);
       rows.setOrientation(LinearLayout.VERTICAL);
       rows.setPadding(0, Screen.dp(6f), 0, Screen.dp(4f));
+      android.widget.ScrollView rowsScroll = new android.widget.ScrollView(context);
+      rowsScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+      rowsScroll.setVerticalScrollBarEnabled(false);
+      rowsScroll.addView(rows, new android.widget.ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      int places = Math.max(1, Math.min(MAX_ROWS, Math.max(totalCount, firstPage.totalCount)));
+      final int rowsHeight = Screen.dp(ROW_DP) * places + Screen.dp(10f) + (totalCount > MAX_ROWS ? Screen.dp(ROW_DP) / 2 : 0); // a half row peeks: there is more
 
       // chips: «All N», then each reaction with its count
       HorizontalScrollView chipScroll = new HorizontalScrollView(context);
@@ -117,7 +149,9 @@ final class Tgx101ReactorsSheet {
         chipViews.add(chip);
         final int index = i;
         chip.setOnClickListener(v -> {
+          if (chip.isSelected()) return;
           paintChips(chipViews, index);
+          rowsScroll.scrollTo(0, 0);
           load(c, tdlib, message, chipTypes.get(index), rows, "", h);
         });
       }
@@ -128,14 +162,14 @@ final class Tgx101ReactorsSheet {
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Screen.dp(.5f)));
       lp.leftMargin = lp.rightMargin = Screen.dp(16f);
       body.addView(line, lp);
-      body.addView(rows);
+      body.addView(rowsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowsHeight));
 
       int first = 0;
       if (start != null) {
         for (int i = 1; i < chipTypes.size(); i++) if (sameType(chipTypes.get(i), start)) first = i;
       }
       paintChips(chipViews, first);
-      load(c, tdlib, message, chipTypes.get(first), rows, "", h);
+      fill(c, tdlib, message, chipTypes.get(first), rows, firstPage, false, h); // the card opens with its rows
       if (first > 0) {
         final int scrollTo = first;
         chipScroll.post(() -> chipScroll.smoothScrollTo(Math.max(0, chipViews.get(scrollTo).getLeft() - Screen.dp(16f)), 0));
@@ -143,30 +177,42 @@ final class Tgx101ReactorsSheet {
     });
   }
 
-  /** a page of who reacted (with {@code type}, or all); the first page replaces the rows */
+  /** a page of who reacted (with {@code type}, or all); the first page replaces the rows, fading from the old ones */
   private static void load (ViewController<?> c, Tdlib tdlib, TGMessage message, @Nullable TdApi.ReactionType type, LinearLayout rows, String offset, Tgx101Sheet.Handle[] h) {
     final Object token = new Object();
-    if (offset.isEmpty()) rows.setTag(token);
+    if (offset.isEmpty()) {
+      rows.setTag(token);
+      rows.animate().cancel();
+      rows.animate().alpha(0f).setDuration(90).start(); // the old ones go while the new are asked
+    }
     final Object current = rows.getTag();
     tdlib.client().send(new TdApi.GetMessageAddedReactions(message.getChatId(), message.getSmallestId(), type, offset, PAGE), result -> UI.post(() -> {
       if (rows.getTag() != current || c.isDestroyed()) return; // another chip was picked meanwhile
       if (result.getConstructor() != TdApi.AddedReactions.CONSTRUCTOR) {
         org.thunderdog.challegram.Tgx101Diag.mark("reactors: list not given — " + result);
+        rows.animate().alpha(1f).setDuration(120).start();
         return;
       }
-      TdApi.AddedReactions added = (TdApi.AddedReactions) result;
-      if (offset.isEmpty()) rows.removeAllViews();
-      else if (rows.getChildCount() > 0) rows.removeViewAt(rows.getChildCount() - 1); // «Show more»
-      for (TdApi.AddedReaction r : added.reactions) rows.addView(row(c, tdlib, r, h));
-      if (!added.nextOffset.isEmpty()) {
-        TextView more = text(c.context(), 15f, Theme.getColor(ColorId.textLink), false);
-        more.setText(Lang.getString(R.string.Tgx101ReactorsShowMore));
-        more.setGravity(Gravity.CENTER);
-        Views.setClickable(more);
-        more.setOnClickListener(v -> load(c, tdlib, message, type, rows, added.nextOffset, h));
-        rows.addView(more, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
-      }
+      fill(c, tdlib, message, type, rows, (TdApi.AddedReactions) result, !offset.isEmpty(), h);
     }));
+  }
+
+  private static void fill (ViewController<?> c, Tdlib tdlib, TGMessage message, @Nullable TdApi.ReactionType type, LinearLayout rows, TdApi.AddedReactions added, boolean append, Tgx101Sheet.Handle[] h) {
+    if (!append) rows.removeAllViews();
+    else if (rows.getChildCount() > 0) rows.removeViewAt(rows.getChildCount() - 1); // «Show more»
+    for (TdApi.AddedReaction r : added.reactions) rows.addView(row(c, tdlib, r, h));
+    if (!added.nextOffset.isEmpty()) {
+      TextView more = text(c.context(), 15f, Theme.getColor(ColorId.textLink), false);
+      more.setText(Lang.getString(R.string.Tgx101ReactorsShowMore));
+      more.setGravity(Gravity.CENTER);
+      Views.setClickable(more);
+      more.setOnClickListener(v -> load(c, tdlib, message, type, rows, added.nextOffset, h));
+      rows.addView(more, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
+    }
+    if (!append) {
+      rows.animate().cancel();
+      rows.animate().alpha(1f).setDuration(140).start();
+    }
   }
 
   private static View row (ViewController<?> c, Tdlib tdlib, TdApi.AddedReaction r, Tgx101Sheet.Handle[] h) {
@@ -217,6 +263,7 @@ final class Tgx101ReactorsSheet {
       bg.setColor(on ? Theme.getColor(ColorId.textLink) : Theme.backgroundColor()); // the card is the filling: an unpicked chip the ground's colour
       chips.get(i).setBackground(bg);
       chips.get(i).setTextColor(on ? Theme.getColor(ColorId.filling) : Theme.getColor(ColorId.text));
+      chips.get(i).setSelected(on);
     }
   }
 

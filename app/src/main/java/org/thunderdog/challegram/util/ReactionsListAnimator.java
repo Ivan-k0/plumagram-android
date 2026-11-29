@@ -326,6 +326,7 @@ public final class ReactionsListAnimator implements Iterable<ReactionsListAnimat
   }
 
   private int reactionsMaxWidth, timeWidth;
+  private String tgx101LastLine;
   private boolean forceExpand;
 
   public void setLayoutParams (int reactionsMaxWidth, int timeWidth, boolean forceExpand) {
@@ -407,14 +408,20 @@ public final class ReactionsListAnimator implements Iterable<ReactionsListAnimat
     final float timeHeightExpand;
     if ((lastLineWidth + timeWidth > reactionsMaxWidth) || forceExpand) {
       timeHeightExpand = 1f;
-      // TGx101 (user 2026-11-29: one reaction under a two-line text, the time still went under it with room to spare):
-      // why the time takes a line of its own
-      if (metadata.timeHeightExpand.get() != 1f) {
-        org.thunderdog.challegram.Tgx101Diag.mark("reactions row: time under it — last line " + lastLineWidth + " + time " + timeWidth + " vs max " + reactionsMaxWidth + (forceExpand ? ", forced" : ""));
-      }
     } else {
       timeHeightExpand = 0f;
       totalWidth = Math.max(totalWidth, lastLineWidth + timeWidth);
+    }
+
+    // TGx101 (user 2026-11-29: one reaction under a two-line text, the time still went under it with room to spare; the
+    // first try logged only the early measure made before the bubble's width was known — «max 0»): the decision made
+    // with the bubble's real numbers, once per change
+    if (reactionsMaxWidth > 1) {
+      String tgx101Line = "reactions row: time " + (timeHeightExpand > 0f ? "UNDER" : "on the row") + " — last line " + lastLineWidth + " + time " + timeWidth + " vs max " + reactionsMaxWidth + (forceExpand ? ", forced" : "");
+      if (!tgx101Line.equals(tgx101LastLine)) {
+        tgx101LastLine = tgx101Line;
+        org.thunderdog.challegram.Tgx101Diag.mark(tgx101Line);
+      }
     }
 
     if (animated) {
