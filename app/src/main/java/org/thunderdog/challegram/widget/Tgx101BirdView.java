@@ -266,14 +266,34 @@ public class Tgx101BirdView extends View {
 
   private boolean tgx101MadeRoom;
 
+  private boolean tgx101AwayForPlayer, tgx101AwayForKeyboard;
+
   /** (2026-11-13) the input field's player out: the bird fades away and takes no touches, then comes back */
   public void tgx101MakeRoom (boolean away) {
+    tgx101AwayForPlayer = away;
+    tgx101ApplyAway();
+  }
+
+  private void tgx101ApplyAway () {
+    boolean away = tgx101AwayForPlayer || tgx101AwayForKeyboard;
     if (tgx101MadeRoom == away) return;
     tgx101MadeRoom = away;
     if (away) closeRing(true);
     animate().cancel();
     animate().alpha(away ? 0f : 1f).setDuration(away ? 150 : 180).start();
   }
+
+  // (user 2026-11-29 «когда открыта клавиатура, птички быть не должно»): it fades away while the keyboard is up
+  private final android.view.ViewTreeObserver.OnGlobalLayoutListener tgx101KeyboardWatch = () -> {
+    androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
+    boolean keyboard = insets != null && insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
+    if (keyboard != tgx101AwayForKeyboard) {
+      tgx101AwayForKeyboard = keyboard;
+      org.thunderdog.challegram.Tgx101Diag.mark("bird: " + (keyboard ? "away — the keyboard is up" : "back — the keyboard went"));
+      tgx101ApplyAway();
+    }
+  };
+
 
   public boolean isActive () {
     return active && getVisibility() == VISIBLE;
@@ -842,12 +862,14 @@ public class Tgx101BirdView extends View {
   @Override
   protected void onAttachedToWindow () {
     super.onAttachedToWindow();
+    getViewTreeObserver().addOnGlobalLayoutListener(tgx101KeyboardWatch);
     for (Item item : items) if (item.avatar != null) item.avatar.attach();
   }
 
   @Override
   protected void onDetachedFromWindow () {
     super.onDetachedFromWindow();
+    getViewTreeObserver().removeOnGlobalLayoutListener(tgx101KeyboardWatch);
     for (Item item : items) if (item.avatar != null) item.avatar.detach();
   }
 

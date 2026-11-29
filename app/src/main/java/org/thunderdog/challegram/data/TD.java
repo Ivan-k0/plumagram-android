@@ -6766,6 +6766,8 @@ public class TD {
       int[] size = new int[2];
       int resolutionLimit = PhotoGenerationInfo.outgoingPhotoResolutionLimit();
       file.getOutputSize(size, resolutionLimit != 0 ? resolutionLimit : PhotoGenerationInfo.SIZE_LIMIT);
+      // (user 2026-11-29 «через галерею фото почему-то отправляются в SD качестве») what decided the quality
+      org.thunderdog.challegram.Tgx101Diag.mark("send photo: " + (resolutionLimit != 0 ? "HD " + resolutionLimit : "SD " + PhotoGenerationInfo.SIZE_LIMIT) + " → " + size[0] + "×" + size[1] + " (setting HD " + PhotoGenerationInfo.tgx101HdDefault() + ", chosen on the preview " + PhotoGenerationInfo.tgx101HdOverride + ", as file " + asFiles + ")");
 
       final int width = size[0];
       final int height = size[1];
