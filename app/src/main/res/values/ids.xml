@@ -1106,6 +1106,11 @@
   <item type="id" name="btn_tgx101MessageMenuBlockIcons" />
   <item type="id" name="btn_tgx101MenuOutlinedIcons" />
   <item type="id" name="btn_tgx101ViewerBar" />
+  <item type="id" name="btn_tgx101ImageSearch" />
+  <item type="id" name="btn_tgx101SearchGoogle" />
+  <item type="id" name="btn_tgx101SearchBing" />
+  <item type="id" name="btn_tgx101SearchOther" />
+  <item type="id" name="btn_tgx101CopyPhoto" />
   <item type="id" name="btn_tgx101MessageMenuHandLeft" />
   <item type="id" name="btn_tgx101MessageMenuHandRight" />
   <item type="id" name="btn_tgx101MessageMenuOrder" />

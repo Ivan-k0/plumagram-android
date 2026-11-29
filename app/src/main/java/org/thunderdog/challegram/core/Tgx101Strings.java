@@ -2102,6 +2102,10 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ReactorsShowMore, "Показать ещё");
     RU.put(R.string.Tgx101ReactorsClose, "Закрыть");
     RU.put(R.string.Tgx101ViewerSave, "Сохранить");
+    RU.put(R.string.Tgx101ImageSearch, "Найти в интернете…");
+    RU.put(R.string.Tgx101ImageSearchOther, "Другое приложение…");
+    RU.put(R.string.Tgx101CopyPhoto, "Копировать фото");
+    RU.put(R.string.Tgx101PhotoCopied, "Фото скопировано");
     RU.put(R.string.Tgx101ViewerEdit, "Изменить");
     RU.put(R.string.Tgx101ViewerHide, "Свернуть");
     RU.put(R.string.Tgx101ViewerActions, "Действия");

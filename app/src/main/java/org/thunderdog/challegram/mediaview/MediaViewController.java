@@ -2420,6 +2420,14 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       strings.append(R.string.SaveToGallery);
     }
 
+    // TGx101 (user 2026-11-29, as the reference's «⋮»): the photo itself to the clipboard, and a web search for it
+    if (tgx101PhotoFile(item) != null && mode != MODE_SECRET) {
+      ids.append(R.id.btn_tgx101CopyPhoto);
+      strings.append(R.string.Tgx101CopyPhoto);
+      ids.append(R.id.btn_tgx101ImageSearch);
+      strings.append(R.string.Tgx101ImageSearch);
+    }
+
     if (mode != MODE_SECRET && mode != MODE_GALLERY && item.canBeSaved() && item.canBeShared()) {
       ids.append(R.id.btn_share);
       strings.append(R.string.Share);
@@ -2462,6 +2470,33 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (!ids.isEmpty()) {
       showMore(ids.get(), strings.get(), 0, canRunFullscreen());
     }
+  }
+
+  /** the photo's file on the phone, loaded; null for a video, a GIF or a photo still loading */
+  @Nullable
+  private File tgx101PhotoFile (@Nullable MediaItem item) {
+    if (item == null || item.isVideo() || item.isGifType() || !item.isLoaded() || !item.canBeSaved()) return null;
+    org.thunderdog.challegram.loader.ImageFile image = item.getTargetImage();
+    String path = image != null ? image.getFilePath() : null;
+    if (StringUtils.isEmpty(path)) return null;
+    File file = new File(path);
+    return file.exists() ? file : null;
+  }
+
+  private void tgx101ShowSearchEngines () {
+    IntList ids = new IntList(3);
+    StringList strings = new StringList(3);
+    if (Tgx101ImageSearch.googlePackage(context) != null) {
+      ids.append(R.id.btn_tgx101SearchGoogle);
+      strings.append("Google Lens");
+    }
+    if (Tgx101ImageSearch.has(context, Tgx101ImageSearch.BING)) {
+      ids.append(R.id.btn_tgx101SearchBing);
+      strings.append("Bing");
+    }
+    ids.append(R.id.btn_tgx101SearchOther);
+    strings.append(R.string.Tgx101ImageSearchOther);
+    showMore(ids.get(), strings.get(), 0, canRunFullscreen());
   }
 
   private boolean tgx101CanChooseQuality () {
@@ -2589,6 +2624,16 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         if (tdlib.canCopyPostLink(item.getMessage())) {
           tdlib.getMessageLink(item.getMessage(), false, Td.messageThreadId(topicId) != 0, link -> UI.copyText(link.url, link.isPublic ? R.string.CopiedLink : R.string.CopiedLinkPrivate));
         }
+      }
+    } else if (id == R.id.btn_tgx101CopyPhoto) {
+      File file = tgx101PhotoFile(item);
+      if (file != null) Tgx101ImageSearch.copy(context, file);
+    } else if (id == R.id.btn_tgx101ImageSearch) {
+      tgx101ShowSearchEngines();
+    } else if (id == R.id.btn_tgx101SearchGoogle || id == R.id.btn_tgx101SearchBing || id == R.id.btn_tgx101SearchOther) {
+      File file = tgx101PhotoFile(item);
+      if (file != null) {
+        Tgx101ImageSearch.search(context, file, id == R.id.btn_tgx101SearchGoogle ? Tgx101ImageSearch.googlePackage(context) : id == R.id.btn_tgx101SearchBing ? Tgx101ImageSearch.BING : null);
       }
     } else if (id == R.id.btn_open) {
       if (item.getSourceVideo() != null) {

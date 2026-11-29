@@ -16910,6 +16910,27 @@ public class MessagesController extends ViewController<MessagesController.Argume
     searchMedia(null);
   }
 
+  // TGx101 (user 2026-11-29 10:46–10:47, photo: «при подобных выделениях шапка не должна перекрашиваться в белый, а оставаться
+  // в цвет шапки… только если включен режим „Закреп в цвет шапки“»): selecting keeps the chat header's colours
+  private boolean tgx101SelectInHeaderColor () {
+    return Settings.instance().tgx101PinnedHeader();
+  }
+
+  @Override
+  protected int getSelectHeaderColorId () {
+    return tgx101SelectInHeaderColor() ? super.getHeaderColorId() : super.getSelectHeaderColorId();
+  }
+
+  @Override
+  protected int getSelectTextColorId () {
+    return tgx101SelectInHeaderColor() ? ColorId.headerText : super.getSelectTextColorId();
+  }
+
+  @Override
+  protected int getSelectHeaderIconColorId () {
+    return tgx101SelectInHeaderColor() ? ColorId.headerIcon : super.getSelectHeaderIconColorId();
+  }
+
   @Override
   protected int getHeaderColorId () {
     if (previewSearchSender != null) {

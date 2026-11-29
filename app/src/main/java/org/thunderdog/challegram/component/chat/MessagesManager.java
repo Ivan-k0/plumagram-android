@@ -3241,6 +3241,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     int scrollOffsetInPixels = 0;
     boolean readFully = false;
     long topEndMessageId = 0;
+    long tgx101FollowId = 0, tgx101FollowChatId = 0;
 
     TGMessage message = adapter.getMessage(firstVisibleItemPosition);
 
@@ -3253,6 +3254,11 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         scrollMessageId = message.getBiggestId();
         scrollMessageOtherIds = message.getOtherMessageIds(scrollMessageId);
         scrollChatId = message.getChatId();
+        // (group 2026-11-29 15:24 «в супергруппах закреп не возвращается назад, когда вниз чата переходишь»): at the very
+        // bottom the place below is cleared (nothing to keep), and in supergroups a sponsored message stands there —
+        // the pinned row then never heard where the chat stood. It follows the message seen, the newest past an ad
+        tgx101FollowId = message.isSponsoredMessage() ? Long.MAX_VALUE : scrollMessageId;
+        tgx101FollowChatId = scrollMessageChatId;
         if (threadInfo != null) {
           readFully = scrollChatId == loader.getChatId() && threadInfo.getLastMessageId() == scrollMessageId;
         } else {
@@ -3318,7 +3324,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
       if (pinnedMessages != null && chatId == scrollMessageChatId) {
         pinnedMessages.ensureMessageAvailability(scrollMessageId);
-        controller.tgx101PinnedFollow(scrollMessageId);
+      }
+      if (pinnedMessages != null && tgx101FollowId != 0 && chatId == tgx101FollowChatId) {
+        controller.tgx101PinnedFollow(tgx101FollowId);
       }
     }
   }
