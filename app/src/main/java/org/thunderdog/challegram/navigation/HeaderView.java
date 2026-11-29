@@ -1111,6 +1111,9 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         if (cur instanceof org.thunderdog.challegram.ui.MessagesController && ((org.thunderdog.challegram.ui.MessagesController) cur).tgx101MenuPage(v.getId(), this)) {
           return; // the menu turned a page
         }
+        if (cur instanceof org.thunderdog.challegram.mediaview.MediaViewController && ((org.thunderdog.challegram.mediaview.MediaViewController) cur).tgx101MenuPage(v.getId(), this)) {
+          return; // (user 2026-11-29 «найти в интернете мигает») the search services come in the same menu
+        }
         ((PopupLayout) v.getParent().getParent()).hideWindow(true);
         ViewController<?> c = stack.getCurrent();
         if (c instanceof MoreDelegate) {

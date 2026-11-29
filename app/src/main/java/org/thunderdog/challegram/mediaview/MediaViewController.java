@@ -2468,8 +2468,36 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
 
     if (!ids.isEmpty()) {
+      tgx101MenuIds = ids.get().clone();
+      tgx101MenuTitles = strings.get().clone();
       showMore(ids.get(), strings.get(), 0, canRunFullscreen());
     }
+  }
+
+  private int[] tgx101MenuIds;
+  private String[] tgx101MenuTitles;
+
+  /** TGx101 (user 2026-11-29 video «найти в интернете мигает»: the menu closed, a narrow second one opened and «Другое
+   *  приложение…» ran along as a ticker): the services take the menu's rows in place, «Back» returns them */
+  public boolean tgx101MenuPage (int id, org.thunderdog.challegram.navigation.HeaderView header) {
+    if (id == R.id.btn_tgx101ImageSearch) {
+      if (Tgx101ImageSearch.googlePackage(context) == null && !Tgx101ImageSearch.has(context, Tgx101ImageSearch.BING)) return false; // only «another app»: no page
+      java.util.List<Integer> ids = new java.util.ArrayList<>();
+      java.util.List<String> titles = new java.util.ArrayList<>();
+      if (Tgx101ImageSearch.googlePackage(context) != null) { ids.add(R.id.btn_tgx101SearchGoogle); titles.add("Google Lens"); }
+      if (Tgx101ImageSearch.has(context, Tgx101ImageSearch.BING)) { ids.add(R.id.btn_tgx101SearchBing); titles.add("Bing"); }
+      ids.add(R.id.btn_tgx101SearchOther); titles.add(Lang.getString(R.string.Tgx101ImageSearchOther));
+      ids.add(R.id.btn_tgx101ChatMoreBack); titles.add(Lang.getString(R.string.Tgx101MenuBack));
+      int[] outIds = new int[ids.size()];
+      for (int i = 0; i < outIds.length; i++) outIds[i] = ids.get(i);
+      header.tgx101MorphMore(new Object[] {outIds, titles.toArray(new String[0]), new int[outIds.length]});
+      return true;
+    }
+    if (id == R.id.btn_tgx101ChatMoreBack && tgx101MenuIds != null) {
+      header.tgx101MorphMore(new Object[] {tgx101MenuIds, tgx101MenuTitles, new int[tgx101MenuIds.length]});
+      return true;
+    }
+    return false;
   }
 
   /** the photo's file on the phone, loaded; null for a video, a GIF or a photo still loading */
@@ -2484,6 +2512,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void tgx101ShowSearchEngines () {
+    if (Tgx101ImageSearch.googlePackage(context) == null && !Tgx101ImageSearch.has(context, Tgx101ImageSearch.BING)) {
+      File file = tgx101PhotoFile(stack.getCurrent());
+      if (file != null) Tgx101ImageSearch.search(context, file, null); // nothing to choose from: straight to the apps
+      return;
+    }
     IntList ids = new IntList(3);
     StringList strings = new StringList(3);
     if (Tgx101ImageSearch.googlePackage(context) != null) {
