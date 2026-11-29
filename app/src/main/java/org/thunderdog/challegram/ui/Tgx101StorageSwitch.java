@@ -51,6 +51,10 @@ public final class Tgx101StorageSwitch extends View {
     int usualGap ();
     /** the list under the button: a swipe that starts on the button goes on there */
     @Nullable View passTarget ();
+    /** (user 2026-11-29 «когда выбираю в недавних — плавающая кнопка появляться не должна»): the screen hides it for now */
+    default boolean hideForNow () {
+      return false;
+    }
   }
 
   private final ViewController<?> controller;
@@ -166,9 +170,9 @@ public final class Tgx101StorageSwitch extends View {
   public void updateVisibility () {
     if (keyboardShown && !imeReallyVisible()) keyboardShown = false; // no keyboard on screen after all
     Tgx101SavedStore s = store();
-    boolean show = s.storageOn && s.switchButton && !keyboardShown;
+    boolean show = s.storageOn && s.switchButton && !keyboardShown && !host.hideForNow();
     if (show == shown) return;
-    org.thunderdog.challegram.Tgx101Diag.mark("storage switch: " + (show ? "shown" : "hidden") + " (" + (where == IN_CHAT ? "chat" : "storage") + ", storage " + s.storageOn + ", button " + s.switchButton + ", keyboard " + keyboardShown + ")");
+    org.thunderdog.challegram.Tgx101Diag.mark("storage switch: " + (show ? "shown" : "hidden") + " (" + (where == IN_CHAT ? "chat" : "storage") + ", storage " + s.storageOn + ", button " + s.switchButton + ", keyboard " + keyboardShown + ", hidden by the screen " + host.hideForNow() + ")");
     shown = show;
     if (show) {
       if (getVisibility() != VISIBLE || getAlpha() < 1f) {

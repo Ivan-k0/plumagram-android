@@ -682,6 +682,11 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
       public View passTarget () {
         return scroll;
       }
+
+      @Override
+      public boolean hideForNow () {
+        return !selected.isEmpty(); // a selection: its actions take the bottom
+      }
     });
     storageSwitch.setVisibility(View.GONE);
     content.addView(storageSwitch, Tgx101StorageSwitch.params(content));
@@ -2202,6 +2207,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
 
   private void updateSelection () {
     boolean on = !selected.isEmpty();
+    if (storageSwitch != null) storageSwitch.updateVisibility();
     for (RecentRow r : recentRows) {
       r.holder.bind(this, r.message, selected.contains(r.message.id), on);
       r.swipe.setSwipeEnabled(false);

@@ -15,13 +15,10 @@ package org.thunderdog.challegram.ui;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -46,7 +43,7 @@ import java.util.List;
  * a held microphone for a voice note, the clip for media. What is sent goes into Saved and at once into that folder /
  * gets that tag. The capsule (or the docked panel with the classic field) looks as on the home screen.
  */
-final class Tgx101NoteBar extends LinearLayout {
+final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challegram.widget.EmojiLayout.Listener, org.thunderdog.challegram.component.chat.EmojiToneHelper.Delegate {
   interface Host {
     /** the messages are in Saved with their real ids */
     void onSaved (List<TdApi.Message> saved);
@@ -57,7 +54,11 @@ final class Tgx101NoteBar extends LinearLayout {
   private final long folderId;
   private final String tag;
   private final Host host;
-  private final EditText field;
+  private final org.thunderdog.challegram.component.chat.InputView field;
+  private final ImageView emojiButton;
+  private org.thunderdog.challegram.widget.KeyboardFrameLayout keyboardFrame;
+  private ViewGroup outerView, rootView;
+  private boolean emojiShown, emojiWasKeyboard;
   private final ImageView send;
   private final boolean docked;
 
@@ -93,17 +94,58 @@ final class Tgx101NoteBar extends LinearLayout {
     setPadding(Screen.dp(2f), Screen.dp(2f), Screen.dp(2f), Screen.dp(2f));
     setClickable(true); // taps on the bar don't reach the list under it
 
-    ImageView attach = new ImageView(context);
-    attach.setImageResource(R.drawable.deproko_baseline_attach_26);
-    attach.setColorFilter(Theme.iconColor());
-    attach.setScaleType(ImageView.ScaleType.CENTER);
-    attach.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));
-    Views.setClickable(attach);
-    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(attach, Screen.dp(22f), controller);
-    attach.setOnClickListener(v -> openAttach());
-    addView(attach, new LayoutParams(Screen.dp(44f), Screen.dp(48f)));
+    // (user 2026-11-29 «почему скрепка слева? должна быть как у оригинала»): as the home screen's field — the smiley on the
+    // left (the chat's emoji, stickers and GIFs), the clip and the microphone on the right
+    emojiButton = new ImageView(context);
+    emojiButton.setImageResource(R.drawable.deproko_baseline_insert_emoticon_26);
+    emojiButton.setColorFilter(Theme.iconColor());
+    emojiButton.setScaleType(ImageView.ScaleType.CENTER);
+    emojiButton.setContentDescription(Lang.getString(R.string.Tgx101SavedEmoji));
+    Views.setClickable(emojiButton);
+    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(emojiButton, Screen.dp(22f), controller);
+    emojiButton.setOnClickListener(v -> {
+      if (emojiShown) closeEmoji(true);
+      else openEmoji();
+    });
+    addView(emojiButton, new LayoutParams(Screen.dp(44f), Screen.dp(48f)));
 
-    field = new EditText(context);
+    field = new org.thunderdog.challegram.component.chat.InputView(context, tdlib, controller);
+    field.setInputListener(new org.thunderdog.challegram.component.chat.InputView.InputListener() {
+      @Override
+      public void onInputChanged (org.thunderdog.challegram.component.chat.InputView v, String input) {
+        if (keyboardFrame != null) keyboardFrame.contentView.emojiLayout.onTextChanged(input);
+        updateSendIcon();
+      }
+
+      @Override
+      public boolean canSearchInline (org.thunderdog.challegram.component.chat.InputView v) {
+        return false;
+      }
+
+      @Override
+      public TdApi.Chat provideInlineSearchChat (org.thunderdog.challegram.component.chat.InputView v) {
+        return null;
+      }
+
+      @Override
+      public long provideInlineSearchChatId (org.thunderdog.challegram.component.chat.InputView v) {
+        return 0;
+      }
+
+      @Override
+      public long provideInlineSearchChatUserId (org.thunderdog.challegram.component.chat.InputView v) {
+        return 0;
+      }
+
+      @Override
+      public void showInlineResults (org.thunderdog.challegram.component.chat.InputView v, java.util.ArrayList<org.thunderdog.challegram.data.InlineResult<?>> items, boolean isContent) { }
+
+      @Override
+      public void addInlineResults (org.thunderdog.challegram.component.chat.InputView v, java.util.ArrayList<org.thunderdog.challegram.data.InlineResult<?>> items) { }
+    });
+    field.setOnClickListener(v -> {
+      if (emojiShown) closeEmoji(true);
+    });
     field.setHint(Lang.getString(R.string.Tgx101SavedNoteHint));
     field.setHintTextColor(Theme.textDecentColor());
     field.setTextColor(Theme.textAccentColor());
@@ -117,19 +159,18 @@ final class Tgx101NoteBar extends LinearLayout {
     field.setPadding(Screen.dp(4f), Screen.dp(12f), Screen.dp(4f), Screen.dp(12f));
     field.setMinHeight(Screen.dp(48f));
     field.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-    field.addTextChangedListener(new TextWatcher() {
-      @Override
-      public void beforeTextChanged (CharSequence s, int start, int count, int after) { }
-
-      @Override
-      public void onTextChanged (CharSequence s, int start, int before, int count) { }
-
-      @Override
-      public void afterTextChanged (Editable s) {
-        updateSendIcon();
-      }
-    });
     addView(field, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    ImageView attach = new ImageView(context);
+    attach.setImageResource(R.drawable.deproko_baseline_attach_26);
+    attach.setColorFilter(Theme.iconColor());
+    attach.setScaleType(ImageView.ScaleType.CENTER);
+    attach.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));
+    Views.setClickable(attach);
+    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(attach, Screen.dp(22f), controller);
+    attach.setOnClickListener(v -> openAttach());
+    addView(attach, new LayoutParams(Screen.dp(44f), Screen.dp(48f)));
+
 
     send = new ImageView(context);
     send.setImageResource(R.drawable.baseline_mic_24);
@@ -169,7 +210,105 @@ final class Tgx101NoteBar extends LinearLayout {
   }
 
   void hideKeyboard () {
+    closeEmoji(false);
     org.thunderdog.challegram.tool.Keyboard.hide(field);
+  }
+
+  /** the screen's column (the emoji panel goes under the content, as the keyboard) and its root (tone popups) */
+  void setKeyboardHost (ViewGroup outer, ViewGroup root) {
+    this.outerView = outer;
+    this.rootView = root;
+  }
+
+  /** the system keyboard took the panel's place */
+  void onKeyboardStateChanged (boolean visible) {
+    if (visible && emojiShown) closeEmoji(false);
+    if (keyboardFrame != null) keyboardFrame.onKeyboardStateChanged(visible);
+  }
+
+  boolean emojiShown () {
+    return emojiShown;
+  }
+
+  void destroy () {
+    field.performDestroy();
+  }
+
+  // Emoji panel: the chat's own (as on the home screen)
+
+  private void openEmoji () {
+    if (emojiShown || outerView == null) return;
+    if (keyboardFrame == null) {
+      keyboardFrame = new org.thunderdog.challegram.widget.KeyboardFrameLayout(getContext());
+      keyboardFrame.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      keyboardFrame.setParentView(outerView, rootView, rootView);
+      keyboardFrame.contentView.emojiLayout.initWithMediasEnabled(controller, true, this, controller, false);
+      keyboardFrame.contentView.emojiLayout.setLayoutParams(me.vkryl.android.widget.FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      outerView.addView(keyboardFrame);
+    }
+    keyboardFrame.setVisible(true);
+    emojiWasKeyboard = controller.getKeyboardState();
+    emojiShown = true;
+    emojiButton.setImageResource(R.drawable.baseline_keyboard_24);
+    if (emojiWasKeyboard) keyboardFrame.hideKeyboard(field);
+  }
+
+  private void closeEmoji (boolean showKeyboard) {
+    if (!emojiShown) return;
+    emojiShown = false;
+    if (keyboardFrame != null) {
+      keyboardFrame.setVisible(false);
+      if (showKeyboard) keyboardFrame.showKeyboard(field);
+    }
+    emojiButton.setImageResource(R.drawable.deproko_baseline_insert_emoticon_26);
+  }
+
+  @Override
+  public void onEnterEmoji (String emoji) {
+    field.onEmojiSelected(emoji);
+  }
+
+  @Override
+  public void onEnterCustomEmoji (org.thunderdog.challegram.component.sticker.TGStickerObj sticker) {
+    field.onCustomEmojiSelected(sticker);
+  }
+
+  @Override
+  public void onDeleteEmoji () {
+    if (field.length() > 0) field.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL));
+  }
+
+  @Override
+  public boolean isEmojiInputEmpty () {
+    return field.getText().length() == 0;
+  }
+
+  @Override
+  public boolean onSendSticker (@androidx.annotation.Nullable View view, org.thunderdog.challegram.component.sticker.TGStickerObj sticker, TdApi.MessageSendOptions sendOptions) {
+    if (sticker == null || sticker.getSticker() == null) return false;
+    Tgx101SavedActions.sendToSaved(controller, new TdApi.InputMessageSticker(new TdApi.InputSticker(new TdApi.InputFileId(sticker.getSticker().sticker.id), null, 0, 0), sticker.getAllEmoji()), null, this::file);
+    return true;
+  }
+
+  @Override
+  public boolean onSendGIF (@androidx.annotation.Nullable View view, TdApi.Animation animation) {
+    Tgx101SavedActions.sendToSaved(controller, new TdApi.InputMessageAnimation(new TdApi.InputAnimation(new TdApi.InputFileId(animation.animation.id), null, null, animation.duration, animation.width, animation.height), null, false, false), null, this::file);
+    return true;
+  }
+
+  @Override
+  public long getOutputChatId () {
+    return tdlib.selfChatId();
+  }
+
+  @Override
+  public int[] displayBaseViewWithAnchor (org.thunderdog.challegram.component.chat.EmojiToneHelper context, View anchorView, View viewToDisplay, int viewWidth, int viewHeight, int horizontalMargin, int horizontalOffset, int verticalOffset) {
+    return org.thunderdog.challegram.component.chat.EmojiToneHelper.defaultDisplay(context, anchorView, viewToDisplay, viewWidth, viewHeight, horizontalMargin, horizontalOffset, verticalOffset, rootView, outerView, keyboardFrame);
+  }
+
+  @Override
+  public void removeView (org.thunderdog.challegram.component.chat.EmojiToneHelper context, View displayedView) {
+    rootView.removeView(displayedView);
   }
 
   private String where () {
@@ -189,11 +328,11 @@ final class Tgx101NoteBar extends LinearLayout {
   }
 
   private void saveNote () {
-    String text = field.getText() != null ? field.getText().toString() : "";
-    if (text.trim().isEmpty()) return;
+    TdApi.FormattedText text = field.getOutputText(true); // with its formatting and custom emoji
+    if (text == null || text.text == null || text.text.trim().isEmpty()) return;
     field.setText("");
     showCheck();
-    Tgx101SavedActions.sendNote(controller, new TdApi.FormattedText(text, new TdApi.TextEntity[0]), null, this::file);
+    Tgx101SavedActions.sendNote(controller, text, null, this::file);
   }
 
   /** the media go through the Saved feed's attachment menu (it lives on the chat screen); what is saved there meanwhile

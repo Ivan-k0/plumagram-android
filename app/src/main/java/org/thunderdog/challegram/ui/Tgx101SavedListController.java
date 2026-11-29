@@ -61,7 +61,7 @@ import java.util.Set;
  * (list, tiles by month, link cards), six sorts in both directions — both kept per screen — and selecting several
  * with actions at the bottom (to folder, tag, remind, forward, delete).
  */
-public class Tgx101SavedListController extends ViewController<Void> {
+public class Tgx101SavedListController extends ViewController<Void> implements org.thunderdog.challegram.component.chat.EmojiToneHelper.Delegate {
 
   static final int MODE_KIND = 0, MODE_INBOX = 1, MODE_FOLDER = 2, MODE_TAG = 3, MODE_SEARCH = 4, MODE_REACTION = 5;
   static final int VIEW_LIST = 0, VIEW_GRID = 1, VIEW_CARDS = 2;
@@ -530,6 +530,13 @@ public class Tgx101SavedListController extends ViewController<Void> {
       // (user 2026-11-28 19:50, 23:07): a field at the bottom — what is sent from it goes into this folder / gets this tag
       noteBar = new Tgx101NoteBar(context, this, mode == MODE_FOLDER ? folderId : 0, mode == MODE_TAG ? tag : null, saved -> reloadSoon());
       root.addView(noteBar, noteBar.params());
+      // the field's emoji panel opens under the screen, as the keyboard: the screen sits in a column with room for it
+      outerRoot = new FrameLayout(context);
+      LinearLayout outer = new LinearLayout(context);
+      outer.setOrientation(LinearLayout.VERTICAL);
+      outerRoot.addView(outer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      outer.addView(root, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+      noteBar.setKeyboardHost(outer, outerRoot);
       // the end of the list stays reachable above the field, whatever its height (it grows with the text)
       noteBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
         int bottom = Math.max(Screen.dp(96f), b - t + Screen.dp(24f));
@@ -549,7 +556,7 @@ public class Tgx101SavedListController extends ViewController<Void> {
     } else {
       load();
     }
-    return root;
+    return outerRoot != null ? outerRoot : root;
   }
 
   /**
@@ -1708,6 +1715,30 @@ public class Tgx101SavedListController extends ViewController<Void> {
 
   private Tgx101SelectionPanel selectionPanel;
   private @Nullable Tgx101NoteBar noteBar;
+  private @Nullable FrameLayout outerRoot;
+
+  @Override
+  public int[] displayBaseViewWithAnchor (org.thunderdog.challegram.component.chat.EmojiToneHelper context, View anchorView, View viewToDisplay, int viewWidth, int viewHeight, int horizontalMargin, int horizontalOffset, int verticalOffset) {
+    return noteBar != null ? noteBar.displayBaseViewWithAnchor(context, anchorView, viewToDisplay, viewWidth, viewHeight, horizontalMargin, horizontalOffset, verticalOffset) : new int[2];
+  }
+
+  @Override
+  public void removeView (org.thunderdog.challegram.component.chat.EmojiToneHelper context, View displayedView) {
+    if (noteBar != null) noteBar.removeView(context, displayedView);
+  }
+
+  @Override
+  public boolean onKeyboardStateChanged (boolean visible) {
+    boolean result = super.onKeyboardStateChanged(visible);
+    if (noteBar != null) noteBar.onKeyboardStateChanged(visible);
+    return result;
+  }
+
+  @Override
+  public void destroy () {
+    super.destroy();
+    if (noteBar != null) noteBar.destroy();
+  }
 
   /** approved mockup «Панель действий при выделении», 3: the count and «All» on top, reactions, capsules */
   private void buildSelectionBar (Context context, FrameLayout root) {
@@ -1907,6 +1938,15 @@ public class Tgx101SavedListController extends ViewController<Void> {
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    // the folder's / tag's field: the keyboard first, then its emoji panel, then the screen
+    if (noteBar != null && getKeyboardState()) {
+      if (commit) noteBar.hideKeyboard();
+      return true;
+    }
+    if (noteBar != null && noteBar.emojiShown()) {
+      if (commit) noteBar.hideKeyboard();
+      return true;
+    }
     // (user 2026-10-16 «жест назад должен всегда сначала закрывать клавиатуру») — the keyboard first, then the screen
     if (searchField != null && getKeyboardState()) {
       if (commit) {
