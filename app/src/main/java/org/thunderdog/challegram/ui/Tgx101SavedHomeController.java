@@ -2207,7 +2207,6 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
 
   private void updateSelection () {
     boolean on = !selected.isEmpty();
-    if (storageSwitch != null) storageSwitch.updateVisibility();
     for (RecentRow r : recentRows) {
       r.holder.bind(this, r.message, selected.contains(r.message.id), on);
       r.swipe.setSwipeEnabled(false);
@@ -2235,10 +2234,12 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
       if (selectionTop.getTranslationY() == 0f) selectionTop.setTranslationY(-Screen.dp(64f));
       selectionTop.setAlpha(Math.min(selectionTop.getAlpha(), .2f));
       selectionTop.animate().translationY(0f).alpha(1f).setDuration(260).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE).withEndAction(null).start();
-      noteBar.setVisibility(View.GONE);
-      noteBar.setAlpha(1f);
+      // the field fades under the panel coming over it (no frame without either)
+      noteBar.animate().alpha(0f).setDuration(200).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE).withEndAction(() -> {
+        if (!selected.isEmpty()) noteBar.setVisibility(View.INVISIBLE);
+      }).start();
       selectionPanel.setVisibility(View.VISIBLE);
-      if (selectionPanel.getTranslationY() == 0f) selectionPanel.setTranslationY(Screen.dp(80f));
+      if (selectionPanel.getTranslationY() == 0f) selectionPanel.setTranslationY(selectionPanel.getHeight() > 0 ? selectionPanel.getHeight() : Screen.dp(120f));
       selectionPanel.setAlpha(Math.min(selectionPanel.getAlpha(), .2f));
       selectionPanel.animate().translationY(0f).alpha(1f).setDuration(260).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE).withEndAction(null).start();
     } else if (!on && shown && selectionTop.getTag() == null) {
@@ -2250,14 +2251,18 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
         selectionTop.setAlpha(1f);
         if (!selected.isEmpty()) updateSelection(); // chosen again while leaving
       }).start();
+      // the panel slides down off the field, which comes back under it at the same time
+      noteBar.animate().cancel();
+      noteBar.setVisibility(View.VISIBLE);
+      noteBar.animate().alpha(1f).setDuration(260).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE).withEndAction(null).start();
       selectionPanel.animate().translationY(selectionPanel.getHeight()).alpha(0f).setDuration(260).setInterpolator(out).withEndAction(() -> {
+        if (!selected.isEmpty()) return; // chosen again while leaving: the top bar's end brings it back
         selectionPanel.setVisibility(View.GONE);
         selectionPanel.setAlpha(1f);
-        noteBar.setAlpha(0f);
-        noteBar.setVisibility(View.VISIBLE);
-        noteBar.animate().alpha(1f).setDuration(180).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE).start();
       }).start();
     }
+    // the floating button last: the field is back in its place by now, the button stands where it will stay
+    if (storageSwitch != null) storageSwitch.updateVisibility();
   }
 
   private void clearSelection () {
@@ -2318,7 +2323,13 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     });
     selectionPanel.setPadding(0, Screen.dp(10f), 0, Screen.dp(12f)); // in place of the note field: no system bar under it
     selectionPanel.setVisibility(View.GONE);
-    outer.addView(selectionPanel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    // (user 2026-11-29 «меня не устраивает, как уезжает нижнее меню; плавающая кнопка появляется два раза после снятия
+    // выделения»; recording 02:37: under the column the panel resized the whole screen as it came and went — the list
+    // was cut, a dark band stood for a frame, the floating button was placed for the smaller screen and then jumped): it
+    // lies over the screen's bottom, as the note field does, and slides over it; the screen keeps its size
+    FrameLayout content = (FrameLayout) outer.getChildAt(0);
+    content.addView(selectionPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+    if (android.os.Build.VERSION.SDK_INT >= 21) selectionPanel.setElevation(Screen.dp(6f)); // over the field and the button
   }
 
   @Override
