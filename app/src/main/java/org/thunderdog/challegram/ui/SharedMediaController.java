@@ -155,6 +155,21 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
 
     spanCount = tgx101SpanCount(Screen.currentWidth(), Screen.currentHeight());
     tgx101AttachPinch(recyclerView);
+    if (tgx101MediaTab()) {
+      tgx101Overlay = new Tgx101MediaGridOverlay(recyclerView, tgx101OverlayHost());
+      recyclerView.tgx101SetOwnScrollbar(true);
+      recyclerView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+        @Override
+        public void onScrollStateChanged (@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView rv, int newState) {
+          if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) tgx101RememberPlace();
+        }
+
+        @Override
+        public void onScrolled (@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView rv, int dx, int dy) {
+          tgx101CheckArrow();
+        }
+      });
+    }
     decoration = new GridSpacingItemDecoration(spanCount, Screen.dp(3f), false, true, true);
     decoration.setNeedDraw(true, ListItem.TYPE_SMALL_MEDIA);
     decoration.setDrawColorId(ColorId.filling);
@@ -185,7 +200,7 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
   // bigger previews (down to 2 columns), pinch for more (up to 5); the choice is remembered. The setting is the columns
   // on a ~360 dp wide phone, wider screens (landscape, tablets) get proportionally more. Above the grid of the «Media»
   // tab — «All / Photos / Videos», a Telegram search by type (nothing extra is loaded).
-  private static final float TGX101_FILTER_HEIGHT = 46f;
+  private static final float TGX101_FILTER_HEIGHT = Tgx101MediaGridOverlay.BAND_HEIGHT;
   private boolean tgx101MediaTabKnown, tgx101MediaTab;
 
   /** The profile keeps the list's first ~header under its tab strip (it hid the first month header): the row is that
@@ -216,22 +231,102 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
   }
 
   private void tgx101ApplyColumns (int columns) {
+    tgx101ApplyColumns(columns, -1f, -1f, 1f);
+  }
+
+  /**
+   * TGx101 (user 2026-11-29 «Плохая анимация щипка расширения карточек»): the column count changes under the fingers the
+   * iOS «Photos» way — the media under the pinch point stays under it (its row is laid out at the same height), the old
+   * grid's picture is scaled from that point to the new cells' size and fades out over the new grid at its own size
+   * (it used to grow from a shrunk list — empty edges, video 2026-11-29 09:27); no grey half-transparent jump any more
+   */
+  private void tgx101ApplyColumns (int columns, float focusX, float focusY, float feedback) {
     Settings.instance().setTgx101MediaColumns(columns);
     if (recyclerView == null) return;
     int newSpanCount = tgx101SpanCount(recyclerView.getMeasuredWidth(), recyclerView.getMeasuredHeight());
-    if (newSpanCount != spanCount) {
-      spanCount = newSpanCount;
-      decoration.setSpanCount(spanCount);
-      ((GridLayoutManager) recyclerView.getLayoutManager()).setSpanCount(spanCount);
-      recyclerView.invalidateItemDecorations();
-      // the grid re-lays out under the fingers: a short fade instead of a hard jump
-      recyclerView.setAlpha(.55f);
-      recyclerView.animate().alpha(1f).setDuration(180).start();
-      recyclerView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-      org.thunderdog.challegram.Tgx101Diag.mark("media grid: " + columns + " columns (" + spanCount + " on this screen)");
+    if (newSpanCount == spanCount) return;
+    final int oldSpanCount = spanCount;
+    GridLayoutManager manager = (GridLayoutManager) recyclerView.getLayoutManager();
+    // the anchor: the media under the fingers, and where in it they are
+    int anchor = -1;
+    float anchorFraction = 0f;
+    boolean headerArea = manager.findFirstVisibleItemPosition() == 0;
+    if (focusX >= 0f && !headerArea) {
+      View child = recyclerView.findChildViewUnder(focusX, focusY);
+      if (child != null && child.getHeight() > 0) {
+        int position = recyclerView.getChildAdapterPosition(child);
+        if (position != androidx.recyclerview.widget.RecyclerView.NO_POSITION && adapter.getItems().get(position).getViewType() == ListItem.TYPE_SMALL_MEDIA) {
+          anchor = position;
+          anchorFraction = Math.max(0f, Math.min(1f, (focusY - child.getTop()) / child.getHeight()));
+        }
+      }
     }
-    int filterIndex = adapter != null ? adapter.indexOfViewByType(ListItem.TYPE_CUSTOM_SINGLE) : -1;
-    if (filterIndex != -1) adapter.notifyItemChanged(filterIndex);
+    android.graphics.Bitmap picture = null;
+    if (tgx101Overlay != null && focusX >= 0f) {
+      picture = tgx101TakePicture();
+    }
+    spanCount = newSpanCount;
+    decoration.setSpanCount(spanCount);
+    manager.setSpanCount(spanCount);
+    recyclerView.invalidateItemDecorations();
+    if (anchor != -1) {
+      int cell = recyclerView.getMeasuredWidth() / spanCount;
+      manager.scrollToPositionWithOffset(anchor, Math.round(focusY - anchorFraction * cell));
+    }
+    recyclerView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    if (picture != null) {
+      float pivotX = recyclerView.getPivotX(), pivotY = recyclerView.getPivotY();
+      // the new grid starts at the old cells' size (and the pinch's current stretch), the picture keeps the new cells' size
+      // the picture starts at the size it was seen at and goes to the new cells' size; the new grid stays at 1
+      tgx101Overlay.startPinchSnapshot(picture, feedback, feedback * oldSpanCount / (float) newSpanCount, pivotX, pivotY, TGX101_PINCH_STEP_MS);
+    }
+    if (tgx101Overlay != null) recyclerView.invalidate();
+    org.thunderdog.challegram.Tgx101Diag.mark("media grid: " + columns + " columns (" + spanCount + " on this screen), anchor " + anchor + (headerArea ? " (top of the profile)" : ""));
+  }
+
+  private static final long TGX101_PINCH_STEP_MS = 250;
+  private Tgx101MediaGridOverlay tgx101Overlay;
+  private float tgx101PinchFeedback = 1f;
+  private android.animation.ValueAnimator tgx101FeedbackAnimator;
+
+  private void tgx101ApplyListScale () {
+    if (recyclerView == null) return;
+    float scale = tgx101PinchFeedback;
+    recyclerView.setScaleX(scale);
+    recyclerView.setScaleY(scale);
+  }
+
+  private void tgx101AnimateFeedback (float to) {
+    if (tgx101FeedbackAnimator != null) tgx101FeedbackAnimator.cancel();
+    tgx101FeedbackAnimator = android.animation.ValueAnimator.ofFloat(tgx101PinchFeedback, to);
+    tgx101FeedbackAnimator.setDuration(200);
+    tgx101FeedbackAnimator.setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR);
+    tgx101FeedbackAnimator.addUpdateListener(a -> {
+      tgx101PinchFeedback = (float) a.getAnimatedValue();
+      tgx101ApplyListScale();
+    });
+    tgx101FeedbackAnimator.start();
+  }
+
+  /** The grid as it looks now, at half the size (a quarter of the memory; it's only seen while it fades) */
+  private android.graphics.Bitmap tgx101TakePicture () {
+    int width = recyclerView.getMeasuredWidth(), height = recyclerView.getMeasuredHeight();
+    if (width <= 0 || height <= 0) return null;
+    try {
+      android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(Math.max(1, width / 2), Math.max(1, height / 2), android.graphics.Bitmap.Config.ARGB_8888);
+      android.graphics.Canvas c = new android.graphics.Canvas(bitmap);
+      c.scale(bitmap.getWidth() / (float) width, bitmap.getHeight() / (float) height);
+      tgx101Overlay.setSkipDraw(true);
+      try {
+        recyclerView.draw(c);
+      } finally {
+        tgx101Overlay.setSkipDraw(false);
+      }
+      return bitmap;
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("media grid: no picture for the pinch (" + t.getClass().getSimpleName() + ")");
+      return null;
+    }
   }
 
   private void tgx101AttachPinch (MediaRecyclerView list) {
@@ -243,6 +338,7 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
         accumulated = 1f;
         list.stopScroll();
         if (list.getParent() != null) list.getParent().requestDisallowInterceptTouchEvent(true);
+        if (tgx101FeedbackAnimator != null) tgx101FeedbackAnimator.cancel();
         list.setPivotX(d.getFocusX());
         list.setPivotY(d.getFocusY());
         return true;
@@ -251,23 +347,25 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
       @Override
       public boolean onScale (android.view.ScaleGestureDetector d) {
         accumulated *= d.getScaleFactor();
-        float feedback = Math.max(.88f, Math.min(1.12f, accumulated));
-        list.setScaleX(feedback);
-        list.setScaleY(feedback);
+        float feedback = Math.max(1f, Math.min(1.12f, accumulated)); // never smaller: a shrunk list showed empty edges (video 2026-11-29 09:27)
+        tgx101PinchFeedback = feedback;
+        tgx101ApplyListScale();
         int columns = Settings.instance().tgx101MediaColumns();
         if (accumulated > 1.22f && columns > Settings.TGX101_MEDIA_COLUMNS_MIN) {
-          tgx101ApplyColumns(columns - 1);
           accumulated = 1f;
+          tgx101PinchFeedback = 1f;
+          tgx101ApplyColumns(columns - 1, list.getPivotX(), list.getPivotY(), feedback);
         } else if (accumulated < .82f && columns < Settings.TGX101_MEDIA_COLUMNS_MAX) {
-          tgx101ApplyColumns(columns + 1);
           accumulated = 1f;
+          tgx101PinchFeedback = 1f;
+          tgx101ApplyColumns(columns + 1, list.getPivotX(), list.getPivotY(), feedback);
         }
         return true;
       }
 
       @Override
       public void onScaleEnd (android.view.ScaleGestureDetector d) {
-        list.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+        tgx101AnimateFeedback(1f);
       }
     });
     list.addOnItemTouchListener(new androidx.recyclerview.widget.RecyclerView.OnItemTouchListener() {
@@ -304,70 +402,16 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
 
   @Override
   protected SettingHolder tgx101InitCustom (android.view.ViewGroup parent) {
-    android.widget.LinearLayout row = new android.widget.LinearLayout(parent.getContext());
-    row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-    row.setPadding(Screen.dp(12f), tgx101FilterHiddenPart(), Screen.dp(12f), 0);
+    // TGx101 (user 2026-11-29 «переделай под сегмент»): the row only keeps the room — the segment, the columns and the
+    // calendar are drawn over it by Tgx101MediaGridOverlay (the same picture floats under the tabs when the row is gone)
+    View row = new View(parent.getContext());
     row.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, tgx101FilterRowHeight()));
-    int[] labels = {R.string.Tgx101MediaAll, R.string.Tgx101MediaPhotos, R.string.Tgx101MediaVideos};
-    for (int i = 0; i < labels.length; i++) {
-      final int mode = i;
-      android.widget.TextView chip = new android.widget.TextView(parent.getContext());
-      chip.setText(Lang.getString(labels[i]));
-      chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-      chip.setGravity(android.view.Gravity.CENTER);
-      chip.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
-      android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(30f));
-      if (i > 0) lp.leftMargin = Screen.dp(6f);
-      chip.setLayoutParams(lp);
-      chip.setOnClickListener(v -> tgx101SetFilterMode(mode));
-      row.addView(chip);
-    }
-    android.view.View space = new android.view.View(parent.getContext());
-    space.setLayoutParams(new android.widget.LinearLayout.LayoutParams(0, 1, 1f));
-    row.addView(space);
-    android.widget.TextView columns = new android.widget.TextView(parent.getContext());
-    columns.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-    columns.setLayoutParams(new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-    columns.setTag("columns");
-    row.addView(columns);
-    // TGx101 (mockup «Поиск-по-дате», part 4): the calendar of this filter's media, right of the filter
-    android.widget.ImageView calendar = new android.widget.ImageView(parent.getContext());
-    calendar.setTag("calendar");
-    calendar.setImageResource(R.drawable.baseline_date_range_24);
-    calendar.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-    android.widget.LinearLayout.LayoutParams cp = new android.widget.LinearLayout.LayoutParams(Screen.dp(38f), Screen.dp(38f));
-    cp.leftMargin = Screen.dp(6f);
-    calendar.setLayoutParams(cp);
-    calendar.setOnClickListener(v -> tgx101OpenCalendar());
-    row.addView(calendar);
     return new SettingHolder(row);
   }
 
   @Override
   protected void tgx101SetCustom (ListItem item, SettingHolder holder) {
-    android.widget.LinearLayout row = (android.widget.LinearLayout) holder.itemView;
-    row.setBackgroundColor(org.thunderdog.challegram.theme.Theme.fillingColor());
-    int mode = tgx101FilterMode();
-    int accent = org.thunderdog.challegram.theme.Theme.getColor(ColorId.circleButtonRegular);
-    int text = org.thunderdog.challegram.theme.Theme.getColor(ColorId.text);
-    for (int i = 0; i < 3; i++) {
-      android.widget.TextView chip = (android.widget.TextView) row.getChildAt(i);
-      android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-      bg.setCornerRadius(Screen.dp(15f));
-      bg.setColor(i == mode ? accent : me.vkryl.core.ColorUtils.alphaColor(.07f, text));
-      chip.setBackground(bg);
-      chip.setTextColor(i == mode ? 0xffffffff : text);
-    }
-    android.widget.TextView columns = row.findViewWithTag("columns");
-    columns.setTextColor(org.thunderdog.challegram.theme.Theme.getColor(ColorId.textLight));
-    columns.setText("▦ " + spanCount);
-    android.widget.ImageView calendar = row.findViewWithTag("calendar");
-    calendar.setColorFilter(org.thunderdog.challegram.theme.Theme.getColor(ColorId.icon));
-    android.graphics.drawable.GradientDrawable cbg = new android.graphics.drawable.GradientDrawable();
-    cbg.setCornerRadius(Screen.dp(12f));
-    cbg.setColor(me.vkryl.core.ColorUtils.alphaColor(.07f, text));
-    calendar.setBackground(cbg);
+    holder.itemView.setBackgroundColor(org.thunderdog.challegram.theme.Theme.fillingColor());
   }
 
   private void tgx101OpenCalendar () {
@@ -393,6 +437,188 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
     }
     org.thunderdog.challegram.Tgx101Diag.mark("media filter: " + mode);
     tgx101Reload();
+    if (tgx101Overlay != null) tgx101Overlay.onFilterChanged();
+  }
+
+  private Tgx101MediaGridOverlay.Host tgx101OverlayHost () {
+    return new Tgx101MediaGridOverlay.Host() {
+      @Override
+      public int filterMode () {
+        return tgx101FilterMode();
+      }
+
+      @Override
+      public void setFilterMode (int mode) {
+        tgx101SetFilterMode(mode);
+      }
+
+      @Override
+      public int columns () {
+        return spanCount;
+      }
+
+      @Override
+      public void openCalendar () {
+        tgx101OpenCalendar();
+      }
+
+      @Override
+      public int itemsBound () {
+        return tgx101ItemsBound();
+      }
+
+      @Override
+      public String monthAt (int position) {
+        List<ListItem> items = adapter != null ? adapter.getItems() : null;
+        if (items == null || position < 0) return null;
+        for (int i = position; i < items.size() && i < position + 64; i++) {
+          Object data = items.get(i).getData();
+          if (data instanceof MediaItem) {
+            return Lang.tgx101MonthYear(((MediaItem) data).getSourceDate());
+          }
+        }
+        return null;
+      }
+
+      @Override
+      public int stripBottom () {
+        return parent != null ? parent.tgx101StripBottom() : 0;
+      }
+
+      @Override
+      public void nextColumns () {
+        int columns = Settings.instance().tgx101MediaColumns();
+        int next = columns >= Settings.TGX101_MEDIA_COLUMNS_MAX ? Settings.TGX101_MEDIA_COLUMNS_MIN : columns + 1;
+        if (recyclerView != null) {
+          recyclerView.setPivotX(recyclerView.getMeasuredWidth() / 2f);
+          recyclerView.setPivotY(recyclerView.getMeasuredHeight() / 2f);
+        }
+        org.thunderdog.challegram.Tgx101Diag.mark("media grid: the columns pill, " + columns + " → " + next);
+        tgx101ApplyColumns(next, recyclerView != null ? recyclerView.getPivotX() : -1f, recyclerView != null ? recyclerView.getPivotY() : -1f, 1f);
+      }
+
+      @Override
+      public void onArrowClick () {
+        tgx101GoToKeptPlace();
+      }
+
+      @Override
+      public void afterThumbScroll () {
+        tgx101SyncParentScroll();
+      }
+    };
+  }
+
+  // TGx101 (user 2026-11-29 «При случайном выходе свайпом вправо-назад в чат позиция в галерее должна сохраняться…»,
+  // then «оно не должно сохранять место. Профиль должен открываться как положено, но появляется стрелка, что ведёт на
+  // место, где был в последний раз. Пусть стрелка хранит в памяти долго»): the place in «Media» — the filter and the media
+  // at the top — is kept for every chat in the settings (no time limit); the profile opens as usual and, while «Media» is
+  // at its top, a round arrow leads to that place
+  static final class Tgx101Place {
+    int mode;
+    long messageId;
+    int date, offset;
+  }
+
+  private Tgx101Place tgx101Kept;
+  private boolean tgx101KeptLoaded;
+
+  private String tgx101PlaceKey () {
+    return "tgx101_media_place_" + tdlib.id() + "_" + chatId;
+  }
+
+  @Nullable
+  private Tgx101Place tgx101KeptPlace () {
+    if (!tgx101KeptLoaded && chatId != 0) {
+      tgx101KeptLoaded = true;
+      String value = Settings.instance().pmc().getString(tgx101PlaceKey(), null);
+      if (value != null) {
+        try {
+          String[] parts = value.split(",");
+          Tgx101Place place = new Tgx101Place();
+          place.mode = Integer.parseInt(parts[0]);
+          place.messageId = Long.parseLong(parts[1]);
+          place.date = Integer.parseInt(parts[2]);
+          place.offset = Integer.parseInt(parts[3]);
+          tgx101Kept = place;
+        } catch (Throwable ignored) { }
+      }
+    }
+    return tgx101Kept;
+  }
+
+  /** Called when the list stops and when the profile closes: a place away from the top replaces the kept one */
+  private void tgx101RememberPlace () {
+    if (recyclerView == null || adapter == null || !tgx101MediaTab() || chatId == 0 || tgx101GoingToPlace) return;
+    GridLayoutManager manager = (GridLayoutManager) recyclerView.getLayoutManager();
+    int first = manager.findFirstVisibleItemPosition();
+    if (first == androidx.recyclerview.widget.RecyclerView.NO_POSITION || first == 0) return; // the top keeps the old place
+    int bound = tgx101ItemsBound() + Screen.dp(Tgx101MediaGridOverlay.BAND_HEIGHT);
+    List<ListItem> items = adapter.getItems();
+    for (int i = 0; i < recyclerView.getChildCount(); i++) {
+      View child = recyclerView.getChildAt(i);
+      int position = recyclerView.getChildAdapterPosition(child);
+      if (position < 0 || position >= items.size() || child.getBottom() <= bound) continue;
+      Object data = items.get(position).getData();
+      if (data instanceof MediaItem) {
+        MediaItem item = (MediaItem) data;
+        Tgx101Place place = new Tgx101Place();
+        place.mode = tgx101FilterMode();
+        place.messageId = item.getSourceMessageId();
+        place.date = item.getSourceDate();
+        place.offset = child.getTop() - tgx101ItemsBound();
+        Tgx101Place old = tgx101KeptPlace();
+        if (old == null || old.messageId != place.messageId || old.mode != place.mode || old.offset != place.offset) {
+          tgx101Kept = place;
+          Settings.instance().pmc().putString(tgx101PlaceKey(), place.mode + "," + place.messageId + "," + place.date + "," + place.offset);
+          org.thunderdog.challegram.Tgx101Diag.mark("media place: kept (filter " + place.mode + ", message " + place.messageId + " at " + place.offset + " px)");
+        }
+        break;
+      }
+    }
+  }
+
+  /** Called by the profile when it closes */
+  void tgx101CommitPlace (boolean isCurrentTab) {
+    tgx101RememberPlace();
+  }
+
+  boolean tgx101IsMediaTab () {
+    return tgx101MediaTab();
+  }
+
+  /** The arrow is there while the list is at its top and a place is kept */
+  private void tgx101CheckArrow () {
+    if (tgx101Overlay == null || recyclerView == null) return;
+    int first = ((GridLayoutManager) recyclerView.getLayoutManager()).findFirstVisibleItemPosition();
+    boolean visible = !tgx101GoingToPlace && first == 0 && tgx101KeptPlace() != null && data != null && !data.isEmpty();
+    if (visible != tgx101ArrowShown) {
+      tgx101ArrowShown = visible;
+      tgx101Overlay.setArrowVisible(visible);
+      if (visible) org.thunderdog.challegram.Tgx101Diag.mark("media place: the arrow is shown");
+    }
+  }
+
+  private boolean tgx101ArrowShown, tgx101GoingToPlace;
+
+  private void tgx101GoToKeptPlace () {
+    Tgx101Place place = tgx101KeptPlace();
+    if (place == null) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("media place: the arrow → filter " + place.mode + ", message " + place.messageId);
+    tgx101GoingToPlace = true;
+    tgx101ArrowShown = false;
+    if (place.mode != tgx101FilterMode()) {
+      tgx101SetFilterMode(place.mode);
+    }
+    tgx101ScrollToMessage(place.messageId, place.date, place.offset);
+  }
+
+  @Override
+  protected void tgx101OnScrolledToTarget (boolean exact) {
+    if (tgx101GoingToPlace) {
+      tgx101GoingToPlace = false;
+      org.thunderdog.challegram.Tgx101Diag.mark("media place: reached (" + (exact ? "the same media" : "by its date") + ")");
+    }
   }
 
   private static int calculateSpanCount (int width, int height) {

@@ -2280,6 +2280,11 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   public void destroy () {
     super.destroy();
     unsubscribeFromUpdates();
+    // TGx101 (user 2026-11-29): «Media» remembers its place for the arrow
+    ViewController<?> currentTab = findCurrentCachedController();
+    for (SharedBaseController<?> c : controllers) {
+      if (c instanceof SharedMediaController) ((SharedMediaController) c).tgx101CommitPlace(c == currentTab);
+    }
     pagerAdapter.performDestroy();
     Views.destroyRecyclerView(baseRecyclerView);
   }
@@ -6478,6 +6483,32 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     pagerAdapter.notifyItemInserted(controllers.size() - 1);
     topCellView.getTopView().addItem(newItem(c));
     pagerAdapter.notifyDataSetChanged();
+  }
+
+  /** TGx101 (user 2026-11-29 «плашка должна прилипать к шапке»): the bottom of the tabs strip as it stands now, in the
+   *  coordinates of the pages' lists (they fill the same content view) */
+  public int tgx101StripBottom () {
+    if (topWrap == null) return getItemsBound() - Screen.dp(6f);
+    return Math.round(topWrap.getTranslationY()) + getTopViewTopPadding() + getPagerTopViewHeight();
+  }
+
+  /** The header goes up as far as it goes (the tabs stick to the top), as a finger scrolling the content does */
+  public void tgx101CollapseHeader () {
+    if (baseRecyclerView == null) return;
+    checkBaseScrollY(maxItemsScrollY());
+  }
+
+  /** The content list was moved not by a finger (the scroll thumb, the «up» arrow, the kept place): the header follows */
+  public void tgx101SyncBaseToContent (SharedBaseController<?> controller, RecyclerView recyclerView) {
+    if (baseRecyclerView == null || currentPositionOffset != 0f || findCurrentCachedController() != controller) return;
+    int i = ((LinearLayoutManager) recyclerView.getLayoutManager()).findFirstVisibleItemPosition();
+    int contentMaxTop = contentTop();
+    if (i == 0) {
+      View view = recyclerView.getLayoutManager().findViewByPosition(0);
+      checkBaseScrollY(view != null ? contentMaxTop - view.getTop() : 0);
+    } else {
+      checkBaseScrollY(contentMaxTop);
+    }
   }
 
   private void removeControllerTab (SharedBaseController<?> c) {

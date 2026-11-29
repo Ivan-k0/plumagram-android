@@ -2155,6 +2155,11 @@ public class Lang {
     return systemDate(timeMs, STYLE_LONG, "d MMMM yyyy");
   }
 
+  /** TGx101: «Ноябрь 2026» for the «Media» scroll thumb */
+  public static String tgx101MonthYear (int unixTime) {
+    return monthYearFull(unixTime, TimeUnit.SECONDS);
+  }
+
   private static String monthYearFull (long unixTime, TimeUnit unit) {
     long timeMs = unit.toMillis(unixTime);
     return StringUtils.ucfirst(systemDateWithoutDay(timeMs, STYLE_LONG, "LLLL yyyy"), dateFormatLocale());

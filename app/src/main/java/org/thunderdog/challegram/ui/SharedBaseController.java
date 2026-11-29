@@ -598,8 +598,43 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
 
   public final void tgx101ScrollToDate (int dayEnd) {
     tgx101TargetDate = dayEnd;
+    tgx101TargetMessageId = 0;
+    tgx101TargetOffset = -1;
     org.thunderdog.challegram.Tgx101Diag.mark("media calendar: go to " + dayEnd);
     tgx101CheckTargetDate();
+  }
+
+  // TGx101 (user 2026-11-29, the place in «Media» kept after an accidental «back»): the same, but to a certain media
+  // (found by its date first, then by its id) and at a certain height under the tabs
+  private long tgx101TargetMessageId;
+  private int tgx101TargetOffset = -1;
+
+  protected final void tgx101ScrollToMessage (long messageId, int date, int offset) {
+    tgx101TargetDate = date + 1;
+    tgx101TargetMessageId = messageId;
+    tgx101TargetOffset = offset;
+    tgx101CheckTargetDate();
+  }
+
+  protected void tgx101OnScrolledToTarget (boolean exact) { }
+
+  /** The visible top of the list, under the profile's tabs */
+  protected final int tgx101ItemsBound () {
+    return parent != null ? parent.getItemsBound() : 0;
+  }
+
+  protected final void tgx101ScrollToTop () {
+    if (recyclerView == null) return;
+    recyclerView.stopScroll();
+    ((LinearLayoutManager) recyclerView.getLayoutManager()).scrollToPositionWithOffset(0, parent != null ? -parent.maxItemsScrollYOffset() : 0);
+    tgx101SyncParentScroll();
+  }
+
+  /** The list was moved not by a finger: the profile's header follows it as it does for a finger */
+  protected final void tgx101SyncParentScroll () {
+    if (parent != null && recyclerView != null) {
+      parent.tgx101SyncBaseToContent(this, recyclerView);
+    }
   }
 
   private void tgx101CheckTargetDate () {
@@ -622,10 +657,28 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
       if (list == null || list.isEmpty()) { tgx101TargetDate = -1; return; }
       found = list.get(list.size() - 1); // older than everything there is — the oldest one
     }
+    boolean exact = false;
+    if (tgx101TargetMessageId != 0 && list != null) {
+      for (T item : list) {
+        if (item.getSourceMessageId() == tgx101TargetMessageId) { found = item; exact = true; break; }
+      }
+    }
+    int targetOffset = tgx101TargetOffset;
+    boolean toMessage = tgx101TargetMessageId != 0;
     tgx101TargetDate = -1;
+    tgx101TargetMessageId = 0;
+    tgx101TargetOffset = -1;
     int i = adapter.indexOfViewByLongId(found.getSourceMessageId());
     if (i != -1) {
-      ((LinearLayoutManager) recyclerView.getLayoutManager()).scrollToPositionWithOffset(i, recyclerView.getMeasuredHeight() / 4);
+      if (toMessage && parent != null) {
+        parent.tgx101CollapseHeader(); // or the profile puts the list back to its top
+      }
+      int offset = targetOffset >= 0 || toMessage ? tgx101ItemsBound() + Math.max(-Screen.dp(200f), targetOffset) : recyclerView.getMeasuredHeight() / 4;
+      ((LinearLayoutManager) recyclerView.getLayoutManager()).scrollToPositionWithOffset(i, offset);
+      if (toMessage) {
+        recyclerView.post(this::tgx101SyncParentScroll);
+        tgx101OnScrolledToTarget(exact);
+      }
     }
   }
 

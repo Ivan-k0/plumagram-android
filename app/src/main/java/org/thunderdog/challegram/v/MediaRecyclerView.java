@@ -79,9 +79,19 @@ public class MediaRecyclerView extends RecyclerView {
     });
   }
 
-  private boolean scrollbarsVisible;
+  private boolean scrollbarsVisible, tgx101OwnScrollbar;
+
+  /** TGx101 (user 2026-11-29 «Нет в ползунке даты»): «Media» draws its own draggable thumb with the month */
+  public void tgx101SetOwnScrollbar (boolean own) {
+    this.tgx101OwnScrollbar = own;
+    if (own) {
+      scrollbarsVisible = false;
+      setVerticalScrollBarEnabled(false);
+    }
+  }
 
   private void setScrollbarsVisible (boolean visible) {
+    if (tgx101OwnScrollbar) return;
     if (this.scrollbarsVisible != visible) {
       this.scrollbarsVisible = visible;
       setVerticalScrollBarEnabled(visible);
