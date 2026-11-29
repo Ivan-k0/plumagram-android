@@ -1269,11 +1269,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
           }
         }
       }
-      if (needShareSettings()) {
-        if (items == null)
-          items = new ArrayList<>();
-        items.add(new HapticMenuHelper.MenuItem(R.id.btn_settings, Lang.getString(R.string.MoreForwardOptions), R.drawable.baseline_more_horiz_24).bindTutorialFlag(Settings.TUTORIAL_FORWARD_COPY));
-      }
+      // TGx101 (user 2026-11-29, screenshots: «Дополнительно…» opened a card with only «Send without sound» — the row above
+      // it): gone. «No name», «No captions» and the bell are the chips over the send button already
       return items;
     }, (view, parentView, item) -> {
       if (selectedChats == null || selectedChats.size() == 0)
