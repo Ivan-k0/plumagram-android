@@ -718,6 +718,12 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
               if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                 LinearLayoutManager manager = (LinearLayoutManager) recyclerView.getLayoutManager();
                 int firstVisiblePosition = manager.findFirstVisibleItemPosition();
+                // (group 2026-11-29 17:15, someone's video: a short list jumped by the archive's height and back) what the
+                // list does with the archive when it comes to rest — for the test build's journal
+                if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+                  View firstView = manager.findViewByPosition(firstVisiblePosition);
+                  org.thunderdog.challegram.Tgx101Diag.mark("archive: list rests — first " + firstVisiblePosition + (firstView != null ? " top " + (int) Screen.px(manager.getDecoratedTop(firstView)) + " dp" : "") + ", folded " + archiveCollapsed + ", items " + adapter.getItemCount() + ", range " + (int) Screen.px(recyclerView.computeVerticalScrollRange()) + " of " + (int) Screen.px(recyclerView.getHeight()) + " dp, offset " + (int) Screen.px(recyclerView.computeVerticalScrollOffset()) + " dp");
+                }
                 if (firstVisiblePosition == 0) {
                   setArchiveCollapsed(false);
                   View view = manager.findViewByPosition(firstVisiblePosition);
@@ -1195,6 +1201,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
 
   private void setArchiveCollapsed (boolean collapsed) {
     if (this.archiveCollapsed != collapsed) {
+      org.thunderdog.challegram.Tgx101Diag.mark("archive: " + (collapsed ? "folds" : "unfolds") + (chatsView != null ? " (scroll state " + chatScrollState + ", pulling " + tgx101Pulling + ")" : ""));
       if (chatsView == null) {
         this.archiveCollapsed = collapsed;
       } else {

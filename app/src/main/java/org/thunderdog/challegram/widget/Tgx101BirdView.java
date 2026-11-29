@@ -368,6 +368,18 @@ public class Tgx101BirdView extends View {
     return right ? getWidth() - off : off;
   }
 
+  // (group 2026-11-29 17:15, someone's video: «пока интерфейс подпрыгивает, птичка неактивна — нажатия не воспринимаются»)
+  // a finger down near the bird that it doesn't take: why — for the test build's journal
+  private void tgx101LogMissedDown (MotionEvent e) {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return;
+    float x = e.getX(), y = e.getY();
+    double distance = Math.hypot(x - restCx(right), y - tabCy());
+    if (distance > Screen.dp(BUTTON * 1.5f)) return;
+    String why = tgx101MadeRoom ? "made room" : !active ? "not active" : getVisibility() != VISIBLE ? "hidden" : ringOpen ? "ring open" : !hitsTab(x, y) ? "beside the tab" : null;
+    if (why == null) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("bird: finger down not taken — " + why + ", " + Math.round(distance / Screen.dp(1f)) + " dp from the tab centre (tab y " + Math.round(tabCy() / Screen.dp(1f)) + ", drawn y " + Math.round(lastDrawnCy / Screen.dp(1f)) + " dp), alpha " + getAlpha());
+  }
+
   private boolean hitsTab (float x, float y) {
     return Math.hypot(x - restCx(right), y - tabCy()) <= Screen.dp(BUTTON / 2f + 4f);
   }
@@ -377,6 +389,7 @@ public class Tgx101BirdView extends View {
   @SuppressLint("ClickableViewAccessibility")
   @Override
   public boolean onTouchEvent (MotionEvent e) {
+    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) tgx101LogMissedDown(e);
     if (tgx101MadeRoom) return false;
     if (!isActive()) return false;
     if (readGeneration != placeGeneration && !moving) readPlace();
