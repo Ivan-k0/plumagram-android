@@ -1148,15 +1148,16 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
             tgx101StopPullBack();
             tgx101SetShift(rv, 0f);
           }
+          // (user 2026-11-29 «во время выделения свайп вниз работать не должен»): no archive pull while chats are selected
           if (hideArchive && archiveCollapsed && adapter != null && adapter.hasArchive() && chatScrollState == RecyclerView.SCROLL_STATE_IDLE
-            && android.os.SystemClock.uptimeMillis() - tgx101ListRestAt > 250) {
+            && android.os.SystemClock.uptimeMillis() - tgx101ListRestAt > 250 && getSelectedChatCount() == 0) {
             if (tgx101ListAtTop(rv)) {
               tgx101PullTracking = true;
               tgx101PullDownX = e.getX();
               tgx101PullDownY = e.getY();
             }
           }
-          if (!tgx101PullTracking && hideArchive && archiveCollapsed && adapter != null && adapter.hasArchive()) {
+          if (!tgx101PullTracking && hideArchive && archiveCollapsed && adapter != null && adapter.hasArchive() && getSelectedChatCount() == 0) {
             LinearLayoutManager m = (LinearLayoutManager) rv.getLayoutManager();
             int first = m != null ? m.findFirstVisibleItemPosition() : -1;
             View v = first >= 0 ? m.findViewByPosition(first) : null;
