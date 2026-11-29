@@ -8037,9 +8037,18 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
           // iPhone-style bottom, caption open: the text runs on under the buttons (no clip at the bottom padding) but not
           // up into the shade's soft top — there it fades out
+          // (lint for Android 4, 2026-11-30) getClipToPadding() is API 21 — the caption keeps the value itself
+          private boolean tgx101Clip = true;
+
+          @Override
+          public void setClipToPadding (boolean clip) {
+            tgx101Clip = clip;
+            super.setClipToPadding(clip);
+          }
+
           @Override
           protected void dispatchDraw (Canvas c) {
-            if (tgx101Bar != null && !getClipToPadding()) {
+            if (tgx101Bar != null && !tgx101Clip) {
               int save = c.save();
               c.clipRect(0, getScrollY() + getPaddingTop(), getWidth(), getScrollY() + getHeight());
               super.dispatchDraw(c);
@@ -8057,7 +8066,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
           @Override
           protected float getBottomFadingEdgeStrength () {
-            return tgx101Bar != null && !getClipToPadding() ? 0f : super.getBottomFadingEdgeStrength();
+            return tgx101Bar != null && !tgx101Clip ? 0f : super.getBottomFadingEdgeStrength();
           }
 
           @Override
