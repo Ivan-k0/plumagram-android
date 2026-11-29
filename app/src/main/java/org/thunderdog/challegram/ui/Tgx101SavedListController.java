@@ -2128,7 +2128,10 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
         thumb.setImageResource(kindIcon(kind));
         thumb.setColorFilter(color);
       }
-      if (selected) {
+      if (!selected && selecting) {
+        // (user 2026-11-29 «снятие мигает дважды»): while selecting a tap only lights or unlights — no grey press on top
+        itemView.setBackground(null);
+      } else if (selected) {
         // (user 2026-11-29 screenshot «выделение никак не отображается»): .12 over the row's card was the Storage's own ground
         // colour — the lit row couldn't be told; .22 as the lit band in «Recent»
         itemView.setBackground(Tgx101SavedHomeController.card(litFill(), 12f));

@@ -2210,6 +2210,10 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     for (RecentRow r : recentRows) {
       r.holder.bind(this, r.message, selected.contains(r.message.id), on);
       r.swipe.setSwipeEnabled(false);
+      // (user 2026-11-29 «снятие мигает дважды»): the tap's grey press, under the lit band, was left fading after the band
+      // went — the press goes at once with it
+      r.holder.itemView.setPressed(false);
+      r.holder.itemView.jumpDrawablesToCurrentState();
     }
     paintRecentSelection();
     if (on) selectionTitle.setText(Lang.getString(R.string.Tgx101SavedSelected, selected.size())); // leaving, it keeps its count
@@ -2584,7 +2588,21 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
 
     @Override
     public boolean onInterceptTouchEvent (MotionEvent e) {
+      // (user 2026-11-29 «снятие часто срабатывает только со второго нажатия»; journal 02:51: of 7 deselections 3 took a
+      // second tap): a long press held still lifted its finger while the drag-select was on — the lift was taken here and
+      // never reached onTouchEvent, so the drag stayed on and ate the next tap whole. The lift ends it here, as in the lists
+      if (dragging && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
+        endDrag();
+        return false;
+      }
+      if (dragging && e.getActionMasked() == MotionEvent.ACTION_DOWN) endDrag(); // a stale one, whatever left it
       return dragging || super.onInterceptTouchEvent(e);
+    }
+
+    private void endDrag () {
+      dragging = false;
+      removeCallbacks(scroller);
+      getParent().requestDisallowInterceptTouchEvent(false);
     }
 
     @Override
@@ -2598,9 +2616,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
           return true;
         case MotionEvent.ACTION_UP:
         case MotionEvent.ACTION_CANCEL:
-          dragging = false;
-          removeCallbacks(scroller);
-          getParent().requestDisallowInterceptTouchEvent(false);
+          endDrag();
           return true;
       }
       return true;
