@@ -1741,6 +1741,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
       @Override
       public void onScrolled (@NonNull RecyclerView recyclerView, int dx, int dy) {
+        tgx101HandOffBaseFling(recyclerView, dy);
         if (oneShot || (oneShot = (touchingMode == TOUCH_MODE_BASE_RECYCLER && baseScrollState != RecyclerView.SCROLL_STATE_SETTLING))) {
           checkContentScrollY(findCurrentCachedController()); // FIXME actually, need to fix it in a better way
         }
@@ -6203,6 +6204,47 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     this.ignoreAnyPagerScrollEventsBecauseOfMovements = ignore;
   }
 
+  // TGx101 (user 2026-11-30 video «торможение, когда вложения подстраиваются»): a fling over the profile's top stopped dead
+  // where the header folded and the media began — the rest of its speed was lost, the grid didn't go on; and a fling up
+  // the grid stopped at its top instead of opening the header. The speed left now carries over, both ways
+  private long tgx101LastBaseAt, tgx101LastPagerAt;
+  private float tgx101BaseSpeed, tgx101PagerSpeed; // px/s, down the content is positive
+
+  private static float tgx101Speed (float was, long lastAt, int dy) {
+    long now = android.os.SystemClock.uptimeMillis();
+    long dt = Math.max(1, now - lastAt);
+    float v = dt > 100 ? 0f : dy * 1000f / dt;
+    return was == 0f ? v : was * .5f + v * .5f;
+  }
+
+  private void tgx101HandOffBaseFling (RecyclerView base, int dy) {
+    if (dy == 0) return;
+    tgx101BaseSpeed = tgx101Speed(tgx101BaseSpeed, tgx101LastBaseAt, dy);
+    tgx101LastBaseAt = android.os.SystemClock.uptimeMillis();
+    if (baseScrollState != RecyclerView.SCROLL_STATE_SETTLING || dy <= 0 || base.canScrollVertically(1)) return;
+    ViewController<?> c = findCurrentCachedController();
+    if (c == null || !(c.getValue() instanceof RecyclerView)) return;
+    int v = Math.round(tgx101BaseSpeed);
+    if (v < Screen.dp(300f)) return;
+    base.stopScroll();
+    ((RecyclerView) c.getValue()).fling(0, v);
+    tgx101BaseSpeed = 0f;
+    org.thunderdog.challegram.Tgx101Diag.mark("profile: the fling goes on into the media, " + Math.round(v / Screen.density()) + " dp/s");
+  }
+
+  private void tgx101HandOffPagerFling (RecyclerView pager, int dy) {
+    if (dy == 0) return;
+    tgx101PagerSpeed = tgx101Speed(tgx101PagerSpeed, tgx101LastPagerAt, dy);
+    tgx101LastPagerAt = android.os.SystemClock.uptimeMillis();
+    if (dy >= 0 || pager.getScrollState() != RecyclerView.SCROLL_STATE_SETTLING || pager.canScrollVertically(-1) || !baseRecyclerView.canScrollVertically(-1)) return;
+    int v = Math.round(tgx101PagerSpeed);
+    if (v > -Screen.dp(300f)) return;
+    pager.stopScroll();
+    baseRecyclerView.fling(0, v);
+    tgx101PagerSpeed = 0f;
+    org.thunderdog.challegram.Tgx101Diag.mark("profile: the fling goes on up into the header, " + Math.round(-v / Screen.density()) + " dp/s");
+  }
+
   public void addOnScrollListener (RecyclerView recyclerView) {
     recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
       @Override
@@ -6214,6 +6256,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
       @Override
       public void onScrolled (@NonNull RecyclerView recyclerView, int dx, int dy) {
+        tgx101HandOffPagerFling(recyclerView, dy);
         if (dy != 0) {
           hideSoftwareKeyboard();
           eventsBelongToSlider = false;
