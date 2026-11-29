@@ -110,7 +110,7 @@ final class Tgx101ViewerBar extends FrameLayout {
     addView(drop, dp);
     drop.setVisibility(View.INVISIBLE);
 
-    more = round(context, R.drawable.baseline_more_vert_24, Lang.getString(R.string.Tgx101ViewerActions));
+    more = round(context, R.drawable.tgx101_gull_24, Lang.getString(R.string.Tgx101ViewerActions)); // (user 2026-11-30) the gull, mockup 2а
     LayoutParams mp = new LayoutParams(size, size, Gravity.BOTTOM | Gravity.RIGHT);
     mp.rightMargin = Screen.dp(SIDE_DP);
     mp.bottomMargin = Screen.dp(BOTTOM_DP);

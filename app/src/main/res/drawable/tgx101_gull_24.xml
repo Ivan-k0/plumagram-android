@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGx101 (user 2026-11-30, mockup «Вариант 2 как птица», 2а): the photo viewer's actions button — a gull flying up,
+     its wings an upward chevron: the drop of actions opens upwards -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.5,15.5 Q8,13 12,7.5 Q16,13 20.5,15.5"/>
+</vector>

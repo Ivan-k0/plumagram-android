@@ -2383,9 +2383,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     editButton.setVisibility(canEdit() && !tgx101UseBar() ? View.VISIBLE : View.GONE);
 
     HeaderButton moreButton = header.addMoreButton(menu, null, ColorId.white);
-    // (user 2026-11-29 «вверху три точки горизонтальные, внизу вертикальные»): with the iPhone-style bottom the header's
-    // «more» lies flat, the bottom's «⋮» stands
-    if (tgx101UseBar()) moreButton.setImageResource(R.drawable.baseline_more_horiz_24);
+    // (user 2026-11-29 night «три точки вверху превью вернём вертикально»): the header's «⋮» stands again
     moreButton.setBackgroundResource(R.drawable.bg_btn_header_light);
   }
 
