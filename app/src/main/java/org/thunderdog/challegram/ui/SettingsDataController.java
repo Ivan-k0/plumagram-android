@@ -126,6 +126,9 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
   @Override
   public CharSequence getName () {
+    if (mode == MODE_TGX101 && tgx101SubIndex(tgx101Section) != -1) {
+      return Lang.getString(TGX101_SUB_TITLES[tgx101SubIndex(tgx101Section)]);
+    }
     if (mode == MODE_TGX101 && tgx101Section >= 0 && tgx101Section < TGX101_SECTION_TITLES.length) {
       return Lang.getString(TGX101_SECTION_TITLES[tgx101Section]);
     }
@@ -260,6 +263,12 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         if (tgx101SectionIndex != -1) {
           view.setData(Lang.getString(TGX101_SECTION_HINTS[tgx101SectionIndex]));
           return;
+        }
+        for (int k = 0; k < TGX101_SUB_IDS.length; k++) {
+          if (TGX101_SUB_IDS[k] == itemId) {
+            view.setData(Lang.getString(TGX101_SUB_HINTS[k]));
+            return;
+          }
         }
         if (itemId == R.id.btn_dataSaver) {
           final boolean isEnabled = !tdlib.files().isDataSaverEventuallyEnabled();
@@ -1244,6 +1253,31 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     R.id.btn_tgx101SectionNav, R.id.btn_tgx101SectionInput // (user 2026-10-23, MagiX revision) out of the overloaded «Chat list»
   };
   private static final int TGX101_SECTION_DATA = 10, TGX101_SECTION_FEATURES = 11, TGX101_SECTION_NAV = 12, TGX101_SECTION_INPUT = 13;
+
+  // TGx101 (user 2026-11-29 «пункт „Сообщения и меню“ нужно разгрузить… с примерами»): its settings split by where they
+  // show on the screen — screens of their own inside «Messages and menu», each with a live example on top
+  private static final int TGX101_SUB_MENU = 20, TGX101_SUB_CHAT = 21, TGX101_SUB_VIEWER = 22;
+  private static final int[] TGX101_SUB_SECTIONS = {TGX101_SUB_MENU, TGX101_SUB_CHAT, TGX101_SUB_VIEWER};
+  private static final int[] TGX101_SUB_IDS = {R.id.btn_tgx101SubMenu, R.id.btn_tgx101SubChat, R.id.btn_tgx101SubViewer};
+  private static final int[] TGX101_SUB_TITLES = {R.string.Tgx101SubMenu, R.string.Tgx101SubChat, R.string.Tgx101SubViewer};
+  private static final int[] TGX101_SUB_HINTS = {R.string.Tgx101SubMenuHint, R.string.Tgx101SubChatHint, R.string.Tgx101SubViewerHint};
+  private static final int[] TGX101_SUB_ICONS = {R.drawable.baseline_more_horiz_24, R.drawable.baseline_chat_bubble_24, R.drawable.baseline_image_24};
+
+  private static int tgx101SubIndex (int section) {
+    for (int k = 0; k < TGX101_SUB_SECTIONS.length; k++) if (TGX101_SUB_SECTIONS[k] == section) return k;
+    return -1;
+  }
+
+  /** the screen inside «Messages and menu» a setting moved to, -1 — none */
+  private static int tgx101SubOf (ListItem item) {
+    int id = item.getId();
+    if (id == R.id.btn_tgx101MessageMenu || id == R.id.btn_tgx101MessageMenuHand || id == R.id.btn_tgx101MessageMenuBlockIcons || id == R.id.btn_tgx101MessageMenuBlocks
+      || id == R.id.btn_tgx101MenuOutlinedIcons || id == R.id.btn_tgx101MessageMenuOrder || id == R.id.btn_tgx101EmojiEffects || id == R.id.btn_tgx101MenuBlur
+      || id == R.id.btn_tgx101MenuHidesKeyboard || id == R.id.btn_tgx101LongPressMenu || id == R.id.btn_tgx101MenuAtFinger) return TGX101_SUB_MENU;
+    if (id == R.id.btn_tgx101PinnedHeader || id == R.id.btn_tgx101ChatMenuOrder || id == R.id.btn_tgx101Gestures || id == R.id.btn_tgx101SwipeActions || id == R.id.btn_tgx101TapMode) return TGX101_SUB_CHAT;
+    if (id == R.id.btn_tgx101ViewerBar || id == R.id.btn_tgx101ZoomPullClose) return TGX101_SUB_VIEWER;
+    return -1;
+  }
   /** the order of the sections on MagiX's first screen */
   private static final int[] TGX101_SECTION_ORDER = {11, 0, 12, 13, 2, 3, 1, 4, 5, 6, 7, 8, 9, 10};
   /** for the settings search: MagiX's sections, the last one being Telegram X's own «Data» */
@@ -1529,10 +1563,21 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     }
     // TGx101 (approved mockup «Фильтры и живые примеры» Е/Ж/З): a live example over the sections whose switches change
     // what the screen looks like
-    int previewMode = tgx101Section == 3 ? Tgx101MagixPreview.MODE_CHANNEL : tgx101Section == TGX101_SECTION_INPUT ? Tgx101MagixPreview.MODE_INPUT : tgx101Section == TGX101_SECTION_NAV ? Tgx101MagixPreview.MODE_NAV : -1;
+    int previewMode = tgx101Section == 3 ? Tgx101MagixPreview.MODE_CHANNEL : tgx101Section == TGX101_SECTION_INPUT ? Tgx101MagixPreview.MODE_INPUT : tgx101Section == TGX101_SECTION_NAV ? Tgx101MagixPreview.MODE_NAV
+      : tgx101Section == TGX101_SUB_MENU ? Tgx101MagixPreview.MODE_MENU : tgx101Section == TGX101_SUB_CHAT ? Tgx101MagixPreview.MODE_CHAT : tgx101Section == TGX101_SUB_VIEWER ? Tgx101MagixPreview.MODE_VIEWER : -1;
     if (previewMode != -1) {
       out.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_PREVIEW, R.id.btn_tgx101MagixPreview).setLongId(previewMode));
     }
+    if (tgx101Section == 2) {
+      // the screens it was split into, first
+      out.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+      for (int k = 0; k < TGX101_SUB_IDS.length; k++) {
+        if (k > 0) out.add(new ListItem(ListItem.TYPE_SEPARATOR));
+        out.add(new ListItem(ListItem.TYPE_VALUED_SETTING, TGX101_SUB_IDS[k], TGX101_SUB_ICONS[k], TGX101_SUB_TITLES[k]));
+      }
+      out.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+    }
+    final boolean sub = tgx101SubIndex(tgx101Section) != -1;
     // walk the blocks: HEADER, SHADOW_TOP, items / separators (a description may sit inside), SHADOW_BOTTOM, description
     ListItem header = null;
     List<ListItem> kept = new java.util.ArrayList<>();
@@ -1569,7 +1614,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       } else if (type != ListItem.TYPE_SEPARATOR_FULL && type != ListItem.TYPE_SEPARATOR
         && type != ListItem.TYPE_EMPTY_OFFSET_SMALL && type != ListItem.TYPE_EMPTY_OFFSET && item.getId() != 0) {
         blockCount++;
-        if (tgx101SectionOf(item) == tgx101Section && !(item.getId() == R.id.btn_tgx101KeepHighRate && android.os.Build.VERSION.SDK_INT < 35)) kept.add(item); // the rate: Android 15+ only
+        boolean here = sub ? tgx101SubOf(item) == tgx101Section : tgx101SectionOf(item) == tgx101Section && tgx101SubOf(item) == -1;
+        if (here && !(item.getId() == R.id.btn_tgx101KeepHighRate && android.os.Build.VERSION.SDK_INT < 35)) kept.add(item); // the rate: Android 15+ only
       }
     }
     adapter.setItems(out.toArray(new ListItem[0]), false);
@@ -1657,6 +1703,14 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (id == R.id.btn_tgx101SectionConfirm) {
       navigateTo(new Tgx101ConfirmController(context, tdlib));
       return;
+    }
+    for (int k = 0; k < TGX101_SUB_IDS.length; k++) {
+      if (TGX101_SUB_IDS[k] == id) {
+        SettingsDataController c = new SettingsDataController(context, tdlib);
+        c.setArguments(new Args(MODE_TGX101).setTgx101Section(TGX101_SUB_SECTIONS[k]));
+        navigateTo(c);
+        return;
+      }
     }
     int tgx101SectionIndex = tgx101SectionIndex(id);
     if (tgx101SectionIndex != -1) {

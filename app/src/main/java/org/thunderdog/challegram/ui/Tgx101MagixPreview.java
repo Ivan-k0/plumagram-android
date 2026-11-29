@@ -35,7 +35,7 @@ import org.thunderdog.challegram.unsorted.Settings;
  * menus: the bottom menu and the number in the menu.
  */
 public class Tgx101MagixPreview extends View {
-  public static final int MODE_CHANNEL = 0, MODE_INPUT = 1, MODE_NAV = 2;
+  public static final int MODE_CHANNEL = 0, MODE_INPUT = 1, MODE_NAV = 2, MODE_MENU = 3, MODE_CHAT = 4, MODE_VIEWER = 5;
 
   private int mode;
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -87,6 +87,9 @@ public class Tgx101MagixPreview extends View {
       case MODE_CHANNEL: drawChannel(c, left, top, right, bottom); break;
       case MODE_INPUT: drawInput(c, left, top, right, bottom); break;
       case MODE_NAV: drawNav(c, left, top, right, bottom); break;
+      case MODE_MENU: drawMenu(c, left, top, right, bottom); break;
+      case MODE_CHAT: drawChat(c, left, top, right, bottom); break;
+      case MODE_VIEWER: drawViewer(c, left, top, right, bottom); break;
     }
     c.restore();
   }
@@ -120,6 +123,137 @@ public class Tgx101MagixPreview extends View {
     round(c, l, y, l + bw, y + bh, 14f, Theme.getColor(out ? ColorId.bubbleOut_background : ColorId.bubbleIn_background));
     c.drawText(fit(text, p, textW), l + Screen.dp(12f), y + Screen.dp(22f), p);
     return y + bh;
+  }
+
+  // TGx101 (user 2026-11-29 «Сообщения и меню» split into screens «с примерами»): the message menu as it opens — the hand
+  // it stands at, a list or blocks, thin or filled icons
+  private void drawMenu (Canvas c, float left, float top, float right, float bottom) {
+    Settings s = Settings.instance();
+    boolean on = s.useTgx101MessageMenu();
+    boolean leftHand = s.isTgx101MessageMenuLeftHand();
+    boolean blocks = s.tgx101MessageMenuBlocks();
+    boolean outlined = s.tgx101MenuOutlinedIcons();
+    float y = top + Screen.dp(12f);
+    float msgRight = right - Screen.dp(12f);
+    bubble(c, left + Screen.dp(10f), y, msgRight - Screen.dp(70f), Lang.getString(R.string.Tgx101FilterPreviewPost), false);
+    if (!on) {
+      // the full-screen sheet of the original: a dim and a list from the bottom
+      fill.setColor(0x55000000);
+      c.drawRect(left, top, right, bottom, fill);
+      round(c, left + Screen.dp(8f), bottom - Screen.dp(86f), right - Screen.dp(8f), bottom - Screen.dp(6f), 14f, Theme.fillingColor());
+      TextPaint p = Paints.getRegularTextPaint(13f, Theme.textAccentColor());
+      c.drawText(Lang.getString(R.string.Reply), left + Screen.dp(24f), bottom - Screen.dp(60f), p);
+      c.drawText(Lang.getString(R.string.Copy), left + Screen.dp(24f), bottom - Screen.dp(36f), p);
+      c.drawText(Lang.getString(R.string.Delete), left + Screen.dp(24f), bottom - Screen.dp(12f), Paints.getRegularTextPaint(13f, Theme.getColor(ColorId.textNegative)));
+      return;
+    }
+    float cardW = Screen.dp(150f);
+    float cardL = leftHand ? left + Screen.dp(10f) : right - Screen.dp(10f) - cardW;
+    float pillTop = y + Screen.dp(40f);
+    // reactions pill
+    round(c, cardL, pillTop, cardL + cardW, pillTop + Screen.dp(28f), 14f, Theme.fillingColor());
+    int[] dots = {0xffff4d4d, 0xffffc83d, 0xff58c4ff, 0xff7ad36b, 0xffb27cff};
+    for (int i = 0; i < dots.length; i++) circle(c, cardL + Screen.dp(18f + i * 28f), pillTop + Screen.dp(14f), Screen.dp(8f), dots[i]);
+    float cardTop = pillTop + Screen.dp(34f);
+    String[] names = {Lang.getString(R.string.Reply), Lang.getString(R.string.Copy), Lang.getString(R.string.Pin)};
+    float rowH = Screen.dp(22f);
+    float cardBottom = cardTop + Screen.dp(8f) + rowH * names.length + (blocks ? Screen.dp(30f) : rowH);
+    round(c, cardL, cardTop, cardL + cardW, cardBottom, 12f, Theme.fillingColor());
+    TextPaint p = Paints.getRegularTextPaint(12f, Theme.textAccentColor());
+    Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
+    icon.setColor(Theme.getColor(ColorId.icon));
+    icon.setStrokeWidth(Screen.dp(1.4f));
+    icon.setStyle(outlined ? Paint.Style.STROKE : Paint.Style.FILL);
+    float ry = cardTop + Screen.dp(4f);
+    for (String n : names) {
+      c.drawCircle(cardL + Screen.dp(16f), ry + rowH / 2f, Screen.dp(5.5f), icon);
+      c.drawText(n, cardL + Screen.dp(30f), ry + rowH / 2f + Screen.dp(4f), p);
+      ry += rowH;
+    }
+    if (blocks) {
+      // the row of icons under the list
+      float bw = (cardW - Screen.dp(16f)) / 4f;
+      for (int i = 0; i < 4; i++) {
+        float bl = cardL + Screen.dp(8f) + i * bw;
+        round(c, bl + Screen.dp(2f), ry + Screen.dp(2f), bl + bw - Screen.dp(2f), ry + Screen.dp(26f), 7f, me.vkryl.core.ColorUtils.alphaColor(.07f, Theme.textAccentColor()));
+        icon.setColor(i == 3 ? Theme.getColor(ColorId.textNegative) : Theme.getColor(ColorId.icon));
+        c.drawCircle(bl + bw / 2f, ry + Screen.dp(14f), Screen.dp(5f), icon);
+      }
+    } else {
+      icon.setColor(Theme.getColor(ColorId.textNegative));
+      c.drawCircle(cardL + Screen.dp(16f), ry + rowH / 2f, Screen.dp(5.5f), icon);
+      c.drawText(Lang.getString(R.string.Delete), cardL + Screen.dp(30f), ry + rowH / 2f + Screen.dp(4f), Paints.getRegularTextPaint(12f, Theme.getColor(ColorId.textNegative)));
+    }
+  }
+
+  // the chat's top: the pinned bar in the header's colour (one block with it) or on its own white
+  private void drawChat (Canvas c, float left, float top, float right, float bottom) {
+    Settings s = Settings.instance();
+    float y = header(c, left, top, right, Lang.getString(R.string.Tgx101FilterPreviewChannel), Lang.getString(R.string.Tgx101PreviewSubscribers), 0xff3d8bd1, "КН");
+    boolean colored = s.tgx101PinnedHeader();
+    float h = Screen.dp(34f);
+    fill.setColor(colored ? Theme.getColor(ColorId.headerBackground) : Theme.fillingColor());
+    c.drawRect(left, y, right, y + h, fill);
+    fill.setColor(colored ? me.vkryl.core.ColorUtils.alphaColor(.18f, Theme.getColor(ColorId.headerText)) : Theme.separatorColor());
+    c.drawRect(left, y, right, y + Math.max(1, Screen.dp(.5f)), fill);
+    int text = colored ? Theme.getColor(ColorId.headerText) : Theme.textAccentColor();
+    fill.setColor(colored ? text : Theme.getColor(ColorId.textLink));
+    c.drawRect(left + Screen.dp(12f), y + Screen.dp(7f), left + Screen.dp(14f), y + h - Screen.dp(7f), fill);
+    TextPaint t = Paints.getMediumTextPaint(11f, colored ? text : Theme.getColor(ColorId.textLink), false);
+    c.drawText(Lang.getString(R.string.Pin), left + Screen.dp(22f), y + Screen.dp(15f), t);
+    TextPaint b = Paints.getRegularTextPaint(11f, text);
+    c.drawText(fit(Lang.getString(R.string.Tgx101FilterPreviewPost), b, right - left - Screen.dp(40f)), left + Screen.dp(22f), y + Screen.dp(28f), b);
+    bubble(c, left + Screen.dp(10f), y + h + Screen.dp(12f), right - Screen.dp(60f), Lang.getString(R.string.Tgx101FilterPreviewPost), false);
+  }
+
+  // the photo viewer's bottom: the transparent one (share left, ⋮ right, the caption between on a soft shade) or the old bar
+  private void drawViewer (Canvas c, float left, float top, float right, float bottom) {
+    boolean bar = Settings.instance().tgx101ViewerBar();
+    android.graphics.LinearGradient sky = new android.graphics.LinearGradient(0, top, 0, bottom, new int[] {0xffa9cbe8, 0xffe9d7b6, 0xff4f6338}, new float[] {0f, .55f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+    fill.setShader(sky);
+    rect.set(left, top, right, bottom);
+    c.drawRoundRect(rect, Screen.dp(16f), Screen.dp(16f), fill);
+    fill.setShader(null);
+    circle(c, right - Screen.dp(70f), top + Screen.dp(40f), Screen.dp(16f), 0xfffff8dc);
+    TextPaint cap = Paints.getRegularTextPaint(11f, 0xffffffff);
+    String caption = Lang.getString(R.string.Tgx101FilterPreviewPost);
+    if (bar) {
+      android.graphics.LinearGradient shade = new android.graphics.LinearGradient(0, bottom - Screen.dp(64f), 0, bottom, 0x00000000, 0xb4000000, android.graphics.Shader.TileMode.CLAMP);
+      fill.setShader(shade);
+      c.save();
+      rect.set(left, top, right, bottom);
+      android.graphics.Path clip = new android.graphics.Path();
+      clip.addRoundRect(rect, Screen.dp(16f), Screen.dp(16f), android.graphics.Path.Direction.CW);
+      c.clipPath(clip);
+      c.drawRect(left, bottom - Screen.dp(64f), right, bottom, fill);
+      c.restore();
+      fill.setShader(null);
+      float r = Screen.dp(15f), cy = bottom - Screen.dp(22f);
+      circle(c, left + Screen.dp(26f), cy, r, 0x9e1c2026);
+      circle(c, right - Screen.dp(26f), cy, r, 0x9e1c2026);
+      fill.setColor(0xffffffff);
+      for (int i = -1; i <= 1; i++) c.drawCircle(right - Screen.dp(26f), cy + i * Screen.dp(4.5f), Screen.dp(1.6f), fill);
+      Paint share = new Paint(Paint.ANTI_ALIAS_FLAG);
+      share.setColor(0xffffffff);
+      share.setStrokeWidth(Screen.dp(1.5f));
+      float sx = left + Screen.dp(26f);
+      c.drawCircle(sx + Screen.dp(4f), cy - Screen.dp(5f), Screen.dp(2f), share);
+      c.drawCircle(sx - Screen.dp(4f), cy, Screen.dp(2f), share);
+      c.drawCircle(sx + Screen.dp(4f), cy + Screen.dp(5f), Screen.dp(2f), share);
+      c.drawLine(sx - Screen.dp(4f), cy, sx + Screen.dp(4f), cy - Screen.dp(5f), share);
+      c.drawLine(sx - Screen.dp(4f), cy, sx + Screen.dp(4f), cy + Screen.dp(5f), share);
+      float cw = right - left - Screen.dp(110f);
+      String line = fit(caption, cap, cw);
+      c.drawText(line, (left + right) / 2f - cap.measureText(line) / 2f, cy + Screen.dp(4f), cap);
+    } else {
+      round(c, left, bottom - Screen.dp(64f), right, bottom, 16f, 0xcc000000);
+      fill.setColor(0xcc000000);
+      c.drawRect(left, bottom - Screen.dp(64f), right, bottom - Screen.dp(40f), fill);
+      c.drawText(fit(caption, cap, right - left - Screen.dp(24f)), left + Screen.dp(12f), bottom - Screen.dp(44f), cap);
+      fill.setColor(0x33ffffff);
+      c.drawRect(left, bottom - Screen.dp(34f), right, bottom - Screen.dp(34f) + Math.max(1, Screen.dp(.5f)), fill);
+      for (int i = 0; i < 4; i++) circle(c, left + (right - left) * (i + .5f) / 4f, bottom - Screen.dp(17f), Screen.dp(6f), 0xccffffff);
+    }
   }
 
   private void drawChannel (Canvas c, float left, float top, float right, float bottom) {

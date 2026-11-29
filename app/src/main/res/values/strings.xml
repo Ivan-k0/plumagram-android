@@ -7241,6 +7241,12 @@
   <string name="Tgx101ViewerHide">Hide</string>
   <string name="Tgx101ViewerActions">Actions</string>
   <string name="Tgx101ViewerBar">Transparent bottom</string>
+  <string name="Tgx101SubMenu">Message menu</string>
+  <string name="Tgx101SubMenuHint">Look, hand, icons, order of the buttons</string>
+  <string name="Tgx101SubChat">Chat</string>
+  <string name="Tgx101SubChatHint">Pinned bar, ⋮ menu, gestures</string>
+  <string name="Tgx101SubViewer">Photo and video viewer</string>
+  <string name="Tgx101SubViewerHint">The bottom, closing by a pull</string>
   <string name="Tgx101ImageSearch">Search the web…</string>
   <string name="Tgx101ImageSearchOther">Another app…</string>
   <string name="Tgx101CopyPhoto">Copy photo</string>

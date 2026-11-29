@@ -2102,6 +2102,12 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ReactorsShowMore, "Показать ещё");
     RU.put(R.string.Tgx101ReactorsClose, "Закрыть");
     RU.put(R.string.Tgx101ViewerSave, "Сохранить");
+    RU.put(R.string.Tgx101SubMenu, "Меню сообщения");
+    RU.put(R.string.Tgx101SubMenuHint, "Вид, рука, значки, порядок кнопок");
+    RU.put(R.string.Tgx101SubChat, "Чат");
+    RU.put(R.string.Tgx101SubChatHint, "Закреп, меню ⋮, жесты");
+    RU.put(R.string.Tgx101SubViewer, "Просмотр фото и видео");
+    RU.put(R.string.Tgx101SubViewerHint, "Низ, закрытие потягиванием");
     RU.put(R.string.Tgx101ImageSearch, "Найти в интернете…");
     RU.put(R.string.Tgx101ImageSearchOther, "Другое приложение…");
     RU.put(R.string.Tgx101CopyPhoto, "Копировать фото");
