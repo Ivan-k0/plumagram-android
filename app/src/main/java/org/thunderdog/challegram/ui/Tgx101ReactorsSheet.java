@@ -129,7 +129,7 @@ final class Tgx101ReactorsSheet {
       chipScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
       LinearLayout chips = new LinearLayout(context);
       chips.setOrientation(LinearLayout.HORIZONTAL);
-      chips.setPadding(Screen.dp(16f), Screen.dp(6f), Screen.dp(16f), Screen.dp(12f));
+      chips.setPadding(Screen.dp(12f), Screen.dp(4f), Screen.dp(12f), Screen.dp(8f));
       chipScroll.addView(chips);
       final List<View> chipViews = new ArrayList<>();
       final List<TextView> chipLabels = new ArrayList<>();
@@ -139,24 +139,29 @@ final class Tgx101ReactorsSheet {
       final Runnable[] select = new Runnable[1];
       for (int i = 0; i < chipTypes.size(); i++) {
         TdApi.ReactionType type = chipTypes.get(i);
-        // a chip: the reaction itself (a custom or premium emoji as its own picture, user 2026-11-29 «премиум или кастомные
-        // должны отображаться в полной мере») and the count
+        // (user 2026-11-29: «капли не подходят», mockup variant 3 «реакции крупно»): a tile — the reaction large (a custom or
+        // premium emoji as its own picture), the count small under it; «All» as a word; the picked one a soft accent square
         LinearLayout chip = new LinearLayout(context);
-        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setOrientation(LinearLayout.VERTICAL);
         chip.setGravity(Gravity.CENTER);
-        chip.setPadding(Screen.dp(type == null ? 14f : 10f), 0, Screen.dp(14f), 0);
         if (type != null) {
-          LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Screen.dp(22f), Screen.dp(22f));
-          ip.rightMargin = Screen.dp(6f);
-          chip.addView(reactionIcon(c, tdlib, type, 18f), ip);
+          chip.addView(reactionIcon(c, tdlib, type, 24f), new LinearLayout.LayoutParams(Screen.dp(30f), Screen.dp(30f)));
+        } else {
+          TextView all = text(context, 15f, Theme.getColor(ColorId.text), true);
+          all.setText(Lang.getString(R.string.Tgx101ReactorsAll));
+          all.setGravity(Gravity.CENTER);
+          chip.addView(all, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(30f)));
+          chipLabels.add(all);
         }
-        TextView label = text(context, 15f, Theme.getColor(ColorId.text), type == null);
-        label.setText(type == null ? Lang.getString(R.string.Tgx101ReactorsAll) + " " + totalCount : String.valueOf(reactions[i - 1].totalCount));
+        TextView label = text(context, 12f, Theme.getColor(ColorId.textLight), false);
+        label.setText(String.valueOf(type == null ? totalCount : reactions[i - 1].totalCount));
+        label.setGravity(Gravity.CENTER);
         chip.addView(label);
-        chipLabels.add(label);
+        if (type != null) chipLabels.add(label);
+        chip.setTag(label);
         Views.setClickable(chip);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(36f));
-        cp.rightMargin = Screen.dp(8f);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(Screen.dp(64f), Screen.dp(58f));
+        cp.rightMargin = Screen.dp(4f);
         chips.addView(chip, cp);
         chipViews.add(chip);
         final int index = i;
@@ -268,12 +273,20 @@ final class Tgx101ReactorsSheet {
   private static void paintChips (List<View> chips, List<TextView> labels, int selected) {
     for (int i = 0; i < chips.size(); i++) {
       boolean on = i == selected;
-      GradientDrawable bg = new GradientDrawable();
-      bg.setCornerRadius(Screen.dp(18f));
-      bg.setColor(on ? Theme.getColor(ColorId.textLink) : Theme.backgroundColor()); // the card is the filling: an unpicked chip the ground's colour
-      chips.get(i).setBackground(bg);
+      int accent = Theme.getColor(ColorId.textLink);
+      if (on) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(Screen.dp(14f));
+        bg.setColor(me.vkryl.core.ColorUtils.alphaColor(.14f, accent));
+        chips.get(i).setBackground(bg);
+      } else {
+        chips.get(i).setBackground(null);
+      }
       chips.get(i).setSelected(on);
-      labels.get(i).setTextColor(on ? Theme.getColor(ColorId.filling) : Theme.getColor(ColorId.text));
+      // «All» and every count turn the accent when picked
+      if (i == 0) labels.get(0).setTextColor(on ? accent : Theme.getColor(ColorId.text));
+      Object count = chips.get(i).getTag();
+      if (count instanceof TextView) ((TextView) count).setTextColor(on ? accent : Theme.getColor(ColorId.textLight));
     }
   }
 
