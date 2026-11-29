@@ -1813,13 +1813,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (tgx101Bar == null || !(captionView instanceof CustomTextView) || !(captionWrapView instanceof ViewGroup)) return;
     CustomTextView text = (CustomTextView) captionView;
     View inner = ((ViewGroup) captionWrapView).getChildAt(0);
-    int end = tgx101CaptionExpanded ? Tgx101ViewerBar.barHeight() - Screen.dp(TGX101_WRAP_UNDER) : 0;
-    if (inner != null && inner.getPaddingBottom() != end) inner.setPadding(0, 0, 0, end);
-    if (tgx101CaptionExpanded) {
-      text.tgx101ClearWrap();
-      return;
-    }
-    // П4: folded (or short) — a centred column between «share» and «⋮»
+    if (inner != null && inner.getPaddingBottom() != 0) inner.setPadding(0, 0, 0, 0);
+    // П4, folded and open alike (user 2026-11-29 «давай всё-таки выезд текста как П4 весь — чтобы текст был отцентрован и
+    // выезжал равномерно без расхождений»): a centred column between «share» and «⋮»; opening only lets more of it show
     text.tgx101SetColumn(Tgx101ViewerBar.sideReach() + Screen.dp(8f) - captionView.getPaddingLeft());
   }
 
@@ -2136,7 +2132,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     // the buttons, and its text scrolls on under them (as the iPhone's)
     // (user 2026-11-29 «там текст с подложкой всю дорогу идёт»): the shade is soft only over its top padding, under the
     // text itself it is a steady dark — the text read badly over light photos where the gradient was still thin
-    captionScroll.setBackground(new Tgx101CaptionShade(Screen.dp(TGX101_SHADE_SOFT) + Screen.dp(10f)));
+    captionScroll.setBackground(new Tgx101CaptionShade(Screen.dp(TGX101_SHADE_SOFT) + Screen.dp(14f)));
     captionScroll.setVerticalScrollBarEnabled(false); // (user 2026-11-29 «полоса прокрутки в тексте превью не нужна»)
     captionScroll.setPadding(0, Screen.dp(TGX101_SHADE_SOFT), 0, Screen.dp(TGX101_WRAP_UNDER));
     if (captionScroll instanceof ViewGroup) ((ViewGroup) captionScroll).setClipToPadding(false);
@@ -2158,10 +2154,29 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     tgx101UpdateBar();
   }
 
+  private static final int TGX101_RAMP_STEPS = 16;
+
+  /** black from clear to {@code alpha} along smoothstep — its slope is nil at both ends, so no seam shows */
+  static int[] tgx101EasedRamp (int alpha) {
+    int[] colors = new int[TGX101_RAMP_STEPS + 1];
+    for (int i = 0; i <= TGX101_RAMP_STEPS; i++) {
+      float t = (float) i / TGX101_RAMP_STEPS;
+      float e = t * t * (3f - 2f * t);
+      colors[i] = Math.round(alpha * e) << 24;
+    }
+    return colors;
+  }
+
+  static float[] tgx101RampStops () {
+    float[] stops = new float[TGX101_RAMP_STEPS + 1];
+    for (int i = 0; i <= TGX101_RAMP_STEPS; i++) stops[i] = (float) i / TGX101_RAMP_STEPS;
+    return stops;
+  }
+
   /** The caption's shade: fades in over {@code soft} px at the top, then a steady dark down to the bottom */
   private static final class Tgx101CaptionShade extends android.graphics.drawable.Drawable {
     private final int soft;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private android.graphics.LinearGradient gradient;
     private int gradientTop = Integer.MIN_VALUE;
 
@@ -2174,7 +2189,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       android.graphics.Rect b = getBounds();
       if (gradient == null || gradientTop != b.top) {
         gradientTop = b.top;
-        gradient = new android.graphics.LinearGradient(0, b.top, 0, b.top + soft, new int[] {0x00000000, 0x70000000, 0xb4000000}, new float[] {0f, .55f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+        // (user 2026-11-29 «градиент нужно делать плавнее — сильно видны полосы раздела»): an eased ramp (no kink where it
+        // meets the steady dark) in many stops, dithered
+        gradient = new android.graphics.LinearGradient(0, b.top, 0, b.top + soft, tgx101EasedRamp(0xb4), tgx101RampStops(), android.graphics.Shader.TileMode.CLAMP);
       }
       paint.setShader(gradient);
       c.drawRect(b, paint);
@@ -2325,7 +2342,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     HeaderButton editButton = header.addEditButton(menu, null, ColorId.white);
     editButton.setImageResource(R.drawable.baseline_brush_24);
     editButton.setBackgroundResource(R.drawable.bg_btn_header_light);
-    editButton.setVisibility(canEdit() ? View.VISIBLE : View.GONE);
+    // (user 2026-11-29 «убери кнопку редактора у нас вверху в шапке»): with the iPhone-style bottom «edit» lives in «⋮»
+    editButton.setVisibility(canEdit() && !tgx101UseBar() ? View.VISIBLE : View.GONE);
 
     HeaderButton moreButton = header.addMoreButton(menu, null, ColorId.white);
     // (user 2026-11-29 «вверху три точки горизонтальные, внизу вертикальные»): with the iPhone-style bottom the header's
@@ -2679,7 +2697,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       headerView.updateButton(R.id.menu_photo, R.id.menu_btn_pictureInPicture, canGoPip() ? View.VISIBLE : View.GONE, 0);
       headerView.updateButton(R.id.menu_photo, R.id.menu_btn_tgx101Quality, tgx101CanChooseQuality() ? View.VISIBLE : View.GONE, 0);
       headerView.updateButton(R.id.menu_photo, R.id.menu_btn_forward, canShare() ? View.VISIBLE : View.GONE, 0);
-      headerView.updateButton(R.id.menu_photo, R.id.menu_btn_edit, canEdit() ? View.VISIBLE : View.GONE, 0);
+      headerView.updateButton(R.id.menu_photo, R.id.menu_btn_edit, canEdit() && !tgx101UseBar() ? View.VISIBLE : View.GONE, 0);
       updateTitleMargins();
     }
   }
@@ -7657,7 +7675,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           // has no plate either — the same soft shade as under the caption, from the top down past the header's edge
           headerView.setBackground(null);
           tgx101TopScrim = new View(context);
-          tgx101TopScrim.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xc8000000, 0xbc000000, 0x96000000, 0x00000000}));
+          // eased down to clear, dithered — the bands showed (user 2026-11-29 «сильно видны полосы раздела»)
+          int[] down = tgx101EasedRamp(0xc8);
+          for (int i = 0, j = down.length - 1; i < j; i++, j--) { int t = down[i]; down[i] = down[j]; down[j] = t; }
+          android.graphics.drawable.GradientDrawable topShade = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, down);
+          topShade.setDither(true);
+          tgx101TopScrim.setBackground(topShade);
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DISABLE_VIEWER_ELEVATION) {
             tgx101TopScrim.setElevation(Screen.dp(3f));
             tgx101TopScrim.setOutlineProvider(null);
@@ -10076,7 +10099,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         // TGx101 (user's video 2026-11-09 21:00: drew, «back», «Сбросить» — the send screen came up anyway): discarded and
         // nothing applied before — straight back to the photo, the send screen closed at once
         boolean plain = inForceEditMode() && !tgx101HasEdits();
+        tgx101InstantLeave = plain && forceEditModeOld_bottomWrap != null && tgx101Bar != null;
         changeSection(SECTION_CAPTION, MODE_CANCEL, plain);
+        tgx101InstantLeave = false;
         if (inForceEditMode()) org.thunderdog.challegram.Tgx101Diag.mark("viewer editor: discarded — " + tgx101EditsSaid());
         if (plain) tgx101LeavePlainEdit();
       }
@@ -10280,8 +10305,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void changeSectionImpl (int section, boolean useFastAnimation) {
-    changeSectionImpl(section, useFastAnimation ? 220L : 380L);
+    // (user 2026-11-29 video «покажу выход из редактора»: the photo shrank onto black for a frame, then jumped back) — the
+    // editor left without a change, in the iPhone-style viewer, goes at once: the viewer is simply there again
+    changeSectionImpl(section, tgx101InstantLeave ? 0L : useFastAnimation ? 220L : 380L);
   }
+
+  private boolean tgx101InstantLeave;
 
   private void changeSectionImpl (int section, long duration) {
     if (scheduleSectionChange(currentSection, section)) {
@@ -10728,7 +10757,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       // TGx101 (user 2026-11-09 «зачем там окно с полем ввода», then «на мгновение появляется»): the pencil on a chat's
       // photo opens «edit and send»; left without a change, its send screen came up for 0.2 s and went — it's closed right
       // away, the section changing fast
+      tgx101InstantLeave = tgx101Plain && forceEditModeOld_bottomWrap != null && tgx101Bar != null;
       changeSection(SECTION_CAPTION, byBackPress || currentSection == SECTION_PAINT ? MODE_BACK_PRESS : MODE_CANCEL, tgx101Plain);
+      tgx101InstantLeave = false;
       if (inForceEditMode()) {
         org.thunderdog.challegram.Tgx101Diag.mark("viewer editor: left " + (byBackPress ? "by back" : "by cancel") + " — " + tgx101EditsSaid());
       }
@@ -10772,7 +10803,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         View v = hidden.get(i);
         if (v.getVisibility() == View.INVISIBLE) v.setVisibility(was.get(i));
       }
-    }, 320);
+    }, tgx101Bar != null ? 60 : 320); // instant section change with the iPhone-style bottom — nothing to wait for
   }
 
   private String tgx101EditsSaid () {
