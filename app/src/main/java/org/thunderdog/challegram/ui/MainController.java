@@ -3738,11 +3738,16 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         BitmapFactory.Options opts = ImageReader.getImageSize(filePath);
 
         int rotation = U.getRotation(filePath);
-        int inSampleSize = ImageReader.calculateInSampleSize(opts, 1280, 1280);
+        // TGx101 (user 2026-11-29, two photos in «Клод TGX» 23:17 / 23:18: the one shared from the phone's gallery went in SD
+        // while ours went in HD) a photo shared into the app follows «Send photos in HD» too
+        int resolutionLimit = PhotoGenerationInfo.outgoingPhotoResolutionLimit();
+        int box = resolutionLimit != 0 ? resolutionLimit : PhotoGenerationInfo.SIZE_LIMIT;
+        int inSampleSize = ImageReader.calculateInSampleSize(opts, box, box);
         int width = rotation == 90 || rotation == 270 ? opts.outHeight / inSampleSize : opts.outWidth / inSampleSize;
         int height = rotation == 90 || rotation == 270 ? opts.outWidth / inSampleSize : opts.outHeight / inSampleSize;
 
-        TdApi.InputFileGenerated inputFile = PhotoGenerationInfo.newFile(filePath, rotation);
+        TdApi.InputFileGenerated inputFile = PhotoGenerationInfo.newFile(filePath, rotation, resolutionLimit);
+        org.thunderdog.challegram.Tgx101Diag.mark("send photo (shared in): " + (resolutionLimit != 0 ? "HD " + resolutionLimit : "SD " + PhotoGenerationInfo.SIZE_LIMIT));
         out.add(new TdApi.InputMessagePhoto(new TdApi.InputPhoto(inputFile, null, null, null, width, height), messageCaption, false, null, false));
         return messageCaption != null;
       }
