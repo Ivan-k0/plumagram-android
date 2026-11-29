@@ -789,7 +789,10 @@ public class TGMessageText extends TGMessage {
     } else {
       final float maxWidthMultiply = replyData != null ? 1f : 0.7f;
       final float textWidth = Math.max(visibleText.getMetadata().getTotalWidth(), computeBubbleTimePartWidth(false));
-      forceExpand = replyData == null && (textWidth < (int)(maxWidth * maxWidthMultiply)) && messageReactions.getBubblesCount() > 1 && messageReactions.getHeight() <= TGReactions.getReactionBubbleHeight();
+      // TGx101 (user 2026-11-28 15:31, photos ours / the reference: «почему у нас не влазят цифры рядом, а у эталона влазит?»):
+      // a short text with two or more reactions in one row put the time on a line of its own under them — always, room or
+      // not. As in the reference, the time stays on the reactions' row when it fits there (the measure below decides)
+      forceExpand = false;
       messageReactions.measureReactionBubbles(Math.max(Math.round(textWidth), (int) (maxWidth * maxWidthMultiply)), computeBubbleTimePartWidth(true, true));
       messageReactions.resetReactionsAnimator(animated);
     }
