@@ -4753,6 +4753,17 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     int startY = bottomContentEdge - getBubbleTimePartHeight() - getBubbleTimePartOffsetY();
     if (commentButton.isVisible() && commentButton.isInline()) {
       startY -= commentButton.getAnimatedHeight(0, commentButton.getVisibility());
+    } else if (!isWhite && useBubble() && useReactionBubbles() && !useMediaBubbleReactions() && !useStickerBubbleReactions()) {
+      // TGx101 (user 2026-11-28 15:31, ours next to the reference «почему у нас не влазят цифры рядом, а у эталона влазит?»;
+      // journal 2026-11-29 08:18: the row said «time on the row», yet it stood lower): the reactions' last row ends 10 dp
+      // over the bubble's edge and the time 8 dp — its middle sat ~9 dp under the row's, as a line of its own. On the
+      // row it stands on the row's middle, as in the reference
+      float inline = messageReactions.getVisibility() * (1f - messageReactions.getTimeHeightExpand());
+      if (inline > 0f) {
+        float rowMiddle = xReactionBubblePaddingBottom + TGReactions.getReactionBubbleHeight() / 2f;
+        float timeMiddle = getBubbleTimePartOffsetY() + getBubbleTimePartHeight() / 2f;
+        startY -= Math.round(inline * Math.max(0f, rowMiddle - timeMiddle));
+      }
     }
 
     if (backgroundColor != 0) {
