@@ -2715,7 +2715,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       tgx101DrawForwardCard(view, c);
     } else if (useForward()) {
       int forwardY = getForwardTop();
-      int forwardTextTop = useBubbles ? pContentY - getBubbleForwardOffset() + Screen.dp(15f) : forwardY + Screen.dp(16f);
+      int forwardTextTop = useBubbles ? pContentY - getBubbleForwardOffset() - (tgx101ForwardFirst() ? getBubbleReplyOffset() : 0) + Screen.dp(15f) : forwardY + Screen.dp(16f);
 
       // forward author and time
       boolean isPsa = isPsa() && !forceForwardOrImportInfo();
@@ -2833,6 +2833,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         startX += xTextPadding;
       }
 
+      if (tgx101ForwardFirst()) top += getBubbleForwardOffset(); // under «Forwarded from»
       replyData.draw(c, startX, top, endX, width, replyReceiver, replyTextMediaReceiver, Lang.rtl());
     }
 
@@ -4339,8 +4340,14 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     throw new RuntimeException();
   }
 
+  /** TGx101 (user 2026-11-30, the reference next to ours, the bubble at 17:15: «Переслано от» first, then the quote it
+   *  answered): in a bubble a forwarded message's header stands above its reply, not under it */
+  private boolean tgx101ForwardFirst () {
+    return useBubbles() && useBubble() && replyData != null && useForward() && !alignReplyHorizontally();
+  }
+
   private void tgx101DrawForwardCard (MessageView view, Canvas c) {
-    int top = pContentY - getBubbleForwardOffset();
+    int top = pContentY - getBubbleForwardOffset() - (tgx101ForwardFirst() ? getBubbleReplyOffset() : 0);
     int left = getForwardAuthorNameLeft();
     int labelBaseline = top + Screen.dp(15f - TGX101_FWD_TOP_CUT);
     // the label in the name's own colour (user 2026-11-21: one colour for both lines, as in the reference)
