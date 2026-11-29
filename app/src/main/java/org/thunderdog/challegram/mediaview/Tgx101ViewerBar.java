@@ -126,6 +126,16 @@ final class Tgx101ViewerBar extends FrameLayout {
     addView(tag, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
   }
 
+  /** how far in from the screen's side the round buttons reach */
+  static int sideReach () {
+    return Screen.dp(SIDE_DP + BUTTON_DP);
+  }
+
+  /** how far up from the screen's bottom the round buttons reach */
+  static int topReach () {
+    return Screen.dp(BOTTOM_DP + BUTTON_DP);
+  }
+
   /** how high the bar stands over its bottom: the caption sits above it */
   static int barHeight () {
     return Screen.dp(BUTTON_DP + BOTTOM_DP + 8);

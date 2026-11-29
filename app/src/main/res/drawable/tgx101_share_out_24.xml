@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- TGx101 (user 2026-11-29 «иконку "поделиться" в окне "поделиться" переделай»): send out of the app — a box with an
-     arrow going up out of it, in place of the three linked dots -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-  <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,3.5 L12,14.5 M8,7.5 L12,3.5 L16,7.5"/>
-  <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.5,10 L7,10 A2,2 0 0 0 5,12 L5,18.5 A2,2 0 0 0 7,20.5 L17,20.5 A2,2 0 0 0 19,18.5 L19,12 A2,2 0 0 0 17,10 L15.5,10"/>
-</vector>

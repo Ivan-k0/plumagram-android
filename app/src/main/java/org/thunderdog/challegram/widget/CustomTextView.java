@@ -324,8 +324,61 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
 
   private long asyncContextId;
 
+  // TGx101 (user 2026-11-29 «давай посмотрим как будет выглядеть П2»): the viewer's caption flows around its two bottom
+  // buttons — the lines that stand at the buttons' height are narrowed to the gap between them, the lines above take
+  // the full width. The window the text is seen through ends at {@code clip} (text px; MAX — the text's own end), the
+  // screen's bottom is {@code below} px under it, the buttons reach {@code to} px up from it
+  private int tgx101WrapClip, tgx101WrapBelow, tgx101WrapTo, tgx101WrapLeft, tgx101WrapRight;
+
+  public void tgx101SetWrap (int clip, int below, int to, int left, int right) {
+    if (tgx101WrapClip == clip && tgx101WrapBelow == below && tgx101WrapTo == to && tgx101WrapLeft == left && tgx101WrapRight == right) return;
+    tgx101WrapClip = clip;
+    tgx101WrapBelow = below;
+    tgx101WrapTo = to;
+    tgx101WrapLeft = left;
+    tgx101WrapRight = right;
+    if (lastMeasuredWidth > 0) layoutText(lastMeasuredWidth, false, false, false);
+  }
+
+  public void tgx101ClearWrap () {
+    tgx101SetWrap(0, 0, 0, 0, 0);
+  }
+
+  /** П4 (user 2026-11-29 «может стоит текст как П4 центровать вначале, а потом раскрывать на всю»): every line in the
+   *  column between the buttons, centred */
+  public void tgx101SetColumn (int side) {
+    tgx101SetWrap(Integer.MAX_VALUE, 0, Integer.MAX_VALUE, side, side);
+  }
+
+  private boolean tgx101IsColumn () {
+    return tgx101WrapTo == Integer.MAX_VALUE;
+  }
+
   private static Text createText (final View view, final String text, final @Nullable Highlight highlight, final int textWidth, final TextStyleProvider provider, final int maxLineCount, final TextEntity[] entities, final int extraTextFlags, TextColorSet colorSet, Text.TextMediaListener textMediaListener) {
+    Text plain = createTextImpl(view, text, highlight, textWidth, provider, maxLineCount, entities, extraTextFlags, colorSet, textMediaListener, null, null);
+    if (!(view instanceof CustomTextView)) return plain;
+    final CustomTextView v = (CustomTextView) view;
+    final int to = v.tgx101WrapTo, below = v.tgx101WrapBelow, left = v.tgx101WrapLeft, right = v.tgx101WrapRight, clip = v.tgx101WrapClip;
+    if (to <= 0 || textWidth - left - right <= 0) return plain;
+    Text result = plain;
+    int bottom = clip == Integer.MAX_VALUE ? plain.getHeight() : clip;
+    for (int pass = 0; pass < 4; pass++) {
+      final int ref = bottom;
+      Text.LineWidthProvider width = (lineIndex, y, defaultMaxWidth, lineHeight) ->
+        y < ref && below + ref - y - lineHeight < to ? defaultMaxWidth - left - right : defaultMaxWidth;
+      Text.LineMarginProvider margin = (lineIndex, y, defaultMaxWidth, lineHeight) ->
+        y < ref && below + ref - y - lineHeight < to ? left : 0;
+      result = createTextImpl(view, text, highlight, textWidth, provider, maxLineCount, entities, extraTextFlags | (v.tgx101IsColumn() ? Text.FLAG_ALIGN_CENTER : 0), colorSet, textMediaListener, width, v.tgx101IsColumn() ? null : margin); // centred lines stand mid-width by themselves
+      if (clip != Integer.MAX_VALUE || result.getHeight() == bottom) break;
+      bottom = result.getHeight(); // narrowed lines made the text taller — its end, and so its lines at the buttons, moved
+    }
+    return result;
+  }
+
+  private static Text createTextImpl (final View view, final String text, final @Nullable Highlight highlight, final int textWidth, final TextStyleProvider provider, final int maxLineCount, final TextEntity[] entities, final int extraTextFlags, TextColorSet colorSet, Text.TextMediaListener textMediaListener, @Nullable Text.LineWidthProvider lineWidth, @Nullable Text.LineMarginProvider lineMargin) {
     return new Text.Builder(text, textWidth, provider, colorSet)
+      .lineWidthProvider(lineWidth)
+      .lineMarginProvider(lineMargin)
       .entities(entities, textMediaListener)
       .view(view)
       .highlight(highlight)

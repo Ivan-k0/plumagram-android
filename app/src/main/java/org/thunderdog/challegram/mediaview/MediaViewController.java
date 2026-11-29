@@ -1751,6 +1751,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     // the fading edge — it shows there is more; on its side two, the video needs the room
     boolean landscape = Screen.currentWidth() > Screen.currentHeight();
     int line = Text.getLineHeight(TGMessage.getTextStyleProvider(), true);
+    if (tgx101Bar != null && !landscape) {
+      // П4: three and a half lines of the column, the last at the buttons' height
+      return line * 3 + line / 2 + Screen.dp(14f);
+    }
     return (landscape ? line * 2 : line * 3 + line / 2) + Screen.dp(16f);
   }
 
@@ -1766,12 +1770,14 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   /** The caption's own shade starts this much above its text (iPhone-style bottom only) */
   private int tgx101CaptionPadTop () {
-    return tgx101Bar != null ? Screen.dp(56f) : 0;
+    // (user 2026-11-29 «слишком большой градиент — от границы текста до конца градиента много места»)
+    return tgx101Bar != null ? Screen.dp(TGX101_SHADE_SOFT) : 0;
   }
 
   /** Under the caption: the chapter's title and, with the iPhone-style bottom, the buttons */
   private int tgx101CaptionPadBottom () {
-    return tgx101ChapterGap() + (tgx101Bar != null ? Tgx101ViewerBar.barHeight() : 0);
+    // П2 (user 2026-11-29): the text comes down between the buttons — only a sliver under it
+    return tgx101ChapterGap() + (tgx101Bar != null ? Screen.dp(TGX101_WRAP_UNDER) : 0);
   }
 
   /** Space under the caption for the current chapter's title above the bar (they overlapped, user 2026-10-03) */
@@ -1792,19 +1798,59 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     scroll.setVerticalFadingEdgeEnabled(collapsed);
     scroll.setFadingEdgeLength(Text.getLineHeight(TGMessage.getTextStyleProvider(), true));
     if (collapsed) scroll.scrollTo(0, 0);
+    tgx101ApplyWrap(collapsed);
+  }
+
+  private static final float TGX101_SHADE_SOFT = 18f; // the caption's shade fades in over this much above its text
+  private static final float TGX101_WRAP_UNDER = 4f; // the caption's window ends this far over the screen's bottom
+
+  /**
+   * П2 (user 2026-11-29 «давай посмотрим как будет выглядеть П2», board «Меню пальцем и подпись между кнопками»): folded
+   * or short, the caption's lowest lines stand between «share» and «⋮», narrowed to the gap; above the buttons they take the
+   * full width. Open, the text is full width and scrolls on under the buttons, with room at its end to come up over them.
+   */
+  private void tgx101ApplyWrap (boolean collapsed) {
+    if (tgx101Bar == null || !(captionView instanceof CustomTextView) || !(captionWrapView instanceof ViewGroup)) return;
+    CustomTextView text = (CustomTextView) captionView;
+    View inner = ((ViewGroup) captionWrapView).getChildAt(0);
+    int end = tgx101CaptionExpanded ? Tgx101ViewerBar.barHeight() - Screen.dp(TGX101_WRAP_UNDER) : 0;
+    if (inner != null && inner.getPaddingBottom() != end) inner.setPadding(0, 0, 0, end);
+    if (tgx101CaptionExpanded) {
+      text.tgx101ClearWrap();
+      return;
+    }
+    // П4: folded (or short) — a centred column between «share» and «⋮»
+    text.tgx101SetColumn(Tgx101ViewerBar.sideReach() + Screen.dp(8f) - captionView.getPaddingLeft());
   }
 
   private long tgx101CaptionReadAt;
+  private int tgx101CaptionReadTop = Integer.MAX_VALUE; // on the screen: the top of the text as it was read
+
+  private void tgx101MarkCaptionRead () {
+    long now = android.os.SystemClock.uptimeMillis();
+    int top = Integer.MAX_VALUE;
+    if (captionWrapView != null && captionWrapView.isShown()) {
+      int[] at = new int[2];
+      captionWrapView.getLocationOnScreen(at);
+      top = at[1] + captionWrapView.getPaddingTop();
+    }
+    // within one spell of reading the area only grows (it was open, then folded)
+    tgx101CaptionReadTop = now - tgx101CaptionReadAt < 2500 ? Math.min(tgx101CaptionReadTop, top) : top;
+    tgx101CaptionReadAt = now;
+  }
 
   private void tgx101ToggleCaption () {
     if (!tgx101CaptionCollapsible() || !(captionWrapView instanceof MaxHeightScrollView)) return;
     MaxHeightScrollView scroll = (MaxHeightScrollView) captionWrapView;
     int from = scroll.getHeight();
+    tgx101MarkCaptionRead(); // where the text stood before it folds or opens
     tgx101CaptionExpanded = !tgx101CaptionExpanded;
-    tgx101CaptionReadAt = android.os.SystemClock.uptimeMillis();
     org.thunderdog.challegram.Tgx101Diag.mark("player: caption " + (tgx101CaptionExpanded ? "expanded" : "collapsed"));
+    tgx101ApplyWrap(!tgx101CaptionExpanded); // open — full width (and room at the end); folded — around the buttons again
+    View inner = tgx101Bar != null ? ((ViewGroup) captionWrapView).getChildAt(0) : null;
+    int extra = inner != null ? inner.getPaddingBottom() : 0;
     int pads = tgx101CaptionPadBottom() + tgx101CaptionPadTop();
-    int full = Math.min(((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()), tgx101CaptionExpandedHeight()) + pads;
+    int full = Math.min(((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()) + extra, tgx101CaptionExpandedHeight()) + pads;
     int to = (tgx101CaptionExpanded ? full - pads : tgx101CaptionCollapsedHeight()) + pads;
     if (tgx101CaptionExpanded && tgx101Bar != null) scroll.setClipToPadding(false);
     scroll.setVerticalFadingEdgeEnabled(!tgx101CaptionExpanded);
@@ -2090,11 +2136,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     // the buttons, and its text scrolls on under them (as the iPhone's)
     // (user 2026-11-29 «там текст с подложкой всю дорогу идёт»): the shade is soft only over its top padding, under the
     // text itself it is a steady dark — the text read badly over light photos where the gradient was still thin
-    captionScroll.setBackground(new Tgx101CaptionShade(Screen.dp(56f)));
+    captionScroll.setBackground(new Tgx101CaptionShade(Screen.dp(TGX101_SHADE_SOFT) + Screen.dp(10f)));
     captionScroll.setVerticalScrollBarEnabled(false); // (user 2026-11-29 «полоса прокрутки в тексте превью не нужна»)
-    captionScroll.setPadding(0, Screen.dp(56f), 0, Tgx101ViewerBar.barHeight());
+    captionScroll.setPadding(0, Screen.dp(TGX101_SHADE_SOFT), 0, Screen.dp(TGX101_WRAP_UNDER));
     if (captionScroll instanceof ViewGroup) ((ViewGroup) captionScroll).setClipToPadding(false);
-    if (captionScroll instanceof MaxHeightScrollView) ((MaxHeightScrollView) captionScroll).setMaxHeight(Text.getLineHeight(TGMessage.getTextStyleProvider(), true) * 10 + Screen.dp(14f) + Screen.dp(56f) + Tgx101ViewerBar.barHeight());
+    if (captionScroll instanceof MaxHeightScrollView) ((MaxHeightScrollView) captionScroll).setMaxHeight(Text.getLineHeight(TGMessage.getTextStyleProvider(), true) * 10 + Screen.dp(14f) + Screen.dp(TGX101_SHADE_SOFT) + Screen.dp(TGX101_WRAP_UNDER));
     tgx101Bar = new Tgx101ViewerBar(context, new Tgx101ViewerBar.Callback() {
       @Override
       public void onBarAction (int action) {
@@ -2142,7 +2188,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   /** how far the caption goes up over the bar (none over a video, which has its own controls there) */
   private float tgx101BarLift () {
     // the caption's bottom padding holds it over the bar; over a video (its own controls there) the padding is taken back
-    return tgx101Bar != null ? -Tgx101ViewerBar.barHeight() * videoFactor : 0f;
+    return tgx101Bar != null ? -Screen.dp(TGX101_WRAP_UNDER) * videoFactor : 0f;
   }
 
   private void tgx101UpdateScrimHeight () {
@@ -7372,6 +7418,14 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             if (mediaView.tgx101IsVideo() && !Settings.instance().tgx101PlayerSwipeClose()) {
               listenCloseBySlide = false;
             }
+            // (user 2026-11-29 «ложные свайпы вниз не ушли — всё равно задеваю, когда свайпаю текст»; seen on the phone: a
+            // stroke down folded the caption, it shrank, and the next stroke in the same place landed on the photo and
+            // closed it) — a while after reading, where the text just was, a stroke is still the reader's
+            if (tgx101Bar != null && android.os.SystemClock.uptimeMillis() - tgx101CaptionReadAt < 2500 && e.getRawY() >= tgx101CaptionReadTop) {
+              listenCloseBySlide = false;
+              tgx101CaptionReadAt = android.os.SystemClock.uptimeMillis(); // still reading — strokes in a row keep it so
+              org.thunderdog.challegram.Tgx101Diag.mark("media viewer: no close — the caption was read here a moment ago");
+            }
             break;
           }
           case MotionEvent.ACTION_MOVE: {
@@ -7864,7 +7918,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           @Override
           protected void onScrollChanged (int l, int t, int oldl, int oldt) {
             super.onScrollChanged(l, t, oldl, oldt);
-            tgx101CaptionReadAt = android.os.SystemClock.uptimeMillis();
+            tgx101MarkCaptionRead();
           }
 
           @Override
@@ -7894,11 +7948,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
                 // (user 2026-11-29 «много ложных свайпов смахивания, когда вожу по тексту, особенно быстрых»): the viewer
                 // looked at the first move before the caption asked it to keep off — a quick stroke went to the photo.
                 // The caption holds the finger from the touch down and lets go only when it decides the swipe is the viewer's
-                if (tgx101Bar != null && tgx101CaptionCollapsible() && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                if (tgx101Bar != null && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 break;
               case MotionEvent.ACTION_MOVE: {
                 if (swipeTaken) return true;
-                if (swipeChecked || !tgx101CaptionCollapsible()) break;
+                if (swipeChecked || (!tgx101CaptionCollapsible() && tgx101Bar == null)) break;
                 float dx = ev.getX() - swipeX, dy = ev.getY() - swipeY;
                 if (Math.abs(dy) < Screen.getTouchSlop() || Math.abs(dy) < Math.abs(dx)) {
                   if (Math.abs(dx) >= Screen.getTouchSlop()) {
@@ -7916,7 +7970,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
                   // down — and the next stroke down closed the photo. Just after reading (a scroll or a fold of the
                   // caption) a stroke over the text never closes, later as before (64 dp held first)
                   boolean justRead = tgx101Bar != null && android.os.SystemClock.uptimeMillis() - tgx101CaptionReadAt < 2500;
-                  if (justRead || dy < Screen.dp(64f)) {
+                  // (user 2026-11-29, again «ложные свайпы вниз не ушли — всё равно задеваю, когда свайпаю текст»): with the
+                  // iPhone-style bottom a stroke that starts on the caption never takes the photo along — the photo closes
+                  // by its own swipe, above the caption
+                  if (tgx101Bar != null || justRead || dy < Screen.dp(64f)) {
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                     swipeHeld = true;
                     return true;
