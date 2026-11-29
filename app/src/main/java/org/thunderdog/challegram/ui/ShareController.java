@@ -456,7 +456,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
       int exportState = getExportContentState();
       if (exportState != EXPORT_NONE) {
-        header.addButton(menu, R.id.menu_btn_forward, getHeaderIconColorId(), this, R.drawable.baseline_share_24, Screen.dp(49f), R.drawable.bg_btn_header);
+        header.addButton(menu, R.id.menu_btn_forward, getHeaderIconColorId(), this, R.drawable.tgx101_share_links_24, Screen.dp(49f), R.drawable.bg_btn_header);
       }
       header.addSearchButton(menu, this, getHeaderIconColorId()).setTouchDownListener((v, e) -> {
         resetTopEnsuredState();
