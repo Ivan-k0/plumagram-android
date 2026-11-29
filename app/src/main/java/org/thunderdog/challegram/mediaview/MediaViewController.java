@@ -1793,16 +1793,19 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (scroll.getPaddingBottom() != gap || scroll.getPaddingTop() != top) scroll.setPadding(0, top, 0, gap);
     boolean collapsed = !tgx101CaptionExpanded && tgx101CaptionCollapsible();
     // folded, the text stops above the buttons under its fading edge; open, it scrolls on under them
-    scroll.setClipToPadding(collapsed || tgx101Bar == null);
+    // the П4 column passes between the buttons, it never needs to run on under them: the window clips it, open or folded
+    scroll.setClipToPadding(true);
     scroll.setMaxHeight((collapsed ? tgx101CaptionCollapsedHeight() : tgx101CaptionExpandedHeight()) + gap + top);
-    scroll.setVerticalFadingEdgeEnabled(collapsed);
+    scroll.setVerticalFadingEdgeEnabled(collapsed || tgx101Bar != null); // open, it fades where it scrolls on, both ends
     scroll.setFadingEdgeLength(Text.getLineHeight(TGMessage.getTextStyleProvider(), true));
     if (collapsed) scroll.scrollTo(0, 0);
     tgx101ApplyWrap(collapsed);
   }
 
   private static final float TGX101_SHADE_SOFT = 18f; // the caption's shade fades in over this much above its text
-  private static final float TGX101_WRAP_UNDER = 4f; // the caption's window ends this far over the screen's bottom
+  // the caption's window ends this far over the screen's bottom — the buttons' own bottom (user 2026-11-29 video: the last
+  // line showed under the gesture bar, at the very edge)
+  private static final float TGX101_WRAP_UNDER = 12f;
 
   /**
    * П2 (user 2026-11-29 «давай посмотрим как будет выглядеть П2», board «Меню пальцем и подпись между кнопками»): folded
@@ -1848,8 +1851,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     int pads = tgx101CaptionPadBottom() + tgx101CaptionPadTop();
     int full = Math.min(((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()) + extra, tgx101CaptionExpandedHeight()) + pads;
     int to = (tgx101CaptionExpanded ? full - pads : tgx101CaptionCollapsedHeight()) + pads;
-    if (tgx101CaptionExpanded && tgx101Bar != null) scroll.setClipToPadding(false);
-    scroll.setVerticalFadingEdgeEnabled(!tgx101CaptionExpanded);
+    scroll.setVerticalFadingEdgeEnabled(!tgx101CaptionExpanded || tgx101Bar != null);
     android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofInt(from, to);
     // (user 2026-11-25, the reference: «как плавно открывается описание») ~0.4 s on a soft curve — it went in 3–5 frames
     // (200 ms halved by the phone's animation scale)
