@@ -166,10 +166,12 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
         }
         rect.set(b.left + pad.left, b.top + pad.top, b.right - pad.right, b.bottom - pad.bottom);
         int color = forcedTheme != null ? forcedTheme.getColor(ColorId.overlayFilling) : Theme.headerFloatBackgroundColor();
+        boolean dark = forcedTheme != null ? forcedTheme.isDark() : Theme.isDark();
+        color = Theme.tgx101WindowColor(color, dark); // (user 2026-11-29, variant В): never the screen's own colour
         c.drawRoundRect(rect, r, r, Paints.fillingPaint(color));
         float half = Math.max(1, Screen.dp(.5f)) / 2f;
         rect.inset(half, half);
-        c.drawRoundRect(rect, r, r, Paints.strokeSmallPaint(me.vkryl.core.ColorUtils.alphaColor(.08f, 0xff000000)));
+        c.drawRoundRect(rect, r, r, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
       }
 
       @Override public void setAlpha (int alpha) { }

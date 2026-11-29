@@ -281,6 +281,22 @@ public class Theme {
     return getColor(ColorId.filling);
   }
 
+  /** TGx101 (user 2026-11-29, variant В «свой оттенок окна»): windows over the screen (sheets, ⋮ menus, cards) never take
+   *  the screen's own colour — with no dim under them they melted into it. Light: a cool grey-blue tint instead of white;
+   *  dark: a tone lighter than the screen */
+  public static int tgx101WindowColor (int filling, boolean dark) {
+    return dark ? me.vkryl.core.ColorUtils.fromToArgb(filling, 0xffffffff, .07f) : me.vkryl.core.ColorUtils.fromToArgb(filling, 0xff5b7290, .07f);
+  }
+
+  public static int tgx101WindowColor () {
+    return tgx101WindowColor(fillingColor(), isDark());
+  }
+
+  /** the hairline round a window: dark on a light theme, light on a dark one */
+  public static int tgx101WindowEdge (boolean dark) {
+    return dark ? me.vkryl.core.ColorUtils.alphaColor(.10f, 0xffffffff) : me.vkryl.core.ColorUtils.alphaColor(.09f, 0xff000000);
+  }
+
   public static int pressedFillingColor () {
     return getColor(ColorId.fillingPressed);
   }

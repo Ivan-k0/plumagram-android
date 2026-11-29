@@ -975,6 +975,12 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
     if (tgx101PhotoCount <= 1 || receiver.needPlaceholder()) {
       return;
     }
+    // (user 2026-11-29, screenshot in «Клод TGX» 21:02 «цифры фото в шапке лезут на статус»): on the small avatar of the
+    // folded header the «1/5» sat over «был(а) недавно» — it shows only as the photo opens, fading in on the way
+    float shown = Math.max(0f, Math.min(1f, (avatarExpandFactor - .45f) / .35f));
+    if (shown <= 0f) {
+      return;
+    }
     String text = (tgx101PhotoIndex + 1) + "/" + tgx101PhotoCount;
     android.graphics.Paint paint = Paints.getSmallTitlePaint();
     float textSize = paint.getTextSize();
@@ -990,9 +996,9 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
     float bottom = collapsedBottom + (expandedBottom - collapsedBottom) * avatarExpandFactor;
     android.graphics.RectF rect = Paints.getRectF();
     rect.set(centerX - width / 2f, bottom - height, centerX + width / 2f, bottom);
-    c.drawRoundRect(rect, height / 2f, height / 2f, Paints.fillingPaint(0xb3000000));
+    c.drawRoundRect(rect, height / 2f, height / 2f, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(shown, 0xb3000000)));
     int color = paint.getColor();
-    paint.setColor(0xffffffff);
+    paint.setColor(me.vkryl.core.ColorUtils.alphaColor(shown, 0xffffffff));
     c.drawText(text, rect.left + padding, rect.centerY() - (paint.descent() + paint.ascent()) / 2f, paint);
     paint.setColor(color);
     paint.setTextSize(textSize);

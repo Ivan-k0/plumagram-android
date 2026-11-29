@@ -94,14 +94,14 @@ public class OptionsLayout extends LinearLayout implements Animated, RootFrameLa
         if (TGX101_CARD) {
           // (mockup «Окна выбора» А): on a dark theme the card is a tone lighter than the screen
           boolean dark = forcedTheme != null ? forcedTheme.isDark() : Theme.isDark();
-          if (dark) color = me.vkryl.core.ColorUtils.fromToArgb(color, 0xffffffff, .07f);
+          color = Theme.tgx101WindowColor(color, dark); // (variant В): a tone of its own in both themes
           // TGx101 (user 2026-10-08, mockup «Окна» variant А): a floating card like the message field — side gaps, round corners
           rect.set(0, height, getMeasuredWidth(), getMeasuredHeight() - getPaddingBottom());
           float r = Screen.dp(TGX101_CARD_RADIUS);
           c.drawRoundRect(rect, r, r, Paints.fillingPaint(color));
           float half = Math.max(1, Screen.dp(.5f)) / 2f;
           rect.inset(half, half);
-          c.drawRoundRect(rect, r, r, Paints.strokeSmallPaint(me.vkryl.core.ColorUtils.alphaColor(.08f, 0xff000000)));
+          c.drawRoundRect(rect, r, r, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
           // (user 2026-11-01 «убрать ручки везде»): no grip — it promised a drag these sheets don't have; the dim says enough
           return;
         }

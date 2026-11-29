@@ -1449,7 +1449,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         setHeaderAlpha(revealAnimator != null ? revealAnimator.getFactor(): 1f);
         // (user 2026-11-29 «выход из редактора должен быть плавным — как будто окно снизу и не уходило никуда»): the
         // bottom (buttons, caption) came back in one frame while the header faded in — now it fades with the header
-        if (tgx101Bar != null && forceEditModeOld_bottomWrap == null && bottomWrap != null && !tgx101BottomBack) bottomWrap.setAlpha(1f - factor);
+        if (forceEditModeOld_bottomWrap == null && bottomWrap != null && !tgx101BottomBack) bottomWrap.setAlpha(1f - factor);
         if (factor == 0f) tgx101BottomBack = false;
         break;
       }
@@ -2173,6 +2173,41 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     float[] stops = new float[TGX101_RAMP_STEPS + 1];
     for (int i = 0; i <= TGX101_RAMP_STEPS; i++) stops[i] = (float) i / TGX101_RAMP_STEPS;
     return stops;
+  }
+
+  private static final float TGX101_HEADER_FADE = 20f;
+
+  /** The header's shade: flat {@code alpha} black down to {@code fade} px above its bottom, then eased to clear */
+  private static final class Tgx101HeaderShade extends android.graphics.drawable.Drawable {
+    private final int alpha, fade;
+    private final Paint flat = new Paint(Paint.ANTI_ALIAS_FLAG), ramp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+    private android.graphics.LinearGradient gradient;
+    private int gradientTop = Integer.MIN_VALUE;
+
+    Tgx101HeaderShade (int alpha, int fade) {
+      this.alpha = alpha;
+      this.fade = fade;
+    }
+
+    @Override
+    public void draw (@NonNull Canvas c) {
+      android.graphics.Rect b = getBounds();
+      int split = Math.max(b.top, b.bottom - fade);
+      flat.setColor(alpha << 24);
+      c.drawRect(b.left, b.top, b.right, split, flat);
+      if (gradient == null || gradientTop != split) {
+        gradientTop = split;
+        int[] down = tgx101EasedRamp(alpha);
+        for (int i = 0, j = down.length - 1; i < j; i++, j--) { int t = down[i]; down[i] = down[j]; down[j] = t; }
+        gradient = new android.graphics.LinearGradient(0, split, 0, b.bottom, down, tgx101RampStops(), android.graphics.Shader.TileMode.CLAMP);
+      }
+      ramp.setShader(gradient);
+      c.drawRect(b.left, split, b.right, b.bottom, ramp);
+    }
+
+    @Override public void setAlpha (int a) { flat.setAlpha(a); ramp.setAlpha(a); }
+    @Override public void setColorFilter (@Nullable android.graphics.ColorFilter filter) { }
+    @Override public int getOpacity () { return android.graphics.PixelFormat.TRANSLUCENT; }
   }
 
   /** The caption's shade: fades in over {@code soft} px at the top, then a steady dark down to the bottom */
@@ -7677,20 +7712,17 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           // has no plate either — the same soft shade as under the caption, from the top down past the header's edge
           headerView.setBackground(null);
           tgx101TopScrim = new View(context);
-          // eased down to clear, dithered — the bands showed (user 2026-11-29 «сильно видны полосы раздела»)
-          int[] down = tgx101EasedRamp(0xc8);
-          for (int i = 0, j = down.length - 1; i < j; i++, j--) { int t = down[i]; down[i] = down[j]; down[j] = t; }
-          android.graphics.drawable.GradientDrawable topShade = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, down);
-          topShade.setDither(true);
-          tgx101TopScrim.setBackground(topShade);
+          // (user 2026-11-29 «затемни чуть больше — я бы вообще сделал без градиента, с таким затемнением, как у шапки без
+          // блюра, но с плавным переходом внизу»): the old plate's 80 % flat down to the header's edge, then an eased fade
+          tgx101TopScrim.setBackground(new Tgx101HeaderShade(0xcc, Screen.dp(TGX101_HEADER_FADE)));
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DISABLE_VIEWER_ELEVATION) {
             tgx101TopScrim.setElevation(Screen.dp(3f));
             tgx101TopScrim.setOutlineProvider(null);
           }
-          contentView.addView(tgx101TopScrim, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, HeaderView.getSize(true) + Screen.dp(13f), Gravity.TOP));
+          contentView.addView(tgx101TopScrim, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, HeaderView.getSize(true) + Screen.dp(TGX101_HEADER_FADE), Gravity.TOP));
           headerView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             // (user 2026-11-29 «затемнение в шапке выходит далеко — должно заканчиваться через 13 пикселей после текста»)
-            int want = (b - t) + Screen.dp(13f);
+            int want = (b - t) + Screen.dp(TGX101_HEADER_FADE);
             ViewGroup.LayoutParams p = tgx101TopScrim.getLayoutParams();
             if (p.height != want) {
               p.height = want;
@@ -10101,7 +10133,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         // TGx101 (user's video 2026-11-09 21:00: drew, «back», «Сбросить» — the send screen came up anyway): discarded and
         // nothing applied before — straight back to the photo, the send screen closed at once
         boolean plain = inForceEditMode() && !tgx101HasEdits();
-        tgx101InstantLeave = plain && forceEditModeOld_bottomWrap != null && tgx101Bar != null;
+        tgx101InstantLeave = plain && forceEditModeOld_bottomWrap != null;
         changeSection(SECTION_CAPTION, MODE_CANCEL, plain);
         tgx101InstantLeave = false;
         if (inForceEditMode()) org.thunderdog.challegram.Tgx101Diag.mark("viewer editor: discarded — " + tgx101EditsSaid());
@@ -10759,7 +10791,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       // TGx101 (user 2026-11-09 «зачем там окно с полем ввода», then «на мгновение появляется»): the pencil on a chat's
       // photo opens «edit and send»; left without a change, its send screen came up for 0.2 s and went — it's closed right
       // away, the section changing fast
-      tgx101InstantLeave = tgx101Plain && forceEditModeOld_bottomWrap != null && tgx101Bar != null;
+      tgx101InstantLeave = tgx101Plain && forceEditModeOld_bottomWrap != null; // (user 2026-11-29 «на старом дизайне закрытие редактора плохо проходит») both looks
       changeSection(SECTION_CAPTION, byBackPress || currentSection == SECTION_PAINT ? MODE_BACK_PRESS : MODE_CANCEL, tgx101Plain);
       tgx101InstantLeave = false;
       if (inForceEditMode()) {
@@ -10785,7 +10817,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     for (View v : hidden) { was.add(v.getVisibility()); v.setVisibility(View.INVISIBLE); } // not alpha: the section animators set it every frame
     // (user 2026-11-29 «выход из редактора должен быть плавным — как будто окно снизу и не уходило никуда»): the viewer's
     // own bottom (buttons, caption) fades back at once instead of after the wait below
-    if (tgx101Bar != null && forceEditModeOld_bottomWrap != null) {
+    if (forceEditModeOld_bottomWrap != null) {
       View back = forceEditModeOld_bottomWrap;
       back.animate().cancel();
       back.setAlpha(0f);
@@ -10805,7 +10837,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         View v = hidden.get(i);
         if (v.getVisibility() == View.INVISIBLE) v.setVisibility(was.get(i));
       }
-    }, tgx101Bar != null ? 60 : 320); // instant section change with the iPhone-style bottom — nothing to wait for
+    }, 60); // the section changes at once now (tgx101InstantLeave) — nothing to wait for
   }
 
   private String tgx101EditsSaid () {
@@ -11952,7 +11984,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     captionView = forceEditModeOld_captionView;
     captionWrapView = forceEditModeOld_captionWrapView;
     bottomWrap = forceEditModeOld_bottomWrap;
-    if (tgx101Bar != null && !tgx101BottomBack) bottomWrap.setAlpha(0f); // fades in with the header (ANIMATOR_EDIT_MODE_VISIBILITY)
+    if (!tgx101BottomBack) bottomWrap.setAlpha(0f); // fades in with the header (ANIMATOR_EDIT_MODE_VISIBILITY)
     bottomWrap.setVisibility(View.VISIBLE);
 
     if (thumbsRecyclerView != null) {

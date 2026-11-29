@@ -99,9 +99,12 @@ public final class Tgx101Sheet {
     sheet.setOrientation(LinearLayout.VERTICAL);
     sheet.setPadding(0, Screen.dp(10f), 0, Screen.dp(14f));
     GradientDrawable bg = new GradientDrawable();
-    bg.setColor(Theme.fillingColor());
+    // (user 2026-11-29, variant В): a tone of its own, a hairline and a soft shadow — no dim under it any more
+    bg.setColor(Theme.tgx101WindowColor());
+    bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.tgx101WindowEdge(Theme.isDark()));
     bg.setCornerRadius(Screen.dp(22f));
     sheet.setBackground(bg);
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) sheet.setElevation(Screen.dp(10f));
     sheet.setClickable(true); // taps on the sheet stay in it
 
     // (user 2026-11-01 «убрать ручки везде»): no grip on top

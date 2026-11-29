@@ -146,7 +146,7 @@ public final class Tgx101CompactMenu {
     card.setPadding(0, Screen.dp(6f), 0, Screen.dp(6f));
     int filling = color(forcedTheme, ColorId.filling);
     GradientDrawable background = new GradientDrawable();
-    background.setColor(isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : filling);
+    background.setColor(isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : org.thunderdog.challegram.theme.Theme.tgx101WindowColor(filling, false)); // (variant В)
     float radius = Screen.dp(16f);
     background.setCornerRadius(radius);
     background.setStroke(Math.max(1, Screen.dp(.5f)), color(forcedTheme, ColorId.separator));

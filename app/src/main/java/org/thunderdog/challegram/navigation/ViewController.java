@@ -2098,6 +2098,23 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
       }
     }
 
+    // TGx101 (user 2026-11-29, variant В «свой оттенок окна»): the card's rows are the screen's own white — with no dim
+    // under it any more it melted into a white screen. Its tone is laid over the whole card (the same mix as
+    // Theme.tgx101WindowColor), with a hairline round it
+    private final android.graphics.RectF tgx101TintRect = new android.graphics.RectF();
+
+    private void tgx101DrawTint (Canvas c) {
+      if (!OptionsLayout.TGX101_CARD || recyclerView == null || getChildCount() == 0) return;
+      boolean dark = Theme.isDark();
+      int top = tgx101CardTop();
+      float r = Screen.dp(OptionsLayout.TGX101_CARD_RADIUS);
+      tgx101TintRect.set(0, top, getWidth(), getHeight());
+      c.drawRoundRect(tgx101TintRect, r, r, Paints.fillingPaint(dark ? me.vkryl.core.ColorUtils.alphaColor(.07f, 0xffffffff) : me.vkryl.core.ColorUtils.alphaColor(.07f, 0xff5b7290)));
+      float half = Math.max(1, Screen.dp(.5f)) / 2f;
+      tgx101TintRect.inset(half, half);
+      c.drawRoundRect(tgx101TintRect, r, r, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
+    }
+
     private final android.view.ViewOutlineProvider tgx101Outline = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP ? new android.view.ViewOutlineProvider() {
       @Override
       public void getOutline (View view, android.graphics.Outline outline) {
@@ -2154,6 +2171,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
         }
       }
       super.dispatchDraw(canvas);
+      tgx101DrawTint(canvas);
     }
 
     private int bottomInset;

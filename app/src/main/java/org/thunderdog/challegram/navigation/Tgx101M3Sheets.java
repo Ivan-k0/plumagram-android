@@ -118,7 +118,8 @@ public final class Tgx101M3Sheets {
   /** The window's surface: a tone lighter than the screen on a dark theme, so it doesn't melt into it */
   private static int surface (@Nullable ThemeDelegate forcedTheme) {
     int filling = color(forcedTheme, ColorId.filling);
-    return isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : filling;
+    // (user 2026-11-29, variant В): a tone of its own in the light theme too — no dim under the windows any more
+    return isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : org.thunderdog.challegram.theme.Theme.tgx101WindowColor(filling, false);
   }
 
   private static int accent (@Nullable ThemeDelegate forcedTheme) {
@@ -212,6 +213,7 @@ public final class Tgx101M3Sheets {
     card.setPadding(Screen.dp(24f), Screen.dp(24f), Screen.dp(24f), Screen.dp(18f));
     GradientDrawable background = new GradientDrawable();
     background.setColor(surface(forcedTheme));
+    background.setStroke(Math.max(1, Screen.dp(.5f)), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(isDark(forcedTheme))); // (variant В) a hairline
     background.setCornerRadius(Screen.dp(28f));
     card.setBackground(background);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) card.setElevation(Screen.dp(6f));
@@ -372,6 +374,7 @@ public final class Tgx101M3Sheets {
     card.setPadding(0, Screen.dp(8f), 0, Screen.dp(8f));
     GradientDrawable background = new GradientDrawable();
     background.setColor(surface(null));
+    background.setStroke(Math.max(1, Screen.dp(.5f)), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(org.thunderdog.challegram.theme.Theme.isDark())); // (variant В) a hairline
     background.setCornerRadius(Screen.dp(20f));
     card.setBackground(background);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) card.setElevation(Screen.dp(8f));

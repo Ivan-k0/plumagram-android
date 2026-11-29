@@ -725,14 +725,14 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       tgx101From = null;
       if (tgx101HandoffFrom != null && tgx101HandoffFrom.get() == from) tgx101HandoffFrom = null;
       from.hideWindow(false);
-    } else if (backgroundView != null && backgroundView.tgx101Blur == null) {
+    } else if (backgroundView != null && (backgroundView.tgx101Blur == null || !tgx101KeepsDim())) {
       // the menu's dim melts into the sheet's — the darkness only goes down, never through zero.
       // (recording 2026-11-23: 25 → 34 → 25 — two half-faded dims over each other darken less than one full one) the
       // menu's share is set so that both together always make one full dim: m = (1 − f) / (1 − f·a)
-      float a = android.graphics.Color.alpha(tgx101Dim()) / 255f;
+      float a = tgx101KeepsDim() ? android.graphics.Color.alpha(tgx101Dim()) / 255f : 0f; // no dim of its own: the menu's simply fades
       float m = (1f - factor) / Math.max(.001f, 1f - factor * a);
       if (from().tgx101Background != null) from().tgx101Background.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, m))));
-      if (!tgx101BlurFromMenu) from().tgx101SetBlurFactor(1f - factor);
+      if (!tgx101BlurFromMenu || !tgx101KeepsDim()) from().tgx101SetBlurFactor(1f - factor);
     } // the same blurred picture: the sheet fades it in over the menu's, the menu goes once it is fully covered
   }
 
@@ -761,7 +761,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   /** 0…1: the system blur behind this window follows its dim */
   public void tgx101SetBlurFactor (float factor) {
-    if (!tgx101SystemBlur || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || window == null || !window.isShowing()) {
+    if (!tgx101SystemBlur || !tgx101KeepsDim() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || window == null || !window.isShowing()) {
       return;
     }
     // a few steps, not every frame: each change relayouts the window (user 2026-10-13 «стало подлагивать»)
@@ -1229,6 +1229,13 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   private boolean tgx101StrongDim;
 
+  /** TGx101 (user 2026-11-29 «давай убирать затемнение при открытии окон… оставил бы только когда открывается всплывающее
+   *  меню в чатах» → «только меню», «для всех»): only the message menu (and the hold menu, its twin) dims / blurs the screen
+   *  behind it; the sheets, the ⋮ menus, the cards and the dialogs leave it as it is */
+  private boolean tgx101KeepsDim () {
+    return tgx101Background != null;
+  }
+
   /** TGx101 (user 2026-11-01 «чуть больше затемнения, как с другими всплывающими окнами»): the Material 3 windows dim the
    *  screen as the sheets do (55 % on a dark theme, 35 % on a light one), not the light dim of a menu */
   public void tgx101SetStrongDim (boolean strong) {
@@ -1269,7 +1276,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     @Override
     public void draw (Canvas c) {
       super.draw(c);
-      if (useStatusBar) {
+      if (useStatusBar && tgx101KeepsDim()) {
         final int color = ColorUtils.color(animationType == ANIMATION_TYPE_SIMPLE ? 0 : (int) (255f * .3f), 0);
         c.drawRect(0, 0, getMeasuredWidth(), HeaderView.getTopOffset(), Paints.fillingPaint(color));
       }
@@ -1277,6 +1284,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
     @Override
     protected void onDraw (Canvas c) {
+      if (!tgx101KeepsDim()) return; // (user 2026-11-29 «затемнение только когда открывается меню в чатах», «для всех»)
       if (tgx101Blur != null && (animationType == ANIMATION_TYPE_SIMPLE || tgx101StrongDim)) {
         tgx101Blur.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
         tgx101Blur.draw(c);
