@@ -2105,7 +2105,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ViewerEdit, "Изменить");
     RU.put(R.string.Tgx101ViewerHide, "Свернуть");
     RU.put(R.string.Tgx101ViewerActions, "Действия");
-    RU.put(R.string.Tgx101ViewerBar, "Просмотр фото: низ как на iPhone");
+    RU.put(R.string.Tgx101ViewerBar, "Прозрачный низ");
     RU.put(R.string.Tgx101MoreFixedMiddle, "«Ещё…» всегда стоит в середине меню и появляется, только когда в нём что-то есть");
     RU.put(R.string.Tgx101MenuCountOf, "%1$d из %2$d");
     RU.put(R.string.Tgx101BarShownSection, "Показаны");
