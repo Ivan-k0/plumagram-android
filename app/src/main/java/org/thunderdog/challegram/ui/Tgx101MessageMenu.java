@@ -256,8 +256,8 @@ public final class Tgx101MessageMenu {
       menuPlaces.add(i);
     }
     // an odd count: a row below the middle (user 2026-11-29 «лучше смещать ниже, а не выше»)
-    int half = (menuPlaces.size() + 1) / 2;
-    int at = menuPlaces.isEmpty() ? result.size() : half < menuPlaces.size() ? menuPlaces.get(half) : menuPlaces.get(menuPlaces.size() - 1) + 1;
+    // (user 2026-11-29 21:41) the last of the menu's own rows — the order screen shows it where the menu has it
+    int at = menuPlaces.isEmpty() ? result.size() : menuPlaces.get(menuPlaces.size() - 1) + 1;
     result.add(at, R.id.btn_messageMore);
     int[] out = new int[result.size()];
     for (int i = 0; i < out.length; i++) out[i] = result.get(i);
@@ -894,7 +894,9 @@ public final class Tgx101MessageMenu {
       int selectInPlace = -1;
       for (int i = 0; i < sorted.size(); i++) if (sorted.get(i).id == R.id.btn_tgx101SelectInPlace) selectInPlace = i;
       int rows = selectInPlace == -1 ? sorted.size() : selectInPlace;
-      sorted.add((rows + 1) / 2, moreItem); // an odd count: a row below the middle (user 2026-11-29 «лучше смещать ниже»)
+      // (user 2026-11-29 21:41 «„Ещё“… внизу, как раньше: предпоследним; если есть „Выбрать“ — предпредпоследним»): the
+      // last of the plain rows, above «Select» and the bottom row under its line
+      sorted.add(rows, moreItem);
     }
     shownIds.clear();
     for (ViewController.OptionItem item : iconItems) shownIds.add(item.id);
@@ -2404,15 +2406,9 @@ public final class Tgx101MessageMenu {
       List<Integer> above = new ArrayList<>(), below = new ArrayList<>();
       for (int i = moreAt - 1; i >= 0; i--) if (replaceable(host, before, i)) above.add(i);
       for (int i = moreAt + 1; i < before.size(); i++) if (replaceable(host, before, i)) below.add(i);
-      int wantBelow = extras.size() / 2, wantAbove = extras.size() - wantBelow;
-      if (below.size() < wantBelow) {
-        wantAbove += wantBelow - below.size();
-        wantBelow = below.size();
-      }
-      if (above.size() < wantAbove) {
-        wantBelow = Math.min(below.size(), wantBelow + wantAbove - above.size());
-        wantAbove = above.size();
-      }
+      // (user 2026-11-29 21:41 «кнопки из „Ещё“ плавно вытекают вверх и заменяют кнопки… снизу вверх»): «More…» stands at
+      // the bottom — its rows take the places above it, nearest first; more than those: the card grows upwards
+      int wantAbove = Math.min(above.size(), extras.size()), wantBelow = 0;
       List<Integer> places = new ArrayList<>();
       for (int k = wantAbove - 1; k >= 0; k--) places.add(above.get(k)); // top to bottom
       for (int k = 0; k < wantBelow; k++) places.add(below.get(k));
@@ -2420,9 +2416,15 @@ public final class Tgx101MessageMenu {
       after.set(moreAt, backRow);
       int e = 0;
       for (int place : places) after.set(place, extras.get(e++));
-      // more actions than places: the card grows — they come right under the last one put in (or under «Back»)
-      int insertAt = places.isEmpty() ? moreAt + 1 : Math.max(moreAt, places.get(places.size() - 1)) + 1;
-      while (e < extras.size()) after.add(insertAt++, extras.get(e++));
+      // more actions than places: the card grows upwards — the rest come above the topmost place taken (or above «Back»)
+      if (e < extras.size()) {
+        int insertAt = places.isEmpty() ? moreAt : places.get(0);
+        // the list keeps its order top to bottom: the first actions go into the new rows on top, the next into the places
+        int restCount = extras.size() - e;
+        for (int k = 0; k < places.size(); k++) after.set(places.get(k), extras.get(restCount + k));
+        for (int k = 0; k < restCount; k++) after.add(insertAt + k, extras.get(k));
+        e = extras.size();
+      }
       org.thunderdog.challegram.Tgx101Diag.mark("menu: «More» — " + extras.size() + " actions, " + places.size() + " in place of rows, " + (extras.size() - places.size()) + " added");
       morphRows(host, after, true);
     });
@@ -2469,12 +2471,22 @@ public final class Tgx101MessageMenu {
       View card = (View) list.getParent().getParent();
       int fromHeight = card.getHeight();
       list.removeAllViews();
-      for (View v : target) {
+      // (user 2026-11-29 21:41 «вытекают вверх… снизу вверх, без миганий»): the new rows come one after another from the
+      // lowest changed one up, each rising a little into its place
+      int lowest = -1;
+      for (int i = 0; i < target.size(); i++) if (changed.contains(target.get(i))) lowest = i;
+      final long step = (long) (32 / scale);
+      for (int i = 0; i < target.size(); i++) {
+        View v = target.get(i);
         if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
         v.animate().cancel();
+        v.setTranslationY(0f);
         v.setAlpha(changed.contains(v) ? 0f : 1f);
         list.addView(v);
-        if (changed.contains(v)) v.animate().alpha(1f).setDuration((long) (duration * .6f)).setInterpolator(curve).start();
+        if (changed.contains(v)) {
+          v.setTranslationY(Screen.dp(10f));
+          v.animate().alpha(1f).translationY(0f).setStartDelay(step * Math.max(0, lowest - i)).setDuration((long) (duration * .7f)).setInterpolator(curve).start();
+        }
       }
       card.measure(View.MeasureSpec.makeMeasureSpec(card.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
       int toHeight = Math.min(card.getMeasuredHeight(), (int) (Screen.currentHeight() * 0.62f));

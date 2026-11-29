@@ -6399,7 +6399,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       int from = 0, to = srcIds.length;
       while (from < to && (srcIds[from] == R.id.btn_tgx101SavedByChats || srcIds[from] == R.id.btn_tgx101NotifMenu)) from++;
       if (to > from && Tgx101BarOrder.CHAT_LEAVE.equals(Tgx101BarOrder.chatKeyOf(srcIds[to - 1]))) to--;
-      int at = from + (to - from) / 2;
+      // (user 2026-11-29 21:41 «пункт „Ещё“… размещать внизу, как раньше — предпоследним»): right above «Leave»
+      int at = to;
       ids.clear();
       strings.clear();
       for (int i = 0; i <= srcIds.length; i++) {
@@ -6585,13 +6586,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
     while (from < to && (base[from] == R.id.btn_tgx101SavedByChats || base[from] == R.id.btn_tgx101NotifMenu)) from++;
     if (to > from && Tgx101BarOrder.CHAT_LEAVE.equals(Tgx101BarOrder.chatKeyOf(base[to - 1]))) to--;
     int k = tgx101MoreIds.length;
-    int above = Math.min((k + 1) / 2, m - from), below = Math.min(k - above, to - 1 - m);
-    above = Math.min(k - below, m - from); // the side with fewer neighbours gives its share to the other
-    int extra = k - above - below; // more than the neighbours: added under the last one below
+    // (user 2026-11-29 21:41 «кнопки из „Ещё“ плавно вытекают вверх и заменяют кнопки… снизу вверх»): «More…» stands at
+    // the bottom now — its rows take the places above it, the nearest first; the rest come above them
+    int above = Math.min(k, m - from), below = 0;
+    int extra = k - above;
     java.util.List<Integer> ids = new java.util.ArrayList<>();
     java.util.List<String> titles = new java.util.ArrayList<>();
     int e = 0;
     for (int i = 0; i < base.length; i++) {
+      if (i == m - above) for (int x = 0; x < extra; x++) { ids.add(tgx101MoreIds[e]); titles.add(tgx101MoreTitles[e]); e++; } // the rest, above
       if (i >= m - above && i < m) { ids.add(tgx101MoreIds[e]); titles.add(tgx101MoreTitles[e]); e++; continue; }
       if (i == m) { ids.add(R.id.btn_tgx101ChatMoreBack); titles.add(Lang.getString(R.string.Tgx101MenuBack)); continue; }
       if (i > m && i <= m + below) {
@@ -6601,10 +6604,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
       ids.add(base[i]); titles.add(tgx101MenuTitles[i]);
     }
-    if (below == 0 && extra > 0) { // no neighbours below: the rest go right under «Back»
-      int at = ids.indexOf(R.id.btn_tgx101ChatMoreBack) + 1;
-      for (int x = 0; x < extra; x++) { ids.add(at + x, tgx101MoreIds[e]); titles.add(at + x, tgx101MoreTitles[e]); e++; }
-    }
+    // (nothing above to take — m == from — the rest came right above «Back» in the loop)
     int[] outIds = new int[ids.size()], outIcons = new int[ids.size()];
     for (int i = 0; i < outIds.length; i++) { outIds[i] = ids.get(i); outIcons[i] = tgx101ChatMenuIcon(outIds[i]); }
     return new Object[] {outIds, titles.toArray(new String[0]), outIcons, tgx101MoreIds.clone()};

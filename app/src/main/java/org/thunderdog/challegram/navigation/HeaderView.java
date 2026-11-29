@@ -1282,12 +1282,19 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     wrap.setMinimumWidth(wrap.getWidth()); // the card doesn't narrow — it may widen for a longer row
     ThemeListenerList themeListenerList = navigation != null ? navigation.getThemeListeners() : null;
     tgx101FillMore(ids, titles, icons, onMoreItemClick, themeListenerList);
+    // (user 2026-11-29 21:41 «кнопки из „Ещё“ плавно вытекают вверх… снизу вверх, без миганий»): the new rows come in
+    // one after another from the lowest changed one up, each rising a little into its place
+    int lowest = -1;
+    for (int k = 0; k < wrap.getChildCount(); k++) if (!(k < oldCount && k < ids.length && ids[k] == oldIds[k])) lowest = k;
+    final long step = (long) (32 / scale);
     for (int k = 0; k < wrap.getChildCount(); k++) {
       if (k < oldCount && k < ids.length && ids[k] == oldIds[k]) continue;
       View child = wrap.getChildAt(k);
       child.animate().cancel();
       child.setAlpha(0f);
-      child.animate().alpha(1f).setStartDelay((long) (duration * .4f)).setDuration((long) (duration * .6f)) /* the old word is gone first — no «Голосовой дате» in between */.setInterpolator(curve).start();
+      child.setTranslationY(org.thunderdog.challegram.tool.Screen.dp(10f));
+      long delay = (long) (duration * .3f) + step * Math.max(0, lowest - k);
+      child.animate().alpha(1f).translationY(0f).setStartDelay(delay).setDuration((long) (duration * .7f)) /* the old word is gone first — no «Голосовой дате» in between */.setInterpolator(curve).start();
     }
     wrap.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
     final int toHeight = wrap.getItemsHeight();
