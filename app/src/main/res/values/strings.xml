@@ -7236,6 +7236,11 @@
   <string name="Tgx101ReactorsAll">All</string>
   <string name="Tgx101ReactorsShowMore">Show more</string>
   <string name="Tgx101ReactorsClose">Close</string>
+  <string name="Tgx101ViewerSave">Save</string>
+  <string name="Tgx101ViewerEdit">Edit</string>
+  <string name="Tgx101ViewerHide">Hide</string>
+  <string name="Tgx101ViewerActions">Actions</string>
+  <string name="Tgx101ViewerBar">Photo viewer: iPhone-style bottom</string>
   <string name="Tgx101MoreFixedMiddle">«More…» always stands in the middle of the menu and shows up only when something is in it</string>
   <string name="Tgx101MenuCountOf">%1$d of %2$d</string>
   <string name="Tgx101BarShownSection">Shown</string>

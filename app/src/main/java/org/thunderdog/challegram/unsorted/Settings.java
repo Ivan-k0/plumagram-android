@@ -3411,6 +3411,24 @@ public class Settings {
   private static final String KEY_TGX101_MENU_OUTLINED = "tgx101_menu_outlined_icons";
 
   /** The message menu's icons: outlined (default) or the filled ones as before */
+  private static final String KEY_TGX101_VIEWER_BAR = "tgx101_viewer_bar";
+
+  /** TGx101 (user 2026-11-29, mockup claude.ai/artifact/GhmwAAugmosqjxRzqLEqPU): the photo viewer's bottom as on the
+   *  iPhone — «Share» left, «⋮» right opening a drop of actions, the caption on a soft shade. On by default with gesture
+   *  navigation, the old look with three buttons; MagiX can switch it: -1 auto, 0 off, 1 on */
+  public int tgx101ViewerBarMode () {
+    return pmc.getInt(KEY_TGX101_VIEWER_BAR, -1);
+  }
+
+  public void setTgx101ViewerBarMode (int mode) {
+    if (mode < 0) pmc.remove(KEY_TGX101_VIEWER_BAR); else pmc.putInt(KEY_TGX101_VIEWER_BAR, mode);
+  }
+
+  public boolean tgx101ViewerBar () {
+    int mode = tgx101ViewerBarMode();
+    return mode < 0 ? isGestureNavigation() : mode == 1;
+  }
+
   public boolean tgx101MenuOutlinedIcons () {
     return pmc.getBoolean(KEY_TGX101_MENU_OUTLINED, true);
   }

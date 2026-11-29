@@ -1105,6 +1105,7 @@
   <item type="id" name="btn_tgx101MessageMenuBlocks" />
   <item type="id" name="btn_tgx101MessageMenuBlockIcons" />
   <item type="id" name="btn_tgx101MenuOutlinedIcons" />
+  <item type="id" name="btn_tgx101ViewerBar" />
   <item type="id" name="btn_tgx101MessageMenuHandLeft" />
   <item type="id" name="btn_tgx101MessageMenuHandRight" />
   <item type="id" name="btn_tgx101MessageMenuOrder" />

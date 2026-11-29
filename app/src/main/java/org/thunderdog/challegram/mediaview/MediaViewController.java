@@ -1826,6 +1826,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
       case MODE_MESSAGES:
       case MODE_SIMPLE: {
+        if (tgx101Bar != null) tgx101Bar.refreshActions(); // what this item allows (reply, delete…)
         boolean isVisible = item.getCaption() != null;
         if (isVisible) {
           tgx101SetCaptionWithChapters(item);
@@ -1877,6 +1878,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (this.captionFactor != factor) {
       this.captionFactor = factor;
       captionWrapView.setAlpha(factor * headerVisible.getFloatValue());
+      if (tgx101Scrim != null) tgx101Scrim.setAlpha(captionWrapView.getAlpha());
       updateBottomSpaceAlpha();
     }
   }
@@ -2045,6 +2047,130 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private boolean canShare () {
     return false;
+  }
+
+  // TGx101 (user 2026-11-29, «Клод TGX» 10:41–10:45 + mockup claude.ai/artifact/GhmwAAugmosqjxRzqLEqPU boards 5–7): the
+  // iPhone-style bottom of a chat's photo — «Share» left, «⋮» right opening a drop (Reply, Save, Edit, Delete), the caption
+  // with no band on a soft shade above them (as the iPhone's). On by default with gesture navigation (MagiX switches it);
+  // videos keep their own controls — the bar goes while a video is shown
+
+  private @Nullable Tgx101ViewerBar tgx101Bar;
+  private @Nullable View tgx101Scrim;
+
+  private boolean tgx101UseBar () {
+    return mode == MODE_MESSAGES && Settings.instance().tgx101ViewerBar();
+  }
+
+  private void tgx101BuildBar (Context context, View captionScroll) {
+    if (!tgx101UseBar()) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("viewer bar: on");
+    captionScroll.setBackground(null);
+    tgx101Scrim = new View(context);
+    android.graphics.drawable.GradientDrawable shade = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x00000000, 0xa6000000, 0xc8000000});
+    tgx101Scrim.setBackground(shade);
+    tgx101Scrim.setAlpha(0f);
+    bottomWrap.addView(tgx101Scrim, 0, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Tgx101ViewerBar.barHeight(), Gravity.BOTTOM));
+    captionScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> tgx101UpdateScrimHeight());
+    tgx101Bar = new Tgx101ViewerBar(context, new Tgx101ViewerBar.Callback() {
+      @Override
+      public void onBarAction (int action) {
+        tgx101OnBarAction(action);
+      }
+
+      @Override
+      public boolean barCanDo (int action) {
+        return tgx101BarCanDo(action);
+      }
+    });
+    bottomWrap.addView(tgx101Bar, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    bottomWrap.setClipChildren(false);
+    tgx101Bar.refreshActions();
+    tgx101UpdateBar();
+  }
+
+  /** how far the caption goes up over the bar (none over a video, which has its own controls there) */
+  private float tgx101BarLift () {
+    return tgx101Bar != null ? Tgx101ViewerBar.barHeight() * (1f - videoFactor) : 0f;
+  }
+
+  private void tgx101UpdateScrimHeight () {
+    if (tgx101Scrim == null || captionWrapView == null) return;
+    int want = captionWrapView.getMeasuredHeight() + Math.round(tgx101BarLift() + Screen.dp(56f) * videoFactor) + Screen.dp(96f);
+    ViewGroup.LayoutParams p = tgx101Scrim.getLayoutParams();
+    if (p.height != want) {
+      p.height = want;
+      tgx101Scrim.setLayoutParams(p);
+    }
+  }
+
+  private void tgx101UpdateBar () {
+    if (tgx101Bar == null) return;
+    float alpha = MathUtils.clamp(headerVisible.getFloatValue() * (1f - pipFactor) * (1f - videoFactor)) * tgx101HeaderRevealAlpha * tgx101HeaderDragAlpha;
+    tgx101Bar.setAlpha(alpha);
+    int visibility = alpha > .02f ? View.VISIBLE : View.INVISIBLE;
+    if (tgx101Bar.getVisibility() != visibility) {
+      if (visibility != View.VISIBLE) tgx101Bar.setOpen(false);
+      tgx101Bar.setVisibility(visibility);
+    }
+    tgx101UpdateScrimHeight();
+  }
+
+  private boolean tgx101BarCanDo (int action) {
+    MediaItem item = stack != null ? stack.getCurrent() : null;
+    if (item == null) return false;
+    TdApi.Message message = item.getMessage();
+    switch (action) {
+      case Tgx101ViewerBar.ACTION_SHARE:
+        return item.canBeSaved() && item.canBeShared();
+      case Tgx101ViewerBar.ACTION_SAVE:
+        return item.canBeSaved();
+      case Tgx101ViewerBar.ACTION_EDIT:
+        return canEdit();
+      case Tgx101ViewerBar.ACTION_REPLY: {
+        if (message == null) return false;
+        TdApi.Chat chat = tdlib.chat(message.chatId);
+        return chat != null && tdlib.canSendBasicMessage(chat);
+      }
+      case Tgx101ViewerBar.ACTION_DELETE: {
+        if (message == null) return false;
+        TdApi.MessageProperties p = tdlib.getMessagePropertiesSync(message);
+        return p.canBeDeletedOnlyForSelf || p.canBeDeletedForAllUsers;
+      }
+    }
+    return false;
+  }
+
+  private void tgx101OnBarAction (int action) {
+    MediaItem item = stack.getCurrent();
+    TdApi.Message message = item != null ? item.getMessage() : null;
+    switch (action) {
+      case Tgx101ViewerBar.ACTION_SHARE:
+        onMoreItemPressed(R.id.btn_share);
+        break;
+      case Tgx101ViewerBar.ACTION_SAVE:
+        onMoreItemPressed(R.id.btn_saveToGallery);
+        break;
+      case Tgx101ViewerBar.ACTION_EDIT:
+        openForceEditMode();
+        break;
+      case Tgx101ViewerBar.ACTION_DELETE:
+        if (message != null) tdlib.ui().showDeleteOptions(this, message);
+        break;
+      case Tgx101ViewerBar.ACTION_REPLY: {
+        if (message == null) break;
+        ViewController<?> c = context.navigation().getCurrentStackItem();
+        TdApi.MessageProperties props = tdlib.getMessagePropertiesSync(message);
+        forceAnimationType = ANIMATION_TYPE_FADE;
+        close();
+        if (c instanceof MessagesController && ((MessagesController) c).compareChat(item.getSourceChatId(), topicId)) {
+          MessagesController chat = (MessagesController) c;
+          UI.post(() -> chat.showReply(new tgx.td.data.MessageWithProperties(message, props), null, 0, null, true, true), 220);
+        } else {
+          tdlib.ui().openMessage(this, item.getSourceChatId(), new MessageId(item.getSourceChatId(), item.getSourceMessageId()), null);
+        }
+        break;
+      }
+    }
   }
 
   private boolean canViewMasks () {
@@ -2477,6 +2603,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (captionWrapView != null) {
       float alpha = captionFactor * headerVisible.getFloatValue() * (1f - pipFactor);
       captionWrapView.setAlpha(alpha);
+      if (tgx101Scrim != null) tgx101Scrim.setAlpha(alpha);
     }
   }
 
@@ -2583,6 +2710,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (headerView != null) {
       headerView.setAlpha(alpha);
     }
+    tgx101UpdateBar();
     tgx101UpdateCenterPlay();
     /*if (bottomPaddingView != null) {
       bottomPaddingView.setAlpha(alpha);
@@ -4123,7 +4251,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     boolean needMargin = videoFactor == 1f && !inCaption;
     if (this.needVideoMargin != needMargin) {
       this.needVideoMargin = needMargin;
-      float y = (needMargin ? 0 : (float) -Screen.dp(56f) * videoFactor * (inCaption ? 0f : 1f)) + (thumbsFactor * Screen.dp(THUMBS_PADDING));
+      float y = (needMargin ? 0 : (float) -Screen.dp(56f) * videoFactor * (inCaption ? 0f : 1f)) + (thumbsFactor * Screen.dp(THUMBS_PADDING)) - tgx101BarLift();
       captionWrapView.setTranslationY(y);
       // TGx101: off the «home» swipe's edge — a caption being read. The field of a caption being written (sending a video,
       // user photo 2026-11-01 21:18 «поле ввода опять куда-то уехало») went up by the lift while its smiley and ✓ stayed
@@ -4137,7 +4265,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (captionWrapView != null) {
       updateCaptionLayout();
       if (!needVideoMargin) {
-        float y = (float) -Screen.dp(56f) * videoFactor + thumbOffset;
+        float y = (float) -Screen.dp(56f) * videoFactor + thumbOffset - tgx101BarLift();
         captionWrapView.setTranslationY(y);
       }
     }
@@ -4150,6 +4278,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (this.videoFactor != factor) {
       this.videoFactor = factor;
       checkBottomComponentOffsets();
+      tgx101UpdateBar();
       if (videoSliderView != null) {
         videoSliderView.setInnerAlpha(factor);
         updateBottomSpaceAlpha();
@@ -5754,6 +5883,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private boolean needThumbPreviews () {
     if (stack.getCurrentSize() <= 1) {
       return false;
+    }
+    if (tgx101Bar != null && !getArgumentsStrict().forceThumbs) {
+      return false; // (user 2026-11-29 «мини карточки медиа не нужны»): the iPhone-style bottom has no strip of thumbs
     }
     if (mode == MODE_PROFILE || mode == MODE_CHAT_PROFILE || getArgumentsStrict().forceThumbs) {
       return true;
@@ -7711,6 +7843,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         videoSliderView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         videoSliderView.setSlideEnabled(stack.getCurrent().canSeekVideo());
         bottomWrap.addView(videoSliderView);
+        tgx101BuildBar(context, scrollView);
 
         contentView.addView(bottomWrap);
 
