@@ -719,8 +719,8 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
                 LinearLayoutManager manager = (LinearLayoutManager) recyclerView.getLayoutManager();
                 int firstVisiblePosition = manager.findFirstVisibleItemPosition();
                 // (group 2026-11-29 17:15, someone's video: a short list jumped by the archive's height and back) what the
-                // list does with the archive when it comes to rest — for the test build's journal
-                if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+                // list does with the archive when it comes to rest — for the test build's journal (once per place)
+                if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && android.os.SystemClock.uptimeMillis() - tgx101SnapAt > 1000) {
                   View firstView = manager.findViewByPosition(firstVisiblePosition);
                   org.thunderdog.challegram.Tgx101Diag.mark("archive: list rests — first " + firstVisiblePosition + (firstView != null ? " top " + (int) Screen.px(manager.getDecoratedTop(firstView)) + " dp" : "") + ", folded " + archiveCollapsed + ", items " + adapter.getItemCount() + ", range " + (int) Screen.px(recyclerView.computeVerticalScrollRange()) + " of " + (int) Screen.px(recyclerView.getHeight()) + " dp, offset " + (int) Screen.px(recyclerView.computeVerticalScrollOffset()) + " dp");
                 }
@@ -729,10 +729,27 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
                   View view = manager.findViewByPosition(firstVisiblePosition);
                   int top = view != null ? -manager.getDecoratedTop(view) : 0;
                   int itemHeight = ChatsViewHolder.measureHeightForType(ChatsAdapter.VIEW_TYPE_CHAT);
-                  if (top < itemHeight / 2) {
-                    chatsView.smoothScrollBy(0, -top);
-                  } else {
-                    onScrollToTopRequested();
+                  // (group 2026-11-29 17:15 someone's video «интерфейс подпрыгивает», reproduced here 22:09: a list just a
+                  // little taller than the screen) the snap to the archive's top couldn't move the list: it came to rest
+                  // at once, snapped again — 4000 times in a few seconds, the list shaking and not taking the finger.
+                  // A snap that left the list where it was isn't tried again
+                  long now = android.os.SystemClock.uptimeMillis();
+                  boolean stuck = top != 0 && top == tgx101SnapTop && now - tgx101SnapAt < 1000;
+                  if (stuck) {
+                    if (!tgx101SnapStuckLogged) {
+                      tgx101SnapStuckLogged = true;
+                      org.thunderdog.challegram.Tgx101Diag.mark("archive: snap can't move the list (top " + (int) Screen.px(-top) + " dp) — the archive folds back");
+                      setArchiveCollapsed(true); // half an archive row can't stay cut at the top
+                    }
+                  } else if (top != 0) {
+                    tgx101SnapTop = top;
+                    tgx101SnapAt = now;
+                    tgx101SnapStuckLogged = false;
+                    if (top < itemHeight / 2) {
+                      chatsView.smoothScrollBy(0, -top);
+                    } else {
+                      onScrollToTopRequested();
+                    }
                   }
                 } else if (firstVisiblePosition == 1 && adapter.tgx101HasStoriesRow() && !archiveCollapsed) {
                   // the stories' row (unfolded with the archive) still shows: the block comes out whole when most of it
@@ -913,6 +930,9 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
   }
 
   private boolean hideArchive, archiveCollapsed;
+  private int tgx101SnapTop;
+  private long tgx101SnapAt;
+  private boolean tgx101SnapStuckLogged;
 
   // The archive's safety catch: only a finger that lands on a list already resting at its top (not one a fling just
   // brought there) and pulls down brings it out. TGx101 (approved mockup «Вытягивание архива» Б): the archive row
