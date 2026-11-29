@@ -3168,6 +3168,10 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
           if (getSelectedChatCount() == 0) {
             tdlib.ui().showArchiveOptions(this, tdlib.chatList(ChatPosition.CHAT_LIST_ARCHIVE));
           }
+        } else if (getSelectedChatCount() > 0 && canSelectChat(chat) && chatsView != null) {
+          // (user 2026-11-29 «когда выбран чат — дать тянуть пальцем, чтобы выбрать больше, не отрывая»): a held chat in
+          // the selection starts a drag that selects the chats the finger passes
+          tgx101StartDragSelect(chatsView.getChildAdapterPosition(v));
         } else {
           tdlib.ui().showChatOptions(this, chatList(), chat.getChatId(), null, new TdApi.MessageSourceChatList(), canSelectChat(chat), isChatSelected(chat), () -> selectUnselectChat(chat, true));
         }
@@ -3827,7 +3831,145 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     }
   }
 
+  // TGx101 (user 2026-11-29 «когда выбран чат в списке чатов — нужно дать возможность тянуть пальцем, чтобы выбрать больше,
+  // не отрывая»): with chats selected, a finger that holds a chat — or goes up or down from its avatar — selects every
+  // chat it passes, as the reference's photos do; going back over them gives them their state again. Near the list's
+  // edges the list scrolls by itself
+  private boolean tgx101DragSel, tgx101DragTarget;
+  private boolean tgx101DragArmed; // the finger landed on an avatar in the selection: a vertical move starts the drag
+  private int tgx101DragAnchor = -1, tgx101DragLast = -1;
+  private float tgx101DragDownX, tgx101DragDownY, tgx101DragY;
+  private final android.util.LongSparseArray<Boolean> tgx101DragWas = new android.util.LongSparseArray<>();
+
+  private final Runnable tgx101DragScroll = new Runnable() {
+    @Override
+    public void run () {
+      if (!tgx101DragSel || chatsView == null) return;
+      int h = chatsView.getHeight(), edge = Screen.dp(72f);
+      int dy = 0;
+      if (tgx101DragY < edge) dy = -Math.round(Screen.dp(14f) * (1f - Math.max(0f, tgx101DragY) / edge));
+      else if (tgx101DragY > h - edge) dy = Math.round(Screen.dp(14f) * (1f - Math.max(0f, h - tgx101DragY) / edge));
+      if (dy != 0) {
+        chatsView.scrollBy(0, dy);
+        tgx101DragTo(tgx101DragY);
+      }
+      chatsView.postOnAnimation(this);
+    }
+  };
+
+  private void tgx101StartDragSelect (int position) {
+    if (position == RecyclerView.NO_POSITION || adapter == null) return;
+    TGChat chat = adapter.getChatByItemPosition(position);
+    if (!canSelectChat(chat)) return;
+    tgx101DragSel = true;
+    tgx101DragArmed = false;
+    tgx101DragAnchor = tgx101DragLast = position;
+    tgx101DragWas.clear();
+    tgx101DragWas.put(chat.getChatId(), isChatSelected(chat));
+    tgx101DragTarget = !isChatSelected(chat);
+    selectUnselectChat(chat, true);
+    if (chatsView.getParent() != null) chatsView.getParent().requestDisallowInterceptTouchEvent(true);
+    org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.TICK);
+    org.thunderdog.challegram.Tgx101Diag.mark("chats: drag select starts at " + position + ", " + (tgx101DragTarget ? "selecting" : "unselecting"));
+    chatsView.postOnAnimation(tgx101DragScroll);
+  }
+
+  private void tgx101SetDragState (int position, boolean inRange) {
+    TGChat chat = adapter.getChatByItemPosition(position);
+    if (!canSelectChat(chat)) return;
+    long id = chat.getChatId();
+    if (tgx101DragWas.indexOfKey(id) < 0) tgx101DragWas.put(id, isChatSelected(chat));
+    boolean want = inRange ? tgx101DragTarget : tgx101DragWas.get(id);
+    if (isChatSelected(chat) != want) selectUnselectChat(chat, true);
+  }
+
+  private void tgx101DragTo (float y) {
+    if (chatsView == null || adapter == null) return;
+    View child = chatsView.findChildViewUnder(chatsView.getWidth() / 2f, Math.max(0f, Math.min(chatsView.getHeight() - 1f, y)));
+    if (child == null) return;
+    int position = chatsView.getChildAdapterPosition(child);
+    if (position == RecyclerView.NO_POSITION || position == tgx101DragLast) return;
+    int lo = Math.min(tgx101DragAnchor, Math.min(position, tgx101DragLast)), hi = Math.max(tgx101DragAnchor, Math.max(position, tgx101DragLast));
+    int from = Math.min(tgx101DragAnchor, position), to = Math.max(tgx101DragAnchor, position);
+    for (int p = lo; p <= hi; p++) tgx101SetDragState(p, p >= from && p <= to);
+    tgx101DragLast = position;
+  }
+
+  private void tgx101EndDragSelect () {
+    if (!tgx101DragSel) return;
+    tgx101DragSel = false;
+    if (chatsView != null) chatsView.removeCallbacks(tgx101DragScroll);
+    org.thunderdog.challegram.Tgx101Diag.mark("chats: drag select ends — " + getSelectedChatCount() + " selected");
+    tgx101DragWas.clear();
+  }
+
+  /** true — the drag has the finger */
+  private boolean tgx101DragTouch (RecyclerView rv, android.view.MotionEvent e) {
+    switch (e.getActionMasked()) {
+      case android.view.MotionEvent.ACTION_DOWN: {
+        tgx101DragArmed = false;
+        if (getSelectedChatCount() > 0 && !tgx101Pulling) {
+          View child = rv.findChildViewUnder(e.getX(), e.getY());
+          boolean avatar = Lang.rtl() ? e.getX() > rv.getWidth() - Screen.dp(76f) : e.getX() < Screen.dp(76f);
+          if (child instanceof ChatView && avatar && canSelectChat(((ChatView) child).getChat())) {
+            tgx101DragArmed = true;
+            tgx101DragDownX = e.getX();
+            tgx101DragDownY = e.getY();
+          }
+        }
+        tgx101DragY = e.getY();
+        return false;
+      }
+      case android.view.MotionEvent.ACTION_MOVE: {
+        tgx101DragY = e.getY();
+        if (tgx101DragSel) {
+          tgx101DragTo(e.getY());
+          return true;
+        }
+        if (tgx101DragArmed) {
+          float dy = Math.abs(e.getY() - tgx101DragDownY), dx = Math.abs(e.getX() - tgx101DragDownX);
+          if (dx > Screen.getTouchSlop() && dx > dy) {
+            tgx101DragArmed = false; // sideways: the pager's swipe
+          } else if (dy > Screen.getTouchSlop()) {
+            tgx101DragArmed = false;
+            View child = rv.findChildViewUnder(tgx101DragDownX, tgx101DragDownY);
+            if (child != null) {
+              child.cancelLongPress();
+              child.setPressed(false);
+              tgx101StartDragSelect(rv.getChildAdapterPosition(child));
+              tgx101DragTo(e.getY());
+              return tgx101DragSel;
+            }
+          }
+        }
+        return false;
+      }
+      case android.view.MotionEvent.ACTION_UP:
+      case android.view.MotionEvent.ACTION_CANCEL: {
+        tgx101DragArmed = false;
+        boolean had = tgx101DragSel;
+        tgx101EndDragSelect();
+        return had;
+      }
+    }
+    return tgx101DragSel;
+  }
+
   private void tgx101TrackListFinger () {
+    chatsView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+      @Override
+      public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
+        return tgx101DragTouch(rv, e);
+      }
+
+      @Override
+      public void onTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
+        tgx101DragTouch(rv, e);
+      }
+
+      @Override
+      public void onRequestDisallowInterceptTouchEvent (boolean disallow) { }
+    });
     chatsView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
       @Override
       public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
