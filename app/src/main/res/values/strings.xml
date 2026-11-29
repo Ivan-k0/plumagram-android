@@ -7232,6 +7232,7 @@
   <string name="Tgx101SwipeReplyStays">«Reply» stays in the column — it\'s the plain swipe</string>
   <string name="Tgx101SelectCantHide">«Select» can\'t be hidden, only moved to «More…»</string>
   <string name="Tgx101MoreStaysInMenu">«More…» stays in the menu</string>
+  <string name="Tgx101MoreFixedMiddle">«More…» always stands in the middle of the menu and shows up only when something is in it</string>
   <string name="Tgx101MenuCountOf">%1$d of %2$d</string>
   <string name="Tgx101BarShownSection">Shown</string>
   <string name="Tgx101BarHiddenSection">Hidden</string>

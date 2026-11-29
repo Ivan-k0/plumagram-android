@@ -367,6 +367,8 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
   @Override
   public boolean canDrag (ListItem item) {
     if (mode() == MODE_DRAWER && item.getId() == R.id.btn_tgx101DrawerSpacer) return true;
+    // «More…» stands in the middle of the menu, always (user 2026-11-29 «кнопку „Ещё“ перемещать нельзя»)
+    if (mode() == MODE_MENU && item.getData() instanceof Integer && (Integer) item.getData() == R.id.btn_messageMore) return false;
     return item.getId() == (mode() != MODE_MENU ? R.id.btn_tgx101SwipeItem : R.id.btn_tgx101MenuAction);
   }
 
@@ -741,7 +743,11 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
         });
       return;
     }
-    if (order[position] == R.id.btn_messageMore || Tgx101MessageMenu.isLocked(order[position])) {
+    if (order[position] == R.id.btn_messageMore) {
+      UI.showToast(R.string.Tgx101MoreFixedMiddle, android.widget.Toast.LENGTH_SHORT);
+      return;
+    }
+    if (Tgx101MessageMenu.isLocked(order[position])) {
       // «More…» itself can only be moved; so can the actions always in the menu (reply, copy, save, delete) (it shows up only when something is moved into it)
       showOptions(item.getString(),
         new int[] {R.id.btn_moveToTop, R.id.btn_moveUp, R.id.btn_moveDown, R.id.btn_moveToBottom},

@@ -169,13 +169,15 @@ public final class Tgx101MessageMenu {
     }
   }
 
-  /** The default order of the current profile: its shown items first (More and Delete last), the rest in between */
+  /** The default order of the current profile: its shown items first, «More…» in their middle (user 2026-11-28 18:45
+   *  «оно по умолчанию находится посередине»), «Delete» last, the rest in between */
   private static int[] defaultOrder () {
     ArrayList<Integer> result = new ArrayList<>();
     for (int id : defaultShown()) if (id != R.id.btn_messageMore && id != R.id.btn_messageDelete) result.add(id);
+    int shown = result.size();
     for (int id : DEFAULT_ORDER) if (!result.contains(id) && id != R.id.btn_messageMore && id != R.id.btn_messageDelete) result.add(id);
     for (int id : ORDERABLE_IDS) if (!result.contains(id) && id != R.id.btn_messageMore && id != R.id.btn_messageDelete) result.add(id);
-    result.add(R.id.btn_messageMore);
+    result.add(blocksView() ? result.size() : shown / 2, R.id.btn_messageMore); // «blocks» keeps it at the end
     result.add(R.id.btn_messageDelete);
     int[] out = new int[result.size()];
     for (int i = 0; i < out.length; i++) out[i] = result.get(i);
@@ -243,6 +245,18 @@ public final class Tgx101MessageMenu {
         }
       }
     }
+    // (user 2026-11-29 «кнопку „Ещё“ перемещать нельзя; она может только исчезнуть, если в „Ещё“ нет ничего»): «More…»
+    // always stands in the middle of the menu's own items, whatever order was saved
+    result.remove(Integer.valueOf(R.id.btn_messageMore));
+    List<Integer> menuPlaces = new ArrayList<>();
+    for (int i = 0; i < result.size(); i++) {
+      int id = result.get(i);
+      if (id == R.id.btn_messageDelete || id == R.id.btn_tgx101SelectInPlace || isHidden(id) || isInMore(id)) continue;
+      if (blocksView() && isBlockIcon(id)) continue; // in «blocks» they are icons under the list
+      menuPlaces.add(i);
+    }
+    int at = menuPlaces.isEmpty() ? result.size() : menuPlaces.get(menuPlaces.size() / 2);
+    result.add(at, R.id.btn_messageMore);
     int[] out = new int[result.size()];
     for (int i = 0; i < out.length; i++) out[i] = result.get(i);
     return out;
@@ -833,11 +847,7 @@ public final class Tgx101MessageMenu {
       for (ViewController.OptionItem item : sorted) {
         if (item.id == R.id.btn_messageDelete) bottomItem = item;
       }
-      if (bottomItem == null) {
-        for (ViewController.OptionItem item : sorted) {
-          if (item.id == R.id.btn_messageMore) bottomItem = item;
-        }
-      }
+      // «More…» never takes the bottom place: it stays in the middle (user 2026-11-29)
       if (bottomItem != null) sorted.remove(bottomItem);
     }
     // «blocks»: reply, delete, edit and forward leave the list for a row of icons under it (as in the reference)
@@ -877,6 +887,13 @@ public final class Tgx101MessageMenu {
       for (ViewController.OptionItem item : slots) if (item != null) iconItems.add(item);
       org.thunderdog.challegram.Tgx101Diag.mark("menu: icon row " + iconItems.size() + " of " + wanted.length);
     }
+    // «More…» in the middle of the rows this message really shows (what it can't do isn't there)
+    if (moreItem != null && sorted.remove(moreItem)) {
+      int selectInPlace = -1;
+      for (int i = 0; i < sorted.size(); i++) if (sorted.get(i).id == R.id.btn_tgx101SelectInPlace) selectInPlace = i;
+      int rows = selectInPlace == -1 ? sorted.size() : selectInPlace;
+      sorted.add(rows / 2, moreItem);
+    }
     shownIds.clear();
     for (ViewController.OptionItem item : iconItems) shownIds.add(item.id);
     if (bottomItem != null) shownIds.add(bottomItem.id);
@@ -886,13 +903,15 @@ public final class Tgx101MessageMenu {
     list.setOrientation(LinearLayout.VERTICAL);
     host.list = list;
     for (ViewController.OptionItem item : sorted) {
-      View row = row(context, host, item, delegate, item.id == R.id.btn_messageDelete);
+      TextView row = row(context, host, item, delegate, item.id == R.id.btn_messageDelete);
+      if (item.id == R.id.btn_messageMore) accentIcon(row); // (as the chat's ⋮) «More…» stands out a little
       host.mainRows.add(row);
       list.addView(row);
     }
     if (bottomItem != null) {
       list.addView(divider(context));
-      View row = row(context, host, bottomItem, delegate, bottomItem.id == R.id.btn_messageDelete);
+      TextView row = row(context, host, bottomItem, delegate, bottomItem.id == R.id.btn_messageDelete);
+      if (bottomItem.id == R.id.btn_messageMore) accentIcon(row);
       host.mainRows.add(row);
       list.addView(row);
     }
@@ -2348,47 +2367,120 @@ public final class Tgx101MessageMenu {
       || id == R.id.btn_tgx101SaveFavorite || id == R.id.btn_saveFile || id == R.id.btn_tgx101DownloadSave || id == R.id.btn_messageSelect;
   }
 
-  /** «More…»: the card's actions are swapped for the extra ones (with «Back»), in the same window */
+  /**
+   * «More…» (user 2026-11-28 18:45–18:46: «пункт „Ещё“ во всплывающем меню делать по аналогии, как в трёх точках в чатах.
+   * Нажатие на него заменяет соседние кнопки. Если в пункте ещё больше кнопок, чем на замену, то пункт просто разъезжается
+   * и становится больше. Но кнопка „Назад“ находится в том же месте, где и кнопка „Ещё“»; 2026-11-29 «да, меню сообщений»):
+   * «More…» turns into «← Back» where it stands; the extra actions take the places of its nearest rows, half above and
+   * half below (the rest stay); more of them than places — the card grows under them. «Back» puts the rows back.
+   */
   private static void showMore (Context context, Host host) {
     if (host.moreShown || host.moreLoading || host.dismissing) return;
     host.moreLoading = true;
     host.moreLoader.load((items, moreDelegate) -> {
       host.moreLoading = false;
       if (host.dismissing || host.popup.isDestroyed() || items.isEmpty()) return;
-      List<View> moreRows = new ArrayList<>();
-      ViewController.OptionItem back = new ViewController.OptionItem(R.id.btn_back, Lang.getString(R.string.Tgx101MenuBack), ViewController.OptionColor.NORMAL, R.drawable.baseline_arrow_back_24);
-      TextView backRow = row(context, host, back, null, false);
-      backRow.setOnClickListener(v -> swapRows(host, host.mainRows, true, false));
-      moreRows.add(backRow);
-      moreRows.add(divider(context));
+      LinearLayout list = host.list;
+      final List<View> before = new ArrayList<>();
+      for (int i = 0; i < list.getChildCount(); i++) before.add(list.getChildAt(i));
+      int moreAt = -1;
+      for (int i = 0; i < before.size(); i++) if (before.get(i).getId() == R.id.btn_messageMore) moreAt = i;
+      if (moreAt == -1) return;
+      List<View> extras = new ArrayList<>();
       for (ViewController.OptionItem item : items) {
         if (item.id == R.id.btn_messageMore) continue;
-        moreRows.add(row(context, host, item, moreDelegate, item.id == R.id.btn_messageDelete));
+        TextView extra = row(context, host, item, moreDelegate, item.id == R.id.btn_messageDelete);
+        accentIcon(extra); // the rows «More…» brought: it is clear this is another menu (as in the chat's ⋮)
+        extras.add(extra);
       }
-      swapRows(host, moreRows, false, true);
+      ViewController.OptionItem back = new ViewController.OptionItem(R.id.btn_back, Lang.getString(R.string.Tgx101MenuBack), ViewController.OptionColor.NORMAL, R.drawable.baseline_arrow_back_24);
+      TextView backRow = row(context, host, back, null, false);
+      accentIcon(backRow);
+      backRow.setOnClickListener(v -> morphRows(host, before, false));
+      // the places to take: the rows of the list, nearest first, taking turns below and above («Select» and the bottom
+      // row under its line stay)
+      List<Integer> above = new ArrayList<>(), below = new ArrayList<>();
+      for (int i = moreAt - 1; i >= 0; i--) if (replaceable(host, before, i)) above.add(i);
+      for (int i = moreAt + 1; i < before.size(); i++) if (replaceable(host, before, i)) below.add(i);
+      int wantBelow = extras.size() / 2, wantAbove = extras.size() - wantBelow;
+      if (below.size() < wantBelow) {
+        wantAbove += wantBelow - below.size();
+        wantBelow = below.size();
+      }
+      if (above.size() < wantAbove) {
+        wantBelow = Math.min(below.size(), wantBelow + wantAbove - above.size());
+        wantAbove = above.size();
+      }
+      List<Integer> places = new ArrayList<>();
+      for (int k = wantAbove - 1; k >= 0; k--) places.add(above.get(k)); // top to bottom
+      for (int k = 0; k < wantBelow; k++) places.add(below.get(k));
+      List<View> after = new ArrayList<>(before);
+      after.set(moreAt, backRow);
+      int e = 0;
+      for (int place : places) after.set(place, extras.get(e++));
+      // more actions than places: the card grows — they come right under the last one put in (or under «Back»)
+      int insertAt = places.isEmpty() ? moreAt + 1 : Math.max(moreAt, places.get(places.size() - 1)) + 1;
+      while (e < extras.size()) after.add(insertAt++, extras.get(e++));
+      org.thunderdog.challegram.Tgx101Diag.mark("menu: «More» — " + extras.size() + " actions, " + places.size() + " in place of rows, " + (extras.size() - places.size()) + " added");
+      morphRows(host, after, true);
     });
   }
 
-  private static void swapRows (Host host, List<View> rows, boolean showBottom, boolean moreShown) {
+  private static boolean replaceable (Host host, List<View> rows, int i) {
+    View v = rows.get(i);
+    if (!(v instanceof TextView) || v == host.selectRow) return false;
+    // the bottom row stands apart under its line («Delete»): it stays
+    return !(i > 0 && !(rows.get(i - 1) instanceof TextView) && i == lastRowIndex(rows));
+  }
+
+  private static int lastRowIndex (List<View> rows) {
+    for (int i = rows.size() - 1; i >= 0; i--) {
+      View v = rows.get(i);
+      if (v instanceof TextView && v.getId() != R.id.btn_messageSelect) return i;
+    }
+    return -1;
+  }
+
+  private static void accentIcon (TextView row) {
+    Drawable[] drawables = row.getCompoundDrawables();
+    for (Drawable d : drawables) if (d != null) d.setColorFilter(Paints.getColorFilter(Theme.getColor(ColorId.iconActive)));
+  }
+
+  /** The card's rows become {@code target}: a row that stays doesn't move, a changed one fades from the old to the new
+   *  where it stands (the old gone first), added ones open the card below */
+  private static void morphRows (Host host, List<View> target, boolean moreShown) {
     host.moreShown = moreShown;
     LinearLayout list = host.list;
-    list.animate().cancel();
-    list.animate().alpha(0f).setDuration(70).setStartDelay(0).withEndAction(() -> {
-      // the card's height changes smoothly (the reactions above it used to jump)
+    final List<View> current = new ArrayList<>();
+    for (int i = 0; i < list.getChildCount(); i++) current.add(list.getChildAt(i));
+    final java.util.Set<View> changed = new java.util.HashSet<>();
+    for (int i = 0; i < target.size(); i++) if (i >= current.size() || current.get(i) != target.get(i)) changed.add(target.get(i));
+    final float scale = org.thunderdog.challegram.U.getAnimationScale(list.getContext()) > 0f ? org.thunderdog.challegram.U.getAnimationScale(list.getContext()) : 1f;
+    final long duration = (long) (220 / scale);
+    final android.view.animation.Interpolator curve = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
+    for (int i = 0; i < current.size(); i++) {
+      View v = current.get(i);
+      if (i >= target.size() || target.get(i) != v) v.animate().alpha(0f).setDuration((long) (duration * .4f)).setInterpolator(curve).start();
+    }
+    list.postDelayed(() -> {
+      if (host.dismissing) return;
       View card = (View) list.getParent().getParent();
       int fromHeight = card.getHeight();
       list.removeAllViews();
-      for (View row : rows) {
-        if (row.getParent() instanceof ViewGroup) ((ViewGroup) row.getParent()).removeView(row);
-        list.addView(row);
+      for (View v : target) {
+        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        v.animate().cancel();
+        v.setAlpha(changed.contains(v) ? 0f : 1f);
+        list.addView(v);
+        if (changed.contains(v)) v.animate().alpha(1f).setDuration((long) (duration * .6f)).setInterpolator(curve).start();
       }
-      for (View view : host.bottomViews) view.setVisibility(showBottom ? View.VISIBLE : View.GONE);
       card.measure(View.MeasureSpec.makeMeasureSpec(card.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
       int toHeight = Math.min(card.getMeasuredHeight(), (int) (Screen.currentHeight() * 0.62f));
+      if (fromHeight <= 0 || toHeight == fromHeight) return;
       ViewGroup.LayoutParams params = card.getLayoutParams();
       android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofInt(fromHeight, toHeight);
-      animator.setDuration(170);
-      animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+      animator.setDuration(duration);
+      animator.setInterpolator(curve);
       animator.addUpdateListener(a -> {
         params.height = (int) a.getAnimatedValue();
         card.setLayoutParams(params);
@@ -2401,8 +2493,7 @@ public final class Tgx101MessageMenu {
         }
       });
       animator.start();
-      list.animate().alpha(1f).setDuration(130).setStartDelay(40).start();
-    }).start();
+    }, (long) (duration * .4f));
   }
 
   private static final class OptionsLayoutColor {
