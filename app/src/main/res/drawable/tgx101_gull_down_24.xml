@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGx101 (user 2026-11-30 «не стрелку вниз, а чайку наоборот»): the open drop's close — the gull upside down -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.5,8.5 Q8,11 12,16.5 Q16,11 20.5,8.5"/>
+</vector>

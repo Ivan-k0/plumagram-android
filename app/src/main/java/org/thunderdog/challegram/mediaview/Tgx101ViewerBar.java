@@ -101,7 +101,7 @@ final class Tgx101ViewerBar extends FrameLayout {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Screen.dp(28f), Math.max(1, Screen.dp(1f)));
     lp.topMargin = lp.bottomMargin = Screen.dp(2f);
     drop.addView(line, lp);
-    dropClose = icon(context, R.drawable.baseline_keyboard_arrow_down_24, Lang.getString(R.string.Tgx101ViewerHide), 0xffffffff);
+    dropClose = icon(context, R.drawable.tgx101_gull_down_24, Lang.getString(R.string.Tgx101ViewerHide), 0xffffffff);
     dropClose.setOnClickListener(v -> setOpen(false));
     drop.addView(dropClose, new LinearLayout.LayoutParams(size, size));
     LayoutParams dp = new LayoutParams(size, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.RIGHT);
