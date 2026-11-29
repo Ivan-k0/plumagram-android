@@ -1304,8 +1304,13 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   private int getBubbleReplyOffset () {
+    // (user 2026-11-30 «отступы хромают — пересмотри эталон»): with «Forwarded from» above it the quote stands 4 dp under
+    // the name and 6 dp more over the text than it did under the reply-first order (the text pressed against it)
+    if (tgx101ForwardFirst()) return ReplyComponent.height() + Screen.dp(3f) - Screen.dp(9f) + Screen.dp(TGX101_FWD_QUOTE_TOP + TGX101_FWD_QUOTE_BOTTOM);
     return ReplyComponent.height() + Screen.dp(useBubble() ? 3f : 6f) - (useForward() ? Screen.dp(9f) : 0);
   }
+
+  private static final float TGX101_FWD_QUOTE_TOP = 4f, TGX101_FWD_QUOTE_BOTTOM = 6f;
 
   /**
    * TGx101 (user 2026-11-08 «нижний кружок: верхний лагает, реакции у него мигают»): a round video measures both of its
@@ -2833,7 +2838,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         startX += xTextPadding;
       }
 
-      if (tgx101ForwardFirst()) top += getBubbleForwardOffset(); // under «Forwarded from»
+      if (tgx101ForwardFirst()) top += getBubbleForwardOffset() + Screen.dp(TGX101_FWD_QUOTE_TOP); // under «Forwarded from»
       replyData.draw(c, startX, top, endX, width, replyReceiver, replyTextMediaReceiver, Lang.rtl());
     }
 
