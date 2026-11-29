@@ -1964,6 +1964,11 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
 
   // Item views
 
+  /** a selected row's / card's fill: the accent over the card's own colour (as the lit band in «Recent») */
+  static int litFill () {
+    return androidx.core.graphics.ColorUtils.compositeColors(Tgx101SavedHomeController.tint(Tgx101SavedHomeController.accent(), .22f), Theme.fillingColor());
+  }
+
   static View rowView (ViewController<?> c, TdApi.Message m, View.OnClickListener click, @Nullable View.OnLongClickListener longClick, boolean selected) {
     RowHolder h = new RowHolder(c.context());
     h.bind(c, m, selected, false);
@@ -2124,7 +2129,9 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
         thumb.setColorFilter(color);
       }
       if (selected) {
-        itemView.setBackground(Tgx101SavedHomeController.card(Tgx101SavedHomeController.tint(Tgx101SavedHomeController.accent(), .12f), 12f));
+        // (user 2026-11-29 screenshot «выделение никак не отображается»): .12 over the row's card was the Storage's own ground
+        // colour — the lit row couldn't be told; .22 as the lit band in «Recent»
+        itemView.setBackground(Tgx101SavedHomeController.card(litFill(), 12f));
       } else {
         org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(itemView); // keeps the press feedback
       }
@@ -2397,7 +2404,8 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
       desc.setVisibility(d != null && !d.isEmpty() ? View.VISIBLE : View.GONE);
       desc.setText(d);
       site.setText(Tgx101SavedKit.metaStyled(c.tdlib(), m, true));
-      itemView.setBackground(Tgx101SavedHomeController.card(selected ? Tgx101SavedHomeController.tint(Tgx101SavedHomeController.accent(), .14f) : Theme.fillingColor(), 16f));
+      // a lit card: the accent over the card's own fill (a see-through tint alone showed the darker ground through it)
+      itemView.setBackground(Tgx101SavedHomeController.card(selected ? litFill() : Theme.fillingColor(), 16f));
     }
   }
 
@@ -2462,7 +2470,9 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
         } else {
           ((RowHolder) sh.inner).withDate = true; // the date in digits on every row, headers or not (user 2026-10-16)
           ((RowHolder) sh.inner).bind(Tgx101SavedListController.this, m, isSelected, selecting, mode == MODE_SEARCH ? query : null);
-          sh.inner.itemView.setBackground(isSelected ? Tgx101SavedHomeController.card(Tgx101SavedHomeController.tint(Tgx101SavedHomeController.accent(), .12f), 12f) : Tgx101SavedHomeController.card(Theme.fillingColor(), 12f));
+          // (user 2026-11-29 screenshot «выделение никак не отображается»): a lit row was a see-through 12 % tint instead of its
+          // card — over the dark ground it looked like any other row; now the accent over the card's own fill
+          sh.inner.itemView.setBackground(Tgx101SavedHomeController.card(isSelected ? litFill() : Theme.fillingColor(), 12f));
         }
         sh.swipe.setSwipeEnabled(false); // user 2026-10-16: on the lists a swipe is for the kinds; actions are on a long press
         Tgx101SavedActions.applySwipeTargets(tdlib, sh.swipe);
@@ -2475,6 +2485,9 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
           Tgx101SavedKit.openInFeed(Tgx101SavedListController.this, m);
         }
       });
+      // (user 2026-11-29 «при выделении опять двойная вибрация»): the system's own long-press buzz came on top of ours —
+      // one, as in «Recent» (2026-11-22)
+      tap.setHapticFeedbackEnabled(false);
       tap.setOnLongClickListener(v -> {
         int at = bound.getAdapterPosition();
         if (at == RecyclerView.NO_POSITION) return false;
