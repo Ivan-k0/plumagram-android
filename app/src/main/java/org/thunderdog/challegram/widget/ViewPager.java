@@ -43,6 +43,22 @@ public class ViewPager extends androidx.viewpager.widget.ViewPager {
     return t * t * t * t * t + 1.0f;
   };
 
+  private static java.lang.reflect.Method tgx101CompleteScroll;
+
+  /** TGx101 (user 2026-11-28 18:47, journal 2026-11-29 08:43): a page still settling takes any new touch as its own drag;
+   *  a swipe meant for the side menu puts it in its place at once (androidx keeps completeScroll private) */
+  public void tgx101FinishSettling () {
+    try {
+      if (tgx101CompleteScroll == null) {
+        tgx101CompleteScroll = androidx.viewpager.widget.ViewPager.class.getDeclaredMethod("completeScroll", boolean.class);
+        tgx101CompleteScroll.setAccessible(true);
+      }
+      tgx101CompleteScroll.invoke(this, true);
+    } catch (Throwable t) {
+      setCurrentItem(getCurrentItem(), false);
+    }
+  }
+
   private void tgx101FastSettle (Context context) {
     try {
       java.lang.reflect.Field field = androidx.viewpager.widget.ViewPager.class.getDeclaredField("mScroller");

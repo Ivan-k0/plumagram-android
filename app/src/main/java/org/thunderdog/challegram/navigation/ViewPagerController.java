@@ -808,7 +808,20 @@ public abstract class ViewPagerController<T> extends TelegramViewController<T> i
 
   @Override
   public boolean canSlideBackFrom (NavigationController navigationController, float x, float y) {
-    return y <= HeaderView.getTopOffset() + getHeaderHeight() - Size.getHeaderDrawerSize() || (pager != null && (isAtFirstPosition() /*|| !pager.isPagingEnabled()*/) && scrollState == ViewPager.SCROLL_STATE_IDLE);
+    // TGx101 (user 2026-11-28 18:47 «во время свайпа в списке чатов боковое меню не открывается с первого раза, если
+    // свайпать быстро»; journal 2026-11-29 08:32: back on the first folder, the page still settling home for ~0.3 s, the
+    // next quick swipe got «the screen refuses here» and moved the pages instead): a page already settling to the first
+    // counts as on it
+    if (y <= HeaderView.getTopOffset() + getHeaderHeight() - Size.getHeaderDrawerSize()) return true;
+    if (pager == null || !isAtFirstPosition()) return false;
+    if (scrollState == ViewPager.SCROLL_STATE_SETTLING) {
+      // still settling there it would catch the finger itself (a settling pager takes any new touch as its drag): it is
+      // put in its place at once, the swipe is the side menu's
+      org.thunderdog.challegram.Tgx101Diag.mark("pages: settling to the first — put in place, the swipe goes to the side menu");
+      pager.tgx101FinishSettling();
+      return true;
+    }
+    return scrollState == ViewPager.SCROLL_STATE_IDLE;
   }
 
   public static class ViewPagerAdapter extends PagerAdapter {
