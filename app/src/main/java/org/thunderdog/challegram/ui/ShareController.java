@@ -456,7 +456,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
       int exportState = getExportContentState();
       if (exportState != EXPORT_NONE) {
-        header.addButton(menu, R.id.menu_btn_forward, getHeaderIconColorId(), this, R.drawable.baseline_share_24, Screen.dp(49f), R.drawable.bg_btn_header);
+        header.addButton(menu, R.id.menu_btn_forward, getHeaderIconColorId(), this, R.drawable.tgx101_share_out_24, Screen.dp(49f), R.drawable.bg_btn_header);
       }
       header.addSearchButton(menu, this, getHeaderIconColorId()).setTouchDownListener((v, e) -> {
         resetTopEnsuredState();
@@ -1127,6 +1127,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     recyclerView.setItemAnimator(null);
     recyclerView.setClipToPadding(false);
     recyclerView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    tgx101AddPullToClose(recyclerView);
     recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
       @Override
       public void onScrollStateChanged (@NonNull RecyclerView recyclerView, int newState) {
@@ -2352,6 +2353,88 @@ public class ShareController extends TelegramViewController<ShareController.Args
       decoration.setSpanCount(spanCount);
       recyclerView.invalidateItemDecorations();
     }
+  }
+
+  // TGx101 (user 2026-11-29 «это окно хорошо бы смахивать свайпом, но не резким»): with the list at its top a pull down
+  // takes the whole window along under the finger; let go far or fast enough and it slides away, else it settles back
+  private float tgx101PullStartY, tgx101PullLastY;
+  private long tgx101PullLastT;
+  private float tgx101PullSpeed; // px/ms, down is positive
+  private boolean tgx101Pulling, tgx101PullChecked;
+
+  private void tgx101AddPullToClose (RecyclerView list) {
+    list.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+      @Override
+      public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+        return tgx101OnPull(rv, e);
+      }
+
+      @Override
+      public void onTouchEvent (@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+        tgx101OnPull(rv, e);
+      }
+    });
+  }
+
+  private boolean tgx101OnPull (RecyclerView rv, MotionEvent e) {
+    View root = getValue();
+    if (root == null || popupLayout == null) return false;
+    switch (e.getActionMasked()) {
+      case MotionEvent.ACTION_DOWN:
+        tgx101PullStartY = tgx101PullLastY = e.getRawY();
+        tgx101PullLastT = e.getEventTime();
+        tgx101PullSpeed = 0f;
+        tgx101Pulling = tgx101PullChecked = false;
+        root.animate().cancel();
+        return false;
+      case MotionEvent.ACTION_MOVE: {
+        float y = e.getRawY();
+        long dt = Math.max(1, e.getEventTime() - tgx101PullLastT);
+        tgx101PullSpeed = tgx101PullSpeed * .4f + (y - tgx101PullLastY) / dt * .6f;
+        tgx101PullLastY = y;
+        tgx101PullLastT = e.getEventTime();
+        if (!tgx101Pulling) {
+          if (tgx101PullChecked) return false;
+          float dy = y - tgx101PullStartY;
+          if (Math.abs(dy) < Screen.getTouchSlop()) return false;
+          tgx101PullChecked = true;
+          if (dy <= 0 || rv.canScrollVertically(-1) || inSearchMode()) return false;
+          tgx101Pulling = true;
+          tgx101PullStartY = y;
+          rv.stopScroll();
+          if (rv.getParent() != null) rv.getParent().requestDisallowInterceptTouchEvent(true);
+          org.thunderdog.challegram.Tgx101Diag.mark("share picker: pulled down");
+        }
+        root.setTranslationY(Math.max(0f, y - tgx101PullStartY));
+        return true;
+      }
+      case MotionEvent.ACTION_UP:
+      case MotionEvent.ACTION_CANCEL: {
+        if (!tgx101Pulling) return false;
+        tgx101Pulling = false;
+        float by = root.getTranslationY();
+        float speedDp = tgx101PullSpeed * 1000f / Screen.density(); // dp/s
+        boolean away = e.getActionMasked() == MotionEvent.ACTION_UP && (by > root.getHeight() * .22f || (speedDp > 900f && by > Screen.dp(40f)));
+        org.thunderdog.challegram.Tgx101Diag.mark("share picker: pull let go at " + Math.round(by / Screen.density()) + " dp, " + Math.round(speedDp) + " dp/s → " + (away ? "closes" : "back"));
+        float scale = Math.max(.1f, U.getAnimationScale(context()));
+        if (away) {
+          // slides on at the finger's pace (never slower than a calm close), then the window goes
+          float left = root.getHeight() - by;
+          float pxPerMs = Math.max(tgx101PullSpeed, root.getHeight() / 320f);
+          long duration = (long) (Math.max(120f, Math.min(320f, left / pxPerMs)) / scale);
+          root.animate().translationY(root.getHeight()).setDuration(duration)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
+            .withEndAction(() -> {
+              if (popupLayout != null) popupLayout.hideWindow(false);
+            }).start();
+        } else {
+          root.animate().translationY(0f).setDuration((long) (260 / scale))
+            .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f)).start();
+        }
+        return true;
+      }
+    }
+    return tgx101Pulling;
   }
 
   private int getTopEdge () {

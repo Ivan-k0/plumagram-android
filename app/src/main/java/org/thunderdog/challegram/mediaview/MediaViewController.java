@@ -1447,6 +1447,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
       case ANIMATOR_EDIT_MODE_VISIBILITY: {
         setHeaderAlpha(revealAnimator != null ? revealAnimator.getFactor(): 1f);
+        // (user 2026-11-29 «выход из редактора должен быть плавным — как будто окно снизу и не уходило никуда»): the
+        // bottom (buttons, caption) came back in one frame while the header faded in — now it fades with the header
+        if (tgx101Bar != null && forceEditModeOld_bottomWrap == null && bottomWrap != null && !tgx101BottomBack) bottomWrap.setAlpha(1f - factor);
+        if (factor == 0f) tgx101BottomBack = false;
         break;
       }
       case ANIMATOR_COUNTER: {
@@ -1760,6 +1764,16 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       ((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()) > tgx101CaptionCollapsedHeight() + Screen.dp(8f);
   }
 
+  /** The caption's own shade starts this much above its text (iPhone-style bottom only) */
+  private int tgx101CaptionPadTop () {
+    return tgx101Bar != null ? Screen.dp(56f) : 0;
+  }
+
+  /** Under the caption: the chapter's title and, with the iPhone-style bottom, the buttons */
+  private int tgx101CaptionPadBottom () {
+    return tgx101ChapterGap() + (tgx101Bar != null ? Tgx101ViewerBar.barHeight() : 0);
+  }
+
   /** Space under the caption for the current chapter's title above the bar (they overlapped, user 2026-10-03) */
   private int tgx101ChapterGap () {
     return tgx101ChapterStarts != null ? Screen.dp(34f) : 0;
@@ -1768,23 +1782,31 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void tgx101ApplyCaptionHeight () {
     if (!(captionWrapView instanceof MaxHeightScrollView)) return;
     MaxHeightScrollView scroll = (MaxHeightScrollView) captionWrapView;
-    int gap = tgx101ChapterGap();
-    if (scroll.getPaddingBottom() != gap) scroll.setPadding(0, 0, 0, gap);
+    int gap = tgx101CaptionPadBottom(), top = tgx101CaptionPadTop();
+    // (2026-11-29) this kept only the chapters' gap — the iPhone-style bottom's shade room and its stand over the buttons went
+    if (scroll.getPaddingBottom() != gap || scroll.getPaddingTop() != top) scroll.setPadding(0, top, 0, gap);
     boolean collapsed = !tgx101CaptionExpanded && tgx101CaptionCollapsible();
-    scroll.setMaxHeight((collapsed ? tgx101CaptionCollapsedHeight() : tgx101CaptionExpandedHeight()) + gap);
+    // folded, the text stops above the buttons under its fading edge; open, it scrolls on under them
+    scroll.setClipToPadding(collapsed || tgx101Bar == null);
+    scroll.setMaxHeight((collapsed ? tgx101CaptionCollapsedHeight() : tgx101CaptionExpandedHeight()) + gap + top);
     scroll.setVerticalFadingEdgeEnabled(collapsed);
     scroll.setFadingEdgeLength(Text.getLineHeight(TGMessage.getTextStyleProvider(), true));
     if (collapsed) scroll.scrollTo(0, 0);
   }
+
+  private long tgx101CaptionReadAt;
 
   private void tgx101ToggleCaption () {
     if (!tgx101CaptionCollapsible() || !(captionWrapView instanceof MaxHeightScrollView)) return;
     MaxHeightScrollView scroll = (MaxHeightScrollView) captionWrapView;
     int from = scroll.getHeight();
     tgx101CaptionExpanded = !tgx101CaptionExpanded;
+    tgx101CaptionReadAt = android.os.SystemClock.uptimeMillis();
     org.thunderdog.challegram.Tgx101Diag.mark("player: caption " + (tgx101CaptionExpanded ? "expanded" : "collapsed"));
-    int full = Math.min(((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()), tgx101CaptionExpandedHeight()) + tgx101ChapterGap();
-    int to = (tgx101CaptionExpanded ? full - tgx101ChapterGap() : tgx101CaptionCollapsedHeight()) + tgx101ChapterGap();
+    int pads = tgx101CaptionPadBottom() + tgx101CaptionPadTop();
+    int full = Math.min(((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()), tgx101CaptionExpandedHeight()) + pads;
+    int to = (tgx101CaptionExpanded ? full - pads : tgx101CaptionCollapsedHeight()) + pads;
+    if (tgx101CaptionExpanded && tgx101Bar != null) scroll.setClipToPadding(false);
     scroll.setVerticalFadingEdgeEnabled(!tgx101CaptionExpanded);
     android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofInt(from, to);
     // (user 2026-11-25, the reference: «как плавно открывается описание») ~0.4 s on a soft curve — it went in 3–5 frames
@@ -2055,7 +2077,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // videos keep their own controls — the bar goes while a video is shown
 
   private @Nullable Tgx101ViewerBar tgx101Bar;
-  private @Nullable View tgx101Scrim;
+  private @Nullable View tgx101Scrim, tgx101TopScrim;
 
   private boolean tgx101UseBar () {
     return mode == MODE_MESSAGES && Settings.instance().tgx101ViewerBar();
@@ -2064,13 +2086,15 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void tgx101BuildBar (Context context, View captionScroll) {
     if (!tgx101UseBar()) return;
     org.thunderdog.challegram.Tgx101Diag.mark("viewer bar: on");
-    captionScroll.setBackground(null);
-    tgx101Scrim = new View(context);
-    android.graphics.drawable.GradientDrawable shade = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x00000000, 0xa6000000, 0xc8000000});
-    tgx101Scrim.setBackground(shade);
-    tgx101Scrim.setAlpha(0f);
-    bottomWrap.addView(tgx101Scrim, 0, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Tgx101ViewerBar.barHeight(), Gravity.BOTTOM));
-    captionScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> tgx101UpdateScrimHeight());
+    // the caption's own background is the shade (it fades and moves with the caption), its bottom padding stands it above
+    // the buttons, and its text scrolls on under them (as the iPhone's)
+    // (user 2026-11-29 «там текст с подложкой всю дорогу идёт»): the shade is soft only over its top padding, under the
+    // text itself it is a steady dark — the text read badly over light photos where the gradient was still thin
+    captionScroll.setBackground(new Tgx101CaptionShade(Screen.dp(56f)));
+    captionScroll.setVerticalScrollBarEnabled(false); // (user 2026-11-29 «полоса прокрутки в тексте превью не нужна»)
+    captionScroll.setPadding(0, Screen.dp(56f), 0, Tgx101ViewerBar.barHeight());
+    if (captionScroll instanceof ViewGroup) ((ViewGroup) captionScroll).setClipToPadding(false);
+    if (captionScroll instanceof MaxHeightScrollView) ((MaxHeightScrollView) captionScroll).setMaxHeight(Text.getLineHeight(TGMessage.getTextStyleProvider(), true) * 10 + Screen.dp(14f) + Screen.dp(56f) + Tgx101ViewerBar.barHeight());
     tgx101Bar = new Tgx101ViewerBar(context, new Tgx101ViewerBar.Callback() {
       @Override
       public void onBarAction (int action) {
@@ -2088,9 +2112,37 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     tgx101UpdateBar();
   }
 
+  /** The caption's shade: fades in over {@code soft} px at the top, then a steady dark down to the bottom */
+  private static final class Tgx101CaptionShade extends android.graphics.drawable.Drawable {
+    private final int soft;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private android.graphics.LinearGradient gradient;
+    private int gradientTop = Integer.MIN_VALUE;
+
+    Tgx101CaptionShade (int soft) {
+      this.soft = soft;
+    }
+
+    @Override
+    public void draw (@NonNull Canvas c) {
+      android.graphics.Rect b = getBounds();
+      if (gradient == null || gradientTop != b.top) {
+        gradientTop = b.top;
+        gradient = new android.graphics.LinearGradient(0, b.top, 0, b.top + soft, new int[] {0x00000000, 0x70000000, 0xb4000000}, new float[] {0f, .55f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+      }
+      paint.setShader(gradient);
+      c.drawRect(b, paint);
+    }
+
+    @Override public void setAlpha (int alpha) { paint.setAlpha(alpha); }
+    @Override public void setColorFilter (@Nullable android.graphics.ColorFilter filter) { paint.setColorFilter(filter); }
+    @Override public int getOpacity () { return android.graphics.PixelFormat.TRANSLUCENT; }
+  }
+
   /** how far the caption goes up over the bar (none over a video, which has its own controls there) */
   private float tgx101BarLift () {
-    return tgx101Bar != null ? Tgx101ViewerBar.barHeight() * (1f - videoFactor) : 0f;
+    // the caption's bottom padding holds it over the bar; over a video (its own controls there) the padding is taken back
+    return tgx101Bar != null ? -Tgx101ViewerBar.barHeight() * videoFactor : 0f;
   }
 
   private void tgx101UpdateScrimHeight () {
@@ -2113,7 +2165,15 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       tgx101Bar.setVisibility(visibility);
     }
     tgx101UpdateScrimHeight();
+    if (tgx101TopScrim != null && !tgx101TopLogged && tgx101TopScrim.getHeight() > 0) {
+      tgx101TopLogged = true;
+      int[] at = new int[2];
+      tgx101TopScrim.getLocationOnScreen(at);
+      org.thunderdog.challegram.Tgx101Diag.mark("viewer bar: top shade " + tgx101TopScrim.getWidth() + "×" + tgx101TopScrim.getHeight() + " at " + at[1] + ", alpha " + tgx101TopScrim.getAlpha() + ", index " + contentView.indexOfChild(tgx101TopScrim) + " of " + contentView.getChildCount() + ", header at " + contentView.indexOfChild(headerView) + ", visible " + tgx101TopScrim.isShown());
+    }
   }
+
+  private boolean tgx101TopLogged;
 
   private boolean tgx101BarCanDo (int action) {
     MediaItem item = stack != null ? stack.getCurrent() : null;
@@ -2144,9 +2204,24 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     MediaItem item = stack.getCurrent();
     TdApi.Message message = item != null ? item.getMessage() : null;
     switch (action) {
-      case Tgx101ViewerBar.ACTION_SHARE:
-        onMoreItemPressed(R.id.btn_share);
+      case Tgx101ViewerBar.ACTION_SHARE: {
+        // (user 2026-11-29 «после поделиться, если я отменю — должно возвращать в превью фото, а не в чат»): the picker
+        // opens over the viewer, which stays; only a send closes it
+        if (message == null) {
+          onMoreItemPressed(R.id.btn_share);
+          break;
+        }
+        ShareController c = new ShareController(context, tdlib);
+        if (Td.isText(message.content)) {
+          TdApi.LinkPreview linkPreview = ((TdApi.MessageText) message.content).linkPreview;
+          c.setArguments(new ShareController.Args(item, linkPreview.displayUrl, linkPreview.displayUrl).setAfter(this::forceClose));
+        } else {
+          c.setArguments(new ShareController.Args(message).setAfter(this::forceClose));
+        }
+        org.thunderdog.challegram.Tgx101Diag.mark("viewer bar: share over the viewer");
+        c.show(true);
         break;
+      }
       case Tgx101ViewerBar.ACTION_SAVE:
         onMoreItemPressed(R.id.btn_saveToGallery);
         break;
@@ -2207,6 +2282,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     editButton.setVisibility(canEdit() ? View.VISIBLE : View.GONE);
 
     HeaderButton moreButton = header.addMoreButton(menu, null, ColorId.white);
+    // (user 2026-11-29 «вверху три точки горизонтальные, внизу вертикальные»): with the iPhone-style bottom the header's
+    // «more» lies flat, the bottom's «⋮» stands
+    if (tgx101UseBar()) moreButton.setImageResource(R.drawable.baseline_more_horiz_24);
     moreButton.setBackgroundResource(R.drawable.bg_btn_header_light);
   }
 
@@ -2710,6 +2788,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (headerView != null) {
       headerView.setAlpha(alpha);
     }
+    if (tgx101TopScrim != null) tgx101TopScrim.setAlpha(alpha);
     tgx101UpdateBar();
     tgx101UpdateCenterPlay();
     /*if (bottomPaddingView != null) {
@@ -7519,6 +7598,27 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         // user 2026-10-13 23:57 «прозрачный фон не подходит — кисточка и цифры не читаются»: a real dark plate (80 %),
         // still see-through enough for the collapse
         headerView.setBackgroundColor(0xcc000000);
+        if (tgx101UseBar()) {
+          // (user 2026-11-29 «шапку сделаем с такой же подложкой (тенью), как и текст»): with the iPhone-style bottom the header
+          // has no plate either — the same soft shade as under the caption, from the top down past the header's edge
+          headerView.setBackground(null);
+          tgx101TopScrim = new View(context);
+          tgx101TopScrim.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xc8000000, 0xbc000000, 0x96000000, 0x00000000}));
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DISABLE_VIEWER_ELEVATION) {
+            tgx101TopScrim.setElevation(Screen.dp(3f));
+            tgx101TopScrim.setOutlineProvider(null);
+          }
+          contentView.addView(tgx101TopScrim, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, HeaderView.getSize(true) + Screen.dp(13f), Gravity.TOP));
+          headerView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            // (user 2026-11-29 «затемнение в шапке выходит далеко — должно заканчиваться через 13 пикселей после текста»)
+            int want = (b - t) + Screen.dp(13f);
+            ViewGroup.LayoutParams p = tgx101TopScrim.getLayoutParams();
+            if (p.height != want) {
+              p.height = want;
+              tgx101TopScrim.setLayoutParams(p);
+            }
+          });
+        }
       }
       int leftMargin = Screen.dp(68f);
       int rightMargin = measureButtonsPadding();
@@ -7745,6 +7845,32 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         MaxHeightScrollView scrollView = new MaxHeightScrollView(context) {
           private float swipeX, swipeY;
           private boolean swipeChecked, swipeTaken;
+          private boolean swipeHeld; // a stroke down kept from the viewer — at the finger's up it is no tap on the text
+
+          // iPhone-style bottom, caption open: the text runs on under the buttons (no clip at the bottom padding) but not
+          // up into the shade's soft top — there it fades out
+          @Override
+          protected void dispatchDraw (Canvas c) {
+            if (tgx101Bar != null && !getClipToPadding()) {
+              int save = c.save();
+              c.clipRect(0, getScrollY() + getPaddingTop(), getWidth(), getScrollY() + getHeight());
+              super.dispatchDraw(c);
+              c.restoreToCount(save);
+            } else {
+              super.dispatchDraw(c);
+            }
+          }
+
+          @Override
+          protected void onScrollChanged (int l, int t, int oldl, int oldt) {
+            super.onScrollChanged(l, t, oldl, oldt);
+            tgx101CaptionReadAt = android.os.SystemClock.uptimeMillis();
+          }
+
+          @Override
+          protected float getBottomFadingEdgeStrength () {
+            return tgx101Bar != null && !getClipToPadding() ? 0f : super.getBottomFadingEdgeStrength();
+          }
 
           @Override
           public boolean onInterceptTouchEvent (MotionEvent ev) {
@@ -7764,14 +7890,21 @@ public class MediaViewController extends ViewController<MediaViewController.Args
               case MotionEvent.ACTION_DOWN:
                 swipeX = ev.getX();
                 swipeY = ev.getY();
-                swipeChecked = swipeTaken = false;
+                swipeChecked = swipeTaken = swipeHeld = false;
+                // (user 2026-11-29 «много ложных свайпов смахивания, когда вожу по тексту, особенно быстрых»): the viewer
+                // looked at the first move before the caption asked it to keep off — a quick stroke went to the photo.
+                // The caption holds the finger from the touch down and lets go only when it decides the swipe is the viewer's
+                if (tgx101Bar != null && tgx101CaptionCollapsible() && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 break;
               case MotionEvent.ACTION_MOVE: {
                 if (swipeTaken) return true;
                 if (swipeChecked || !tgx101CaptionCollapsible()) break;
                 float dx = ev.getX() - swipeX, dy = ev.getY() - swipeY;
                 if (Math.abs(dy) < Screen.getTouchSlop() || Math.abs(dy) < Math.abs(dx)) {
-                  if (Math.abs(dx) >= Screen.getTouchSlop()) swipeChecked = true; // sideways — the album's own swipe
+                  if (Math.abs(dx) >= Screen.getTouchSlop()) {
+                    swipeChecked = true; // sideways — the album's own swipe
+                    if (tgx101Bar != null && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                  }
                   break;
                 }
                 // (user 2026-10-31 «если там есть описание то свайп не работает»): a swipe down over a folded caption is
@@ -7779,8 +7912,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
                 // сворачивает фото»): only a real one — the caption holds the finger for the first 64 dp down, a short slide
                 // while reading leaves the photo where it is
                 if (dy > 0 && !tgx101CaptionExpanded) {
-                  if (dy < Screen.dp(64f)) {
+                  // (user 2026-11-29 «много ложных свайпов смахивания, когда вожу по тексту»): read, folded it by a stroke
+                  // down — and the next stroke down closed the photo. Just after reading (a scroll or a fold of the
+                  // caption) a stroke over the text never closes, later as before (64 dp held first)
+                  boolean justRead = tgx101Bar != null && android.os.SystemClock.uptimeMillis() - tgx101CaptionReadAt < 2500;
+                  if (justRead || dy < Screen.dp(64f)) {
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    swipeHeld = true;
                     return true;
                   }
                   swipeChecked = true;
@@ -7804,9 +7942,19 @@ public class MediaViewController extends ViewController<MediaViewController.Args
               case MotionEvent.ACTION_CANCEL:
                 // (user 2026-10-31 «после раскрытия свайп не реагирует»): the viewer keeps «don't intercept» until told
                 // otherwise — once the finger is up the caption gives the swipes back
-                if (swipeChecked && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                if ((swipeChecked || tgx101Bar != null) && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 if (swipeTaken) {
                   swipeTaken = false;
+                  return true;
+                }
+                if (swipeHeld) {
+                  // (2026-11-29, tested on the phone) the text saw only the down and the up of a quick stroke and took it
+                  // for a tap — a stroke down over a folded caption opened it
+                  swipeHeld = false;
+                  MotionEvent cancel = MotionEvent.obtain(ev);
+                  cancel.setAction(MotionEvent.ACTION_CANCEL);
+                  super.dispatchTouchEvent(cancel);
+                  cancel.recycle();
                   return true;
                 }
                 break;
@@ -10533,6 +10681,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   /** the send screen after an editor left without a change: hidden at once, closed once the sections have settled —
    *  closed in the middle of the change, the next pencil tap found its views still attached and crashed (0.2.896, 21:05:05) */
+  private boolean tgx101BottomBack; // the bottom already fades back on its own (tgx101LeavePlainEdit)
+
   private void tgx101LeavePlainEdit () {
     if (!inForceEditMode()) return;
     // all of the send screen: its bottom bar, caption and send button (21:10:44: the send arrow still showed)
@@ -10543,9 +10693,23 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (sendButton != null) hidden.add(sendButton);
     final java.util.ArrayList<Integer> was = new java.util.ArrayList<>();
     for (View v : hidden) { was.add(v.getVisibility()); v.setVisibility(View.INVISIBLE); } // not alpha: the section animators set it every frame
+    // (user 2026-11-29 «выход из редактора должен быть плавным — как будто окно снизу и не уходило никуда»): the viewer's
+    // own bottom (buttons, caption) fades back at once instead of after the wait below
+    if (tgx101Bar != null && forceEditModeOld_bottomWrap != null) {
+      View back = forceEditModeOld_bottomWrap;
+      back.animate().cancel();
+      back.setAlpha(0f);
+      back.setVisibility(View.VISIBLE);
+      back.animate().alpha(1f).setDuration((long) (200 / Math.max(.1f, U.getAnimationScale(context())))).start();
+      tgx101BottomBack = true;
+    }
     UI.post(() -> {
       if (!isDestroyed() && inForceEditMode() && currentSection == SECTION_CAPTION && !tgx101HasEdits()) {
         closeForceEditMode();
+      } else if (tgx101BottomBack && inForceEditMode() && forceEditModeOld_bottomWrap != null) {
+        forceEditModeOld_bottomWrap.animate().cancel(); // stayed in the editor after all
+        forceEditModeOld_bottomWrap.setVisibility(View.GONE);
+        tgx101BottomBack = false;
       }
       for (int i = 0; i < hidden.size(); i++) { // back for whoever uses them next
         View v = hidden.get(i);
@@ -11698,6 +11862,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     captionView = forceEditModeOld_captionView;
     captionWrapView = forceEditModeOld_captionWrapView;
     bottomWrap = forceEditModeOld_bottomWrap;
+    if (tgx101Bar != null && !tgx101BottomBack) bottomWrap.setAlpha(0f); // fades in with the header (ANIMATOR_EDIT_MODE_VISIBILITY)
     bottomWrap.setVisibility(View.VISIBLE);
 
     if (thumbsRecyclerView != null) {
