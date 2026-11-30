@@ -2103,6 +2103,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ReactorsClose, "Закрыть");
     RU.put(R.string.Tgx101ViewerSave, "Сохранить");
     RU.put(R.string.Tgx101SubMenu, "Меню сообщения");
+    RU.put(R.string.Tgx101ConfirmExit, "Выход по двойному «Назад»");
+    RU.put(R.string.Tgx101ConfirmExitToast, "Нажмите «Назад» ещё раз, чтобы выйти");
     RU.put(R.string.Tgx101SubMenuHint, "Вид, рука, значки, порядок кнопок");
     RU.put(R.string.Tgx101SubChat, "Чат");
     RU.put(R.string.Tgx101SubChatHint, "Закреп, меню ⋮, жесты");

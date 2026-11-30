@@ -1911,6 +1911,7 @@
   <item name="btn_tgx101SectionNav" type="id"/>
   <item name="btn_tgx101SectionInput" type="id"/>
   <item name="btn_tgx101SubMenu" type="id"/>
+  <item name="btn_tgx101ConfirmExit" type="id"/>
   <item name="btn_tgx101SubChat" type="id"/>
   <item name="btn_tgx101SubViewer" type="id"/>
   <item name="menu_tgx101SavedTabs" type="id"/>

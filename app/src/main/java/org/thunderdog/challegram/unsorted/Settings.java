@@ -5054,8 +5054,9 @@ public class Settings {
   }
 
   // TGx101 «Подтверждение» (user 2026-11-13, mockup approved): ask before sending these — off until switched on
-  public static final int CONFIRM_VOICE = 0, CONFIRM_STICKER = 1, CONFIRM_MEDIA = 2, CONFIRM_GIF = 3;
-  private static final String[] CONFIRM_KEYS = {"tgx101_confirm_voice", "tgx101_confirm_sticker", "tgx101_confirm_media", "tgx101_confirm_gif"};
+  public static final int CONFIRM_VOICE = 0, CONFIRM_STICKER = 1, CONFIRM_MEDIA = 2, CONFIRM_GIF = 3, CONFIRM_EXIT = 4;
+  // CONFIRM_EXIT (4PDA request 2026-11-30, user «вынеси в меню подтверждения»): leaving the app takes «Back» twice
+  private static final String[] CONFIRM_KEYS = {"tgx101_confirm_voice", "tgx101_confirm_sticker", "tgx101_confirm_media", "tgx101_confirm_gif", "tgx101_confirm_exit"};
 
   public boolean tgx101Confirm (int kind) {
     return pmc.getBoolean(CONFIRM_KEYS[kind], false);

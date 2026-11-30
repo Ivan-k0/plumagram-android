@@ -901,6 +901,15 @@ public class TGWebPage implements FileProgressComponent.SimpleListener, MediaWra
       float ratio = Math.min((float) maxWidth / (float) contentWidth, (float) maxHeight / (float) contentHeight);
       int cellWidth = (int) (ratio * contentWidth);
       int cellHeight = (int) (ratio * contentHeight);
+      if (contentWidth > 0 && contentHeight > 0 && sticker == null) {
+        // TGx101 (user 2026-11-30, a bot's post in the reference next to ours: «длинное фото — так не подходит, сделать как
+        // в эталоне во всех режимах»): a tall photo stood as a narrow strip in the middle of the preview, empty at its
+        // sides. As the reference (Telegram's ChatMessageCell): the preview's whole width, the height by the photo's own
+        // shape but no more than a third of the screen (the middle shown, cropped), no less than 60 dp
+        cellWidth = maxWidth;
+        cellHeight = (int) ((float) maxWidth * contentHeight / contentWidth);
+        cellHeight = Math.max(Screen.dp(60f), Math.min(cellHeight, Screen.currentHeight() / 3));
+      }
 
       mediaWrapper.buildContent(cellWidth, cellHeight);
 

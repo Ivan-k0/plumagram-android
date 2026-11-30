@@ -1060,6 +1060,11 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
       ids.append(R.id.btn_chatTranslate);
       strings.append(R.string.Translate);
       icons.append(R.drawable.baseline_translate_24);
+    } else if (!isMore && org.thunderdog.challegram.data.Tgx101Transcription.doneText(msg.tdlib(), msg.getMessage()) != null) {
+      // TGx101 (4PDA request 2026-11-30): a voice or round message with its words recognised — the words can be translated
+      ids.append(R.id.btn_chatTranslate);
+      strings.append(R.string.Translate);
+      icons.append(R.drawable.baseline_translate_24);
     }
     // TGx101 (user 2026-11-19, mockup «Музыка профиля»): a song can be put on one's profile, or taken off it
     if (!isMore && messageCount == 1 && msg.getMessage().content.getConstructor() == TdApi.MessageAudio.CONSTRUCTOR && !msg.isSponsoredMessage()) {

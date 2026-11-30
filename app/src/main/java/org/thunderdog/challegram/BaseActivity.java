@@ -2081,7 +2081,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       return BackPressMode.CUSTOM_ACTION_PERFORMED;
     }
     if (navigation.passBackPressToActivity(fromTop)) {
-      return BackPressMode.SYSTEM_ACTION_REQUIRED;
+      return tgx101ExitAllowed(commit) ? BackPressMode.SYSTEM_ACTION_REQUIRED : BackPressMode.CUSTOM_ACTION_PERFORMED;
     }
     @BackPressMode int navigationBackPress = navigation.performOnBackPressed(fromTop, commit);
     if (navigationBackPress != BackPressMode.SYSTEM_ACTION_REQUIRED) {
@@ -2100,9 +2100,25 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
           navigationBackPress :
           BackPressMode.CUSTOM_ACTION_PERFORMED;
       } else {
-        return BackPressMode.SYSTEM_ACTION_REQUIRED;
+        return tgx101ExitAllowed(commit) ? BackPressMode.SYSTEM_ACTION_REQUIRED : BackPressMode.CUSTOM_ACTION_PERFORMED;
       }
     }
+  }
+
+  // TGx101 (4PDA request 2026-11-30 «подтверждение выхода — выход по двойному нажатию „Назад“, защита от случайного
+  // сворачивания»; MagiX → Подтверждение): the first «Back» on the last screen only says so, the second within 2 s leaves
+  private long tgx101ExitAskedAt;
+
+  private boolean tgx101ExitAllowed (boolean commit) {
+    if (!org.thunderdog.challegram.unsorted.Settings.instance().tgx101Confirm(org.thunderdog.challegram.unsorted.Settings.CONFIRM_EXIT)) return true;
+    long now = android.os.SystemClock.uptimeMillis();
+    if (now - tgx101ExitAskedAt < 2000) return true;
+    if (commit) {
+      tgx101ExitAskedAt = now;
+      UI.showToast(R.string.Tgx101ConfirmExitToast, android.widget.Toast.LENGTH_SHORT);
+      Tgx101Diag.mark("exit: the first «back» — asked to press again");
+    }
+    return false;
   }
 
   private boolean isKeyboardVisible;

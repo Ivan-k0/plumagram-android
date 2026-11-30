@@ -55,6 +55,7 @@ public class Tgx101ConfirmController extends RecyclerViewController<Void> implem
     int on = 0;
     for (int k = 0; k < IDS.length; k++) if (Settings.instance().tgx101Confirm(k)) on++;
     if (Settings.instance().needOutboundCallsPrompt()) on++;
+    if (Settings.instance().tgx101Confirm(Settings.CONFIRM_EXIT)) on++;
     return on == 0 ? Lang.getString(R.string.Tgx101ConfirmNone) : Lang.getString(R.string.Tgx101ConfirmCount, on);
   }
 
@@ -72,6 +73,8 @@ public class Tgx101ConfirmController extends RecyclerViewController<Void> implem
         }
         if (id == R.id.btn_tgx101ConfirmCalls) {
           view.getToggler().setRadioEnabled(Settings.instance().needOutboundCallsPrompt(), isUpdate);
+        } else if (id == R.id.btn_tgx101ConfirmExit) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101Confirm(Settings.CONFIRM_EXIT), isUpdate);
         }
       }
     };
@@ -87,6 +90,8 @@ public class Tgx101ConfirmController extends RecyclerViewController<Void> implem
     items.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101ConfirmOther));
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
     items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ConfirmCalls, R.drawable.baseline_call_24, R.string.Tgx101ConfirmCalls));
+    items.add(new ListItem(ListItem.TYPE_SEPARATOR));
+    items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ConfirmExit, R.drawable.baseline_exit_to_app_24, R.string.Tgx101ConfirmExit));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101ConfirmHint));
     adapter.setItems(items, false);
@@ -106,6 +111,8 @@ public class Tgx101ConfirmController extends RecyclerViewController<Void> implem
     }
     if (id == R.id.btn_tgx101ConfirmCalls) {
       Settings.instance().setNeedOutboundCallsPrompt(adapter.toggleView(v));
+    } else if (id == R.id.btn_tgx101ConfirmExit) {
+      Settings.instance().setTgx101Confirm(Settings.CONFIRM_EXIT, adapter.toggleView(v));
     }
   }
 

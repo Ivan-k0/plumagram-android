@@ -7242,6 +7242,8 @@
   <string name="Tgx101ViewerActions">Actions</string>
   <string name="Tgx101ViewerBar">Transparent bottom</string>
   <string name="Tgx101SubMenu">Message menu</string>
+  <string name="Tgx101ConfirmExit">Exit with a double «Back»</string>
+  <string name="Tgx101ConfirmExitToast">Press «Back» again to exit</string>
   <string name="Tgx101SubMenuHint">Look, hand, icons, order of the buttons</string>
   <string name="Tgx101SubChat">Chat</string>
   <string name="Tgx101SubChatHint">Pinned bar, ⋮ menu, gestures</string>

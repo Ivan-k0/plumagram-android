@@ -8336,7 +8336,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
         return true;
       } else if (id == R.id.btn_chatTranslate) {
         cancelSheduledKeyboardOpeningAndHideAllKeyboards();
-        startTranslateMessages(selectedMessage);
+        String spoken = !selectedMessage.isTranslatable() ? org.thunderdog.challegram.data.Tgx101Transcription.doneText(tdlib, selectedMessage.getMessage()) : null;
+        if (spoken != null) {
+          tgx101TranslateSpoken(spoken);
+        } else {
+          startTranslateMessages(selectedMessage);
+        }
         return true;
       } else if (id == R.id.btn_tgx101ProfileMusicToggle) {
         TdApi.Audio audio = Tgx101ProfileMusic.audioOf(selectedMessage != null ? selectedMessage.getMessage() : null);
@@ -17625,6 +17630,28 @@ public class MessagesController extends ViewController<MessagesController.Argume
       translationPopup.setDismissListener(popup -> translationPopup = null);
       hideCursorsForInputView();
     }
+  }
+
+  /** TGx101 (4PDA request 2026-11-30): the words recognised in a voice or round message, in the translation window */
+  private void tgx101TranslateSpoken (String text) {
+    final TdApi.FormattedText words = new TdApi.FormattedText(text, new TdApi.TextEntity[0]);
+    translationPopup = new TranslationControllerV2.Wrapper(context, tdlib, this);
+    translationPopup.setArguments(new TranslationControllerV2.Args(new org.thunderdog.challegram.data.TranslationsManager.Translatable() {
+      @Override
+      public String getOriginalMessageLanguage () {
+        return null;
+      }
+
+      @Override
+      public TdApi.FormattedText getTextToTranslate () {
+        return words;
+      }
+    }));
+    translationPopup.setTextColorSet(TextColorSets.Regular.NORMAL);
+    translationPopup.show();
+    translationPopup.setDismissListener(popup -> translationPopup = null);
+    hideCursorsForInputView();
+    org.thunderdog.challegram.Tgx101Diag.mark("translate: the words of a voice / round message, " + text.length() + " chars");
   }
 
   public void stopTranslateMessages (TGMessage message) {
