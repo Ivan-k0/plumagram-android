@@ -248,6 +248,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     private String customSubtitle;
 
     private boolean forceThumbs, forceOpenIn;
+    /** TGx101 (user 2026-11-30 «мини-карточки не нужны только в галерее профиля»): opened from the profile's «Media» */
+    public boolean tgx101NoThumbs;
 
     private String copyLink;
 
@@ -5749,7 +5751,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     float offsetDistance = (float) measureBottomWrapHeight() * dismissFactor - getKeyboardOffset();
     float maxY = 0;
     if (bottomWrap != null) {
-      float y = offsetDistance - (thumbsFactor * (float) thumbsDistance) * (1f - dismissFactor);
+      // (user 2026-11-30 «если снизу есть мини-карточки, кнопкам отступ не нужен — пусть прилегают ближе к ним»): over the
+      // strip the buttons drop their lift off the gesture bar
+      int tuck = tgx101Bar != null ? Screen.dp(18f) : 0;
+      float y = offsetDistance - (thumbsFactor * (float) (thumbsDistance - tuck)) * (1f - dismissFactor);
       bottomWrap.setTranslationY(y);
       maxY = Math.max(0, y);
     }
@@ -6141,8 +6146,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (stack.getCurrentSize() <= 1) {
       return false;
     }
-    if (tgx101Bar != null && !getArgumentsStrict().forceThumbs) {
-      return false; // (user 2026-11-29 «мини карточки медиа не нужны»): the iPhone-style bottom has no strip of thumbs
+    // (user 2026-11-30, screenshot «если снизу есть мини-карточки — пусть они будут всё-таки»): the strip of thumbs is back
+    // with the iPhone-style bottom too — but not in the profile's gallery
+    if (getArgumentsStrict().tgx101NoThumbs && !getArgumentsStrict().forceThumbs) {
+      return false;
     }
     if (mode == MODE_PROFILE || mode == MODE_CHAT_PROFILE || getArgumentsStrict().forceThumbs) {
       return true;

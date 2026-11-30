@@ -1762,6 +1762,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
   @Override
   public void modifyMediaArguments (Object cause, MediaViewController.Args args) {
     args.delegate = this;
+    args.tgx101NoThumbs = true; // the profile's gallery: no strip of thumbs in the viewer (user 2026-11-30)
   }
 
   private final MediaViewThumbLocation location = new MediaViewThumbLocation();
