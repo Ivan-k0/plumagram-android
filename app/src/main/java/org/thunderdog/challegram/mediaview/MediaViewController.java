@@ -1805,7 +1805,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private static final float TGX101_SHADE_SOFT = 18f; // the caption's shade fades in over this much above its text
   // the caption's window ends this far over the screen's bottom — the buttons' own bottom (user 2026-11-29 video: the last
   // line showed under the gesture bar, at the very edge)
-  private static final float TGX101_WRAP_UNDER = 12f;
+  private static final float TGX101_WRAP_UNDER = 22f; // with the buttons, lifted 10 dp (tester 2026-11-30)
 
   /**
    * П2 (user 2026-11-29 «давай посмотрим как будет выглядеть П2», board «Меню пальцем и подпись между кнопками»): folded
