@@ -134,6 +134,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
 
   static final int MINIMUM_DROP_DURATION = 60; //60
   static final int MAXIMUM_DROP_DURATION = 200; //200
+  static final int TGX101_MIN_BACK_DROP = 180;
   static final int TGX101_DRAG_DROP_MIN = 180, TGX101_DRAG_DROP_MAX = 320;
 
   static final int MINIMUM_VERTICAL_DROP_DURATION = 160;
@@ -1699,7 +1700,9 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
         duration = TGX101_CLOSE_DURATION;
         interpolator = TGX101_CLOSE_INTERPOLATOR;
       } else {
-        duration = calculateDropDuration(currentWidth - lastTranslation, velocity, MAXIMUM_DROP_DURATION, MINIMUM_DROP_DURATION);
+        // (user 2026-11-30 12:18 «первый свайп назад был рывком, без анимации»): a quick flick from a quarter of the way
+        // went in 96 ms (48 ms at the phone's 0.5× animations) — the rest of the slide was a jump. Never under 180 ms
+        duration = calculateDropDuration(currentWidth - lastTranslation, velocity, MAXIMUM_DROP_DURATION + 40, TGX101_MIN_BACK_DROP);
       }
       org.thunderdog.challegram.Tgx101Diag.mark("navigation: back slides from " + Math.round(startFactor * 100) + " % over " + duration + " ms, mode " + translationMode + ", velocity " + Math.round(velocity));
       // by frames: the first frame of the back (the chat list redrawn under it) took ~17 ms and the chat jumped 16% at once

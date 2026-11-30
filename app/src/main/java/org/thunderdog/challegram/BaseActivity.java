@@ -2321,6 +2321,23 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     Tgx101Diag.mark("keyboard: holding the first frames until it is back");
   }
 
+  /** TGx101 (user 2026-11-30 11:33 «когда открывал клавиатуру, экран мигнул чёрным»): the system first sent a keyboard
+   *  animation of no height, the real one 44 ms later; between them the window shrank for the keyboard not there yet —
+   *  the field jumped up and a black band showed under it. The chat holds its frames for that gap (released by the real
+   *  animation's start, or after {@code ms}) */
+  public void tgx101HoldDrawBriefly (long ms, String why) {
+    if (tgx101HoldingDraw) return;
+    View decor = getWindow().getDecorView();
+    tgx101HoldingDraw = true;
+    decor.getViewTreeObserver().addOnPreDrawListener(tgx101HoldDraw);
+    decor.postDelayed(this::tgx101ReleaseDraw, ms);
+    Tgx101Diag.mark("keyboard: frames held up to " + ms + " ms — " + why);
+  }
+
+  public void tgx101ReleaseHeldDraw () {
+    tgx101ReleaseDraw();
+  }
+
   private void tgx101ReleaseDraw () {
     if (!tgx101HoldingDraw)
       return;

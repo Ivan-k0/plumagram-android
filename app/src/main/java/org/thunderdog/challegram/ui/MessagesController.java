@@ -12744,6 +12744,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
         if (animation == ime) {
           tgx101ImeEnd = tgx101BottomInset(view.getRootWindowInsets());
           tgx101SetImeShift(tgx101ImeEnd - tgx101ImeStart); // the first frame already in place, before any progress
+          if (tgx101AwaitingRealIme && tgx101ImeEnd != tgx101ImeStart) {
+            tgx101AwaitingRealIme = false;
+            context().tgx101ReleaseHeldDraw(); // the real keyboard animation: the shift is in place, draw on
+          }
           tgx101ImeStarted = true;
           tgx101UpdateKeyboardFiller(); // the panel goes before the first frame of the slide
           tgx101RunPendingReply(); // a reply waiting for the keyboard slides in with it
@@ -12789,6 +12793,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
       public void onEnd (@NonNull android.view.WindowInsetsAnimation animation) {
         if (animation == ime && tgx101PendingEdit != null) {
           view.post(MessagesController.this::tgx101RunPendingEdit); // «Edit»: the text goes in once the keyboard is up
+        }
+        if (animation == ime && tgx101ImeEnd == tgx101ImeStart && tgx101ImeStart == 0 && inputView != null && inputView.hasFocus() && !context().isKeyboardVisible()) {
+          // (11:33:16) a keyboard «animation» of no height while the field asks for the keyboard: the real one follows
+          // within ~50 ms and the window shrinks before it — hold the frames until it starts
+          tgx101AwaitingRealIme = true;
+          context().tgx101HoldDrawBriefly(150, "a keyboard animation of no height, the real one coming");
         }
         if (animation == ime) {
           ime = null;
@@ -12885,6 +12895,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private boolean tgx101ShrinkPending, tgx101ShrinkConfirmed;
+  private boolean tgx101AwaitingRealIme;
   private int tgx101PendingPadding;
   private final Runnable tgx101ApplyPending = () -> {
     tgx101ShrinkPending = false;
