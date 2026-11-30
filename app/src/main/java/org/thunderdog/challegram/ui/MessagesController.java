@@ -5936,12 +5936,25 @@ public class MessagesController extends ViewController<MessagesController.Argume
       inputView.tgx101DismissSelectionBar();
     }
 
+    // (user 2026-11-30 19:23, journal «layout asked during back swipe … onApplyWindowInsets»): back in the app with the
+    // keyboard up and a swipe back at once — the keyboard went down mid-swipe and the leaving chat was rebuilt under
+    // the finger. The keyboard now stays while the chat slides off and goes once it is gone (a cancelled swipe keeps it)
+    boolean tgx101HoldIme = !preventHideKeyboard && navigationController() != null && navigationController().tgx101IsLeaving(this) &&
+      context().isKeyboardVisible() && inputView != null && inputView.hasFocus() && !tgx101KeepKeyboardGoingBack();
+    if (tgx101HoldIme) {
+      preventHideKeyboardOnBlur();
+      navigationController().tgx101HoldImeUntilGone(this);
+      org.thunderdog.challegram.Tgx101Diag.mark("back: the keyboard stays until the chat is gone");
+    }
+
     super.onBlur();
 
     messagesView.stopScroll();
 
     if (preventHideKeyboard) {
       preventHideKeyboard = false;
+    } else if (tgx101HoldIme) {
+      // hidden by the navigation once the slide is over
     } else if (tgx101KeepKeyboardGoingBack()) {
       // TGx101 (user's Vivo video 21:01): back from «Scheduled» with the keyboard up hid it and the chat below opened it
       // again — the screen jumped twice; the chat below keeps its input focused, so the keyboard just stays

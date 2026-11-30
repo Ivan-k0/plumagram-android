@@ -7847,6 +7847,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           // не появляются»): once the header has gone with a tap, the count stays away
           if (tgx101CounterShown && tgx101CounterFade >= 1f && header.getAlpha() < .05f) tgx101CounterRetired = true;
           float a = tgx101CounterRetired ? 0f : header.getAlpha() * (tgx101CounterShown ? tgx101CounterFade : 0f);
+          // (user 2026-11-30 «зачем там кол-во файлов вообще в редакторе? счётчик не нужен и залаган»): not in the editor
+          if (inForceEditMode() || currentSection != SECTION_CAPTION) a = 0f;
           if (tgx101Counter.getAlpha() != a) tgx101Counter.setAlpha(a);
           return true;
         });
@@ -9179,7 +9181,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           undoButton.setImageResource(R.drawable.baseline_undo_24);
           undoButton.setColorFilter(0xffffffff);
           Views.setClickable(undoButton);
-          undoButton.setBackgroundResource(R.drawable.bg_btn_header_light);
+          // (user 2026-11-30 «кнопки наверху тусклые»): white on a light photo was hardly seen — a dark glass under them
+          undoButton.setBackground(tgx101PaintTopPill());
           undoButton.setLayoutParams(params);
           paintControlsWrap.addView(undoButton);
 
@@ -9190,7 +9193,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           clearAll.setGravity(Gravity.CENTER);
           clearAll.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
           Views.setClickable(clearAll);
-          clearAll.setBackgroundResource(R.drawable.bg_btn_header_light);
+          clearAll.setBackground(tgx101PaintTopPill());
           clearAll.setOnClickListener(v -> {
             if (paintView != null && !paintView.getContentWrap().isBusy() && currentPaintState != null && !currentPaintState.isEmpty()) {
               showOptions(null, new int[]{R.id.paint_clear, R.id.btn_cancel}, new String[]{Lang.getString(R.string.ClearDrawing), Lang.getString(R.string.Cancel)}, new int[] {OptionColor.RED, OptionColor.NORMAL}, new int[] {R.drawable.baseline_delete_24, R.drawable.baseline_cancel_24}, (itemView, id) -> {
@@ -10031,6 +10034,18 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }, getForcedTheme());
   }
 
+  /** the editor's top buttons: a dark glass pill, a ripple over it */
+  private static android.graphics.drawable.Drawable tgx101PaintTopPill () {
+    android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+    pill.setColor(0x73000000);
+    pill.setCornerRadius(Screen.dp(20f));
+    android.graphics.drawable.InsetDrawable inset = new android.graphics.drawable.InsetDrawable(pill, Screen.dp(4f), Screen.dp(4f), Screen.dp(4f), Screen.dp(4f));
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff), inset, inset);
+    }
+    return inset;
+  }
+
   private void checkCanUndo () {
     setCanUndo(currentPaintState != null && !currentPaintState.isEmpty());
   }
@@ -10040,7 +10055,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void setCanUndo (boolean canUndo) {
     if (this.canUndo != canUndo) {
       this.canUndo = canUndo;
-      undoButton.setAlpha(canUndo ? 1f : .4f);
+      undoButton.setAlpha(canUndo ? 1f : .6f); // (user 2026-11-30 «тусклые») nothing to undo: paler, not lost
       undoButton.setEnabled(canUndo);
     }
   }

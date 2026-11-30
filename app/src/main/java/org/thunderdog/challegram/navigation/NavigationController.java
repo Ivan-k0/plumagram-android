@@ -249,6 +249,18 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     return isAnimating && translationMode != TRANSLATION_NONE;
   }
 
+  /** TGx101: a back slide (the finger's or the button's) with {@code c} leaving */
+  public boolean tgx101IsLeaving (ViewController<?> c) {
+    return isAnimating && !translatingForward && currentRight == c && translationMode == TRANSLATION_HORIZONTAL;
+  }
+
+  private @Nullable ViewController<?> tgx101HeldImeOwner;
+
+  /** TGx101: the leaving screen keeps its keyboard; hidden when the slide finishes, kept when it is cancelled */
+  public void tgx101HoldImeUntilGone (ViewController<?> c) {
+    tgx101HeldImeOwner = c;
+  }
+
   public boolean isAnimatingBackward () {
     return isAnimating && !translatingForward && lastTranslation != 0f && lastTranslation != 1f && animatorRunning;
   }
@@ -1586,6 +1598,14 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
   private static final int FINISH_TGX101_FORWARD_CANCEL = 4;
 
   private void finishTransaction (int mode) {
+    if (tgx101HeldImeOwner != null) {
+      ViewController<?> held = tgx101HeldImeOwner;
+      tgx101HeldImeOwner = null;
+      if (mode == FINISH_NAVIGATION && !held.isDestroyed()) {
+        org.thunderdog.challegram.Tgx101Diag.mark("back: the chat is gone — the keyboard goes now");
+        held.hideSoftwareKeyboard();
+      }
+    }
     rootView.post(() -> {
       ViewController<?> cur = getCurrentStackItem();
       for (ViewController<?> c : getStack().getAll()) {
