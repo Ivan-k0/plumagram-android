@@ -1285,6 +1285,11 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     return TGX101_SECTION_TITLES.clone();
   }
 
+  /** the sections' icons, for the settings search's history */
+  public static int[] tgx101SectionIcons () {
+    return TGX101_SECTION_ICONS.clone();
+  }
+
   private static final int[] TGX101_SECTION_TITLES = {
     R.string.Tgx101SectionChatList, R.string.Tgx101SectionStories, R.string.Tgx101SectionMessages, R.string.Tgx101SectionChannels,
     R.string.Tgx101SectionMedia, R.string.Tgx101SectionNotifications, R.string.Tgx101SectionText, R.string.Tgx101SectionCalls,

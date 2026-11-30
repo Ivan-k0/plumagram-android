@@ -2104,6 +2104,11 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ViewerSave, "Сохранить");
     RU.put(R.string.Tgx101SubMenu, "Меню сообщения");
     RU.put(R.string.Tgx101ConfirmExit, "Выход по двойному «Назад»");
+    RU.put(R.string.Tgx101SearchHistory, "История поиска");
+    RU.put(R.string.Tgx101SearchHistoryClear, "Очистить");
+    RU.put(R.string.Tgx101SearchHistoryOff, "Не запоминать");
+    RU.put(R.string.Tgx101SearchHistoryOn, "Запоминать");
+    RU.put(R.string.Tgx101SearchHistoryIsOff, "История поиска не запоминается. Включить можно в «⋮».");
     RU.put(R.string.Tgx101ConfirmExitToast, "Нажмите «Назад» ещё раз, чтобы выйти");
     RU.put(R.string.Tgx101SubMenuHint, "Вид, рука, значки, порядок кнопок");
     RU.put(R.string.Tgx101SubChat, "Чат");

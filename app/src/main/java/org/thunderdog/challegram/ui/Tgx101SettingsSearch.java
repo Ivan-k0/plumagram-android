@@ -56,10 +56,16 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   private static final class Screen_ {
     final String path;
     final Factory factory;
+    int icon; // (user 2026-11-30) the section's icon in the search history — the one it has where one goes into it
 
     Screen_ (String path, Factory factory) {
       this.path = path;
       this.factory = factory;
+    }
+
+    Screen_ icon (int icon) {
+      this.icon = icon;
+      return this;
     }
   }
 
@@ -108,24 +114,25 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     List<Screen_> list = new ArrayList<>();
     String settings = Lang.getString(R.string.Settings);
     String magix = Lang.getString(R.string.Tgx101Settings);
-    list.add(new Screen_(settings + " → " + Lang.getString(R.string.Notifications), SettingsNotificationController::new));
-    list.add(new Screen_(settings + " → " + Lang.getString(R.string.PrivacySettings), SettingsPrivacyController::new));
-    list.add(new Screen_(settings + " → " + Lang.getString(R.string.DataSettings), SettingsDataController::new));
-    list.add(new Screen_(settings + " → " + Lang.getString(R.string.ThemeSettings), SettingsThemeController::new));
+    list.add(new Screen_(settings + " → " + Lang.getString(R.string.Notifications), SettingsNotificationController::new).icon(R.drawable.baseline_notifications_24));
+    list.add(new Screen_(settings + " → " + Lang.getString(R.string.PrivacySettings), SettingsPrivacyController::new).icon(R.drawable.baseline_lock_24));
+    list.add(new Screen_(settings + " → " + Lang.getString(R.string.DataSettings), SettingsDataController::new).icon(R.drawable.baseline_data_usage_24));
+    list.add(new Screen_(settings + " → " + Lang.getString(R.string.ThemeSettings), SettingsThemeController::new).icon(R.drawable.baseline_palette_24));
     list.add(new Screen_(settings + " → " + Lang.getString(R.string.TweakSettings), (ctx, tdlib) -> {
       SettingsThemeController c = new SettingsThemeController(ctx, tdlib);
       c.setArguments(new SettingsThemeController.Args(SettingsThemeController.MODE_INTERFACE_OPTIONS));
       return c;
-    }));
-    list.add(new Screen_(settings + " → " + Lang.getString(R.string.ChatFolders), SettingsFoldersController::new));
+    }).icon(R.drawable.baseline_extension_24));
+    list.add(new Screen_(settings + " → " + Lang.getString(R.string.ChatFolders), SettingsFoldersController::new).icon(R.drawable.baseline_folder_24));
     // MagiX's own first screen: its sections and «Settings backup» (user 2026-10-16 «в поиске это не ищется»)
     list.add(new Screen_(Lang.getString(R.string.Settings) + " → " + magix, (ctx, tdlib) -> {
       SettingsDataController c = new SettingsDataController(ctx, tdlib);
       c.setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101));
       return c;
-    }));
-    list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Backup), Tgx101BackupController::new));
+    }).icon(R.drawable.tgx101_magix_24));
+    list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Backup), Tgx101BackupController::new).icon(R.drawable.baseline_import_export_24));
     int[] sections = SettingsDataController.tgx101SectionTitles();
+    int[] sectionIcons = SettingsDataController.tgx101SectionIcons();
     for (int i = 0; i < sections.length; i++) {
       if (i == 10) continue; // Telegram X's own «Data», indexed above
       final int section = i;
@@ -133,10 +140,10 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
         SettingsDataController c = new SettingsDataController(ctx, tdlib);
         c.setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(section));
         return c;
-      }));
+      }).icon(sectionIcons[i]));
     }
-    list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Gestures), Tgx101GesturesController::new));
-    list.add(new Screen_(Lang.getString(R.string.Tgx101SavedOpenHome) + " → " + Lang.getString(R.string.Settings), Tgx101SavedSettingsController::new));
+    list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Gestures), Tgx101GesturesController::new).icon(R.drawable.baseline_gesture_24));
+    list.add(new Screen_(Lang.getString(R.string.Tgx101SavedOpenHome) + " → " + Lang.getString(R.string.Settings), Tgx101SavedSettingsController::new).icon(R.drawable.baseline_bookmark_24));
     screens = list;
     return list;
   }
@@ -313,81 +320,171 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   }
 
   /** the screen opens, scrolls to the item and lights it up twice */
-  // (user 2026-10-31 «в поиске настроек нужно добавить последние 9 удачных переходов… не сразу ведёт, а вставляет в
-  // строку поиска»): with the field empty, the last 9 searches that ended in opening an item, the latest first; a tap
-  // puts the search back into the field
-  private static final String KEY_RECENT = "tgx101_settings_search_recent";
-  private static final int RECENT_MAX = 9;
+  // TGx101 (user 2026-11-30, the reference's «History of search»): with the field empty, one card of the settings last
+  // opened through the search — the section's icon, the name, where it lives — a tap opens it right away. «⋮» by the
+  // title clears it or stops / starts keeping it (the old list of typed words, 2026-11-15 «простыня», is gone)
+  private static final String KEY_HISTORY = "tgx101_settings_history", KEY_HISTORY_ON = "tgx101_settings_history_on", KEY_RECENT = "tgx101_settings_search_recent";
+  private static final int HISTORY_MAX = 6;
 
-  // (user 2026-11-15 «в поиске уберём историю запросов, простыня какая-то»): no list of past searches — an empty
-  // field shows the hint only; what was kept before is wiped. The code of the list stays
-  private static final boolean RECENT_ENABLED = false;
+  private static boolean historyOn () {
+    return org.thunderdog.challegram.unsorted.Settings.instance().pmc().getBoolean(KEY_HISTORY_ON, true);
+  }
 
-  private static List<String[]> recent () {
+  /** [title, where, screen path, item id] */
+  private static List<String[]> history () {
     List<String[]> out = new ArrayList<>();
-    if (!RECENT_ENABLED) {
-      if (org.thunderdog.challegram.unsorted.Settings.instance().pmc().getString(KEY_RECENT, null) != null) {
-        org.thunderdog.challegram.unsorted.Settings.instance().pmc().remove(KEY_RECENT);
-      }
-      return out;
+    if (org.thunderdog.challegram.unsorted.Settings.instance().pmc().getString(KEY_RECENT, null) != null) {
+      org.thunderdog.challegram.unsorted.Settings.instance().pmc().remove(KEY_RECENT); // the old typed words
     }
-    String raw = org.thunderdog.challegram.unsorted.Settings.instance().pmc().getString(KEY_RECENT, null);
+    String raw = org.thunderdog.challegram.unsorted.Settings.instance().pmc().getString(KEY_HISTORY, null);
     if (raw == null || raw.isEmpty()) return out;
     for (String line : raw.split("\n")) {
       String[] parts = line.split("\t", -1);
-      if (parts.length >= 2 && !parts[0].isEmpty()) out.add(parts); // [query, the item it opened]
+      if (parts.length >= 4 && !parts[0].isEmpty()) out.add(parts);
     }
     return out;
   }
 
+  private static String clean (String s) {
+    return s.replace('\t', ' ').replace('\n', ' ');
+  }
+
   private void remember (Entry e) {
-    if (!RECENT_ENABLED) return;
-    String query = field != null ? field.getText().toString().trim() : "";
-    if (query.isEmpty()) return;
-    String clean = query.replace('\t', ' ').replace('\n', ' ');
-    StringBuilder b = new StringBuilder(clean).append('\t').append(e.title.replace('\t', ' ').replace('\n', ' '));
+    if (!historyOn()) return;
+    Screen_ screen = screens(context).get(e.screen);
+    String line = clean(e.title) + "\t" + clean(e.path) + "\t" + clean(screen.path) + "\t" + e.itemId;
+    StringBuilder b = new StringBuilder(line);
     int n = 1;
-    for (String[] old : recent()) {
-      if (n >= RECENT_MAX) break;
-      if (old[0].equalsIgnoreCase(clean)) continue;
-      b.append('\n').append(old[0]).append('\t').append(old[1]);
+    for (String[] old : history()) {
+      if (n >= HISTORY_MAX) break;
+      if (old[2].equals(screen.path) && old[3].equals(String.valueOf(e.itemId))) continue;
+      b.append('\n').append(old[0]).append('\t').append(old[1]).append('\t').append(old[2]).append('\t').append(old[3]);
       n++;
     }
-    org.thunderdog.challegram.unsorted.Settings.instance().pmc().putString(KEY_RECENT, b.toString());
+    org.thunderdog.challegram.unsorted.Settings.instance().pmc().putString(KEY_HISTORY, b.toString());
+  }
+
+  private int screenByPath (String path) {
+    List<Screen_> all = screens(context);
+    for (int i = 0; i < all.size(); i++) if (all.get(i).path.equals(path)) return i;
+    return -1;
+  }
+
+  /** «Settings → MagiX → Messages and menu → Message menu» → «Messages and menu · Message menu» */
+  private static String where (String path) {
+    String[] parts = path.split(" → ");
+    if (parts.length <= 1) return path;
+    StringBuilder b = new StringBuilder();
+    for (int i = Math.max(1, parts.length - 2); i < parts.length; i++) {
+      if (b.length() > 0) b.append(" · ");
+      b.append(parts[i]);
+    }
+    return b.toString();
   }
 
   private void showRecent () {
     results.removeAllViews();
-    List<String[]> list = recent();
-    if (list.isEmpty()) {
-      results.addView(empty);
+    List<String[]> list = historyOn() ? history() : new ArrayList<>();
+    // the title row: «History of search» and its «⋮»
+    LinearLayout head = new LinearLayout(context);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    head.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(6f), 0);
+    TextView title = Tgx101SavedHomeController.text(context, 14f, Theme.getColor(org.thunderdog.challegram.theme.ColorId.textLight), true);
+    title.setText(Lang.getString(R.string.Tgx101SearchHistory));
+    head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    android.widget.ImageView more = new android.widget.ImageView(context);
+    more.setImageResource(R.drawable.baseline_more_vert_24);
+    more.setColorFilter(Theme.iconColor());
+    more.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+    Views.setClickable(more);
+    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(more);
+    more.setContentDescription(Lang.getString(R.string.Tgx101SearchHistory));
+    more.setOnClickListener(v -> showHistoryMenu(!list.isEmpty()));
+    head.addView(more, new LinearLayout.LayoutParams(Screen.dp(44f), Screen.dp(40f)));
+    results.addView(head);
+    if (!historyOn() || list.isEmpty()) {
+      TextView note = Tgx101SavedHomeController.text(context, 14f, Theme.textDecentColor(), false);
+      note.setText(Lang.getString(historyOn() ? R.string.Tgx101SettingsSearchEmpty : R.string.Tgx101SearchHistoryIsOff));
+      note.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(20f), 0);
+      results.addView(note);
       return;
     }
-    TextView header = Tgx101SavedHomeController.text(context, 13f, Theme.textAccentColor(), true);
-    header.setText(Lang.getString(R.string.Tgx101SettingsSearchRecent));
-    header.setPadding(Screen.dp(18f), Screen.dp(14f), Screen.dp(18f), Screen.dp(4f));
-    results.addView(header);
+    LinearLayout card = new LinearLayout(context);
+    card.setOrientation(LinearLayout.VERTICAL);
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+    bg.setColor(Theme.fillingColor());
+    bg.setCornerRadius(Screen.dp(16f));
+    card.setBackground(bg);
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) card.setClipToOutline(true); // the ripples keep to the corners
+    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    cp.setMargins(Screen.dp(12f), Screen.dp(4f), Screen.dp(12f), 0);
     for (String[] item : list) {
+      final int screen = screenByPath(item[2]);
+      final int itemId = parseInt(item[3]);
+      if (screen < 0) continue;
       LinearLayout r = new LinearLayout(context);
-      r.setOrientation(LinearLayout.VERTICAL);
-      r.setPadding(Screen.dp(18f), Screen.dp(10f), Screen.dp(18f), Screen.dp(10f));
+      r.setOrientation(LinearLayout.HORIZONTAL);
+      r.setGravity(Gravity.CENTER_VERTICAL);
+      r.setPadding(Screen.dp(16f), Screen.dp(9f), Screen.dp(16f), Screen.dp(9f));
       Views.setClickable(r);
       org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(r);
-      final String query = item[0];
-      r.setOnClickListener(v -> {
-        field.setText(query);
-        field.setSelection(field.getText().length());
-      });
+      android.widget.ImageView icon = new android.widget.ImageView(context);
+      int res = screens(context).get(screen).icon;
+      if (res != 0) icon.setImageResource(res);
+      icon.setColorFilter(Theme.iconColor());
+      LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f));
+      ip.rightMargin = Screen.dp(20f);
+      r.addView(icon, ip);
+      LinearLayout texts = new LinearLayout(context);
+      texts.setOrientation(LinearLayout.VERTICAL);
       TextView t = Tgx101SavedHomeController.text(context, 16f, Theme.textAccentColor(), false);
-      t.setText(query);
-      r.addView(t);
-      TextView p = Tgx101SavedHomeController.text(context, 12f, Theme.textDecentColor(), false);
-      p.setText(item[1]);
+      t.setText(item[0]);
+      t.setSingleLine(true);
+      t.setEllipsize(TextUtils.TruncateAt.END);
+      texts.addView(t);
+      TextView p = Tgx101SavedHomeController.text(context, 13f, Theme.textDecentColor(), false);
+      p.setText(where(item[1]));
       p.setSingleLine(true);
       p.setEllipsize(TextUtils.TruncateAt.END);
-      r.addView(p);
-      results.addView(r);
+      texts.addView(p);
+      r.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      final String title2 = item[0], path2 = item[1];
+      r.setOnClickListener(v -> openEntry(new Entry(title2, path2, screen, itemId)));
+      card.addView(r);
     }
+    if (card.getChildCount() > 0) results.addView(card, cp);
+  }
+
+  private static int parseInt (String s) {
+    try {
+      return Integer.parseInt(s);
+    } catch (NumberFormatException e) {
+      return 0;
+    }
+  }
+
+  private void showHistoryMenu (boolean hasItems) {
+    boolean on = historyOn();
+    List<Integer> ids = new ArrayList<>();
+    List<String> titles = new ArrayList<>();
+    if (on && hasItems) { ids.add(R.id.btn_tgx101SearchHistoryClear); titles.add(Lang.getString(R.string.Tgx101SearchHistoryClear)); }
+    ids.add(R.id.btn_tgx101SearchHistoryToggle);
+    titles.add(Lang.getString(on ? R.string.Tgx101SearchHistoryOff : R.string.Tgx101SearchHistoryOn));
+    int[] idArray = new int[ids.size()];
+    for (int i = 0; i < idArray.length; i++) idArray[i] = ids.get(i);
+    showOptions(null, idArray, titles.toArray(new String[0]), (v, id) -> {
+      if (id == R.id.btn_tgx101SearchHistoryClear) {
+        org.thunderdog.challegram.unsorted.Settings.instance().pmc().remove(KEY_HISTORY);
+        org.thunderdog.challegram.Tgx101Diag.mark("settings search: history cleared");
+      } else if (id == R.id.btn_tgx101SearchHistoryToggle) {
+        org.thunderdog.challegram.unsorted.Settings.instance().pmc().putBoolean(KEY_HISTORY_ON, !on);
+        if (on) org.thunderdog.challegram.unsorted.Settings.instance().pmc().remove(KEY_HISTORY); // not kept means not kept
+        org.thunderdog.challegram.Tgx101Diag.mark("settings search: history " + (on ? "off" : "on"));
+      }
+      if (field != null && field.getText().toString().trim().isEmpty()) showRecent();
+      return true;
+    });
   }
 
   // (user's video 2026-11-06 15:42, vivo): «back» from the search left its keyboard up over the settings for 8 s, until the
