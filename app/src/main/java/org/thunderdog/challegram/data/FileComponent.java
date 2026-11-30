@@ -1268,7 +1268,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         if (file != null) {
           context.performClickSoundFeedback();
           TdlibManager.instance().player().stopPlaybackIfPlaying(file.id);
-          context.tdlib().files().cancelDownloadOrUploadFile(file.id, false, true);
+          context.tdlib().files().cancelDownloadOrUploadFile(file, false, true);
           context.invalidate();
         }
         return true;
