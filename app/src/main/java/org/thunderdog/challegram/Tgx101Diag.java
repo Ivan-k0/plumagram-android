@@ -488,6 +488,16 @@ public final class Tgx101Diag {
 
     // Runs on the diagnostics thread
     private void checkStall () {
+      // (crash from a tester, «Т» 0.3.352, 2026-11-30 04:01: OutOfMemoryError on this thread taking the main thread's stack —
+      // the journal must never be what takes the app down; with the memory nearly gone it stays quiet)
+      try {
+        checkStallImpl();
+      } catch (OutOfMemoryError e) {
+        stacks = 5;
+      }
+    }
+
+    private void checkStallImpl () {
       if (!running) return;
       long standing = System.nanoTime() - lastSeenNs;
       if (standing >= STALL_NS && stacks < 5) {
@@ -809,7 +819,12 @@ public final class Tgx101Diag {
         }
         long start = dispatchStart;
         if (start != 0 && stack == null && SystemClock.uptimeMillis() - start >= STALL_STACK_MS) {
-          StackTraceElement[] trace = mainThread.getStackTrace();
+          StackTraceElement[] trace;
+          try {
+            trace = mainThread.getStackTrace();
+          } catch (OutOfMemoryError e) {
+            continue; // no memory for the picture of the stack (tester's crash 2026-11-30)
+          }
           StringBuilder b = new StringBuilder("    main thread at:");
           for (int i = 0; i < Math.min(trace.length, 18); i++) {
             b.append("\n      ").append(trace[i]);
