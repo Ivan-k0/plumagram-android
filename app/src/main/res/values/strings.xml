@@ -7256,6 +7256,7 @@
   <string name="Tgx101SubViewerHint">The bottom, closing by a pull</string>
   <string name="Tgx101ImageSearch">Search the web…</string>
   <string name="Tgx101ImageSearchOther">Another app…</string>
+  <string name="Tgx101PasteImageFailed">Could not insert the image</string>
   <string name="Tgx101CopyPhoto">Copy photo</string>
   <string name="Tgx101PhotoCopied">Photo copied</string>
   <string name="Tgx101MoreFixedMiddle">«More…» always stands in the middle of the menu and shows up only when something is in it</string>

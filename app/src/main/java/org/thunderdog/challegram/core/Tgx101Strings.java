@@ -2118,6 +2118,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ImageSearch, "Найти в интернете…");
     RU.put(R.string.Tgx101ImageSearchOther, "Другое приложение…");
     RU.put(R.string.Tgx101CopyPhoto, "Копировать фото");
+    RU.put(R.string.Tgx101PasteImageFailed, "Не удалось вставить изображение");
     RU.put(R.string.Tgx101PhotoCopied, "Фото скопировано");
     RU.put(R.string.Tgx101ViewerEdit, "Изменить");
     RU.put(R.string.Tgx101ViewerHide, "Свернуть");

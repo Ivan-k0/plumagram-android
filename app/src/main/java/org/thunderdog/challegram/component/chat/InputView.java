@@ -115,6 +115,7 @@ import org.thunderdog.challegram.util.text.quotes.QuoteSpan;
 import org.thunderdog.challegram.widget.InputWrapperWrapper;
 import org.thunderdog.challegram.widget.NoClipEditText;
 
+import java.io.File;
 import java.io.InputStream;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -1979,9 +1980,13 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
           mediaType = MediaType.GIF;
         } else if (description.hasMimeType("image/jpeg")) {
           mediaType = MediaType.JPEG;
+        } else if (description.hasMimeType("image/*")) {
+          mediaType = MediaType.JPEG; // TGx101: «image/heic», «image/bmp», a type the keyboard didn't say — a photo
         } else {
+          org.thunderdog.challegram.Tgx101Diag.mark("input: pasted content refused — " + description.getMimeTypeCount() + " types, first " + (description.getMimeTypeCount() > 0 ? description.getMimeType(0) : "none"));
           return false;
         }
+        org.thunderdog.challegram.Tgx101Diag.mark("input: keyboard pasted " + description.getMimeType(0) + " (type " + mediaType + ")");
 
         // read and display inputContentInfo asynchronously
         boolean needPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && (flags &
@@ -2029,6 +2034,13 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
           }
           final TdApi.InputMessageContent content;
           final boolean isSecretChat = ChatId.isSecret(chatId);
+          // TGx101 (user 2026-12-02 «вставь это изображение в поле ввода» → «предпросмотр»): a photo (not a GIF or a
+          // sticker) opens the send preview, as a camera shot, with the field's text as the caption — it no longer goes at once
+          boolean tgx101Photo = !(mediaType == MediaType.GIF && isAnimatedGif) && !(mediaType != MediaType.JPEG && (mediaType == MediaType.WEBP || path.contains("sticker") || Math.max(imageWidth, imageHeight) <= 512));
+          if (tgx101Photo) {
+            tgx101PreviewPasted(uri);
+            return;
+          }
           if (mediaType == MediaType.GIF && isAnimatedGif) {
             TdApi.InputFileGenerated generated = TD.newGeneratedFile(null, path, 0, timestamp);
             content = tdlib.filegen().createThumbnail(new TdApi.InputMessageAnimation(new TdApi.InputAnimation(generated, null, null, 0, imageWidth, imageHeight), null, false, false), isSecretChat);
@@ -2074,6 +2086,69 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         return true;  // return true if succeeded
       };
     return InputWrapperWrapper.createWrapper(ic, editorInfo, callback);
+  }
+
+  // TGx101 (user 2026-12-02): an image pasted into the field — from the keyboard or «Paste» — opens the send preview
+
+  private void tgx101PreviewPasted (Uri uri) {
+    final MessagesController c = controller;
+    if (c == null) return;
+    Background.instance().post(() -> {
+      File out = null;
+      try (InputStream in = UI.getContext().getContentResolver().openInputStream(uri)) {
+        if (in == null) throw new java.io.IOException("no stream");
+        String type = UI.getContext().getContentResolver().getType(uri);
+        String ext = type != null && type.endsWith("png") ? ".png" : type != null && type.endsWith("webp") ? ".webp" : ".jpg";
+        File dir = new File(UI.getContext().getCacheDir(), "tgx101_paste");
+        if (!dir.exists() && !dir.mkdirs()) throw new java.io.IOException("no dir");
+        out = new File(dir, "paste_" + System.currentTimeMillis() + ext);
+        try (java.io.OutputStream os = new java.io.FileOutputStream(out)) {
+          byte[] buf = new byte[64 * 1024];
+          int n;
+          while ((n = in.read(buf)) != -1) os.write(buf, 0, n);
+        }
+      } catch (Throwable t) {
+        org.thunderdog.challegram.Tgx101Diag.mark("input: pasted image unreadable — " + t.getClass().getSimpleName() + ": " + t.getMessage());
+        UI.post(() -> UI.showToast(R.string.Tgx101PasteImageFailed, android.widget.Toast.LENGTH_SHORT));
+        return;
+      }
+      final File file = out;
+      org.thunderdog.challegram.Tgx101Diag.mark("input: pasted image → preview (" + (file.length() / 1024) + " KB)");
+      UI.post(() -> {
+        if (!c.isDestroyed()) c.tgx101PreviewPastedImage(file);
+      });
+    });
+  }
+
+  /** an image URI in the clipboard, if the clip is a picture (not text) */
+  private @Nullable Uri tgx101ClipboardImage () {
+    try {
+      android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+      android.content.ClipData clip = cm != null ? cm.getPrimaryClip() : null;
+      if (clip == null || clip.getItemCount() == 0) return null;
+      android.content.ClipData.Item item = clip.getItemAt(0);
+      Uri uri = item.getUri();
+      if (uri == null) return null;
+      String type = getContext().getContentResolver().getType(uri);
+      if (type == null && clip.getDescription() != null && clip.getDescription().getMimeTypeCount() > 0) type = clip.getDescription().getMimeType(0);
+      return type != null && type.startsWith("image/") ? uri : null;
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("input: clipboard unreadable — " + t.getClass().getSimpleName());
+      return null;
+    }
+  }
+
+  @Override
+  public boolean onTextContextMenuItem (int id) {
+    if ((id == android.R.id.paste || id == android.R.id.pasteAsPlainText) && controller != null && !isCaptionEditing()) {
+      Uri image = tgx101ClipboardImage();
+      if (image != null) {
+        org.thunderdog.challegram.Tgx101Diag.mark("input: «Paste» of an image");
+        tgx101PreviewPasted(image);
+        return true;
+      }
+    }
+    return super.onTextContextMenuItem(id);
   }
 
   // Send by enter

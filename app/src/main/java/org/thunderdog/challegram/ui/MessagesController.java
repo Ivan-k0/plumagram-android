@@ -8965,6 +8965,44 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   // Etc
 
+  /** TGx101 (user 2026-12-02 «вставь изображение в поле ввода» → «предпросмотр»): a pasted image in the send preview, as a
+   *  camera shot; the field's text goes as its caption and leaves the field once it is sent */
+  public void tgx101PreviewPastedImage (java.io.File file) {
+    if (isDestroyed() || showSlowModeRestriction(mediaButton, null) || showRestriction(mediaButton, RightId.SEND_PHOTOS)) {
+      return;
+    }
+    final TdApi.FormattedText caption = inputView != null ? inputView.getOutputText(false) : null;
+    final boolean hasCaption = caption != null && !StringUtils.isEmpty(caption.text);
+    U.toGalleryFile(file, false, galleryFile -> {
+      if (isDestroyed()) {
+        ImageStrictCache.instance().forget(galleryFile);
+        return;
+      }
+      if (galleryFile == null) {
+        UI.showToast(R.string.Tgx101PasteImageFailed, Toast.LENGTH_SHORT);
+        return;
+      }
+      if (hasCaption) galleryFile.setCaption(caption);
+      MediaStack stack = new MediaStack(context, tdlib);
+      stack.set(new MediaItem(context, tdlib, galleryFile));
+      MediaViewController controller = new MediaViewController(context, tdlib);
+      controller.setArguments(
+        MediaViewController.Args.fromGallery(this, null, null,
+          new MediaSpoilerSendDelegate() {
+            @Override
+            public boolean sendSelectedItems (View view, ArrayList<ImageFile> images, TdApi.MessageSendOptions options, boolean disableMarkdown, boolean asFiles, boolean showCaptionAboveMedia, boolean hasSpoiler) {
+              sendPhotosAndVideosCompressed(new ImageGalleryFile[] {galleryFile}, false, options, disableMarkdown, asFiles, showCaptionAboveMedia, hasSpoiler);
+              if (hasCaption && inputView != null) inputView.setInput("", false, true);
+              return true;
+            }
+          },
+          stack, areScheduledOnly()
+        ).setReceiverChatId(getChatId())
+         .setFlag(MediaViewController.Args.FLAG_DELETE_FILE_ON_EXIT, true));
+      controller.open();
+    });
+  }
+
   public void startSwipe (View view) {
     messagesView.startSwipe(view);
   }
