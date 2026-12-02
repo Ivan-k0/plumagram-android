@@ -8004,10 +8004,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
           U.run(after);
         }*/
       }
-    }, AnimatorUtils.DECELERATE_INTERPOLATOR, MessagesRecyclerView.ITEM_ANIMATOR_DURATION + 50L);
+    }, TGX101_SWIPE_BACK_CURVE, 300L); // TGx101 (user 2026-11-30 «мягче»; recording: ours came back in ~7 frames speeding up, the reference glides in ~13): longer, slowing down from the start
     animator.animateTo(1f);
   }
 
+  private static final android.view.animation.Interpolator TGX101_SWIPE_BACK_CURVE = new android.view.animation.DecelerateInterpolator(1.4f);
   private static final float BUBBLE_MOVE_MAX = 64f;
   public static final float BUBBLE_MOVE_THRESHOLD = 42f;
   public static final float QUICK_ACTION_VERTICAL_SWIPE_SIZE = 80f;
@@ -8107,6 +8108,16 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
     if (useBubbles) {
       int bound = Screen.dp(BUBBLE_MOVE_MAX);
+      if (bySwipe) {
+        // TGx101 (user 2026-11-30, «мягче»): the finger as it is up to the reply threshold, then a soft rubber band to the
+        // bound instead of a hard stop
+        float thr = Screen.dp(BUBBLE_MOVE_THRESHOLD), a = Math.abs(dx);
+        if (a > thr) {
+          float room = bound - thr;
+          a = thr + room * (1f - (float) Math.exp(-(a - thr) / room));
+          dx = Math.signum(dx) * a;
+        }
+      }
       dx = Math.max(-bound, Math.min(bound, dx));
     }
 

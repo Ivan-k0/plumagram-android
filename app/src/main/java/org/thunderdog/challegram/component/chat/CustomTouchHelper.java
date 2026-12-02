@@ -990,6 +990,12 @@ public class CustomTouchHelper extends RecyclerView.ItemDecoration
       }
     }
     mDx = mDy = 0f;
+    // TGx101 (user 2026-11-30 «свайп «ответить» — порог и начало анимации слишком резкие», recording 2026-12-02: every
+    // swipe began with a 13 dp jump in one frame — the movement was counted from the touch, the swipe only taken once the
+    // finger had gone the touch slop): the message starts from where the swipe is taken, as in the reference
+    if (absDx > absDy) {
+      mInitialTouchX += Math.signum(dx) * Math.min(absDx, mSlop);
+    }
     mActivePointerId = MotionEventCompat.getPointerId(motionEvent, 0);
     select(vh, ACTION_STATE_SWIPE);
     return true;
