@@ -8998,7 +8998,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
           },
           stack, areScheduledOnly()
         ).setReceiverChatId(getChatId())
-         .setFlag(MediaViewController.Args.FLAG_DELETE_FILE_ON_EXIT, true));
+         .setFlag(MediaViewController.Args.FLAG_DELETE_FILE_ON_EXIT, true)
+         .setFlag(MediaViewController.Args.FLAG_TGX101_FOCUS_CAPTION, true));
       controller.open();
     });
   }

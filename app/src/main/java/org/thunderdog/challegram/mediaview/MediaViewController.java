@@ -371,6 +371,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     public static final int FLAG_DISALLOW_SET_DESTRUCTION_TIMER = 1 << 1;
     public static final int FLAG_DELETE_FILE_ON_EXIT = 1 << 2;
     public static final int FLAG_DISALLOW_SEND_BUTTON_HAPTIC_MENU = 1 << 3;
+    /** TGx101 (user 2026-12-02 «фото вставилось, но текст не вводится сразу»): the caption takes the keyboard at once */
+    public static final int FLAG_TGX101_FOCUS_CAPTION = 1 << 4;
 
     public Args setFlag (int flag) {
       this.flags = BitwiseUtils.setFlag(flags, flag, true);
@@ -1547,6 +1549,19 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   public void onPopupCompletelyShown (PopupLayout popup) {
     if (inProfilePhotoEditMode()) {
       UI.post(() -> openCrop(true));
+    }
+    tgx101FocusCaptionIfAsked();
+  }
+
+  // (user 2026-12-02 «фото вставилось, но текст не вводится сразу»): a pasted image's preview opened with the keyboard still
+  // on the chat's field under it — the letters went nowhere. Its caption takes the focus and the keyboard
+  private void tgx101FocusCaptionIfAsked () {
+    Args args = getArgumentsStrict();
+    if (args == null || (args.flags & Args.FLAG_TGX101_FOCUS_CAPTION) == 0) return;
+    if (captionView instanceof EditText && keyboardFrameLayout != null && !isDestroyed()) {
+      captionView.requestFocus();
+      keyboardFrameLayout.showKeyboard((EditText) captionView);
+      org.thunderdog.challegram.Tgx101Diag.mark("viewer: caption takes the keyboard (pasted image)");
     }
   }
 
