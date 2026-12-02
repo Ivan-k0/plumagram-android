@@ -7660,7 +7660,7 @@ public class TdlibUi extends Handler {
 
   /** seconds until the given time of day (minutes after midnight): today if still ahead, else tomorrow; or tomorrow always */
   // one's own time and what it remembers: Tgx101OwnTime
-  private long tgx101SecondsUntil (int minutesOfDay, boolean tomorrow) {
+  public long tgx101SecondsUntil (int minutesOfDay, boolean tomorrow) {
     long now = tdlib.currentTimeMillis();
     Calendar c = DateUtils.calendarInstance(now);
     c.set(Calendar.HOUR_OF_DAY, minutesOfDay / 60);

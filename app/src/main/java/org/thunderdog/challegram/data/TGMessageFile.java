@@ -596,7 +596,19 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
 
   @Override
   protected void buildContent (int maxWidth) {
-    for (ListAnimator.Entry<CaptionedFile> entry : files) {
+    // TGx101 (a tester's crash 2026-12-02, 0.3.400: ConcurrentModificationException here, under MessagesLoader.processMessages on the
+    // TDLib thread): the list's entries change while it is built (an animation ends, a file or a caption updates) — walk it by index,
+    // an iterator throws on any change
+    for (int i = 0; i < files.size(); i++) {
+      final ListAnimator.Entry<CaptionedFile> entry;
+      try {
+        entry = files.getEntry(i);
+      } catch (IndexOutOfBoundsException e) {
+        break;
+      }
+      if (entry == null) {
+        continue;
+      }
       entry.item.component.buildLayout(maxWidth);
       for (ListAnimator.Entry<TextWrapper> caption : entry.item.caption) {
         caption.item.prepare(entry.item.tgx101CaptionWidth(maxWidth));

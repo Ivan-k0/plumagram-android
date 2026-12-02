@@ -218,7 +218,14 @@ public final class Tgx101Bird {
       bird.setCallback(callback(context), c.tdlib());
     }
     if (!bird.isRingOpen()) bird.setItems(items());
+    bird.tgx101SetBottomBusy(c instanceof MessagesController && ((MessagesController) c).tgx101BottomBusy());
     bird.setActive(true);
+  }
+
+  /** the chat's bottom got taken or freed (emoji panel, selection, recording, suggestions): the bird steps aside or comes back */
+  public static void syncBottom (MessagesController c) {
+    Tgx101BirdView bird = birds.get(c.context());
+    if (bird != null && host(c.context()) == c) bird.tgx101SetBottomBusy(c.tgx101BottomBusy());
   }
 
   /** the screen's search took the place: no bird */

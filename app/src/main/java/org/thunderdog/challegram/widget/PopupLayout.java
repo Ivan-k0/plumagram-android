@@ -1233,7 +1233,17 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
    *  меню в чатах» → «только меню», «для всех»): only the message menu (and the hold menu, its twin) dims / blurs the screen
    *  behind it; the sheets, the ⋮ menus, the cards and the dialogs leave it as it is */
   private boolean tgx101KeepsDim () {
-    return tgx101Background != null;
+    return tgx101Background != null || tgx101ForceDim;
+  }
+
+  // (user 2026-12-01 11:53, 2026-12-02 «окно поделиться — с таким же затемнением, как после открытия всплывающего меню»): a window
+  // that dims the screen as the message menu does, and keeps it under the next steps (send menu, schedule) till it goes
+  private boolean tgx101ForceDim;
+
+  public void tgx101SetKeepsDim () {
+    tgx101ForceDim = true;
+    tgx101StrongDim = true; // the same 40 % / 27 % as the menu
+    if (backgroundView != null) backgroundView.invalidate();
   }
 
   /** TGx101 (user 2026-11-01 «чуть больше затемнения, как с другими всплывающими окнами»): the Material 3 windows dim the

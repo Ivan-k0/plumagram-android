@@ -2768,6 +2768,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     popupLayout.setNeedRootInsets();
     popupLayout.setTouchProvider(this);
     popupLayout.setIgnoreHorizontal();
+    popupLayout.tgx101SetKeepsDim(); // TGx101 (user 2026-12-01 11:53): a tap beside it on the chats must not be taken for one on them
     getValue();
     context().addFullScreenView(this, false);
   }
@@ -3782,7 +3783,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
       items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled30Min, Lang.plural(self ? R.string.RemindInXMinutes : R.string.SendInXMinutes, 30), R.drawable.dotvhs_baseline_time_30m_24));
       items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled2Hr, Lang.plural(self ? R.string.RemindInXHours : R.string.SendInXHours, 2), R.drawable.dotvhs_baseline_time_2h_24));
-      items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled8Hr, Lang.plural(self ? R.string.RemindInXHours : R.string.SendInXHours, 8), R.drawable.dotvhs_baseline_time_8h_24));
+      // (user 2026-12-01 20:10 «в данном случае тоже вместо через 8 часов поставь завтра в 8:30 утра»): as the chat's send menu
+      items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled8Hr, Lang.getString(self ? R.string.Tgx101RemindTomorrowMorning : R.string.Tgx101SendTomorrowMorning), R.drawable.baseline_brightness_5_24));
       items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduledCustom, Lang.getString(self ? R.string.RemindAtCustomTime : R.string.SendAtCustomTime), R.drawable.baseline_date_range_24));
       return items;
     }, (view, parentView, item) -> {
@@ -3797,7 +3799,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       } else if (id == R.id.btn_sendScheduled2Hr) {
         seconds = java.util.concurrent.TimeUnit.HOURS.toSeconds(2);
       } else if (id == R.id.btn_sendScheduled8Hr) {
-        seconds = java.util.concurrent.TimeUnit.HOURS.toSeconds(8);
+        seconds = tdlib.ui().tgx101SecondsUntil(8 * 60 + 30, true); // tomorrow at 8:30
       } else if (id == R.id.btn_sendScheduledCustom) {
         long chatId = selectedChats.size() == 1 ? selectedChats.valueAt(0).getChatId() : 0;
         boolean self = chatId != 0 && tdlib.isSelfChat(chatId);

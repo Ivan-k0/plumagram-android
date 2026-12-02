@@ -575,7 +575,11 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       contentWidth += waveform.getWidth() + tgx101SideDurationWidth() + transcribeButtonSpace();
     } else {
       contentWidth += Math.max(getTitleWidth(), sizeWidth) + Screen.dp(tgx101HasDots() ? TGX101_DOTS_SPACE : 6f);
-      if (tgx101HasDots() && !context.useBubbles() && lastMaxWidth > contentWidth) {
+      if (doc != null && context.useBubbles() && lastMaxWidth > 0) {
+        // TGx101 (user 2026-12-02 13:36 «почему пузыри опять разных размеров???», the reference side by side): in bubbles every
+        // document is one width — the name's field is fixed, a long name takes two lines and ends with «…»
+        contentWidth = Math.min(lastMaxWidth, tgx101PlaySize() + getPreviewOffset() + Screen.dp(TGX101_BUBBLE_TITLE_MAX) + Screen.dp(tgx101HasDots() ? TGX101_DOTS_SPACE : 6f));
+      } else if (tgx101HasDots() && !context.useBubbles() && lastMaxWidth > contentWidth) {
         // TGx101 (user 2026-10-30, channel «100 с чем-то книг»: «длина их должна быть одной»): without bubbles music and files take the
         // whole width — the ⋮ of each stands in one place, not after its name; in bubbles they keep their content's width (user 2026-11-12)
         contentWidth = lastMaxWidth;
@@ -591,7 +595,8 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
   // TGx101: room for ⋮ to the right of a document's name; extra height when the name takes two lines
   private static final float TGX101_DOTS_SPACE = 20f;
   // TGx101: the widest a document's name gets in a bubble before it wraps (user 2026-11-12)
-  private static final float TGX101_BUBBLE_TITLE_MAX = 200f;
+  // (2026-12-02, measured on the reference: its file bubbles take ~75 % of the screen, ours up to ~82 %) 200 → 176
+  private static final float TGX101_BUBBLE_TITLE_MAX = 176f;
 
   private int tgx101TitleExtraHeight () {
     if (waveform != null || trimmedTitle == null || trimmedTitle.getLineCount() <= 1) return 0;

@@ -3453,6 +3453,23 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
           notifyBackPressAvailabilityChanged();
           continue;
         }
+        // TGx101 (user 2026-12-02 «18.17 не мог выйти из чата», journal 18:16:25–18:16:57): a message menu, opened over the keyboard
+        // in a window of its own a second after the app came back from a notification, never got on screen — the taps went to
+        // the chat under it — yet it stayed «still opening» for 33 s and held every back swipe and menu until the header's arrow.
+        // An opening takes half a second: one not done in 1.5 s is dropped and closed
+        if (android.os.SystemClock.uptimeMillis() - window.tgx101AddedAt > 1500) {
+          Tgx101Diag.mark("popup " + window + ": still opening after " + (android.os.SystemClock.uptimeMillis() - window.tgx101AddedAt) + " ms (attached " + androidx.core.view.ViewCompat.isAttachedToWindow(window) + ", shown " + window.isShown() + ", window visibility " + window.getWindowVisibility() + ", focus " + window.hasWindowFocus() + ", " + window.getWidth() + "x" + window.getHeight() + ") — closed, navigation free");
+          windows.remove(i);
+          notifyBackPressAvailabilityChanged();
+          UI.post(() -> {
+            try {
+              window.hideWindow(false);
+            } catch (Throwable t) {
+              Tgx101Diag.mark("popup: closing a stuck window failed " + t);
+            }
+          });
+          continue;
+        }
         return true;
       }
     }

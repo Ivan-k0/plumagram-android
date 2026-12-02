@@ -380,7 +380,7 @@ public final class Tgx101ChatExport {
         new int[] {R.id.btn_open, R.id.btn_share},
         new String[] {Lang.getString(R.string.Open), Lang.getString(R.string.Share)},
         new int[] {ViewController.OptionColor.NORMAL, ViewController.OptionColor.NORMAL},
-        new int[] {R.drawable.baseline_open_in_browser_24, R.drawable.baseline_share_24},
+        new int[] {R.drawable.baseline_open_in_browser_24, R.drawable.tgx101_share_links_24},
         (itemView, id) -> {
           Uri uri = U.contentUriFromFile(file);
           if (uri == null) {

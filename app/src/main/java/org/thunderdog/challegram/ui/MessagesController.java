@@ -2584,6 +2584,30 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   /** TGx101 (user 2026-10-26 «птичке — возможность быть в чатах, каналах, группах (опционально)»; not in Saved Messages) */
+  /** (user 2026-12-01 11:25): the bottom is taken by something other than the keyboard — the bird steps aside */
+  public boolean tgx101BottomBusy () {
+    try {
+      return emojiShown || inSelectMode() || tgx101Recording || tgx101AttachOpen
+        || (context().getInlineResultsView() != null && context().getInlineResultsView().isDisplayingItems());
+    } catch (Throwable t) {
+      return false;
+    }
+  }
+
+  // (user's recording 2026-12-02 20:22: the paperclip tapped with the keyboard up — the keyboard went for the attach panel and the bird
+  // came back over the microphone and the gallery): the attach panel takes the bottom from the tap till it is gone
+  private boolean tgx101AttachOpen;
+
+  public void tgx101SetAttachOpen (boolean open) {
+    if (tgx101AttachOpen == open) return;
+    tgx101AttachOpen = open;
+    tgx101SyncBirdBottom();
+  }
+
+  private void tgx101SyncBirdBottom () {
+    UI.post(() -> Tgx101Bird.syncBottom(this));
+  }
+
   public boolean tgx101WantsBird () {
     return Tgx101Bird.enabledInChats() && chat != null && !isSelfChat() && previewMode == PREVIEW_MODE_NONE && !isInForceTouchMode();
   }
@@ -2787,6 +2811,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       pagerContentView.setPagingEnabled(false);
     }
     UI.post(() -> tgx101CheckTranslateBar(true)); // the translation button hides while messages are selected
+    tgx101SyncBirdBottom();
   }
 
   @Override
@@ -2796,6 +2821,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       pagerContentView.setPagingEnabled(true);
     }
     UI.post(() -> tgx101CheckTranslateBar(true));
+    tgx101SyncBirdBottom();
     if (exitOnTransformFinish)
       tdlib.ui().post(this::navigateBack);
   }
@@ -2823,6 +2849,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // see RecordAudioVideoController.updatePositions)
     // the round «scroll down» button stuck out from under the lock capsule (user's video 2026-10-05 14:17)
     tgx101Recording = isRecording;
+    tgx101SyncBirdBottom();
     if (mentionButtonWrap != null) mentionButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay ? View.INVISIBLE : View.VISIBLE);
     if (reactionsButtonWrap != null) reactionsButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay ? View.INVISIBLE : View.VISIBLE);
     if (scrollToBottomButtonWrap != null) {
@@ -6441,7 +6468,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (id == R.id.btn_removeChatFromList || id == R.id.btn_removeChatFromListAndStop || id == R.id.btn_removeChatFromListOrClearHistory) return R.drawable.baseline_exit_to_app_24;
     if (id == R.id.btn_returnToChat) return R.drawable.baseline_person_add_24;
     if (id == R.id.btn_manageGroup) return R.drawable.baseline_settings_24;
-    if (id == R.id.btn_shareMyContact) return R.drawable.baseline_share_24;
+    if (id == R.id.btn_shareMyContact) return R.drawable.tgx101_share_links_24;
     if (id == R.id.btn_botHelp) return R.drawable.baseline_help_24;
     if (id == R.id.btn_botSettings) return R.drawable.baseline_settings_24;
     if (id == R.id.btn_savedMessagesTags) return R.drawable.baseline_bookmark_24;
@@ -9685,8 +9712,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   };
 
+  // (user 2026-12-02 21:04 «ответил на сообщение и цитата ушла с задержкой», journal: sent far up the history at 21:04:38.82, the bar
+  // went at 21:04:39.44): there the new message came in before the bar was held — the «let go» found nothing held, the hold that
+  // followed waited the whole 600 ms. A «let go» just before the hold means the message is already in: no hold
+  private long tgx101BarReleasedAt;
+
   private void tgx101HoldBarForSend () {
     if (replyBarView == null || replyBarVisible.getFloatValue() == 0f) return;
+    if (android.os.SystemClock.uptimeMillis() - tgx101BarReleasedAt < 250) return;
     tgx101BarHeld = true;
     UI.cancel(tgx101ReleaseBar);
     UI.post(tgx101ReleaseBar, 600);
@@ -9694,6 +9727,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** sent far up the history (the chat reloads at its end): a held bar slides away now, without waiting the 600 ms */
   public void tgx101ReleaseBarForSend () {
+    tgx101BarReleasedAt = android.os.SystemClock.uptimeMillis();
     UI.cancel(tgx101ReleaseBar);
     tgx101ReleaseBar.run();
   }
@@ -13737,6 +13771,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       updateEmojiStatus();
       setTextFormattingLayoutVisible(textInputHasSelection);
       updateBottomWrapOffset();
+      tgx101SyncBirdBottom();
 
       if (inputView != null) {
         inputView.setActionModeVisibility(!textInputHasSelection || !emojiShown);
@@ -15199,9 +15234,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
 
     openingMediaLayout = true;
+    tgx101SetAttachOpen(true);
     mediaLayout.preload(() -> {
       if (isFocused() && !isDestroyed()) {
         mediaLayout.show();
+      } else {
+        tgx101SetAttachOpen(false);
       }
       openingMediaLayout = false;
     }, 300l);

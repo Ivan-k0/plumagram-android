@@ -76,6 +76,9 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
 
   private TdApi.MessageSender sender;
   private String senderName;
+  // TGx101 (user 2026-12-02 14:40, the reference «Мама ➜ Наташа»): the quoted message was forwarded — who forwarded it, before the author
+  private TdApi.MessageSender tgx101Forwarder;
+  private static final String TGX101_FWD_ARROW = " \u2192 ";
   private TdlibAccentColor accentColor;
 
   private int maxWidth;
@@ -227,7 +230,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     // TGx101 (user 2026-10-24 16:22 «Макс» — the surname was dropped): in a message the author's full name, when it fits;
     // the first name only when the full one would be cut
     if (isMessageComponent() && sender != null && StringUtils.isEmpty(senderName) && !BitwiseUtils.hasFlag(flags, FLAG_FORCE_TITLE)) {
-      String fullName = tdlib.senderName(sender, false);
+      String fullName = tgx101WithForwarder(tdlib.senderName(sender, false), false);
       if (!StringUtils.isEmpty(fullName) && !fullName.equals(titleText)) {
         Text full = buildTitleText(fullName, width);
         if (!full.isEllipsized()) {
@@ -805,7 +808,17 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     // TODO
   }
 
+  private String tgx101WithForwarder (String author, boolean shortName) {
+    if (tgx101Forwarder == null || StringUtils.isEmpty(author) || BitwiseUtils.hasFlag(flags, FLAG_FORCE_TITLE)) return author;
+    String by = tdlib.senderName(tgx101Forwarder, shortName);
+    return StringUtils.isEmpty(by) ? author : by + TGX101_FWD_ARROW + author;
+  }
+
   private String computeTitleText (String defaultText) {
+    return tgx101WithForwarder(computeTitleTextImpl(defaultText), isMessageComponent());
+  }
+
+  private String computeTitleTextImpl (String defaultText) {
     return BitwiseUtils.hasFlag(flags, FLAG_FORCE_TITLE) ? this.title :
       sender == null ? StringUtils.isEmpty(senderName) ? (StringUtils.isEmpty(title) ? defaultText : title) : senderName :
       StringUtils.isEmpty(senderName) ? tdlib.senderName(sender, isMessageComponent()) :
@@ -1138,8 +1151,13 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
         contentPreview = new ContentPreview(ContentPreview.EMOJI_POLL_OPTION, 0, option.text);
       }
     }
+    tgx101Forwarder = null;
     if (msg.forwardInfo != null /*&& (parent != null && parent.getMessage().forwardInfo != null)*/) {
       handleOrigin(msg.forwardInfo.origin);
+      // who forwarded it, when that is someone else than its author and not a channel's own repost
+      if (isMessageComponent() && msg.senderId != null && !msg.isChannelPost && (sender == null || !Td.equalsTo(sender, msg.senderId))) {
+        tgx101Forwarder = msg.senderId;
+      }
     } else if (msg.importInfo != null) {
       handleOrigin(new TdApi.MessageOriginHiddenUser(msg.importInfo.senderName));
     } else {

@@ -660,7 +660,7 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
         if (crash.getType() == Crash.Type.DISK_FULL) {
           items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_showError, R.drawable.baseline_info_24, R.string.LaunchAppViewError)/*.setTextColorId(ColorId.textNegative)*/);
         } else {
-          items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_shareError, R.drawable.baseline_share_24, R.string.LaunchAppShareError)/*.setTextColorId(ColorId.textNegative)*/);
+          items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_shareError, R.drawable.tgx101_share_links_24, R.string.LaunchAppShareError)/*.setTextColorId(ColorId.textNegative)*/);
         }
       }
       switch (crash.getType()) {
@@ -938,7 +938,7 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
 
         if (isMainCrash) {
           items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-          items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_shareError, R.drawable.baseline_share_24, R.string.LaunchAppShareError).setTextColorId(ColorId.textNegative));
+          items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_shareError, R.drawable.tgx101_share_links_24, R.string.LaunchAppShareError).setTextColorId(ColorId.textNegative));
           items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
         }
 
@@ -1578,7 +1578,7 @@ public class SettingsBugController extends RecyclerViewController<SettingsBugCon
     strings.append(R.string.Open);
 
     ids.append(R.id.btn_tdlib_shareLogs);
-    icons.append(tdlib == null || tdlib.context().inRecoveryMode() ? R.drawable.baseline_share_24 : R.drawable.baseline_forward_24);
+    icons.append(tdlib == null || tdlib.context().inRecoveryMode() ? R.drawable.tgx101_share_links_24 : R.drawable.baseline_forward_24);
     colors.append(OptionColor.NORMAL);
     strings.append(R.string.Share);
 

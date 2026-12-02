@@ -60,6 +60,7 @@ public class Drawables {
       resId == R.drawable.baseline_content_copy_24 ||
       resId == R.drawable.baseline_reply_24 ||
       resId == R.drawable.baseline_share_24 ||
+      resId == R.drawable.tgx101_share_links_24 ||
       resId == R.drawable.baseline_arrow_forward_24 ||
       resId == R.drawable.deproko_baseline_send_24;
   }

@@ -266,7 +266,16 @@ public class Tgx101BirdView extends View {
 
   private boolean tgx101MadeRoom;
 
-  private boolean tgx101AwayForPlayer, tgx101AwayForKeyboard;
+  private boolean tgx101AwayForPlayer, tgx101AwayForKeyboard, tgx101AwayForBottom;
+
+  /** (user 2026-12-01 11:25 «открыл смайлы — птичка всё равно появилась»): the chat's bottom is taken by something that is not the
+   *  keyboard — the emoji / sticker / GIF panel, selected messages, a voice or round being recorded, the field's suggestions */
+  public void tgx101SetBottomBusy (boolean busy) {
+    if (tgx101AwayForBottom == busy) return;
+    tgx101AwayForBottom = busy;
+    org.thunderdog.challegram.Tgx101Diag.mark("bird: " + (busy ? "away — the chat's bottom is taken" : "back — the chat's bottom is free"));
+    tgx101ApplyAway();
+  }
 
   /** (2026-11-13) the input field's player out: the bird fades away and takes no touches, then comes back */
   public void tgx101MakeRoom (boolean away) {
@@ -275,7 +284,7 @@ public class Tgx101BirdView extends View {
   }
 
   private void tgx101ApplyAway () {
-    boolean away = tgx101AwayForPlayer || tgx101AwayForKeyboard;
+    boolean away = tgx101AwayForPlayer || tgx101AwayForKeyboard || tgx101AwayForBottom;
     if (tgx101MadeRoom == away) return;
     tgx101MadeRoom = away;
     if (away) closeRing(true);

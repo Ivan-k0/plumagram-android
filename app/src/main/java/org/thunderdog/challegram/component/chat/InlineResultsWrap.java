@@ -649,6 +649,13 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
   private void setItemsVisible (boolean visible) {
     if (this.itemsVisible != visible) {
       this.itemsVisible = visible;
+      // TGx101 (user 2026-12-01 11:25): the suggestions over the field take the bottom — the bird steps aside, back when they go
+      if (getContext() instanceof org.thunderdog.challegram.BaseActivity) {
+        org.thunderdog.challegram.navigation.ViewController<?> top = ((org.thunderdog.challegram.BaseActivity) getContext()).navigation() != null ? ((org.thunderdog.challegram.BaseActivity) getContext()).navigation().getCurrentStackItem() : null;
+        if (top instanceof org.thunderdog.challegram.ui.MessagesController) {
+          org.thunderdog.challegram.tool.UI.post(() -> org.thunderdog.challegram.ui.Tgx101Bird.syncBottom((org.thunderdog.challegram.ui.MessagesController) top));
+        }
+      }
       if (visible) {
         updatePosition(true);
       }

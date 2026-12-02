@@ -1456,7 +1456,9 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     // (user 2026-11-27 «во время звонка трубку красить в зелёный, но не ярко; микрофон — в синий, тоже не ярко»)
     // (same, «микрофон нажимаешь — из синего становится перечёркнутым серым»): blue → grey with the cross as it's muted
     final int micGrey = ColorUtils.alphaColor(.55f, fg);
-    final int micColor = ColorUtils.fromToArgb(tgx101SoftCallColor(backgroundColor, 0), micGrey, callMuteFactor);
+    // (user 2026-12-02 16:51 «шапки, где звонок и микрофон — верни просто белый цвет, и всё»: blue on a blue header, and on a green
+    // one, wasn't read): the header's own text colour — white on a coloured header — and grey with the cross once muted
+    final int micColor = ColorUtils.fromToArgb(fg, micGrey, callMuteFactor);
     if (onHeader) iconPaint = Paints.getPorterDuffPaint(micColor);
     iconPaint.setAlpha((int) (255f * dropShadowAlpha * callActiveFactor * (1f - callIncomingFactor)));
     // (user 2026-11-04 «закрыть справа на всех подобных окнах: звонок, музыка, голосовое»): the microphone left, hanging up right
@@ -1468,7 +1470,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     // Call button
     // the handset: soft green while the call is on, softly red once it's hung up (user 2026-11-27 «трубка положена —
     // аккуратненько в красный»)
-    if (onHeader) iconPaint = Paints.getPorterDuffPaint(ColorUtils.fromToArgb(tgx101SoftCallColor(backgroundColor, 2), tgx101SoftCallColor(backgroundColor, 1), callActiveFactor));
+    if (onHeader) iconPaint = Paints.getPorterDuffPaint(fg); // (user 2026-12-02 16:51) the handset as plain as the microphone
     iconPaint.setAlpha((int) (255f * dropShadowAlpha));
     cx = width - Screen.dp(12f) - hangIcon.getMinimumWidth();
     cy = playerTop + Screen.dp(6f);

@@ -1211,6 +1211,7 @@ public class MediaLayout extends FrameLayoutFix implements
 
   @Override
   public void performDestroy () {
+    if (target != null) target.tgx101SetAttachOpen(false); // TGx101: the bird comes back once the panel is gone
     if (tgx101HeaderIcons) tgx101MatchStatusIcons(false); // the status bar's icons are let go
     setContentVisible(true);
     isDestroyed = true;

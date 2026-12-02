@@ -1829,7 +1829,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   // Hold menus of «Contacts» (user 2026-10-06: «как настройки, с возможностью добавлять кнопки») and «Calls» (5 quick contacts)
   public static final int[] TGX101_CONTACTS_MENU_ICONS = {
     R.drawable.baseline_person_add_24, R.drawable.baseline_group_24, R.drawable.baseline_bullhorn_24,
-    R.drawable.baseline_lock_24, R.drawable.baseline_share_24, R.drawable.baseline_sync_24
+    R.drawable.baseline_lock_24, R.drawable.tgx101_share_links_24, R.drawable.baseline_sync_24
   };
   public static final int[] TGX101_CONTACTS_MENU_TITLES = {
     R.string.AddContact, R.string.NewGroup, R.string.NewChannel, R.string.NewSecretChat, R.string.InviteFriends, R.string.Tgx101SyncContacts

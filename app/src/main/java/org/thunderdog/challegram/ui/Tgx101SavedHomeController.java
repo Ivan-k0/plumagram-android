@@ -1183,7 +1183,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
       if (f.isShared()) {
         // the «shared» sign: a small icon after the name (a «↗» became an emoji key in the app's emoji)
         ImageView sharedSign = new ImageView(context);
-        sharedSign.setImageResource(R.drawable.baseline_share_24);
+        sharedSign.setImageResource(R.drawable.tgx101_share_links_24);
         sharedSign.setColorFilter(Theme.textDecentColor());
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Screen.dp(13f), Screen.dp(13f));
         sp.leftMargin = Screen.dp(5f);
@@ -1820,7 +1820,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
       ids.add(R.id.btn_tgx101ShareUpdate); names.add(Lang.getString(R.string.Tgx101ShareUpdate)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_sync_24);
       ids.add(R.id.btn_tgx101ShareStop); names.add(Lang.getString(R.string.Tgx101ShareStop)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_cancel_24);
     } else {
-      ids.add(R.id.btn_share); names.add(Lang.getString(R.string.Tgx101ShareFolder)); colors.add(OptionColor.BLUE); icons.add(R.drawable.baseline_share_24);
+      ids.add(R.id.btn_share); names.add(Lang.getString(R.string.Tgx101ShareFolder)); colors.add(OptionColor.BLUE); icons.add(R.drawable.tgx101_share_links_24);
     }
     ids.add(R.id.btn_edit); names.add(Lang.getString(R.string.Tgx101SavedRename)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_edit_24);
     ids.add(R.id.btn_tgx101SavedFolderColor); names.add(Lang.getString(R.string.Tgx101SavedFolderColor)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_palette_24);

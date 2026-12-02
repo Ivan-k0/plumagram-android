@@ -333,10 +333,19 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
 
   public void updateMessageId (long oldMessageId, long newMessageId, boolean success) {
     if (this.messageId == oldMessageId) {
+      // (user 2026-12-02 «при отправке голосового иногда всё равно проскакивает какой-то значок ниже кнопки плэй», «правили 100
+      // раз»): at the send's success the file is checked again — the server's copy is a new file not yet known as kept here, so
+      // the button went «paused», the «download» cloud in its corner, until the new content came. A file that went up from
+      // here is ours: it is done
+      final boolean wentUpFromHere = this.isSendingMessage || tgx101Uploaded;
       this.messageId = newMessageId;
       this.isSendingMessage = false;
       this.tgx101FailedMessage = !success;
-      setCurrentState(success ? (TD.isFileLoadedAndExists(file) ? TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED : TdlibFilesManager.STATE_PAUSED) : TdlibFilesManager.STATE_FAILED, shouldAnimate());
+      if (success && wentUpFromHere) tgx101Uploaded = true; // its «done» comes without the cloud's own closing animation
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && success && wentUpFromHere && !TD.isFileLoadedAndExists(file)) {
+        org.thunderdog.challegram.Tgx101Diag.mark("file button: sent " + newMessageId + ", its file " + (file != null ? file.id : 0) + " not seen as kept here — shown as done, no cloud");
+      }
+      setCurrentState(success ? (TD.isFileLoadedAndExists(file) || wentUpFromHere ? TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED : TdlibFilesManager.STATE_PAUSED) : TdlibFilesManager.STATE_FAILED, shouldAnimate());
     }
     if (this.playPauseFile != null && this.playPauseFile.id == oldMessageId) {
       this.playPauseFile.id = newMessageId;

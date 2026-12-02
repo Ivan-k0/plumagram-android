@@ -100,7 +100,7 @@ public final class Tgx101LinkSheet {
       ids.add(R.id.btn_tgx101LinkAlways); titles.add(Lang.getString(R.string.Tgx101LinkOpenAlways)); colors.add(ViewController.OptionColor.NORMAL); icons.add(R.drawable.baseline_public_24);
     }
     ids.add(R.id.btn_copyLink); titles.add(Lang.getString(R.string.CopyLink)); colors.add(ViewController.OptionColor.NORMAL); icons.add(R.drawable.baseline_content_copy_24);
-    ids.add(R.id.btn_share); titles.add(Lang.getString(R.string.Share)); colors.add(ViewController.OptionColor.NORMAL); icons.add(R.drawable.baseline_share_24);
+    ids.add(R.id.btn_share); titles.add(Lang.getString(R.string.Share)); colors.add(ViewController.OptionColor.NORMAL); icons.add(R.drawable.tgx101_share_links_24);
 
     org.thunderdog.challegram.widget.PopupLayout popup = c.showOptions(head, toArray(ids), titles.toArray(new String[0]), toArray(colors), toArray(icons), (itemView, id) -> {
       if (id == R.id.btn_open) {
