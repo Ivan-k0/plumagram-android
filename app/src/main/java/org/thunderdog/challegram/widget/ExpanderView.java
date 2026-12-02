@@ -20,6 +20,8 @@ import android.view.Gravity;
 import android.view.View;
 
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.theme.ColorId;
+import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.util.text.Counter;
@@ -61,12 +63,14 @@ public class ExpanderView implements FactorAnimator.Target {
       counter = new Counter.Builder().callback(parentView).colorSet(new TextColorSet() {
         @Override
         public int defaultTextColor () {
-          return ColorUtils.fromToArgb(0xff000000, 0x7f000000, counter.getMuteFactor());
+          // TGx101 (user 2026-12-02 «в светлой теме нет подложки под цифрами в профилях»): the header is the menu now, not a
+          // coloured plate — the chat list's badge colours instead of white on white
+          return ColorUtils.fromToArgb(Theme.getColor(ColorId.badgeText), Theme.getColor(ColorId.badgeMutedText), counter.getMuteFactor());
         }
 
         @Override
         public int backgroundColor (boolean isPressed) {
-          return ColorUtils.fromToArgb(0xffffffff, 0x7fffffff, counter.getMuteFactor());
+          return ColorUtils.fromToArgb(Theme.getColor(ColorId.badge), Theme.getColor(ColorId.badgeMuted), counter.getMuteFactor());
         }
       }).build();
     }

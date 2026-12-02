@@ -622,6 +622,13 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
   }
 
   @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    // the veil over the chats follows a theme switched with the menu open
+    if (factor > 0f && context().getOverlayView() != null) context().getOverlayView().invalidate();
+  }
+
+  @Override
   public void onThemeChanged (ThemeDelegate oldTheme, ThemeDelegate newTheme) {
     int newItem = adapter.indexOfViewById(R.id.btn_night);
     if (newItem != -1) {
@@ -1210,6 +1217,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     }
     contentView.setVisibility(View.VISIBLE);
     context().showOverlayView(TGX101_DEPTH && !Lang.rtl() ? Theme.getColor(ColorId.filling) : 0xff000000, OverlayView.OVERLAY_MODE_DRAWER);
+    if (TGX101_DEPTH && !Lang.rtl() && context().getOverlayView() != null) context().getOverlayView().tgx101UseThemeColor(ColorId.filling);
     if (navigationController != null) {
       navigationController.cancelLayout();
     }
@@ -1273,15 +1281,17 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
 
     setIsAnimating(true);
 
-    ValueAnimator animator = AnimatorUtils.simpleValueAnimator();
-    final float startFactor = getFactor();
-    final float diffFactor = 1f - startFactor;
-    animator.addUpdateListener(animation -> setFactor(startFactor + diffFactor * AnimatorUtils.getFraction(animation)));
-    // TGx101 (variant 3): a soft spring — the chats go a touch past their place and come back; the drawer stays pinned
-    animator.setDuration(TGX101_DEPTH && !Lang.rtl() ? NavigationController.calculateDropDuration(lastTranslation(), velocity, 340, 220) : NavigationController.calculateDropDuration(lastTranslation(), velocity, 300, 180));
-    // TGx101 (user 2026-12-02 «плавность открытия и закрытия тоже улучши, сейчас дёргается»): no spring — the drawer is clamped
-    // at its edge, so the overshoot stopped it while the chats went on and came back, a stop and a second push at the end
-    animator.setInterpolator(TGX101_DEPTH && !Lang.rtl() ? org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE : AnimatorUtils.DECELERATE_INTERPOLATOR);
+    ValueAnimator animator;
+    if (TGX101_DEPTH && !Lang.rtl()) {
+      animator = tgx101Spring(getFactor(), 1f, velocity);
+    } else {
+      animator = AnimatorUtils.simpleValueAnimator();
+      final float startFactor = getFactor();
+      final float diffFactor = 1f - startFactor;
+      animator.addUpdateListener(animation -> setFactor(startFactor + diffFactor * AnimatorUtils.getFraction(animation)));
+      animator.setDuration(NavigationController.calculateDropDuration(lastTranslation(), velocity, 300, 180));
+      animator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+    }
     animator.addListener(new AnimatorListenerAdapter() {
       @Override
       public void onAnimationEnd (Animator animation) {
@@ -1310,11 +1320,16 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     if (factor == 0f) {
       forceClose();
     } else {
-      ValueAnimator animator = AnimatorUtils.simpleValueAnimator();
-      final float startFactor = getFactor();
-      animator.addUpdateListener(animation -> setFactor(startFactor - startFactor * AnimatorUtils.getFraction(animation)));
-      animator.setDuration(NavigationController.calculateDropDuration(currentWidth() + lastTranslation(), velocity, 300, 180));
-      animator.setInterpolator(TGX101_DEPTH && !Lang.rtl() ? org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE : AnimatorUtils.DECELERATE_INTERPOLATOR);
+      ValueAnimator animator;
+      if (TGX101_DEPTH && !Lang.rtl()) {
+        animator = tgx101Spring(getFactor(), 0f, velocity);
+      } else {
+        animator = AnimatorUtils.simpleValueAnimator();
+        final float startFactor = getFactor();
+        animator.addUpdateListener(animation -> setFactor(startFactor - startFactor * AnimatorUtils.getFraction(animation)));
+        animator.setDuration(NavigationController.calculateDropDuration(currentWidth() + lastTranslation(), velocity, 300, 180));
+        animator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+      }
       animator.addListener(new AnimatorListenerAdapter() {
         @Override
         public void onAnimationEnd (Animator animation) {
@@ -1539,6 +1554,33 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
   // TGx101 (user 2026-12-02 «нет. давай делать как в эталоне. без уменьшения»; the reference recorded next to ours): the chats
   // are pushed right by exactly the drawer's width, whole, and a veil of the menu's colour at 60 % covers them
   private static final float TGX101_VEIL = .6f;
+
+  // TGx101 (user 2026-12-02 «открытие и закрытие дёрганное» → «пружина по пальцу»): a critically damped spring instead of
+  // a curve — from a tap it speeds up softly and settles, after a swipe it goes on at the finger's speed; the start speed
+  // is capped so it never passes its place (the drawer is clamped at its edge: a pass would stop it and push it back)
+  private static final float TGX101_SPRING_W = 24f; // rad/s: settles in ~330 ms from rest
+
+  private ValueAnimator tgx101Spring (float from, float to, float velocityPx) {
+    final float c1 = from - to;
+    float v = Math.abs(velocityPx) / Math.max(1, currentWidth()); // factor per second, toward the target
+    v = Math.min(v, TGX101_SPRING_W * Math.abs(c1));
+    final float v0 = Math.signum(-c1) * v;
+    final float c2 = v0 + TGX101_SPRING_W * c1;
+    // the time the rest falls under 1/1000 of the way
+    float t = 0f;
+    while (t < 1.2f && Math.abs((c1 + c2 * t) * (float) Math.exp(-TGX101_SPRING_W * t)) > .001f) t += .004f;
+    final float total = Math.max(.06f, t);
+    ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+    animator.setInterpolator(null);
+    animator.setDuration((long) (total * 1000f));
+    animator.addUpdateListener(animation -> {
+      float s = animation.getAnimatedFraction() * total;
+      float x = animation.getAnimatedFraction() >= 1f ? to : to + (c1 + c2 * s) * (float) Math.exp(-TGX101_SPRING_W * s);
+      setFactor(Math.max(0f, Math.min(1f, x)));
+    });
+    org.thunderdog.challegram.Tgx101Diag.mark("drawer: spring " + from + " → " + to + ", finger " + Math.round(velocityPx) + " px/s, " + Math.round(total * 1000f) + " ms");
+    return animator;
+  }
 
   /** the chats under the drawer (the navigation with its header) go right with it, side by side */
   private void tgx101MoveChats (float factor) {

@@ -57,7 +57,19 @@ public class OverlayView extends View {
   private float barFactor;
   private ColorChanger statusChanger;
 
+  // TGx101 (user 2026-12-02 «при смене темы со светлой на тёмную край остаётся светлым»): the drawer's veil takes the menu's
+  // colour from the theme at each draw, not once at the opening
+  private int tgx101ColorId;
+  private boolean tgx101ThemeColor;
+
+  public void tgx101UseThemeColor (int colorId) {
+    tgx101ColorId = colorId;
+    tgx101ThemeColor = true;
+    invalidate();
+  }
+
   public void setData (int backgroundColor, int mode) {
+    tgx101ThemeColor = false;
     barFactor = mode == OVERLAY_MODE_DEFAULT ? (Theme.getPopupOverlayAlpha()) : .6f;
     color = backgroundColor;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -96,6 +108,7 @@ public class OverlayView extends View {
 
   @Override
   protected void onDraw (Canvas canvas) {
+    int color = tgx101ThemeColor ? Theme.getColor(tgx101ColorId) : this.color;
     if (Color.alpha(color) > 0) {
       canvas.drawColor(color);
     }
