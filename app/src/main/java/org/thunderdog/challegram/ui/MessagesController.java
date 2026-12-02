@@ -8973,6 +8973,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     final TdApi.FormattedText caption = inputView != null ? inputView.getOutputText(false) : null;
     final boolean hasCaption = caption != null && !StringUtils.isEmpty(caption.text);
+    // (user 2026-12-02, recorded next to the reference «делай как в эталоне, и не нужно сразу открывать поле ввода»): there
+    // the keyboard goes first and the preview opens over the whole chat; the caption takes the keyboard only on a tap. Ours
+    // opened over the keyboard — the chat under it stayed squeezed, sent, the new message jumped in mid-screen and the
+    // keyboard came back. The keyboard goes, the window waits for it
+    boolean keyboardUp = getKeyboardState();
+    if (keyboardUp) hideSoftwareKeyboard();
     U.toGalleryFile(file, false, galleryFile -> {
       if (isDestroyed()) {
         ImageStrictCache.instance().forget(galleryFile);
@@ -8983,6 +8989,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
         return;
       }
       if (hasCaption) galleryFile.setCaption(caption);
+      if (keyboardUp && getKeyboardState()) {
+        UI.post(() -> tgx101OpenPastedPreview(galleryFile, hasCaption), 220); // the keyboard still going down
+        return;
+      }
+      tgx101OpenPastedPreview(galleryFile, hasCaption);
+    });
+  }
+
+  private void tgx101OpenPastedPreview (ImageGalleryFile galleryFile, boolean hasCaption) {
+    if (isDestroyed()) {
+      ImageStrictCache.instance().forget(galleryFile);
+      return;
+    }
+    {
       MediaStack stack = new MediaStack(context, tdlib);
       stack.set(new MediaItem(context, tdlib, galleryFile));
       MediaViewController controller = new MediaViewController(context, tdlib);
@@ -8998,10 +9018,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
           },
           stack, areScheduledOnly()
         ).setReceiverChatId(getChatId())
-         .setFlag(MediaViewController.Args.FLAG_DELETE_FILE_ON_EXIT, true)
-         .setFlag(MediaViewController.Args.FLAG_TGX101_FOCUS_CAPTION, true));
+         .setFlag(MediaViewController.Args.FLAG_DELETE_FILE_ON_EXIT, true));
       controller.open();
-    });
+    }
   }
 
   public void startSwipe (View view) {
