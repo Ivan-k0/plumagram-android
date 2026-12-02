@@ -204,14 +204,50 @@ final class Tgx101ViewerBar extends FrameLayout {
       drop.setScaleX(.9f);
       drop.setAlpha(0f);
       drop.animate().scaleY(1f).scaleX(1f).alpha(1f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
-      more.animate().alpha(0f).setDuration(120).start();
+      // (user 2026-12-02 22:26 recording «мигает значок стрелки при переключении»: the «up» faded out through the «down» coming in —
+      // a ◇ for a frame or two): one arrow turns over instead — the round button stays on top and rotates to «down», then the
+      // column's own arrow (the same picture) takes its place
+      dropClose.animate().cancel();
+      dropClose.setAlpha(0f);
+      more.setAlpha(1f);
+      tgx101FadeMoreGlass(1f, 0f, 180); // its glass gives way to the column's, which comes in under it — never two at once
+      more.animate().rotation(180f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).withEndAction(() -> {
+        if (this.open) {
+          dropClose.setAlpha(1f);
+          more.setAlpha(0f);
+          more.setRotation(0f);
+          tgx101SetMoreGlass(1f);
+        }
+      }).start();
     } else {
       setHovered(-1);
       drop.animate().scaleY(.3f).scaleX(.9f).alpha(0f).setDuration(150).withEndAction(() -> {
         if (!this.open) drop.setVisibility(View.INVISIBLE);
       }).start();
-      more.animate().alpha(1f).setDuration(150).start();
+      // the arrow turns back up: the round button takes over from the column's arrow at once and rotates
+      dropClose.animate().cancel();
+      dropClose.setAlpha(0f);
+      more.setRotation(180f);
+      tgx101SetMoreGlass(0f);
+      more.setAlpha(1f);
+      tgx101FadeMoreGlass(0f, 1f, 150);
+      more.animate().rotation(0f).setDuration(150).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
+  }
+
+  private android.animation.ValueAnimator tgx101MoreGlassAnimator;
+
+  private void tgx101SetMoreGlass (float alpha) {
+    if (more.getBackground() != null) more.getBackground().setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, alpha))));
+  }
+
+  private void tgx101FadeMoreGlass (float from, float to, long ms) {
+    if (tgx101MoreGlassAnimator != null) tgx101MoreGlassAnimator.cancel();
+    if (more.getBackground() != null) more.setBackground(more.getBackground().mutate());
+    tgx101MoreGlassAnimator = android.animation.ValueAnimator.ofFloat(from, to);
+    tgx101MoreGlassAnimator.setDuration(ms);
+    tgx101MoreGlassAnimator.addUpdateListener(a -> tgx101SetMoreGlass((Float) a.getAnimatedValue()));
+    tgx101MoreGlassAnimator.start();
   }
 
   private void pick (int action) {
