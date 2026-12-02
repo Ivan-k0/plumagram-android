@@ -2066,6 +2066,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         // the caption is faded out by the swipe itself (tgx101FadeCaptionWithPage) — it changes there at once, its own 150 ms fade
         // only fought the swipe's
         updateCaption(mediaView == null || mediaView.getFactor() == 0f);
+        tgx101UpdateTuck(true);
         tgx101FadeCaptionWithPage(mediaView != null ? mediaView.getFactor() : 0f);
         updateCaptionAlpha();
 
@@ -5792,6 +5793,87 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     return tgx101NoPlace;
   }
 
+  // TGx101 (user 2026-12-02 «да, делай В», mockup claude.ai/artifact/VYhwQoRPzw19aBJtdUpLa3): on a video the strip of thumbs is
+  // tucked under the player, 8 dp of the cards showing; a swipe up over the player or a tap on the edge brings it out, a swipe down
+  // over it puts it back. Photos keep it out
+  private float tgx101Tuck;
+  private boolean tgx101ThumbsOpened;
+  private android.animation.ValueAnimator tgx101TuckAnimator;
+
+  private int tgx101ThumbsPeek () {
+    return Screen.dp(THUMBS_PADDING) + Screen.dp(8f);
+  }
+
+  boolean tgx101ThumbsTucked () {
+    return tgx101Tuck > 0f && thumbsAnimator != null && thumbsAnimator.getValue();
+  }
+
+  private boolean tgx101WantsTuck () {
+    if (tgx101Bar == null || tgx101ThumbsOpened || (mode != MODE_MESSAGES && mode != MODE_SIMPLE) || stack == null) return false;
+    MediaItem current = stack.getCurrent();
+    return current != null && current.isVideo() && !current.isGifType();
+  }
+
+  private void tgx101UpdateTuck (boolean animated) {
+    final float to = tgx101WantsTuck() ? 1f : 0f;
+    if (tgx101TuckAnimator != null) tgx101TuckAnimator.cancel();
+    if (tgx101Tuck == to) return;
+    if (!animated) {
+      tgx101Tuck = to;
+      checkBottomWrapY();
+      return;
+    }
+    tgx101TuckAnimator = android.animation.ValueAnimator.ofFloat(tgx101Tuck, to);
+    tgx101TuckAnimator.setDuration(220);
+    tgx101TuckAnimator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f));
+    tgx101TuckAnimator.addUpdateListener(a -> {
+      tgx101Tuck = (Float) a.getAnimatedValue();
+      checkBottomWrapY();
+    });
+    tgx101TuckAnimator.start();
+  }
+
+  void tgx101SetThumbsOpen (boolean open) {
+    if (tgx101ThumbsOpened == open) return;
+    tgx101ThumbsOpened = open;
+    org.thunderdog.challegram.Tgx101Diag.mark("viewer: thumbs strip " + (open ? "pulled out" : "tucked under the player"));
+    tgx101UpdateTuck(true);
+  }
+
+  /** a vertical swipe over the player: up brings the tucked strip out, down puts it back (a video's) */
+  private void tgx101WatchPlayerSwipe (View slider) {
+    slider.setOnTouchListener(new View.OnTouchListener() {
+      private float downX, downY;
+      private boolean done;
+
+      @Override
+      public boolean onTouch (View v, MotionEvent e) {
+        switch (e.getActionMasked()) {
+          case MotionEvent.ACTION_DOWN:
+            downX = e.getX();
+            downY = e.getY();
+            done = false;
+            break;
+          case MotionEvent.ACTION_MOVE: {
+            if (done || thumbsAnimator == null || !thumbsAnimator.getValue()) break;
+            float dx = e.getX() - downX, dy = e.getY() - downY;
+            if (Math.abs(dy) < Screen.dp(24f) || Math.abs(dx) > Math.abs(dy) * .6f) break;
+            MediaItem current = stack != null ? stack.getCurrent() : null;
+            if (current == null || !current.isVideo() || current.isGifType()) break;
+            done = true;
+            tgx101SetThumbsOpen(dy < 0);
+            MotionEvent cancel = MotionEvent.obtain(e);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            v.onTouchEvent(cancel); // the slider lets go: no seek from this stroke
+            cancel.recycle();
+            return true;
+          }
+        }
+        return done;
+      }
+    });
+  }
+
   private void checkBottomWrapY () {
     int thumbsDistance = (Screen.dp(THUMBS_PADDING) * 2 + Screen.dp(THUMBS_HEIGHT)) * (inForceEditMode() ? 0 : 1);
     float offsetDistance = (float) measureBottomWrapHeight() * dismissFactor - getKeyboardOffset();
@@ -5800,12 +5882,17 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       // (user 2026-11-30 «если снизу есть мини-карточки, кнопкам отступ не нужен — пусть прилегают ближе к ним»): over the
       // strip the buttons drop their lift off the gesture bar
       int tuck = tgx101Bar != null ? Screen.dp(18f) : 0;
-      float y = offsetDistance - (thumbsFactor * (float) (thumbsDistance - tuck)) * (1f - dismissFactor);
+      // TGx101 (user 2026-12-02, mockup «В»): a video's strip waits under the player with its top edge showing — the player keeps the
+      // height it has with no strip; a swipe up over the player brings the strip out
+      float tuckedLift = Math.max(0, tgx101ThumbsPeek() - tuck);
+      float lift = (float) (thumbsDistance - tuck) * (1f - tgx101Tuck) + tuckedLift * tgx101Tuck;
+      float y = offsetDistance - (thumbsFactor * lift) * (1f - dismissFactor);
       bottomWrap.setTranslationY(y);
       maxY = Math.max(0, y);
     }
     if (thumbsRecyclerView != null) {
-      float dy = ((float) thumbsDistance * Math.max((1f - thumbsFactor), dismissFactor));
+      float shownFactor = Math.min(thumbsFactor, 1f - dismissFactor);
+      float dy = (float) thumbsDistance * (1f - shownFactor) + (float) (thumbsDistance - tgx101ThumbsPeek()) * tgx101Tuck * shownFactor;
       float y = offsetDistance + dy;
       thumbsRecyclerView.setTranslationY(y);
       maxY = Math.max(0, y);
@@ -6170,6 +6257,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       if (needThumbs) {
         initThumbsRecyclerView();
         fillThumbItems();
+        tgx101UpdateTuck(false); // a video opens with its strip already tucked
       }
       thumbsAnimator.setValue(needThumbs, commonFactor > 0f);
     } else if (needThumbs && mode == MODE_MESSAGES && !getArgumentsStrict().forceThumbs && thumbsAdapter.items.getMediaGroupId() != stack.getCurrent().getMessage().mediaAlbumId) {
@@ -6793,8 +6881,25 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       return controller != null && (!controller.mediaView.isMovingItem() && controller.thumbsFactor == 1f) && Views.isValid(this);
     }
 
+    private float tgx101DownY;
+
     @Override
     public boolean onTouchEvent (MotionEvent e) {
+      if (controller != null && controller.tgx101ThumbsTucked()) {
+        // the strip tucked under the player: a tap or a pull on its edge brings it out, not a jump to a card
+        if (e.getActionMasked() == MotionEvent.ACTION_UP) controller.tgx101SetThumbsOpen(true);
+        return true;
+      }
+      if (controller != null && controller.tgx101ThumbsOpened && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+        tgx101DownY = e.getY();
+      } else if (controller != null && controller.tgx101ThumbsOpened && e.getActionMasked() == MotionEvent.ACTION_MOVE && e.getY() - tgx101DownY > Screen.dp(28f)) {
+        MediaItem current = controller.stack != null ? controller.stack.getCurrent() : null;
+        if (current != null && current.isVideo() && !current.isGifType()) {
+          controller.tgx101SetThumbsOpen(false); // pulled down: back under the player
+          cancelClick();
+          return true;
+        }
+      }
       if (e.getAction() != MotionEvent.ACTION_DOWN || allowTouch()) {
         boolean down = e.getAction() == MotionEvent.ACTION_DOWN;
         if (down && controller.isAutoScrolling()) {
@@ -6814,6 +6919,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
     @Override
     public boolean onInterceptTouchEvent (MotionEvent e) {
+      if (controller != null && controller.tgx101ThumbsTucked()) return true;
       return super.onInterceptTouchEvent(e) || (e.getAction() == MotionEvent.ACTION_DOWN && !allowTouch());
     }
 
@@ -8230,6 +8336,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         bottomWrap.addView(this.captionWrapView);
 
         videoSliderView = new VideoControlView(context);
+        tgx101WatchPlayerSwipe(videoSliderView);
         videoSliderView.setOnPlayPauseClick(v -> {
           FileProgressComponent c = stack.getCurrent().getFileProgress();
           if (c != null) {
@@ -12633,6 +12740,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
     videoSliderView = new VideoControlView(context);
     videoSliderView.setSliderListener(this);
+    tgx101WatchPlayerSwipe(videoSliderView);
     videoSliderView.setOnPlayPauseClick(v -> {
       FileProgressComponent c = stack.getCurrent().getFileProgress();
       if (c != null) {
