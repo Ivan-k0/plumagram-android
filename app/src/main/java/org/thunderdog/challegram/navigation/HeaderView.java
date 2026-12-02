@@ -1378,8 +1378,11 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       if (id == R.id.btn_tgx101NotifMenu) { // «›» on the right: it opens a page
         android.graphics.drawable.Drawable[] d = item.getCompoundDrawables();
         android.graphics.drawable.Drawable arrow = org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.round_keyboard_arrow_right_24).mutate();
-        arrow.setColorFilter(Paints.getColorFilter(Theme.getColor(ColorId.iconLight)));
-        arrow.setBounds(0, 0, arrow.getIntrinsicWidth(), arrow.getIntrinsicHeight());
+        // (user 2026-12-02 22:20 screenshot «стрелочка не отцентрована, сделай её более видимой»): it stood ~1 dp above the words —
+        // the text box's middle, not the letters' — and in the faintest grey; now the left icons' colour, lowered onto the letters
+        arrow.setColorFilter(Paints.getColorFilter(Theme.getColor(ColorId.icon)));
+        int arrowDy = Screen.dp(1.5f);
+        arrow.setBounds(0, arrowDy, arrow.getIntrinsicWidth(), arrow.getIntrinsicHeight() + arrowDy);
         if (Lang.rtl()) item.setCompoundDrawables(arrow, null, d[2], null);
         else item.setCompoundDrawables(d[0], null, arrow, null);
         if (item.getTag() instanceof Integer && !Boolean.TRUE.equals(item.getTag(R.id.btn_tgx101NotifMenu))) {
