@@ -1794,7 +1794,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   /** Under the caption: the chapter's title and, with the iPhone-style bottom, the buttons */
   private int tgx101CaptionPadBottom () {
     // П2 (user 2026-11-29): the text comes down between the buttons — only a sliver under it
-    return tgx101ChapterGap() + (tgx101Bar != null ? Screen.dp(TGX101_WRAP_UNDER) : 0);
+    return tgx101ChapterGap() + (tgx101Bar != null ? Screen.dp(TGX101_WRAP_UNDER) + tgx101CaptionStripRoom() : 0);
   }
 
   /** Space under the caption for the current chapter's title above the bar (they overlapped, user 2026-10-03) */
@@ -1965,6 +1965,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       captionWrapView.setAlpha(factor * headerVisible.getFloatValue());
       if (tgx101Scrim != null) tgx101Scrim.setAlpha(captionWrapView.getAlpha());
       updateBottomSpaceAlpha();
+      tgx101UpdateStripShade();
     }
   }
 
@@ -4569,7 +4570,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void checkBottomComponentOffsets () {
-    float thumbOffset = thumbsFactor * Screen.dp(THUMBS_PADDING);
+    float thumbOffset = thumbsFactor * Screen.dp(THUMBS_PADDING) * (1f - tgx101StripInRow());
     if (captionWrapView != null) {
       updateCaptionLayout();
       if (!needVideoMargin) {
@@ -4585,6 +4586,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void setVideoFactor (float factor) {
     if (this.videoFactor != factor) {
       this.videoFactor = factor;
+      tgx101ApplyStripLayout();
+      checkBottomWrapY();
       checkBottomComponentOffsets();
       tgx101UpdateBar();
       if (videoSliderView != null) {
@@ -5798,9 +5801,63 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // TGx101 (user 2026-12-02 «да, делай В», mockup claude.ai/artifact/VYhwQoRPzw19aBJtdUpLa3): on a video the strip of thumbs is
   // tucked under the player, 8 dp of the cards showing; a swipe up over the player or a tap on the edge brings it out, a swipe down
   // over it puts it back. Photos keep it out
+  private static final boolean TGX101_TUCK_THUMBS = false;
   private float tgx101Tuck;
   private boolean tgx101ThumbsOpened;
   private android.animation.ValueAnimator tgx101TuckAnimator;
+
+  /** 1 — the strip stands between «share» and the gull (a photo with the iPhone-style bottom), 0 — under the controls (a video) */
+  private float tgx101StripInRow () {
+    return tgx101Bar != null ? MathUtils.clamp(1f - videoFactor) : 0f;
+  }
+
+  private int tgx101LastStripRoom = -1;
+
+  /** the strip between the buttons with the caption's own shade under it; the caption's text down to its top */
+  private void tgx101ApplyStripLayout () {
+    if (thumbsRecyclerView == null || tgx101Bar == null) return;
+    int side = Math.round((Tgx101ViewerBar.sideReach() + Screen.dp(6f)) * tgx101StripInRow());
+    ViewGroup.LayoutParams lp = thumbsRecyclerView.getLayoutParams();
+    if (lp instanceof ViewGroup.MarginLayoutParams && (((ViewGroup.MarginLayoutParams) lp).leftMargin != side || ((ViewGroup.MarginLayoutParams) lp).rightMargin != side)) {
+      ((ViewGroup.MarginLayoutParams) lp).leftMargin = side;
+      ((ViewGroup.MarginLayoutParams) lp).rightMargin = side;
+      thumbsRecyclerView.setLayoutParams(lp);
+    }
+    int room = tgx101CaptionStripRoom();
+    if (room != tgx101LastStripRoom) {
+      tgx101LastStripRoom = room;
+      tgx101ApplyCaptionHeight();
+      tgx101UpdateScrimHeight();
+    }
+    tgx101UpdateStripShade();
+  }
+
+  private Tgx101CaptionShade tgx101StripShade;
+
+  /** with no caption the strip has the same soft shade under it; with one, the caption's shade runs down under it — one */
+  private void tgx101UpdateStripShade () {
+    if (thumbsRecyclerView == null || tgx101Bar == null) return;
+    if (tgx101StripShade == null) {
+      tgx101StripShade = new Tgx101CaptionShade(Screen.dp(TGX101_SHADE_SOFT));
+      thumbsRecyclerView.setBackground(tgx101StripShade);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        // over the caption's shade (the bottom block's elevation is 3 dp) and casting no shadow edge of its own
+        thumbsRecyclerView.setElevation(Screen.dp(4f));
+        thumbsRecyclerView.setOutlineProvider(null);
+      }
+    }
+    float captionShown = captionWrapView != null ? MathUtils.clamp(captionFactor * (1f - videoFactor)) : 0f;
+    tgx101StripShade.setAlpha(Math.round(255 * (1f - captionShown) * tgx101StripInRow()));
+    thumbsRecyclerView.invalidate();
+  }
+
+  /** how much higher the caption's text ends over a photo whose strip is out: it comes down to the strip's top */
+  private int tgx101CaptionStripRoom () {
+    if (tgx101Bar == null || thumbsRecyclerView == null) return 0;
+    int thumbsDistance = Screen.dp(THUMBS_PADDING) * 2 + Screen.dp(THUMBS_HEIGHT);
+    int stripTop = Tgx101ViewerBar.buttonsMiddle() + thumbsDistance / 2 - Screen.dp(THUMBS_PADDING) + Screen.dp(4f);
+    return Math.round(Math.max(0, stripTop - Screen.dp(TGX101_WRAP_UNDER)) * thumbsFactor * tgx101StripInRow());
+  }
 
   private int tgx101ThumbsPeek () {
     return Screen.dp(THUMBS_PADDING) + Screen.dp(8f);
@@ -5811,7 +5868,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private boolean tgx101WantsTuck () {
-    if (tgx101Bar == null || tgx101ThumbsOpened || (mode != MODE_MESSAGES && mode != MODE_SIMPLE) || stack == null) return false;
+    // (user 2026-12-02 23:1x «нет, не вариант В. миниатюры не прячутся вообще»): off — the strip is never tucked
+    if (!TGX101_TUCK_THUMBS || tgx101Bar == null || tgx101ThumbsOpened || (mode != MODE_MESSAGES && mode != MODE_SIMPLE) || stack == null) return false;
     MediaItem current = stack.getCurrent();
     return current != null && current.isVideo() && !current.isGifType();
   }
@@ -5888,6 +5946,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       // height it has with no strip; a swipe up over the player brings the strip out
       float tuckedLift = Math.max(0, tgx101ThumbsPeek() - tuck);
       float lift = (float) (thumbsDistance - tuck) * (1f - tgx101Tuck) + tuckedLift * tgx101Tuck;
+      // (user 2026-12-02 «кнопки поделиться и стрелка у фото всегда внизу, а миникарты расположи между ними»; recording 23:11:
+      // paging from a photo to an album the buttons and the caption rode 35 px up and back): over a photo nothing is lifted —
+      // the strip stands in the buttons' own row; a video's player still goes over the strip
+      lift *= 1f - tgx101StripInRow();
       float y = offsetDistance - (thumbsFactor * lift) * (1f - dismissFactor);
       bottomWrap.setTranslationY(y);
       maxY = Math.max(0, y);
@@ -5895,6 +5957,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (thumbsRecyclerView != null) {
       float shownFactor = Math.min(thumbsFactor, 1f - dismissFactor);
       float dy = (float) thumbsDistance * (1f - shownFactor) + (float) (thumbsDistance - tgx101ThumbsPeek()) * tgx101Tuck * shownFactor;
+      // in the buttons' row: the strip's middle on the buttons' middle
+      dy -= (Tgx101ViewerBar.buttonsMiddle() - thumbsDistance / 2f) * tgx101StripInRow() * shownFactor;
       float y = offsetDistance + dy;
       thumbsRecyclerView.setTranslationY(y);
       maxY = Math.max(0, y);
@@ -6238,6 +6302,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void setThumbsFactor (float factor) {
     if (this.thumbsFactor != factor) {
       this.thumbsFactor = factor;
+      tgx101ApplyStripLayout();
       checkBottomComponentOffsets();
       checkBottomWrapY();
       checkThumbsItemAnimator();

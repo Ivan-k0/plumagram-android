@@ -132,6 +132,11 @@ final class Tgx101ViewerBar extends FrameLayout {
     return Screen.dp(SIDE_DP + BUTTON_DP);
   }
 
+  /** the middle of the round buttons over the screen's bottom (the strip of thumbs stands in their row) */
+  static int buttonsMiddle () {
+    return Screen.dp(BOTTOM_DP + BUTTON_DP / 2f);
+  }
+
   /** how far up from the screen's bottom the round buttons reach */
   static int topReach () {
     return Screen.dp(BOTTOM_DP + BUTTON_DP);
