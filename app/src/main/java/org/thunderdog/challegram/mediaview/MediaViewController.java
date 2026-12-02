@@ -2061,7 +2061,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             });
           }
         }
-        updateCaption(true);
+        // (user 2026-12-02 22:37 recording «текст опять прыгает»: leaving a captioned photo the caption hung 1–2 frames over the next,
+        // coming to one it popped in once the photo stood): paged by the finger, the items change places at the page's middle where
+        // the caption is faded out by the swipe itself (tgx101FadeCaptionWithPage) — it changes there at once, its own 150 ms fade
+        // only fought the swipe's
+        updateCaption(mediaView == null || mediaView.getFactor() == 0f);
+        tgx101FadeCaptionWithPage(mediaView != null ? mediaView.getFactor() : 0f);
+        updateCaptionAlpha();
 
         updateHeaderButtons();
         onMediaStackChanged(itemCountChanged);
