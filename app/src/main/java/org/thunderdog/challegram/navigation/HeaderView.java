@@ -1105,6 +1105,8 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       moreWrap = new MenuMoreWrap(getContext());
       moreWrap.init(themeListenerList, null);
     }
+    moreWrap.tgx101ReserveTitles(tgx101PendingReserve); // TGx101: only the menu that asked for it
+    tgx101PendingReserve = null;
     if (onMoreItemClick == null) {
       onMoreItemClick = v -> {
         ViewController<?> cur = stack.getCurrent();
@@ -1245,6 +1247,13 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
    * a row that stays doesn't move, a changed one fades from the old to the new where it stands, added rows open the card
    * below. {@code page} is {ids, titles, icons}
    */
+  /** the open ⋮ card keeps the width of these rows too (another page of it), so it doesn't widen when they come */
+  public void tgx101ReserveMoreTitles (@Nullable String[] titles) {
+    tgx101PendingReserve = titles; // taken by the next showMore, before the card is measured
+  }
+
+  private @Nullable String[] tgx101PendingReserve;
+
   public void tgx101MorphMore (Object[] page) {
     if (moreWrap == null || onMoreItemClick == null) return;
     final int[] ids = (int[]) page[0];

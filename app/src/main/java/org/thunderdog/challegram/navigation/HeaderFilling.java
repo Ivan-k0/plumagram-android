@@ -657,9 +657,32 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   @Override
   public void onTrackPlayProgress (Tdlib tdlib, long chatId, long messageId, int fileId, float progress, long playPosition, long playDuration, boolean isBuffering) {
     if (currentTrack != null && !Td.isVideoNote(currentTrack.content)) {
+      // (user 2026-12-01 11:36 «полоска воспроизведения голосового вверху иногда проскакивает и пролагивает», journal 11:30:54–
+      // 11:31:04: the bar drew twice a second): the line's speed was guessed from the gaps between updates — two sources, uneven
+      // gaps, the guess was dropped again and again and the line stood, then jumped. The sound's own pace: position over time
+      long now = android.os.SystemClock.uptimeMillis();
+      if (playDuration > 0 && !isBuffering) {
+        if (tgx101LastPosAt != 0 && playPosition > tgx101LastPos && now - tgx101LastPosAt >= 40 && now - tgx101LastPosAt < 3000) {
+          float pace = (playPosition - tgx101LastPos) / (float) (now - tgx101LastPosAt); // 1 at the normal speed
+          if (pace > .2f && pace < 4.5f) {
+            float rate = pace / playDuration;
+            tgx101TrackRate = tgx101TrackRate > 0f ? tgx101TrackRate * .7f + rate * .3f : rate;
+          }
+        } else if (playPosition < tgx101LastPos) {
+          tgx101TrackRate = 0f; // back: measure again
+        }
+        tgx101LastPos = playPosition;
+        tgx101LastPosAt = now;
+      } else {
+        tgx101TrackRate = 0f;
+      }
       setSeekFactor(progress);
     }
   }
+
+  private long tgx101LastPos, tgx101LastPosAt;
+  private float tgx101TrackRate; // per ms, from the sound's own pace
+  private float tgx101LastShownSeek;
 
   // Audio
 
@@ -725,9 +748,18 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   private float tgx101SeekRateCandidate;
 
   private float tgx101ShownSeek () {
-    if (!isAudioPlaying || tgx101SeekRate <= 0f || tgx101SeekTime == 0) return seekFactor;
-    long dt = Math.min(600, android.os.SystemClock.uptimeMillis() - tgx101SeekTime);
-    return Math.min(1f, seekFactor + tgx101SeekRate * dt);
+    float rate = tgx101TrackRate > 0f ? tgx101TrackRate : tgx101SeekRate;
+    float shown;
+    if (!isAudioPlaying || rate <= 0f || tgx101SeekTime == 0) {
+      shown = seekFactor;
+    } else {
+      long dt = Math.min(tgx101TrackRate > 0f ? 1500 : 600, android.os.SystemClock.uptimeMillis() - tgx101SeekTime);
+      shown = Math.min(1f, seekFactor + rate * dt);
+    }
+    // never a step back for a small difference — the line waits for the sound instead (a real seek back goes at once)
+    if (isAudioPlaying && shown < tgx101LastShownSeek && tgx101LastShownSeek - shown < .03f) shown = tgx101LastShownSeek;
+    tgx101LastShownSeek = shown;
+    return shown;
   }
 
   public void setSeekFactor (float seekFactor) { // 0f -> 1f length of the player seek
@@ -798,6 +830,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     }
 
     this.seekFactor = 0f;
+    tgx101LastShownSeek = 0f; tgx101TrackRate = 0f; tgx101LastPos = 0; tgx101LastPosAt = 0; // TGx101: a new track starts its line afresh
     String title, subtitle;
     String fileName = null;
     boolean isVoice = false;

@@ -2872,9 +2872,34 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private static final int ANIMATOR_HEADER = 7;
   private final BoolAnimator headerVisible = new BoolAnimator(ANIMATOR_HEADER, this, AnimatorUtils.DECELERATE_INTERPOLATOR, BOTTOM_ANIMATION_DURATION, true);
 
+  // TGx101 (user 2026-12-02 09:34 «прыгает текст», the video frame by frame: paging, the next photo came with the old caption and the
+  // text was swapped in one frame at the page's middle): the caption fades out as the page goes to its middle — where the items
+  // change places — and the next one's fades in over the rest of the swipe. Not when both have the same text (an album's caption)
+  private float tgx101PageCaptionFade = 1f;
+
+  private void tgx101FadeCaptionWithPage (float factor) {
+    float fade = 1f;
+    if ((mode == MODE_MESSAGES || mode == MODE_SIMPLE) && factor != 0f && stack != null) {
+      MediaItem current = stack.getCurrent();
+      MediaItem other = factor > 0f ? (stack.hasNext() ? stack.getNext() : null) : (stack.hasPrevious() ? stack.getPrevious() : null);
+      if (current != null && other != null && !tgx101SameCaption(current.getCaption(), other.getCaption())) {
+        fade = Math.abs(1f - 2f * Math.min(1f, Math.abs(factor)));
+      }
+    }
+    if (tgx101PageCaptionFade != fade) {
+      tgx101PageCaptionFade = fade;
+      updateCaptionAlpha();
+    }
+  }
+
+  private static boolean tgx101SameCaption (TdApi.FormattedText a, TdApi.FormattedText b) {
+    String ta = a != null && a.text != null ? a.text : "", tb = b != null && b.text != null ? b.text : "";
+    return ta.equals(tb);
+  }
+
   private void updateCaptionAlpha () {
     if (captionWrapView != null) {
-      float alpha = captionFactor * headerVisible.getFloatValue() * (1f - pipFactor);
+      float alpha = captionFactor * headerVisible.getFloatValue() * (1f - pipFactor) * tgx101PageCaptionFade;
       captionWrapView.setAlpha(alpha);
       if (tgx101Scrim != null) tgx101Scrim.setAlpha(alpha);
     }
@@ -6688,6 +6713,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public void onFactorChanged (MediaView view, float factor) {
+    tgx101FadeCaptionWithPage(factor);
     if (thumbsAnimator == null || !thumbsAnimator.getValue() || thumbsAdapter.items == null) {
       return;
     }

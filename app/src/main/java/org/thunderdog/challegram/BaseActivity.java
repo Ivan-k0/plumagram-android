@@ -2317,7 +2317,10 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     View decor = getWindow().getDecorView();
     tgx101HoldingDraw = true;
     decor.getViewTreeObserver().addOnPreDrawListener(tgx101HoldDraw);
-    decor.postDelayed(this::tgx101ReleaseDraw, 450);
+    // (user 2026-12-01 «12.55 был прыжок при переходе в чат», journal: the window's focus came 500 ms after the return, the keyboard at
+    // 574 ms — the 450 ms hold let the chat out without its keyboard room, it went down and came back up 0.1 s later). Released at
+    // once when the keyboard is up (onKeyboardStateChanged), this is only the longest wait
+    decor.postDelayed(this::tgx101ReleaseDraw, 800);
     Tgx101Diag.mark("keyboard: holding the first frames until it is back");
   }
 

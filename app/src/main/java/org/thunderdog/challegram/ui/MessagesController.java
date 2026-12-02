@@ -5912,6 +5912,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // «back». The area from the mic to the screen's edge is kept out of it (the button's own rect left the strip between it
   // and the edge, where the finger often lands), and only while this chat is the one on screen: a chat kept in memory
   // or the prepared storage blocked «back» at that spot on other screens
+  private static final boolean TGX101_HOLD_IME_ON_BACK = false;
   private final android.graphics.Rect tgx101MicExclusion = new android.graphics.Rect();
   private int[] tgx101MicLoc, tgx101RootLoc;
   private final Runnable tgx101MicExclusionLater = this::tgx101UpdateMicExclusion;
@@ -5966,7 +5967,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // (user 2026-11-30 19:23, journal «layout asked during back swipe … onApplyWindowInsets»): back in the app with the
     // keyboard up and a swipe back at once — the keyboard went down mid-swipe and the leaving chat was rebuilt under
     // the finger. The keyboard now stays while the chat slides off and goes once it is gone (a cancelled swipe keeps it)
-    boolean tgx101HoldIme = !preventHideKeyboard && navigationController() != null && navigationController().tgx101IsLeaving(this) &&
+    // (user 2026-12-01 13:37 «после правки — подозрительные скачки, и клавиатура, доезжающая уже после выхода из чата, выглядит не
+    // очень… если других вариантов пока нет — верни как было»): off — the keyboard goes as the swipe starts, as before 30.11
+    boolean tgx101HoldIme = TGX101_HOLD_IME_ON_BACK && !preventHideKeyboard && navigationController() != null && navigationController().tgx101IsLeaving(this) &&
       context().isKeyboardVisible() && inputView != null && inputView.hasFocus() && !tgx101KeepKeyboardGoingBack();
     if (tgx101HoldIme) {
       preventHideKeyboardOnBlur();
@@ -6452,6 +6455,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101MenuTitles = strings.get().clone();
     tgx101MenuIcons = new int[tgx101MenuIds.length];
     for (int i = 0; i < tgx101MenuIds.length; i++) tgx101MenuIcons[i] = tgx101ChatMenuIcon(tgx101MenuIds[i]);
+    // (user 2026-12-01 20:32 «не должно менять размер»): the card is as wide as «More»'s rows from the start
+    if (headerView != null && tgx101MoreTitles != null && tgx101MoreTitles.length > 0) {
+      String[] all = new String[tgx101MoreTitles.length + 1];
+      System.arraycopy(tgx101MoreTitles, 0, all, 0, tgx101MoreTitles.length);
+      all[all.length - 1] = Lang.getString(R.string.Tgx101MenuBack);
+      headerView.tgx101ReserveMoreTitles(all);
+    }
     showMore(tgx101MenuIds, tgx101MenuTitles, tgx101MenuIcons, 0);
   }
 

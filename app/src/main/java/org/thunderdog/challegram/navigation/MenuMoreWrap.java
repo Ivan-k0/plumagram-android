@@ -514,11 +514,38 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     }
   }
 
+  // TGx101 (user 2026-12-01 20:32 video «не должно менять размер»): the chat ⋮ widened under the finger as «More» put its rows in —
+  // the card is as wide as the widest row of both pages from the moment it opens
+  private @Nullable String[] tgx101ReservedTitles;
+
+  public void tgx101ReserveTitles (@Nullable String[] titles) {
+    tgx101ReservedTitles = titles;
+    requestLayout();
+  }
+
+  private int tgx101ReservedWidth () {
+    if (tgx101ReservedTitles == null || tgx101ReservedTitles.length == 0) return 0;
+    TextView sample = null;
+    for (int i = 0; i < getChildCount() && sample == null; i++) {
+      View v = getChildAt(i);
+      if (v instanceof TextView && v.getTag() instanceof Integer && v.getTag(R.id.btn_tgx101NotifMenu) == null) sample = (TextView) v;
+    }
+    if (sample == null || sample.getText() == null) return 0;
+    // a row is its text and the room around it (the icon, the paddings): that room taken from a row as it is
+    float sampleText = sample.getPaint().measureText(sample.getText().toString());
+    int room = (Integer) sample.getTag() - (int) Math.ceil(sampleText);
+    int widest = 0;
+    for (String title : tgx101ReservedTitles) {
+      if (title != null) widest = Math.max(widest, (int) Math.ceil(sample.getPaint().measureText(title)) + room);
+    }
+    return widest;
+  }
+
   @Override
   public int getItemsWidth () {
     int padding = Screen.dp(PADDING);
     int childCount = getChildCount();
-    int maxWidth = 0;
+    int maxWidth = tgx101ReservedWidth();
     for (int i = 0; i < childCount; i++) {
       View v = getChildAt(i);
       if (v != null && v.getVisibility() != View.GONE && v.getTag() instanceof Integer) {
