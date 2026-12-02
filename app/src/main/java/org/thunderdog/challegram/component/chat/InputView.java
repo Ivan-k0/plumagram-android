@@ -2144,6 +2144,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       Uri image = tgx101ClipboardImage();
       if (image != null) {
         org.thunderdog.challegram.Tgx101Diag.mark("input: «Paste» of an image");
+        // (user 2026-12-02 screenshot: «Вставить | Буфер обмена» stayed over the preview, on its caption) the field's
+        // text menu goes with the paste — taking the focus away closes it
+        clearFocus();
         tgx101PreviewPasted(image);
         return true;
       }
