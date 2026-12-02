@@ -1116,8 +1116,14 @@ public class CustomTouchHelper extends RecyclerView.ItemDecoration
     }
     obtainVelocityTracker();
     mDx = mDy = 0f;
+    tgx101RebaseOnMove = true;
     select(viewHolder, ACTION_STATE_SWIPE);
   }
+
+  // TGx101 (user 2026-12-02 «начало ещё не плавное», recording: still a 16–20 px jump in one frame): a message's swipe is
+  // started by the message itself (MessageView.startSwipeIfNeeded → startSwipe) once the finger has gone past the slop —
+  // the movement was counted from the touch, the whole slop at once. The first move after the start is the zero
+  private boolean tgx101RebaseOnMove;
 
   private RecoverAnimation findAnimation(MotionEvent event) {
     if (mRecoverAnimations.isEmpty()) {
@@ -1137,6 +1143,11 @@ public class CustomTouchHelper extends RecyclerView.ItemDecoration
     final float x = MotionEventCompat.getX(ev, pointerIndex);
     final float y = MotionEventCompat.getY(ev, pointerIndex);
 
+    if (tgx101RebaseOnMove) {
+      tgx101RebaseOnMove = false;
+      mInitialTouchX = x;
+      mInitialTouchY = y;
+    }
     // Calculate the distance moved
     mDx = x - mInitialTouchX;
     mDy = y - mInitialTouchY;
