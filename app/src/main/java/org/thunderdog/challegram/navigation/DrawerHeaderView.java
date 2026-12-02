@@ -104,7 +104,10 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
 
     TGLegacyManager.instance().addEmojiListener(this);
 
-    ViewUtils.setBackground(this, new FillingDrawable(ColorId.headerBackground) {
+    // TGx101 (user 2026-12-02, recorded next to the reference, variant 3: «у них однозначно лучше выглядит профиль, и отступы,
+    // где фото и имя, тоже правильнее»): the header is the drawer itself — no coloured plate; the texts and the buttons
+    // take the drawer's colours
+    ViewUtils.setBackground(this, TGX101_LIGHT ? new FillingDrawable(ColorId.drawer) : new FillingDrawable(ColorId.headerBackground) {
       @Override
       protected int getFillingColor () {
         return ColorUtils.compositeColor(super.getFillingColor(), Theme.getColor(ColorId.drawer));
@@ -148,7 +151,10 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
     invalidate();
   }
 
+  static final boolean TGX101_LIGHT = true;
+
   private int getTextColor (float factor) {
+    if (TGX101_LIGHT) return Theme.getColor(ColorId.drawerText);
     return ColorUtils.fromToArgb(ColorUtils.compositeColor(Theme.headerTextColor(), Theme.getColor(ColorId.drawerText)), Theme.getColor(ColorId.white), factor);
   }
 
@@ -383,8 +389,10 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
         return;
       }
       this.trimmedWidth = availWidth;
-      this.trimmedName = new Text.Builder(name, availWidth, Paints.robotoStyleProvider(15), this).singleLine().allBold().build();
-      this.trimmedPhone = new Text.Builder(phone, availWidth, Paints.robotoStyleProvider(13), this).singleLine().allBold().build();
+      this.trimmedName = new Text.Builder(name, availWidth, Paints.robotoStyleProvider(TGX101_LIGHT ? 16 : 15), this).singleLine().allBold().build();
+      this.trimmedPhone = TGX101_LIGHT
+        ? new Text.Builder(phone, availWidth, Paints.robotoStyleProvider(14), () -> Theme.getColor(ColorId.textLight)).singleLine().build() // the @username in grey, as the reference
+        : new Text.Builder(phone, availWidth, Paints.robotoStyleProvider(13), this).singleLine().allBold().build();
     }
 
     private static final int FLAG_EQUAL_NUMBERS = 1;

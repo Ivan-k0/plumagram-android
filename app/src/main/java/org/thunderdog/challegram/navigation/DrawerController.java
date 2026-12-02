@@ -1020,10 +1020,13 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
       if (entry.startsWith("-")) continue;
       // (user 2026-11-20): the spaces and dividers the user put in MagiX; a space is half an item, two — a whole one
       if (org.thunderdog.challegram.ui.Tgx101BarOrder.isDrawerGap(entry)) {
+        // (user 2026-12-02, next to the reference: three empty strips over «Calls») nothing before the first item
+        if (items.size() == start) continue;
         items.add(new ListItem(ListItem.TYPE_PADDING).setHeight(Screen.dp(52f) / 2));
         continue;
       }
       if (org.thunderdog.challegram.ui.Tgx101BarOrder.isDrawerLine(entry)) {
+        if (items.size() == start) continue;
         // exactly where it was put — first, last, next to a space or another divider (user 2026-11-20 «должны быть»)
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         continue;
@@ -1273,8 +1276,9 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     final float startFactor = getFactor();
     final float diffFactor = 1f - startFactor;
     animator.addUpdateListener(animation -> setFactor(startFactor + diffFactor * AnimatorUtils.getFraction(animation)));
-    animator.setDuration(NavigationController.calculateDropDuration(lastTranslation(), velocity, 300, 180));
-    animator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+    // TGx101 (variant 3): a soft spring — the chats go a touch past their place and come back; the drawer stays pinned
+    animator.setDuration(TGX101_DEPTH && !Lang.rtl() ? NavigationController.calculateDropDuration(lastTranslation(), velocity, 380, 240) : NavigationController.calculateDropDuration(lastTranslation(), velocity, 300, 180));
+    animator.setInterpolator(TGX101_DEPTH && !Lang.rtl() ? new android.view.animation.OvershootInterpolator(.9f) : AnimatorUtils.DECELERATE_INTERPOLATOR);
     animator.addListener(new AnimatorListenerAdapter() {
       @Override
       public void onAnimationEnd (Animator animation) {
@@ -1307,7 +1311,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
       final float startFactor = getFactor();
       animator.addUpdateListener(animation -> setFactor(startFactor - startFactor * AnimatorUtils.getFraction(animation)));
       animator.setDuration(NavigationController.calculateDropDuration(currentWidth() + lastTranslation(), velocity, 300, 180));
-      animator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+      animator.setInterpolator(TGX101_DEPTH && !Lang.rtl() ? org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE : AnimatorUtils.DECELERATE_INTERPOLATOR);
       animator.addListener(new AnimatorListenerAdapter() {
         @Override
         public void onAnimationEnd (Animator animation) {
@@ -1499,16 +1503,26 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
       this.factor = factor;
 
       View overlay = context().getOverlayView();
-      contentView.setTranslationX(translation);
-      if (overlay != null) {
-        overlay.setAlpha(.6f * factor);
+      if (TGX101_DEPTH && !Lang.rtl()) {
+        // TGx101 (user 2026-12-02, variant 3 «эталон + глубина»): the drawer is pinned at its place once open (a spring
+        // overshoot moves only the chats), the chats go right behind it a little late, shrink to 90 % and round their
+        // corners; a light veil instead of the 60 % black
+        contentView.setTranslationX(Math.min(0f, translation));
+        tgx101MoveChats(factor);
+        if (overlay != null) overlay.setAlpha(TGX101_VEIL * Math.min(1f, factor));
+      } else {
+        contentView.setTranslationX(translation);
+        if (overlay != null) {
+          overlay.setAlpha(.6f * factor);
+        }
       }
 
       /*float cx = currentWidth * factor;
       overlay.setTranslationX(cx <= 1f ? 0 : cx - 1f);*/
-      if (currentView != null) {
+      if (currentView != null && !(TGX101_DEPTH && !Lang.rtl())) {
         currentView.setClipLeft((int) (currentWidth() * factor));
       }
+      tgx101MatchStatusBar(factor);
 
       if (factor == 0f && !StringUtils.isEmpty(shareTextOnClose)) {
         shareText(shareTextOnClose);
@@ -1518,6 +1532,64 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
 
   public float getFactor () {
     return factor;
+  }
+
+  static final boolean TGX101_DEPTH = true;
+  private static final float TGX101_VEIL = .12f, TGX101_CHATS_SHIFT = .72f, TGX101_CHATS_SCALE = .1f, TGX101_CHATS_RADIUS = 18f;
+  private android.view.ViewOutlineProvider tgx101ChatsOutline;
+  private float tgx101ChatsRadius;
+
+  /** the chats under the drawer (the navigation with its header): late, smaller, rounded */
+  private void tgx101MoveChats (float factor) {
+    View chats = context().navigation().getValue();
+    if (chats == null) return;
+    // a little late: the chats follow the drawer on an eased share of its way
+    float f = Math.max(0f, factor);
+    float lag = f <= 1f ? f * f * (3f - 2f * f) * .35f + f * .65f : f;
+    float shift = currentWidth() * TGX101_CHATS_SHIFT * lag;
+    float scale = 1f - TGX101_CHATS_SCALE * Math.min(1f, f);
+    if (f <= 0f) {
+      chats.setTranslationX(0f);
+      chats.setScaleX(1f);
+      chats.setScaleY(1f);
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP && tgx101ChatsOutline != null) {
+        chats.setClipToOutline(false);
+        chats.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        tgx101ChatsOutline = null;
+      }
+      return;
+    }
+    chats.setPivotX(0f);
+    chats.setPivotY(chats.getHeight() / 2f);
+    chats.setTranslationX(shift);
+    chats.setScaleX(scale);
+    chats.setScaleY(scale);
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+      tgx101ChatsRadius = Screen.dp(TGX101_CHATS_RADIUS) * Math.min(1f, f) / scale;
+      if (tgx101ChatsOutline == null) {
+        tgx101ChatsOutline = new android.view.ViewOutlineProvider() {
+          @Override
+          public void getOutline (View view, android.graphics.Outline outline) {
+            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), tgx101ChatsRadius);
+          }
+        };
+        chats.setOutlineProvider(tgx101ChatsOutline);
+        chats.setClipToOutline(true);
+      }
+      chats.invalidateOutline();
+    }
+  }
+
+  // the drawer's light top under the status bar: dark icons on a light theme while it is mostly open
+  private int tgx101StatusDark = -1;
+
+  private void tgx101MatchStatusBar (float factor) {
+    if (!DrawerHeaderView.TGX101_LIGHT || Theme.isDark()) return;
+    int want = factor >= .5f ? 1 : 0;
+    if (want == tgx101StatusDark) return;
+    tgx101StatusDark = want;
+    android.view.Window window = context().getWindow();
+    if (window != null) HeaderView.tgx101MatchStatusIcons(window, want == 1 ? Theme.getColor(ColorId.drawer) : Theme.headerColor());
   }
 
   public float lastTranslation () {
