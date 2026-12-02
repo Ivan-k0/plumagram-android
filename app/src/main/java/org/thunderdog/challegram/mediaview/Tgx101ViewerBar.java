@@ -228,9 +228,12 @@ final class Tgx101ViewerBar extends FrameLayout {
       dropClose.animate().cancel();
       dropClose.setAlpha(0f);
       more.setRotation(180f);
-      tgx101SetMoreGlass(0f);
+      // (user 2026-12-02 22:33 recording «подложка тёмная пропадает на мгновение»: the round glass faded in while the column's faded
+      // out — halfway both were half there and the place showed light for 3–4 frames): the round glass is whole at once, the
+      // column goes over it
+      if (tgx101MoreGlassAnimator != null) tgx101MoreGlassAnimator.cancel();
+      tgx101SetMoreGlass(1f);
       more.setAlpha(1f);
-      tgx101FadeMoreGlass(0f, 1f, 150);
       more.animate().rotation(0f).setDuration(150).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
   }
