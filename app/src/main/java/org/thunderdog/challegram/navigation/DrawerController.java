@@ -1277,8 +1277,10 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     final float diffFactor = 1f - startFactor;
     animator.addUpdateListener(animation -> setFactor(startFactor + diffFactor * AnimatorUtils.getFraction(animation)));
     // TGx101 (variant 3): a soft spring — the chats go a touch past their place and come back; the drawer stays pinned
-    animator.setDuration(TGX101_DEPTH && !Lang.rtl() ? NavigationController.calculateDropDuration(lastTranslation(), velocity, 380, 240) : NavigationController.calculateDropDuration(lastTranslation(), velocity, 300, 180));
-    animator.setInterpolator(TGX101_DEPTH && !Lang.rtl() ? new android.view.animation.OvershootInterpolator(.9f) : AnimatorUtils.DECELERATE_INTERPOLATOR);
+    animator.setDuration(TGX101_DEPTH && !Lang.rtl() ? NavigationController.calculateDropDuration(lastTranslation(), velocity, 340, 220) : NavigationController.calculateDropDuration(lastTranslation(), velocity, 300, 180));
+    // TGx101 (user 2026-12-02 «плавность открытия и закрытия тоже улучши, сейчас дёргается»): no spring — the drawer is clamped
+    // at its edge, so the overshoot stopped it while the chats went on and came back, a stop and a second push at the end
+    animator.setInterpolator(TGX101_DEPTH && !Lang.rtl() ? org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE : AnimatorUtils.DECELERATE_INTERPOLATOR);
     animator.addListener(new AnimatorListenerAdapter() {
       @Override
       public void onAnimationEnd (Animator animation) {
@@ -1538,6 +1540,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
   private static final float TGX101_VEIL = .12f, TGX101_CHATS_SHIFT = .72f, TGX101_CHATS_SCALE = .1f, TGX101_CHATS_RADIUS = 18f;
   private android.view.ViewOutlineProvider tgx101ChatsOutline;
   private float tgx101ChatsRadius;
+  private android.graphics.drawable.Drawable tgx101Back;
 
   /** the chats under the drawer (the navigation with its header): late, smaller, rounded */
   private void tgx101MoveChats (float factor) {
@@ -1548,6 +1551,19 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     float lag = f <= 1f ? f * f * (3f - 2f * f) * .35f + f * .65f : f;
     float shift = currentWidth() * TGX101_CHATS_SHIFT * lag;
     float scale = 1f - TGX101_CHATS_SCALE * Math.min(1f, f);
+    // TGx101 (user 2026-12-02 «какой цвет будет брать фон по краям? снизу и вверху списка чатов» → «да, цвет меню»): behind the
+    // shrunk chats the drawer's colour, not the window's (a light strip on a dark theme)
+    android.view.ViewParent parent = chats.getParent();
+    if (parent instanceof View) {
+      View back = (View) parent;
+      if (f <= 0f) {
+        if (tgx101Back != null && back.getBackground() == tgx101Back) back.setBackground(null);
+        tgx101Back = null;
+      } else if (tgx101Back == null) {
+        tgx101Back = new org.thunderdog.challegram.FillingDrawable(ColorId.filling);
+        back.setBackground(tgx101Back);
+      }
+    }
     if (f <= 0f) {
       chats.setTranslationX(0f);
       chats.setScaleX(1f);
@@ -1589,7 +1605,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     if (want == tgx101StatusDark) return;
     tgx101StatusDark = want;
     android.view.Window window = context().getWindow();
-    if (window != null) HeaderView.tgx101MatchStatusIcons(window, want == 1 ? Theme.getColor(ColorId.drawer) : Theme.headerColor());
+    if (window != null) HeaderView.tgx101MatchStatusIcons(window, want == 1 ? Theme.getColor(ColorId.filling) : Theme.headerColor());
   }
 
   public float lastTranslation () {

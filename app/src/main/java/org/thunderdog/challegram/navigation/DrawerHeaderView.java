@@ -106,8 +106,9 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
 
     // TGx101 (user 2026-12-02, recorded next to the reference, variant 3: «у них однозначно лучше выглядит профиль, и отступы,
     // где фото и имя, тоже правильнее»): the header is the drawer itself — no coloured plate; the texts and the buttons
-    // take the drawer's colours
-    ViewUtils.setBackground(this, TGX101_LIGHT ? new FillingDrawable(ColorId.drawer) : new FillingDrawable(ColorId.headerBackground) {
+    // take the drawer's colours. ColorId.filling, the list's own colour: ColorId.drawer is a translucent tint meant to be
+    // composited under the old coloured plate, alone the chats showed through it (user 2026-12-02 screenshot, dark theme)
+    ViewUtils.setBackground(this, TGX101_LIGHT ? new FillingDrawable(ColorId.filling) : new FillingDrawable(ColorId.headerBackground) {
       @Override
       protected int getFillingColor () {
         return ColorUtils.compositeColor(super.getFillingColor(), Theme.getColor(ColorId.drawer));
@@ -154,7 +155,7 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
   static final boolean TGX101_LIGHT = true;
 
   private int getTextColor (float factor) {
-    if (TGX101_LIGHT) return Theme.getColor(ColorId.drawerText);
+    if (TGX101_LIGHT) return Theme.getColor(ColorId.text); // drawerText is white, for the old plate: the name vanished on a light theme
     return ColorUtils.fromToArgb(ColorUtils.compositeColor(Theme.headerTextColor(), Theme.getColor(ColorId.drawerText)), Theme.getColor(ColorId.white), factor);
   }
 
