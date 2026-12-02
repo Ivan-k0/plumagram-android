@@ -1873,7 +1873,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     // (user 2026-11-25, the reference: «как плавно открывается описание») ~0.4 s on a soft curve — it went in 3–5 frames
     // (200 ms halved by the phone's animation scale)
     animator.setDuration((long) (380 / Math.max(.1f, U.getAnimationScale(context()))));
-    animator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f));
+    // (user 2026-12-02 23:11 recording «прыжок текста, опять»: the text went half its way in the first 66 ms — the curve (.2,0,0,1)
+    // starts at full speed, read as a jump): a soft start and a soft stop, the same time
+    animator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f));
     animator.addUpdateListener(a -> scroll.setMaxHeight((int) a.getAnimatedValue()));
     animator.addListener(new android.animation.AnimatorListenerAdapter() {
       @Override
