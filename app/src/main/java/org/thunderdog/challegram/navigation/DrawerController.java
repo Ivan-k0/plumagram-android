@@ -314,6 +314,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
 
     ShadowView shadowView = new ShadowView(context);
     shadowView.setSimpleRightShadow(false);
+    if (TGX101_DEPTH) shadowView.setVisibility(View.GONE); // the reference: the menu and the veiled chats meet without a shadow
     shadowView.setLayoutParams(FrameLayoutFix.newParams(shadowWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.RIGHT));
     addThemeInvalidateListener(shadowView);
     contentView.addView(shadowView);
@@ -1208,7 +1209,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
       Views.setLayerType(contentView, View.LAYER_TYPE_HARDWARE);
     }
     contentView.setVisibility(View.VISIBLE);
-    context().showOverlayView(0xff000000, OverlayView.OVERLAY_MODE_DRAWER);
+    context().showOverlayView(TGX101_DEPTH && !Lang.rtl() ? Theme.getColor(ColorId.filling) : 0xff000000, OverlayView.OVERLAY_MODE_DRAWER);
     if (navigationController != null) {
       navigationController.cancelLayout();
     }
@@ -1506,9 +1507,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
 
       View overlay = context().getOverlayView();
       if (TGX101_DEPTH && !Lang.rtl()) {
-        // TGx101 (user 2026-12-02, variant 3 «эталон + глубина»): the drawer is pinned at its place once open (a spring
-        // overshoot moves only the chats), the chats go right behind it a little late, shrink to 90 % and round their
-        // corners; a light veil instead of the 60 % black
+        // TGx101 (user 2026-12-02, as the reference): the chats go right with the drawer, under a veil of the menu's colour
         contentView.setTranslationX(Math.min(0f, translation));
         tgx101MoveChats(factor);
         if (overlay != null) overlay.setAlpha(TGX101_VEIL * Math.min(1f, factor));
@@ -1537,63 +1536,15 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
   }
 
   static final boolean TGX101_DEPTH = true;
-  private static final float TGX101_VEIL = .12f, TGX101_CHATS_SHIFT = .72f, TGX101_CHATS_SCALE = .1f, TGX101_CHATS_RADIUS = 18f;
-  private android.view.ViewOutlineProvider tgx101ChatsOutline;
-  private float tgx101ChatsRadius;
-  private android.graphics.drawable.Drawable tgx101Back;
+  // TGx101 (user 2026-12-02 «нет. давай делать как в эталоне. без уменьшения»; the reference recorded next to ours): the chats
+  // are pushed right by exactly the drawer's width, whole, and a veil of the menu's colour at 60 % covers them
+  private static final float TGX101_VEIL = .6f;
 
-  /** the chats under the drawer (the navigation with its header): late, smaller, rounded */
+  /** the chats under the drawer (the navigation with its header) go right with it, side by side */
   private void tgx101MoveChats (float factor) {
     View chats = context().navigation().getValue();
     if (chats == null) return;
-    // a little late: the chats follow the drawer on an eased share of its way
-    float f = Math.max(0f, factor);
-    float lag = f <= 1f ? f * f * (3f - 2f * f) * .35f + f * .65f : f;
-    float shift = currentWidth() * TGX101_CHATS_SHIFT * lag;
-    float scale = 1f - TGX101_CHATS_SCALE * Math.min(1f, f);
-    // TGx101 (user 2026-12-02 «какой цвет будет брать фон по краям? снизу и вверху списка чатов» → «да, цвет меню»): behind the
-    // shrunk chats the drawer's colour, not the window's (a light strip on a dark theme)
-    android.view.ViewParent parent = chats.getParent();
-    if (parent instanceof View) {
-      View back = (View) parent;
-      if (f <= 0f) {
-        if (tgx101Back != null && back.getBackground() == tgx101Back) back.setBackground(null);
-        tgx101Back = null;
-      } else if (tgx101Back == null) {
-        tgx101Back = new org.thunderdog.challegram.FillingDrawable(ColorId.filling);
-        back.setBackground(tgx101Back);
-      }
-    }
-    if (f <= 0f) {
-      chats.setTranslationX(0f);
-      chats.setScaleX(1f);
-      chats.setScaleY(1f);
-      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP && tgx101ChatsOutline != null) {
-        chats.setClipToOutline(false);
-        chats.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
-        tgx101ChatsOutline = null;
-      }
-      return;
-    }
-    chats.setPivotX(0f);
-    chats.setPivotY(chats.getHeight() / 2f);
-    chats.setTranslationX(shift);
-    chats.setScaleX(scale);
-    chats.setScaleY(scale);
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-      tgx101ChatsRadius = Screen.dp(TGX101_CHATS_RADIUS) * Math.min(1f, f) / scale;
-      if (tgx101ChatsOutline == null) {
-        tgx101ChatsOutline = new android.view.ViewOutlineProvider() {
-          @Override
-          public void getOutline (View view, android.graphics.Outline outline) {
-            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), tgx101ChatsRadius);
-          }
-        };
-        chats.setOutlineProvider(tgx101ChatsOutline);
-        chats.setClipToOutline(true);
-      }
-      chats.invalidateOutline();
-    }
+    chats.setTranslationX(Math.max(0f, currentWidth() * Math.min(1f, factor) - shadowWidth)); // edge to edge with the menu
   }
 
   // the drawer's light top under the status bar: dark icons on a light theme while it is mostly open
