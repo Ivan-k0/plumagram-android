@@ -53,7 +53,9 @@ final class Tgx101ViewerBar extends FrameLayout {
   }
 
   // (tester 2026-11-30 01:07 screenshot «кнопки сильно низко к низу, нужно чуть поднять»): over the gesture bar, 12 → 22 dp
-  private static final int BUTTON_DP = 52, SIDE_DP = 16, BOTTOM_DP = 22;
+  // (user 2026-12-03, the iPhone's viewer beside ours «кнопки тоже можно сделать меньше, они сильно крупные»): 52 → 42 dp,
+  // as there (~42 pt); the caption above comes 10 dp lower with them
+  private static final int BUTTON_DP = 42, SIDE_DP = 16, BOTTOM_DP = 22;
   private static final int[] DROP_ACTIONS = {ACTION_REPLY, ACTION_SAVE, ACTION_EDIT, ACTION_DELETE};
   private static final int[] DROP_ICONS = {R.drawable.baseline_reply_24, R.drawable.baseline_file_download_24, R.drawable.baseline_edit_24, R.drawable.baseline_delete_24};
   private static final int[] DROP_NAMES = {R.string.Reply, R.string.Tgx101ViewerSave, R.string.Tgx101ViewerEdit, R.string.Delete};

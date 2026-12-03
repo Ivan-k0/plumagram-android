@@ -6504,12 +6504,22 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private LinearLayoutManager thumbsLayoutManager;
 
   private static final float THUMBS_PADDING = 9f;
-  private static final float THUMBS_HEIGHT = 43f;
+  // (user 2026-12-03, the iPhone's viewer beside ours «миниатюры довольно маленькие, аккуратные… текст не так высоко… кнопки
+  // меньше»): with the bar the strip is ~30 dp high and its thumbs ~15 dp wide (there ~30 × 16 pt) — set per viewer when its
+  // strip is made (tgx101SizeThumbs), the old layout keeps 43 / 22
+  private static float THUMBS_HEIGHT = 43f;
   private static final float THUMBS_SPACING_BETWEEN = 1f;
   private static final float THUMBS_SPACING_ADD = 5f;
-  private static final float THUMBS_WIDTH_SMALL = 22f;
+  private static float THUMBS_WIDTH_SMALL = 22f;
   private static final float THUMBS_WIDTH_BIG = 26f;
-  private static final float THUMBS_WIDTH_MAX = THUMBS_HEIGHT * 2f;
+  private static float THUMBS_WIDTH_MAX = THUMBS_HEIGHT * 2f;
+
+  private void tgx101SizeThumbs () {
+    boolean small = tgx101UseBar();
+    THUMBS_HEIGHT = small ? 30f : 43f;
+    THUMBS_WIDTH_SMALL = small ? 15f : 22f;
+    THUMBS_WIDTH_MAX = THUMBS_HEIGHT * 2f;
+  }
 
   // PADDING: 10dp
   // HEIGHT: 36dp
@@ -6861,6 +6871,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
     thumbsLayoutManager = new LinearLayoutManager(context(), LinearLayoutManager.HORIZONTAL, Lang.rtl());
 
+    tgx101SizeThumbs();
     thumbsRecyclerView = new ThumbRecyclerView(context());
     thumbsRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
       private boolean thumbsScrolling;
