@@ -3134,6 +3134,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       tgx101PageBottomFade = bottomFade;
       updateSliderAlpha();
       tgx101UpdateBar();
+      updateThumbsAlpha();
     }
     if (tgx101PageCaptionFade != fade) {
       tgx101PageCaptionFade = fade;
@@ -3244,7 +3245,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private void updateThumbsAlpha () {
     if (thumbsRecyclerView != null) {
-      thumbsRecyclerView.setAlpha(headerAlpha * headerVisible.getFloatValue() * (1f - pipFactor));
+      // (user 2026-12-03 15:1x recording, a mixed album): video ↔ photo the strip moves from the buttons' row to under the
+      // player at the swipe's middle — it fades out and in with the rest of the bottom, so the move isn't seen
+      thumbsRecyclerView.setAlpha(headerAlpha * headerVisible.getFloatValue() * (1f - pipFactor) * tgx101PageBottomFade);
       updateBottomSpaceAlpha();
     }
   }
