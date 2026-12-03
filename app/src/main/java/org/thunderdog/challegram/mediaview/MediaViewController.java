@@ -7791,6 +7791,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   protected View onCreateView (Context context) {
+    android.os.Trace.beginSection("v: start"); // TGx101: the steps of making the viewer, as trace sections (a tap on a photo, perfetto 23:39)
     context().closeOtherPips();
     // decided before going fullscreen: that took the keyboard away before the viewer was even made (journal 19:49:45)
     tgx101OverKb = (mode == MODE_MESSAGES || mode == MODE_SIMPLE) && context().isKeyboardVisible() && canRunFullscreen();
@@ -7805,6 +7806,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
     }
 
+    tgx101Lap("v: pip, popup");
     restorePipFactors();
 
     popupView = new PopupLayout(context);
@@ -8178,9 +8180,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     contentView.setWillNotDraw(false);
     contentView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+    tgx101Lap("v: media view");
     mediaView = new MediaView(context);
     mediaView.setFactorChangeListener(this);
     mediaView.prepare(mode != MODE_SECRET);
+    tgx101Lap("v: update media");
     updateMediaView();
     mediaView.setCellCallback(this);
     mediaView.setBoundController(this);
@@ -8255,6 +8259,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     };
 
     if (needHeader()) {
+      tgx101Lap("v: header");
       headerCell = new DoubleHeaderView(context);
       headerCell.setThemedTextColor(this);
       headerCell.initWithMargin(measureButtonsPadding(), true);
@@ -8268,6 +8273,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
       onMediaStackChanged(false);
 
+      tgx101Lap("v: header");
       headerView = new HeaderView(context);
       final boolean tgx101SoftHeader = mode == MODE_MESSAGES || mode == MODE_SIMPLE;
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && (mode == MODE_MESSAGES || mode == MODE_SIMPLE) && !Config.DISABLE_VIEWER_ELEVATION) {
@@ -8460,6 +8466,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           pipControlsWrap.setClipToOutline(true);
         }
 
+        tgx101Lap("v: pip overlay");
         pipOverlayView = new PipOverlayView(context);
         pipOverlayView.setAlpha(0f);
         pipOverlayView.setBackgroundColor(0x77000000);
@@ -8478,6 +8485,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           bottomWrap.setElevation(Screen.dp(3f));
         }
 
+        tgx101Lap("v: caption");
         CustomTextView captionView = new CustomTextView(context, tdlib) {
           private float downX, downY;
           private boolean tapping;
@@ -8674,6 +8682,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
         bottomWrap.addView(this.captionWrapView);
 
+        tgx101Lap("v: video slider");
         videoSliderView = new VideoControlView(context);
         tgx101WatchPlayerSwipe(videoSliderView);
         videoSliderView.setOnPlayPauseClick(v -> {
@@ -8710,6 +8719,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
     }
 
+    tgx101Lap("v: bottom");
     bottomSpace = new FillingSpace(context);
     bottomSpace.setThemedBackground(ColorId.transparentEditor, this);
     bottomSpace.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM));
@@ -8721,9 +8731,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
     contentView.addView(bottomSpace);
 
+    tgx101Lap("v: video state, caption text");
     updateVideoState(false);
     updateCaption(false);
 
+    tgx101Lap("v: load more, listeners");
     loadMoreIfNeeded();
 
     TGLegacyManager.instance().addEmojiListener(this);
@@ -8733,7 +8745,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       subscribeToChatId(stack.getCurrent().getSourceChatId());
     }
 
+    android.os.Trace.endSection();
     return contentView;
+  }
+
+  private static void tgx101Lap (String name) {
+    android.os.Trace.endSection();
+    android.os.Trace.beginSection(name);
   }
 
   private static int getResId (@AvatarPickerMode int mode,
