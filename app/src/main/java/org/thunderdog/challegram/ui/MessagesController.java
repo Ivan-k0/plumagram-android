@@ -2043,6 +2043,19 @@ public class MessagesController extends ViewController<MessagesController.Argume
         public boolean setVisible (boolean visible) {
           if (tgx101WantedVisible(this) != visible) {
             setVisibility(visible ? VISIBLE : INVISIBLE);
+            // (user 2026-12-03 22:28 recording «после отправки — мигание»): the first scheduled message put the icon
+            // into the field in one frame, right as the time menu faded — it comes in softly now
+            animate().cancel();
+            if (visible && isShown()) {
+              setAlpha(0f);
+              setScaleX(.6f);
+              setScaleY(.6f);
+              animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE).start();
+            } else {
+              setAlpha(1f);
+              setScaleX(1f);
+              setScaleY(1f);
+            }
             return true;
           }
           return false;
