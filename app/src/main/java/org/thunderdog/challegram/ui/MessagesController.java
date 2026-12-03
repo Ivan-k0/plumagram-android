@@ -8139,6 +8139,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         return true;
       } else if (id == R.id.btn_messageSendNow) {
         cancelSheduledKeyboardOpeningAndHideAllKeyboards();
+        context().tgx101ForgetInputRestore();
         if (!showRestriction(null, tdlib.getSlowModeRestrictionText(getChatId()))) {
           tdlib.send(new TdApi.EditMessageSchedulingState(getChatId(), selectedMessage.getId(), null), tdlib.typedOkHandler());
         }

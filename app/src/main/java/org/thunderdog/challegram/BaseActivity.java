@@ -3519,6 +3519,12 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   }
 
   private @Nullable java.lang.ref.WeakReference<View> tgx101RestoreInput;
+
+  /** TGx101: the action closes the screen under the windows («Send now» on the scheduled screen) — its keyboard is not
+   *  given back when they close (0.3.449: the menu went at once and the keyboard rose in the chat it came back to) */
+  public void tgx101ForgetInputRestore () {
+    tgx101RestoreInput = null;
+  }
   private @Nullable java.lang.ref.WeakReference<View> tgx101HeldInput;
   private long tgx101HeldUntil;
 
