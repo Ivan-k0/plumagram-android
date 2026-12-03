@@ -8692,8 +8692,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           }
         });
         videoSliderView.setSliderListener(this);
+        tgx101Lap("v: slider capsule");
         videoSliderView.tgx101EnableCapsule(this::tgx101ShowSpeedPopup, v -> tgx101SetLocked(!tgx101Locked()), v -> tgx101ShowPlayerSettings());
+        tgx101Lap("v: rotate button");
         tgx101AddRotateButton();
+        tgx101Lap("v: slider setup");
         videoSliderView.tgx101OnConfigurationChanged = this::tgx101OnOrientationChanged;
         videoSliderView.setTgx101Speed(Settings.instance().tgx101PlayerSpeed());
         videoSliderView.setInnerAlpha(0f);
@@ -8702,6 +8705,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         videoSliderView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         videoSliderView.setSlideEnabled(stack.getCurrent().canSeekVideo());
         bottomWrap.addView(videoSliderView);
+        tgx101Lap("v: viewer bar");
         tgx101BuildBar(context, scrollView);
 
         contentView.addView(bottomWrap);
