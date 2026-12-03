@@ -2078,6 +2078,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public void onMediaChanged (int index, int estimatedTotalSize, MediaItem currentItem, boolean itemCountChanged) {
+    context().checkDisallowScreenshots();
     switch (mode) {
       case MODE_GALLERY: {
         checkView.setChecked(selectDelegate != null && selectDelegate.isMediaItemSelected(index, currentItem));
@@ -2822,7 +2823,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public boolean shouldDisallowScreenshots () {
-    return mode == MODE_SECRET || !stack.getCurrent().canBeSaved() || super.shouldDisallowScreenshots();
+    MediaItem item = stack.getCurrent();
+    return mode == MODE_SECRET || !item.canBeSaved() || ChatId.isSecret(item.getSourceChatId()) ||
+      super.shouldDisallowScreenshots();
   }
 
   @Override
