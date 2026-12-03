@@ -389,6 +389,7 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
     if (hapticMenu != null && !hapticMenu.isWindowHidden()) {
       // TGx101 (user 2026-11-28 «затемнение одно на всех шагах»): a window this item opens is a step over the menu
       PopupLayout.tgx101SetStepSource(hapticMenu);
+      final int shownBefore = PopupLayout.tgx101ShownCount;
       boolean res;
       try {
         res = onItemClickListener.onHapticMenuItemClick(view, parentView, item);
@@ -399,6 +400,7 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
         res = false;
       }
       if (!item.isCheckbox && res) {
+        if (hapticMenu != null && PopupLayout.tgx101ShownCount != shownBefore) hapticMenu.tgx101SetFadeOutOnHide();
         hideMenu();
       }
     }

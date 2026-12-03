@@ -195,6 +195,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   /** TGx101: when it went into the activity's list of windows (BaseActivity.hasAnimatingWindow) */
   public long tgx101AddedAt;
+  /** windows shown so far (a menu tells whether its choice opened another one) */
+  public static int tgx101ShownCount;
 
   private boolean needRootInsets;
 
@@ -831,6 +833,13 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     ((BaseActivity) getContext()).showPopupWindow(this);
   }
 
+  private boolean tgx101FadeOutOnHide;
+
+  /** The menu goes by a soft fade rather than its circular reveal (its choice opened another window) */
+  public void tgx101SetFadeOutOnHide () {
+    tgx101FadeOutOnHide = true;
+  }
+
   private void hideMoreWrap () {
     MenuMoreWrapAbstract menuWrap = (MenuMoreWrapAbstract) getContentChild();
 
@@ -848,6 +857,15 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     backgroundView.animate().alpha(0f).setDuration(MenuMoreWrap.REVEAL_DURATION).setInterpolator(TGX101_OUT_CURVE).start();
 
     Animator menuAnimator = null;
+
+    // TGx101 (user 2026-12-03 22:28 recording «в отложенное меню тоже было мигание»): «Schedule» in the send button's
+    // menu opens the time menu while this one goes on a circular reveal — its plate went at once and the item texts stood
+    // over the chat for a few frames. A menu whose choice opened another window just fades out under it
+    if (tgx101FadeOutOnHide) {
+      menuWrap.animate().cancel();
+      menuWrap.animate().alpha(0f).setDuration(150).setInterpolator(TGX101_OUT_CURVE).setListener(listener).start();
+      return;
+    }
 
     if (Config.REVEAL_ANIMATION_AVAILABLE && menuWrap.getAnchorMode() == MenuMoreWrap.ANCHOR_MODE_RIGHT) {
       try {

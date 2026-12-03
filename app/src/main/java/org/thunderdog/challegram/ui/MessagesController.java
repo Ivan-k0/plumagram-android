@@ -12558,6 +12558,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
       return result;
     } else {
+      // (user 2026-12-03 18:02 «отложенное отправляешь прямо сейчас — в чате оно подпрыгивает», recording 22:28): «Send
+      // now» on the scheduled screen closes it and the keyboard together — the chat was prepared to show while the keyboard
+      // still counted as up, so it kept the keyboard's room (1315 px instead of 212) and slid ~400 px down once in place.
+      // The keyboard going while the chat comes in puts the room without it back at once
+      if (!visible) tgx101ApplyRestPadding("keyboard went while coming in");
       return super.onKeyboardStateChanged(visible);
     }
   }

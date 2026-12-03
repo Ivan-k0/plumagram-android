@@ -3436,6 +3436,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
     windows.add(window);
     window.tgx101AddedAt = android.os.SystemClock.uptimeMillis();
+    PopupLayout.tgx101ShownCount++;
     UI.post(this::updatePopupBackPriority);
     Tgx101DiagHooks.onPopup(window, window.getBoundController() != null ? window.getBoundController() : window.getBoundView(), true); // TGx101
     checkDisallowScreenshots();
