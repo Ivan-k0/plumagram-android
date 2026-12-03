@@ -2387,6 +2387,74 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     return 0;
   }
 
+  // TGx101 chat bottom, the official app's way (user 2026-12-03 «почему нельзя сделать так же, как в официальном»,
+  // its ChatActivity / ChatListViewPaddingsAnimator read): a glide to the newest message is never «N px in 250 ms» — the
+  // field shrinking, the keyboard or a stale room changing the end mid-way left it 54…137 px short (11:58, 10:29, 12:14).
+  // Each frame it measures how far the real end is and leaves exactly the curve's share of the way: it always lands there
+  private static final boolean TGX101_GLIDE_TO_END = true; // false: the old «N px in 250 ms» glides, to compare
+  private android.animation.ValueAnimator tgx101EndGlide;
+
+  /** How far the newest message's bottom is below the list's visible end, or {@link Integer#MIN_VALUE} if it isn't laid out */
+  private int tgx101HiddenBelowEnd (RecyclerView list) {
+    View newest = manager.findViewByPosition(0);
+    if (newest == null) return Integer.MIN_VALUE;
+    return manager.getDecoratedBottom(newest) - (list.getHeight() - list.getPaddingBottom());
+  }
+
+  public boolean tgx101IsGlidingToEnd () {
+    return tgx101EndGlide != null && tgx101EndGlide.isRunning();
+  }
+
+  /** Glides the list to its very end; {@code from} — the way left now (used until the newest message is laid out) */
+  private void tgx101GlideToEnd (int from, android.view.animation.Interpolator curve, int duration, long playTime, @Nullable Runnable onEnd) {
+    final RecyclerView list = controller.getMessagesView();
+    if (list == null) return;
+    if (tgx101EndGlide != null) tgx101EndGlide.cancel();
+    final int start;
+    int measured = tgx101HiddenBelowEnd(list);
+    start = measured != Integer.MIN_VALUE ? measured : from;
+    if (start <= 0) {
+      if (onEnd != null) onEnd.run();
+      return;
+    }
+    final int[] want = {start};
+    final android.animation.ValueAnimator glide = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    glide.setDuration(duration);
+    glide.setInterpolator(curve);
+    glide.addUpdateListener(a -> {
+      if (list.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING) { // the finger took over
+        a.cancel();
+        return;
+      }
+      int hidden = tgx101HiddenBelowEnd(list);
+      if (hidden == Integer.MIN_VALUE) hidden = want[0]; // not in sight yet: where the curve put it last frame
+      int next = Math.round(start * (1f - (float) a.getAnimatedValue()));
+      if (hidden != next) list.scrollBy(0, hidden - next); // a scroll by dy raises the messages by dy
+      want[0] = next;
+    });
+    glide.addListener(new android.animation.AnimatorListenerAdapter() {
+      private boolean cancelled;
+
+      @Override
+      public void onAnimationCancel (android.animation.Animator animation) {
+        cancelled = true;
+      }
+
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (tgx101EndGlide == glide) tgx101EndGlide = null;
+        if (!cancelled) {
+          int hidden = tgx101HiddenBelowEnd(list);
+          if (hidden > 0) list.scrollBy(0, hidden); // a frame's rounding, or the end moved on the very last frame
+        }
+        if (onEnd != null) onEnd.run();
+      }
+    });
+    tgx101EndGlide = glide;
+    glide.start();
+    if (playTime > 0) glide.setCurrentPlayTime(Math.min(duration, playTime));
+  }
+
   /** the message in the middle of what's on screen now — where the arrow brings you back */
   private long tgx101VisibleMessageId () {
     int first = manager.findFirstVisibleItemPosition(), last = manager.findLastVisibleItemPosition();
@@ -2465,7 +2533,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
             new android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f) : new android.view.animation.DecelerateInterpolator(1.5f);
           duration = 160;
         }
-        if (withField) {
+        if (TGX101_GLIDE_TO_END) {
+          // the field's own clock when it shrinks with the send: the two moves add up frame by frame
+          tgx101GlideToEnd(delta, curve, duration, withField ? controller.tgx101RevealPlayTime() : 0, () -> tgx101GlidingNew = false);
+        } else if (withField) {
           // (user 2026-10-25 «отправка, когда много строк», recorded: the old messages went down 144 px for two frames, then
           // up): the field's shrink lowers the chat from the frame it starts, a smooth scroll starts a frame or two later.
           // Driven by the field's own clock, the two moves add up frame by frame
@@ -3673,6 +3744,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   private void stopScroll () {
+    if (tgx101EndGlide != null) tgx101EndGlide.cancel(); // another jump: the glide to the end gives way
     RecyclerView recyclerView = controller.getMessagesView();
     if (recyclerView != null) {
       recyclerView.stopScroll();
@@ -3802,6 +3874,17 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           // TGx101 (user video 2026-10-14 13:54, exteraGram beside us: «у них плавно — у нас рывками»): 3600 px in 0.4 s
           // with a decelerating start shot ~500 px a frame. Now as in Telegram: (distance / screen + 1) × 200 ms, soft start
           int duration = (int) Math.min(longGlide ? 1100 : 900, Math.max(260, (Math.abs(by) / (float) Math.max(1, screen) + 1f) * 200f));
+          if (TGX101_GLIDE_TO_END && target == 0 && offset == 0 && by > 0) {
+            // to the newest message (the arrow, a message sent while scrolled up): to the real end, whatever moves it
+            tgx101GlideToEnd(by, TGX101_GLIDE, duration, 0, () -> {
+              if (tgx101AutoScrolling) {
+                tgx101AutoScrolling = false;
+                tgx101ScrollDistance = 0;
+                checkScrollToBottomButton();
+              }
+            });
+            return;
+          }
           if (by != 0) list.smoothScrollBy(0, by, TGX101_GLIDE, duration);
           tgx101CheckLanding(target, offset, by, duration);
         });
@@ -3823,7 +3906,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     if (list == null) return;
     for (long delay : new long[] {120, 350, 700}) {
       list.postDelayed(() -> {
-        if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return; // a finger or a glide of its own
+        if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || tgx101IsGlidingToEnd()) return; // a finger or a glide of its own
         int i = adapter.indexOfMessageContainer(messageId);
         if (i != 0) return;
         View view = manager.findViewByPosition(0);
@@ -3831,7 +3914,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         int hidden = view.getBottom() - (list.getHeight() - list.getPaddingBottom());
         if (hidden > Screen.dp(2f) && list.canScrollVertically(1)) {
           org.thunderdog.challegram.Tgx101Diag.mark("reaction on the newest message: " + hidden + " px under the field — brought into view");
-          list.smoothScrollBy(0, hidden, TGX101_GLIDE, 260);
+          if (!tgx101IsGlidingToEnd()) tgx101GlideToEnd(hidden, TGX101_GLIDE, 250, 0, null);
         }
       }, delay);
     }
