@@ -172,6 +172,12 @@ public class ComplexReceiver implements Destroyable, InvalidateDelegate {
     clearReceiversRange(previews, startKey, endKey);
   }
 
+  /** TGx101: the preview receiver kept under {@code key}, without making one */
+  public @Nullable DoubleImageReceiver tgx101FindPreviewReceiver (long key) {
+    int i = previews.indexOfKey(key);
+    return i >= 0 ? previews.valueAt(i) : null;
+  }
+
   public DoubleImageReceiver getPreviewReceiver (long key) {
     return getReceiver(previews, view, updateListener, isAttached, animationsDisabled, key, TYPE_DOUBLE);
   }

@@ -1305,8 +1305,36 @@ public class MosaicWrapper implements FactorAnimator.Target, ComplexReceiver.Key
     if (hiddenMessageId != 0 && tgx101Matches(mosaicItems, hiddenMessageId) + tgx101Matches(addedMosaicItems, hiddenMessageId) != 1) {
       hiddenMessageId = 0;
     }
+    tgx101CheckReceivers(complexReceiver);
     draw(view, c, startX, startY, complexReceiver, mosaicItems, needSeparators, hiddenMessageId);
     draw(view, c, startX, startY, complexReceiver, addedMosaicItems, needSeparators, hiddenMessageId);
+  }
+
+  // TGx101 (user 2026-12-04 00:27 screenshot: an album of a photo, a video and a photo came back from the viewer with the first
+  // two drawn as the bare bubble, until the chat was opened again): the items keep a reference to the receivers they were
+  // last asked into — when the same message was bound to a second view (one held aside off screen) the album on screen drew
+  // that other view's receivers, which never load. Drawn here, the items are asked into this view's own receivers again
+  private long tgx101HealedAt;
+
+  private void tgx101CheckReceivers (ComplexReceiver complexReceiver) {
+    if (complexReceiver == null) return;
+    MosaicItemInfo stray = tgx101Stray(complexReceiver, mosaicItems);
+    if (stray == null) stray = tgx101Stray(complexReceiver, addedMosaicItems);
+    if (stray == null) return;
+    long now = android.os.SystemClock.uptimeMillis();
+    if (now - tgx101HealedAt < 500) return; // two views drawing it by turns: not every frame
+    tgx101HealedAt = now;
+    org.thunderdog.challegram.Tgx101Diag.mark("album: item of message " + stray.target.getSourceMessageId() + " drew another view's receivers — asked into this view's again");
+    requestFiles(complexReceiver, false);
+  }
+
+  private static @Nullable MosaicItemInfo tgx101Stray (ComplexReceiver complexReceiver, MosaicItemInfo[] items) {
+    if (items == null) return null;
+    for (MosaicItemInfo item : items) {
+      DoubleImageReceiver own = complexReceiver.tgx101FindPreviewReceiver(item.target.getReceiverKey());
+      if (own == null || own != item.target.getPreviewReceiverReference()) return item;
+    }
+    return null;
   }
 
   private static int tgx101Matches (MosaicItemInfo[] items, long messageId) {
