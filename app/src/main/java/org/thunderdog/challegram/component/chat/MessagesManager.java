@@ -2427,6 +2427,11 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       // isn't loaded — it is loaded now and the arrow keeps the way back to where you were
       long returnTo = tgx101VisibleMessageId();
       tgx101ResetGlide = 1;
+      // (user 2026-12-03 15:05 recording next to the reference): the list was emptied for the reload — a whole frame of
+      // «Loading messages…», then a jump and a 400 ms creep. The old screen's picture covers the reload as for the arrow, and
+      // the end comes in one short slide behind it (the reference: ~150 ms)
+      tgx101TakeJumpShot();
+      tgx101QuickGlideOnce = true;
       loadFromStart();
       tgx101SetReturnAfterSend(message, returnTo);
       org.thunderdog.challegram.Tgx101Diag.mark("sent far up the history: the end loaded, return to " + (returnTo >> 20));
@@ -4068,6 +4073,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   /** the next jump glides the whole way to a loaded message (up to 8 screens), see the pinned list's «→» */
   public boolean tgx101LongGlideOnce;
 
+  /** the next slide in behind the old screen is a short one (a message sent far up the history) */
+  private boolean tgx101QuickGlideOnce;
+
   /** -1: the chat reloads around an older message, 1: around a newer one / the end; 0: no glide */
   private int tgx101ResetGlide;
 
@@ -4094,7 +4102,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         list.scrollBy(0, -distance);
         org.thunderdog.challegram.Tgx101Diag.mark("jump: reloaded, glide in " + distance + " px");
         tgx101AutoScrolling = true;
-        list.smoothScrollBy(0, distance, TGX101_GLIDE, 460);
+        list.smoothScrollBy(0, distance, TGX101_GLIDE, tgx101QuickGlideOnce ? 240 : 460);
+        tgx101QuickGlideOnce = false;
         return true;
       }
     });
@@ -4115,6 +4124,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   private final Runnable tgx101ClearShot = this::tgx101ClearJumpShot;
 
   private void tgx101ClearJumpShot () {
+    tgx101QuickGlideOnce = false;
     org.thunderdog.challegram.v.MessagesRecyclerView list = controller.getMessagesView();
     if (list != null) list.tgx101ClearJumpShot();
   }
@@ -4145,17 +4155,19 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         if (Math.abs(back) < height / 4) {
           // too little of the chat on that side to slide through: the old way
           if (back != 0) list.scrollBy(0, back);
+          final boolean quick = tgx101QuickGlideOnce; // the shot's clearing resets it
           tgx101ClearJumpShot();
           org.thunderdog.challegram.Tgx101Diag.mark("jump: no room to slide (" + back + " px), half-screen glide");
           final int distance = Math.round((height - list.getPaddingBottom()) * .5f) * direction;
           list.scrollBy(0, -distance);
           tgx101AutoScrolling = true;
-          list.smoothScrollBy(0, distance, TGX101_GLIDE, 460);
+          list.smoothScrollBy(0, distance, TGX101_GLIDE, quick ? 240 : 460);
           return true;
         }
         // the old screen leaves the screen exactly as the glide ends, whatever room there was
         final float scale = height / (float) Math.abs(back);
-        final int duration = (int) Math.min(520, 340 + Math.abs(back) / (float) height * 80);
+        final int duration = tgx101QuickGlideOnce ? 240 : (int) Math.min(520, 340 + Math.abs(back) / (float) height * 80);
+        tgx101QuickGlideOnce = false;
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
           private float moved;
 
