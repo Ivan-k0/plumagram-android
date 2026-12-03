@@ -140,7 +140,9 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
 
   public void setShowPlayPause (boolean show, boolean animated) {
     if (timelineView == null) {
-      showPlayPause.setValue(show || timelineVisible, animated);
+      // TGx101 (user 2026-12-03 «плашка плеера подъезжает слева»): in the capsule the button is always there — it came in
+      // from the left once the video started and pushed the time and the track aside
+      showPlayPause.setValue(show || timelineVisible || capsule, animated && !capsule);
     }
   }
 
@@ -455,6 +457,7 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
   public void tgx101EnableCapsule (View.OnClickListener onSpeed, View.OnClickListener onLock, View.OnClickListener onSettings) {
     if (capsule) return;
     capsule = true;
+    setShowPlayPause(true, false);
     int side = Screen.dp(10f);
     int toolWidth = Screen.dp(40f);
 

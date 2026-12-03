@@ -4686,8 +4686,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           } else {
             videoSliderView.resetDuration(timeTotal, timeNow, isLoaded, animated && videoFactor != 0f);
           }
-          videoSliderView.setFile(stack.getCurrent().getSourceGalleryFile());
-          MediaItem item = stack.getCurrent();
+          MediaItem item = tgx101BottomItem(); // past the swipe's middle, the incoming item (it showed a photo's «no play button»)
+          videoSliderView.setFile(item.getSourceGalleryFile());
           tgx101UpdateNav();
           videoSliderView.setShowPlayPause(item.isVideoOrGif(), animated && videoFactor != 0f);
           videoSliderView.setIsPlaying(false, true);
@@ -4715,7 +4715,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         } else {
           videoSliderView.resetDuration(timeTotal, timeNow, isLoaded, animated);
         }
-        MediaItem item = stack.getCurrent();
+        MediaItem item = tgx101BottomItem();
         videoSliderView.updateSecondarySeek(TD.getFileOffsetProgress(item.getTargetFile()), TD.getFilePrefixProgress(item.getTargetFile()));
         videoSliderView.setFile(item.getSourceGalleryFile());
         tgx101UpdateNav();
