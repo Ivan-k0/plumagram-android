@@ -177,7 +177,7 @@ public class Tgx101CallBackground extends View {
         }
       }
     }
-    patternTile = bitmap;
+    patternTile = org.thunderdog.challegram.U.tgx101Seal(bitmap);
     return bitmap;
   }
 

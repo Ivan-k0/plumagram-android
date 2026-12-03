@@ -302,7 +302,7 @@ public final class Tgx101DeleteEffect extends View {
       return null;
     }
     Burst b = new Burst();
-    b.snapshot = snapshot;
+    b.snapshot = org.thunderdog.challegram.U.tgx101Seal(snapshot);
     source.getLocationInWindow(srcLoc);
     getLocationInWindow(loc);
     float bl = srcLoc[0] - loc[0] + area.left, bt = srcLoc[1] - loc[1] + area.top;

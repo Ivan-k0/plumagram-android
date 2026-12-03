@@ -3054,6 +3054,15 @@ public class U {
     }
   }
 
+  /** TGx101 (perfetto 2026-12-03): a bitmap drawn once and then shown for many frames — sealed (immutable) so the GPU keeps
+   *  its texture; a mutable bitmap is sent to the GPU again on every frame it's drawn */
+  public static Bitmap tgx101Seal (Bitmap bitmap) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && bitmap != null && !bitmap.isRecycled() && bitmap.isMutable()) {
+      bitmap.setImmutable();
+    }
+    return bitmap;
+  }
+
   public static boolean isValidBitmap (Bitmap bitmap) {
     return bitmap != null && !bitmap.isRecycled();
   }

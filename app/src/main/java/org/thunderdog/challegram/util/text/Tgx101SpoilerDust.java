@@ -63,7 +63,7 @@ public final class Tgx101SpoilerDust {
         c.drawCircle(x + dx * size, y + dy * size, r, dot);
       }
     }
-    tile = b;
+    tile = org.thunderdog.challegram.U.tgx101Seal(b);
     near = new Paint(Paint.FILTER_BITMAP_FLAG);
     near.setShader(new BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
     far = new Paint(Paint.FILTER_BITMAP_FLAG);

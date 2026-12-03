@@ -104,7 +104,7 @@ public class Tgx101CapsuleMorph extends View {
       menu.tgx101IconsOnly = true;
       menu.draw(c);
       menu.tgx101IconsOnly = false;
-      menuShot = b;
+      menuShot = org.thunderdog.challegram.U.tgx101Seal(b);
       menu.getLocationInWindow(loc);
       getLocationInWindow(own);
       // where it stands without the list's parallax and without its own hide animation (slides 24 dp down as it fades)
@@ -128,7 +128,7 @@ public class Tgx101CapsuleMorph extends View {
       f.draw(c);
       f.setAlpha(alpha);
       chat.tgx101NoFieldShape = false;
-      fieldShot = b;
+      fieldShot = org.thunderdog.challegram.U.tgx101Seal(b);
       field = f;
       // where the field stands once the chat is in: its own place, without the slide
       f.getLocationInWindow(loc);
