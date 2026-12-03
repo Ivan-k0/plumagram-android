@@ -617,6 +617,7 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     if (hasReaction) {
       Settings.instance().incrementReactionUsage(TD.makeReactionKey(reactionType));
       tdlib.client().send(new TdApi.AddMessageReaction(parent.getChatId(), message.id, reactionType, isBig, updateRecentReactions), handler);
+      if (parent.manager() != null) parent.manager().tgx101RevealNewest(parent.getId());
     } else {
       tdlib.client().send(new TdApi.RemoveMessageReaction(parent.getChatId(), message.id, reactionType), handler);
     }

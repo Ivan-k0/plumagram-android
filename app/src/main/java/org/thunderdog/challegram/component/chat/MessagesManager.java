@@ -3813,6 +3813,30 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     }
   }
 
+  /**
+   * (user 2026-12-03 12:30 video: a reaction on the bottom voice message, its row stayed under the field — «должна быть
+   * видна полностью, как в эталоне»): a reaction put on the newest message brings the list down until the message, row
+   * and all, is in view. The row comes with the server's answer, so it's looked at a few times over the next second
+   */
+  public void tgx101RevealNewest (long messageId) {
+    final RecyclerView list = controller.getMessagesView();
+    if (list == null) return;
+    for (long delay : new long[] {120, 350, 700}) {
+      list.postDelayed(() -> {
+        if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return; // a finger or a glide of its own
+        int i = adapter.indexOfMessageContainer(messageId);
+        if (i != 0) return;
+        View view = manager.findViewByPosition(0);
+        if (view == null) return;
+        int hidden = view.getBottom() - (list.getHeight() - list.getPaddingBottom());
+        if (hidden > Screen.dp(2f) && list.canScrollVertically(1)) {
+          org.thunderdog.challegram.Tgx101Diag.mark("reaction on the newest message: " + hidden + " px under the field — brought into view");
+          list.smoothScrollBy(0, hidden, TGX101_GLIDE, 260);
+        }
+      }, delay);
+    }
+  }
+
   public boolean tgx101HasMessage (MessageId messageId) {
     return adapter.indexOfMessageContainer(messageId) != -1;
   }
@@ -4009,7 +4033,11 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         int current = recyclerView.getHeight() - recyclerView.getPaddingBottom() - view.getBottom();
         int miss = offset - current;
         // the newest message can't go above the end of the list: nothing to correct there
-        if (Math.abs(miss) > Screen.dp(24f) && recyclerView.canScrollVertically(miss > 0 ? 1 : -1)) {
+        // TGx101 (user 2026-12-03 11:58 «не спустилось вниз, а обрезалось»): the field shrank from 3 lines to 1 during the
+        // glide, it stopped 54 px short and «within 24 dp» left the sent message under the field. The newest one is put
+        // fully in view however little is missing
+        boolean newest = i == 0 && miss > 0;
+        if (Math.abs(miss) > Screen.dp(newest ? 2f : 24f) && recyclerView.canScrollVertically(miss > 0 ? 1 : -1)) {
           org.thunderdog.challegram.Tgx101Diag.mark("jump: landed " + miss + " px off — correcting");
           recyclerView.smoothScrollBy(0, miss, new android.view.animation.DecelerateInterpolator(1.6f), 200); // a scroll by dy raises the message by dy
         }

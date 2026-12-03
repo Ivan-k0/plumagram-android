@@ -13066,6 +13066,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** (user 2026-10-22 «отправить сообщение и выйти, не скрывая клавиатуру — при повторном заходе чат подъезжает заново»):
    *  a chat left with the keyboard up kept the keyboard's room (1403 px instead of 259) — measured off screen it can't be
    *  worked out from the field's place — and opened again it slid down to the right one. Put back directly, no glide */
+  public void tgx101PutRestRoom (String why) {
+    tgx101ApplyRestPadding(why);
+  }
+
   private void tgx101ApplyRestPadding (String why) {
     if (messagesView == null || tgx101RestPadding <= 0 || context().isKeyboardVisible() || messagesView.getPaddingBottom() == tgx101RestPadding) return;
     if (tgx101RestPaddingChatId != getChatId()) return; // remembered for another chat this screen showed before
