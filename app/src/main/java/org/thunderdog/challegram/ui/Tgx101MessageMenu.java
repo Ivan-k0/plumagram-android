@@ -2368,7 +2368,10 @@ public final class Tgx101MessageMenu {
   /** Actions done in the chat itself: nothing will take the dim over, it goes with the card */
   static boolean opensNoWindow (int id) {
     return id == R.id.btn_messageReply || id == R.id.btn_messageCopy || id == R.id.btn_messageEdit || id == R.id.btn_messageCopyLink
-      || id == R.id.btn_tgx101SaveFavorite || id == R.id.btn_saveFile || id == R.id.btn_tgx101DownloadSave || id == R.id.btn_messageSelect;
+      || id == R.id.btn_tgx101SaveFavorite || id == R.id.btn_saveFile || id == R.id.btn_tgx101DownloadSave || id == R.id.btn_messageSelect
+      // (user 2026-12-03 22:28 recording «экран весь потемнел на сек»): «Send now» opens no window — the menu waited 0.4 s
+      // for one, its dim stood over the chat coming back and went only at the end; «Resend» is the same
+      || id == R.id.btn_messageSendNow || id == R.id.btn_messageResend;
   }
 
   /**
