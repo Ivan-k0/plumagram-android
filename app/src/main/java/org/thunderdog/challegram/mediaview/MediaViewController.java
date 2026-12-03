@@ -1076,6 +1076,17 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     return 1f - x * x;
   }
 
+  /** (user 2026-12-03 15:20 recording «как фотография возвращается в превью по жесту назад»): closing, the header, the
+   *  buttons and the caption stood at 75 % with 70 % of the flight gone and went with the backdrop in the last frames — the
+   *  photo seemed to pop into its post. Closing, they are gone over the first ~60 % of the flight, on a smooth curve */
+  private float tgx101RevealAlpha (float factor) {
+    if (revealAnimator != null && revealAnimator.getToFactor() == 0f && factor < 1f) {
+      float t = MathUtils.clamp((factor - .4f) / .6f);
+      return t * t * (3f - 2f * t);
+    }
+    return tgx101RevealCurve(factor);
+  }
+
   private void setFullScreen (boolean isFullscreen) {
     if (!isFullscreen) tgx101SetStatusBarShown(true);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -1425,7 +1436,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           // (user 2026-11-28, recorded next to the reference «смотри, как появляются все пункты превью»: there the top and the
           // bottom come in together, half way at a fifth of the opening and all but done at half of it; ours: the top at
           // a seventh, the caption only at 40 %) one curve for both — ease-out over the first 60 %
-          tgx101HeaderRevealAlpha = TGX101_KEEP_STATUS_BAR && !tgx101LandscapeWindow() ? tgx101RevealCurve(factor)
+          tgx101HeaderRevealAlpha = TGX101_KEEP_STATUS_BAR && !tgx101LandscapeWindow() ? tgx101RevealAlpha(factor)
             : MathUtils.clamp((factor - .75f) / .25f) * (factor >= 1f ? 1f : tgx101TopCover); // gone in the first quarter — before the photo
           updateHeaderAlpha();
         }
@@ -1443,7 +1454,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             // (user 2026-11-27 «само появление описания снизу очень резкое, сделай по уму»): the last third at 0.5× was
             // ~60 ms — from a third of the way on, on a smooth curve (slow in, slow out), done with the photo
             // (user 2026-11-28, the reference recorded beside ours): the caption comes with the header, on the same curve
-            tgx101BottomReveal = tgx101RevealCurve(factor);
+            tgx101BottomReveal = tgx101RevealAlpha(factor);
             setBottomAlpha(tgx101BottomReveal);
             if (tgx101Bar != null && !inForceEditMode()) updateCaptionAlpha();
             break;
@@ -7381,7 +7392,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         preview.setPaintAlpha(alpha);
       }
       int startX = centerX - thumbWidth / 2;
-      preview.setBounds(startX, startY, startX + thumbWidth, startY + thumbHeight);
+      // TGx101 (user 2026-12-03 «активная миниатюра должна немножечко быть увеличена, чтобы было понятно, на какой
+      // фотографии ты находишься»): the current one stands 3 dp taller at each end (inside the strip's 9 dp padding)
+      int grow = Math.round(Screen.dp(3f) * expandFactor);
+      preview.setBounds(startX - grow, startY - grow, startX + thumbWidth + grow, startY + thumbHeight + grow); // within the 5 dp the current one has aside
       if (preview.needPlaceholder()) {
         preview.drawPlaceholderRounded(c, 0, 0x10ffffff);
       }
