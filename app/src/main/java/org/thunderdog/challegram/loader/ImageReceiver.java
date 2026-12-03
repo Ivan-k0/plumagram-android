@@ -1300,7 +1300,7 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
     if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG || bitmap == null || bitmap.getWidth() < 300) return;
     if (!tgx101Described.add(System.identityHashCode(bitmap)) || tgx101Described.size() > 60) return;
     org.thunderdog.challegram.Tgx101Diag.mark("image draw: " + bitmap.getWidth() + "x" + bitmap.getHeight() + " " + bitmap.getConfig()
-      + (bitmap.isMutable() ? " mutable" : " immutable") + (bitmap.hasAlpha() ? " alpha" : " opaque") + (bitmap.isPremultiplied() ? "" : " unpremultiplied")
+      + (bitmap.isMutable() ? " mutable" : " immutable") + (bitmap.hasAlpha() ? " alpha" : " opaque") + (android.os.Build.VERSION.SDK_INT < 19 || bitmap.isPremultiplied() ? "" : " unpremultiplied")
       + (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.getColorSpace() != null ? " " + bitmap.getColorSpace().getName() : " no colour space")
       + ", gen " + bitmap.getGenerationId() + ", " + how + ", canvas " + c.getClass().getSimpleName() + (c.isHardwareAccelerated() ? " hw" : " sw"));
   }

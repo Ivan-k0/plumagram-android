@@ -7797,7 +7797,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   protected View onCreateView (Context context) {
-    android.os.Trace.beginSection("v: start"); // TGx101: the steps of making the viewer, as trace sections (a tap on a photo, perfetto 23:39)
+    androidx.core.os.TraceCompat.beginSection("v: start"); // TGx101: the steps of making the viewer, as trace sections (a tap on a photo, perfetto 23:39)
     context().closeOtherPips();
     // decided before going fullscreen: that took the keyboard away before the viewer was even made (journal 19:49:45)
     tgx101OverKb = (mode == MODE_MESSAGES || mode == MODE_SIMPLE) && context().isKeyboardVisible() && canRunFullscreen();
@@ -8755,13 +8755,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       subscribeToChatId(stack.getCurrent().getSourceChatId());
     }
 
-    android.os.Trace.endSection();
+    androidx.core.os.TraceCompat.endSection();
     return contentView;
   }
 
   private static void tgx101Lap (String name) {
-    android.os.Trace.endSection();
-    android.os.Trace.beginSection(name);
+    androidx.core.os.TraceCompat.endSection();
+    androidx.core.os.TraceCompat.beginSection(name);
   }
 
   private static int getResId (@AvatarPickerMode int mode,
@@ -11814,18 +11814,18 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // Etc
 
   public void open () {
-    android.os.Trace.beginSection("tgx101 viewer navDark");
+    androidx.core.os.TraceCompat.beginSection("tgx101 viewer navDark");
     context.tgx101SetPhotoNavDark(true); // once, before the flight (BaseActivity#tgx101SetPhotoNavDark)
-    android.os.Trace.endSection();
-    android.os.Trace.beginSection("tgx101 viewer views");
+    androidx.core.os.TraceCompat.endSection();
+    androidx.core.os.TraceCompat.beginSection("tgx101 viewer views");
     getValue();
-    android.os.Trace.endSection();
-    android.os.Trace.beginSection("tgx101 viewer show");
+    androidx.core.os.TraceCompat.endSection();
+    androidx.core.os.TraceCompat.beginSection("tgx101 viewer show");
     popupView.showAnimatedPopupView(contentView, this);
-    android.os.Trace.endSection();
-    android.os.Trace.beginSection("tgx101 viewer orientation");
+    androidx.core.os.TraceCompat.endSection();
+    androidx.core.os.TraceCompat.beginSection("tgx101 viewer orientation");
     tgx101ApplyOrientation();
-    android.os.Trace.endSection();
+    androidx.core.os.TraceCompat.endSection();
   }
 
   // TGx101: the viewer's own screen orientation (player settings) and the manual rotation
@@ -12093,17 +12093,17 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private static MediaViewController openWithArgs (ViewController<?> context, Args args) {
     // TGx101 (perfetto 2026-12-03 23:36: a tap on a photo held the main thread 17–35 ms before the viewer's first frame):
     // the steps, as trace sections (perfetto with -a com.plumagram.app)
-    android.os.Trace.beginSection("tgx101 viewer new");
+    androidx.core.os.TraceCompat.beginSection("tgx101 viewer new");
     MediaViewController controller = new MediaViewController(context.context(), context.tdlib());
-    android.os.Trace.endSection();
-    android.os.Trace.beginSection("tgx101 viewer args");
+    androidx.core.os.TraceCompat.endSection();
+    androidx.core.os.TraceCompat.beginSection("tgx101 viewer args");
     controller.setArguments(args);
-    android.os.Trace.endSection();
-    android.os.Trace.beginSection("tgx101 viewer open");
+    androidx.core.os.TraceCompat.endSection();
+    androidx.core.os.TraceCompat.beginSection("tgx101 viewer open");
     try {
       controller.open();
     } finally {
-      android.os.Trace.endSection();
+      androidx.core.os.TraceCompat.endSection();
     }
     return controller;
   }
@@ -12321,9 +12321,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       return;
     }
     if (allowLoadMore && context instanceof MediaCollectorDelegate) {
-      android.os.Trace.beginSection("tgx101 viewer collect");
+      androidx.core.os.TraceCompat.beginSection("tgx101 viewer collect");
       stack = ((MediaCollectorDelegate) context).collectMedias(msg.id, messageContainer.isSponsoredMessage(), filter);
-      android.os.Trace.endSection();
+      androidx.core.os.TraceCompat.endSection();
     }
 
     if (stack == null) {
