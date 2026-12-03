@@ -2240,6 +2240,47 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           moved++;
         }
         if (moved > 0) org.thunderdog.challegram.Tgx101Diag.mark("messages left: " + moved + " glide to their new places");
+        tgx101AbsorbLateMoves(list);
+        return true;
+      }
+    });
+  }
+
+  /**
+   * (recording 2026-12-03 13:12:14): ~125 ms after the delete the message above the gone one was laid out again as the
+   * last of its group (its tail and bottom gap) — 23 px lower, and everything above jumped by that in one frame in the
+   * middle of the glide. For 350 ms any such move of the layout is drawn from where it was and glides on
+   */
+  private void tgx101AbsorbLateMoves (final RecyclerView list) {
+    final java.util.IdentityHashMap<TGMessage, Integer> lastTops = new java.util.IdentityHashMap<>();
+    for (int i = 0; i < list.getChildCount(); i++) {
+      View view = list.getChildAt(i);
+      TGMessage shown = view instanceof MessageProvider ? ((MessageProvider) view).getMessage() : null;
+      if (shown != null) lastTops.put(shown, view.getTop());
+    }
+    final long start = android.os.SystemClock.uptimeMillis();
+    list.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+      @Override
+      public boolean onPreDraw () {
+        if (android.os.SystemClock.uptimeMillis() - start > 350 || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || tgx101IsGlidingToEnd()) {
+          if (list.getViewTreeObserver().isAlive()) list.getViewTreeObserver().removeOnPreDrawListener(this);
+          return true;
+        }
+        int lastShift = 0;
+        for (int i = 0; i < list.getChildCount(); i++) {
+          View view = list.getChildAt(i);
+          TGMessage shown = view instanceof MessageProvider ? ((MessageProvider) view).getMessage() : null;
+          if (shown == null) continue;
+          Integer old = lastTops.get(shown);
+          int shift = old != null ? old - view.getTop() : lastShift;
+          if (old != null) lastShift = shift;
+          lastTops.put(shown, view.getTop());
+          if (shift == 0 || Math.abs(shift) > list.getHeight()) continue;
+          float from = view.getTranslationY() + shift;
+          view.animate().cancel();
+          view.setTranslationY(from);
+          view.animate().translationY(0f).setDuration(200).setInterpolator(TGX101_MOVE_CURVE).start();
+        }
         return true;
       }
     });
