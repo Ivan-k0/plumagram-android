@@ -2450,7 +2450,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private void tgx101UpdateBar () {
     if (tgx101Bar == null) return;
-    float alpha = MathUtils.clamp(headerVisible.getFloatValue() * (1f - pipFactor) * (1f - videoFactor)) * tgx101HeaderRevealAlpha * tgx101HeaderDragAlpha;
+    float alpha = MathUtils.clamp(headerVisible.getFloatValue() * (1f - pipFactor) * (1f - videoFactor)) * tgx101HeaderRevealAlpha * tgx101HeaderDragAlpha * tgx101PageBottomFade;
     tgx101Bar.setAlpha(alpha);
     int visibility = alpha > .02f ? View.VISIBLE : View.INVISIBLE;
     if (tgx101Bar.getVisibility() != visibility) {
@@ -3051,7 +3051,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // TGx101 (user 2026-12-02 09:34 «прыгает текст», the video frame by frame: paging, the next photo came with the old caption and the
   // text was swapped in one frame at the page's middle): the caption fades out as the page goes to its middle — where the items
   // change places — and the next one's fades in over the rest of the swipe. Not when both have the same text (an album's caption)
-  private float tgx101PageCaptionFade = 1f;
+  private float tgx101PageCaptionFade = 1f, tgx101PageBottomFade = 1f;
   // (user 2026-12-03 14:55 recording «как мигает текст… 10-й раз»): MediaView swaps the items only at the END of the page's
   // flight (applyPreview at ±1), not at its middle — the old caption faded out to the middle, came back to full over the second
   // half and was swapped for the new one in a single frame at the end, the player's row jumping in with it. Past the middle the
@@ -3066,22 +3066,32 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private void tgx101FadeCaptionWithPage (float factor) {
     if (tgx101InMediaChange) return; // the stack is being swapped under the old factor — the bottom is settled by onMediaChanged
-    float fade = 1f;
+    float fade = 1f, bottomFade = 1f;
+    boolean kindsDiffer = false;
     MediaItem peek = null;
     if ((mode == MODE_MESSAGES || mode == MODE_SIMPLE) && factor != 0f && stack != null) {
       MediaItem current = stack.getCurrent();
       MediaItem other = factor > 0f ? (stack.hasNext() ? stack.getNext() : null) : (stack.hasPrevious() ? stack.getPrevious() : null);
       if (current != null && other != null) {
         if (Math.abs(factor) >= .5f) peek = other;
-        if (!tgx101SameCaption(current.getCaption(), other.getCaption())) {
-          fade = Math.abs(1f - 2f * Math.min(1f, Math.abs(factor)));
-        }
+        float halfway = Math.abs(1f - 2f * Math.min(1f, Math.abs(factor)));
+        // (user 2026-12-03 15:1x recording «как двигается плашка плеера»): video ↔ photo the player went in one frame at
+        // the middle, the caption leapt 150 px down to its place and the buttons popped in — the whole bottom now fades out
+        // to the middle, is rearranged there unseen and fades in as the other one
+        kindsDiffer = tgx101Bar != null && current.isVideo() != other.isVideo();
+        if (kindsDiffer) bottomFade = halfway;
+        if (kindsDiffer || !tgx101SameCaption(current.getCaption(), other.getCaption())) fade = halfway;
       }
     }
     if (peek != tgx101PeekItem) {
       tgx101PeekItem = peek;
-      updateVideoState(true);
+      updateVideoState(!kindsDiffer); // video ↔ photo: rearranged at once, the bottom being faded out there
       updateCaption(false); // at the middle it is faded out to nothing — the text is changed unseen
+    }
+    if (tgx101PageBottomFade != bottomFade) {
+      tgx101PageBottomFade = bottomFade;
+      updateSliderAlpha();
+      tgx101UpdateBar();
     }
     if (tgx101PageCaptionFade != fade) {
       tgx101PageCaptionFade = fade;
@@ -3126,7 +3136,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private void updateSliderAlpha () {
     if (videoSliderView != null) {
-      float alpha = headerVisible.getFloatValue() * (1f - pipFactor) * (inCaption ? 0f : 1f);
+      float alpha = headerVisible.getFloatValue() * (1f - pipFactor) * (inCaption ? 0f : 1f) * tgx101PageBottomFade;
       videoSliderView.setAlpha(alpha);
     }
     tgx101UpdateCenterPlay();
