@@ -2236,6 +2236,15 @@ public class ShareController extends TelegramViewController<ShareController.Args
     return selectedChats.size() == 1 && selectedChats.valueAt(0).isSelfChat();
   }
 
+  private boolean hasSelectedSecretChats () {
+    for (int i = 0; i < selectedChats.size(); i++) {
+      if (selectedChats.valueAt(i).isSecret()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @Override
   public void onClick (View v) {
     final int viewId = v.getId();
@@ -3574,6 +3583,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
           @Override
           public void onWantsOpenTextFormattingKeyboard () {
             openEmojiKeyboard();
+          }
+
+          @Override
+          public boolean allowTranslation () {
+            return !hasSelectedSecretChats();
           }
         });
 

@@ -13804,6 +13804,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
           public void onWantsOpenTextFormattingKeyboard () {
             openEmojiKeyboard();
           }
+
+          @Override
+          public boolean allowTranslation () {
+            return !isSecretChat();
+          }
         });
 
         emojiLayout = emojiKeyboardFrameLayout.contentView.emojiLayout;
