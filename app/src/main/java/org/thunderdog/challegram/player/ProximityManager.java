@@ -142,6 +142,13 @@ public class ProximityManager implements Settings.RaiseToSpeakListener, SensorEv
   private boolean uiPaused;
 
   private void checkProximitySensorEnabled () {
+    if (needProximitySensor && !this.proximitySensorEnabled) {
+      // TGx101 (Vivo log 2026-12-03 11:13): a voice played with Bluetooth headphones left «wired» true; with the sensor off
+      // nobody listens for the headphones going away, so every later voice stayed off the earpiece until a restart.
+      // Ask the phone afresh before deciding
+      AudioManager am = (AudioManager) AppContext.get().getSystemService(Context.AUDIO_SERVICE);
+      isWiredHeadsetOn = am != null && U.isWiredHeadsetOn(am);
+    }
     boolean proximitySensorEnabled = needProximitySensor && (!uiPaused || inRaiseMode) && !isWiredHeadsetOn;
     if (this.proximitySensorEnabled != proximitySensorEnabled) {
       // TGx101 diagnostics (user 2026-10-05: «не сработал динамик приближения» on Vivo)
