@@ -49,7 +49,7 @@ public class TgCallsController extends VoIPInstance {
     java.util.ArrayList<String> skipped = new java.util.ArrayList<>();
     java.util.HashSet<String> own = new java.util.HashSet<>();
     try {
-      android.net.ConnectivityManager cm = (android.net.ConnectivityManager) org.thunderdog.challegram.tool.UI.getAppContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+      android.net.ConnectivityManager cm = (android.net.ConnectivityManager) org.thunderdog.challegram.tool.UI.getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
       if (cm != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
         for (android.net.Network network : cm.getAllNetworks()) {
           android.net.LinkProperties props = cm.getLinkProperties(network);
