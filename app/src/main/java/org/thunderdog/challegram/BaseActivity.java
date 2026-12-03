@@ -3425,6 +3425,9 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       }
     }
     if (window.needDismissOtherPopUps()) {
+      // TGx101 (user 2026-12-03 22:28 «мигание»): a menu that gives way to a new window fades under it — its circular
+      // reveal took the plate at once and left the item texts over the chat for a few frames
+      for (PopupLayout other : windows) if (isContextual(other.getBoundView())) other.tgx101SetFadeOutOnHide();
       hideContextualPopups(false);
     }
     // TGx101 (user 2026-10-11 «клавиатура сворачивается даже когда просто нажимаешь на скрепку и возвращаешься назад»): a

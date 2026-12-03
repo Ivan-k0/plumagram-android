@@ -12562,7 +12562,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // now» on the scheduled screen closes it and the keyboard together — the chat was prepared to show while the keyboard
       // still counted as up, so it kept the keyboard's room (1315 px instead of 212) and slid ~400 px down once in place.
       // The keyboard going while the chat comes in puts the room without it back at once
-      if (!visible) tgx101ApplyRestPadding("keyboard went while coming in");
+      if (!visible) tgx101ApplyRestPadding("keyboard went while coming in", true);
       return super.onKeyboardStateChanged(visible);
     }
   }
@@ -13076,8 +13076,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private void tgx101ApplyRestPadding (String why) {
-    if (messagesView == null || tgx101RestPadding <= 0 || context().isKeyboardVisible() || messagesView.getPaddingBottom() == tgx101RestPadding) return;
-    if (tgx101RestPaddingChatId != getChatId()) return; // remembered for another chat this screen showed before
+    tgx101ApplyRestPadding(why, false);
+  }
+
+  private void tgx101ApplyRestPadding (String why, boolean keyboardGone) {
+    if (messagesView == null || tgx101RestPadding <= 0 || messagesView.getPaddingBottom() == tgx101RestPadding) {
+      if (keyboardGone) org.thunderdog.challegram.Tgx101Diag.mark("floating input: rest room not put (" + why + ") — " + (messagesView == null ? "no list" : "rest " + tgx101RestPadding + ", now " + messagesView.getPaddingBottom()));
+      return;
+    }
+    // (0.3.446 check): the activity still counts the keyboard as up while it tells the screens it went
+    if (!keyboardGone && context().isKeyboardVisible()) return;
+    if (tgx101RestPaddingChatId != getChatId()) { // remembered for another chat this screen showed before
+      if (keyboardGone) org.thunderdog.challegram.Tgx101Diag.mark("floating input: rest room not put (" + why + ") — remembered for another chat");
+      return;
+    }
     org.thunderdog.challegram.Tgx101Diag.mark("floating input: rest room " + messagesView.getPaddingBottom() + " → " + tgx101RestPadding + " (" + why + ")");
     if (tgx101GlideAnimator != null) tgx101GlideAnimator.cancel();
     tgx101PaddingShift = 0f;
