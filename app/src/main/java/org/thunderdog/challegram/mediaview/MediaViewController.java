@@ -11781,10 +11781,18 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // Etc
 
   public void open () {
+    android.os.Trace.beginSection("tgx101 viewer navDark");
     context.tgx101SetPhotoNavDark(true); // once, before the flight (BaseActivity#tgx101SetPhotoNavDark)
+    android.os.Trace.endSection();
+    android.os.Trace.beginSection("tgx101 viewer views");
     getValue();
+    android.os.Trace.endSection();
+    android.os.Trace.beginSection("tgx101 viewer show");
     popupView.showAnimatedPopupView(contentView, this);
+    android.os.Trace.endSection();
+    android.os.Trace.beginSection("tgx101 viewer orientation");
     tgx101ApplyOrientation();
+    android.os.Trace.endSection();
   }
 
   // TGx101: the viewer's own screen orientation (player settings) and the manual rotation
@@ -12050,9 +12058,20 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private static MediaViewController openWithArgs (ViewController<?> context, Args args) {
+    // TGx101 (perfetto 2026-12-03 23:36: a tap on a photo held the main thread 17–35 ms before the viewer's first frame):
+    // the steps, as trace sections (perfetto with -a com.plumagram.app)
+    android.os.Trace.beginSection("tgx101 viewer new");
     MediaViewController controller = new MediaViewController(context.context(), context.tdlib());
+    android.os.Trace.endSection();
+    android.os.Trace.beginSection("tgx101 viewer args");
     controller.setArguments(args);
-    controller.open();
+    android.os.Trace.endSection();
+    android.os.Trace.beginSection("tgx101 viewer open");
+    try {
+      controller.open();
+    } finally {
+      android.os.Trace.endSection();
+    }
     return controller;
   }
 
@@ -12269,7 +12288,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       return;
     }
     if (allowLoadMore && context instanceof MediaCollectorDelegate) {
+      android.os.Trace.beginSection("tgx101 viewer collect");
       stack = ((MediaCollectorDelegate) context).collectMedias(msg.id, messageContainer.isSponsoredMessage(), filter);
+      android.os.Trace.endSection();
     }
 
     if (stack == null) {
