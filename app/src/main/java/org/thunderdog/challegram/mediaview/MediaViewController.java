@@ -542,10 +542,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void setBottomAlpha (float alpha) {
     float visibility = alpha * headerVisible.getFloatValue() * (1f - pipFactor);
     if (tgx101BottomShade != null) tgx101BottomShade.setAlpha(visibility);
-    if (tgx101Bar != null && mode != MODE_GALLERY) {
-      tgx101BottomReveal = alpha;
-      updateCaptionAlpha();
-    } else if (hasCaption() || mode == MODE_GALLERY) {
+    if (hasCaption() || mode == MODE_GALLERY) {
       captionWrapView.setAlpha(visibility);
     }
     if (videoSliderView != null) {
@@ -1446,7 +1443,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             // (user 2026-11-27 «само появление описания снизу очень резкое, сделай по уму»): the last third at 0.5× was
             // ~60 ms — from a third of the way on, on a smooth curve (slow in, slow out), done with the photo
             // (user 2026-11-28, the reference recorded beside ours): the caption comes with the header, on the same curve
-            setBottomAlpha(tgx101RevealCurve(factor));
+            tgx101BottomReveal = tgx101RevealCurve(factor);
+            setBottomAlpha(tgx101BottomReveal);
+            if (tgx101Bar != null && !inForceEditMode()) updateCaptionAlpha();
             break;
           }
         }
@@ -1965,7 +1964,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void setCaptionFactor (float factor) {
     if (this.captionFactor != factor) {
       this.captionFactor = factor;
-      if (tgx101Bar != null) updateCaptionAlpha(); else captionWrapView.setAlpha(factor * headerVisible.getFloatValue());
+      if (tgx101Bar != null && !inForceEditMode()) updateCaptionAlpha(); else captionWrapView.setAlpha(factor * headerVisible.getFloatValue());
       if (tgx101Scrim != null) tgx101Scrim.setAlpha(captionWrapView.getAlpha());
       updateBottomSpaceAlpha();
       tgx101UpdateStripShade();
@@ -2179,6 +2178,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       paint.setShader(gradient);
       setAlpha(0f);
       setWillNotDraw(false);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        // the photo stands 2 dp up (updateMediaView) and hid the shade under it; the bottom block is at 3 dp
+        setElevation(Screen.dp(2.5f));
+        setOutlineProvider(null);
+      }
     }
 
     @Override
@@ -3025,7 +3029,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private void updateCaptionAlpha () {
     if (captionWrapView != null) {
-      float alpha = captionFactor * headerVisible.getFloatValue() * (1f - pipFactor) * tgx101PageCaptionFade * (tgx101Bar != null ? tgx101BottomReveal : 1f);
+      float alpha = captionFactor * headerVisible.getFloatValue() * (1f - pipFactor) * tgx101PageCaptionFade * (tgx101Bar != null && !inForceEditMode() ? tgx101BottomReveal : 1f);
       captionWrapView.setAlpha(alpha);
       if (tgx101Scrim != null) tgx101Scrim.setAlpha(alpha);
     }
