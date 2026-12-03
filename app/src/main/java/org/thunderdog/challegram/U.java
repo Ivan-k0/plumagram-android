@@ -3054,13 +3054,21 @@ public class U {
     }
   }
 
-  /** TGx101 (perfetto 2026-12-03): a bitmap drawn once and then shown for many frames — sealed (immutable) so the GPU keeps
-   *  its texture; a mutable bitmap is sent to the GPU again on every frame it's drawn */
+  /** TGx101 (perfetto 2026-12-03): a bitmap drawn once and then shown for many frames — sealed (an immutable copy, the
+   *  mutable one recycled) so the GPU keeps its texture; a mutable bitmap is sent to the GPU again on every frame it's drawn.
+   *  Use the returned bitmap. Off the main thread for big ones: the copy is a memcpy of the whole bitmap */
   public static Bitmap tgx101Seal (Bitmap bitmap) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && bitmap != null && !bitmap.isRecycled() && bitmap.isMutable()) {
-      bitmap.setImmutable();
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || bitmap == null || bitmap.isRecycled() || !bitmap.isMutable()) return bitmap;
+    Bitmap.Config config = bitmap.getConfig();
+    if (config == null || config == Bitmap.Config.HARDWARE) return bitmap;
+    try {
+      Bitmap sealed = bitmap.copy(config, false);
+      if (sealed == null) return bitmap;
+      bitmap.recycle();
+      return sealed;
+    } catch (Throwable t) { // out of memory: the mutable one still works
+      return bitmap;
     }
-    return bitmap;
   }
 
   public static boolean isValidBitmap (Bitmap bitmap) {

@@ -96,7 +96,7 @@ public final class Tgx101ListSwap extends View {
       b = Bitmap.createBitmap(list.getWidth(), list.getHeight(), Bitmap.Config.ARGB_8888);
       Canvas c = new Canvas(b);
       list.draw(c);
-      return org.thunderdog.challegram.U.tgx101Seal(b);
+      return b;
     } catch (Throwable t) {
       if (b != null) b.recycle();
       Tgx101Diag.mark("list swap: picture failed " + t.getClass().getSimpleName() + ", old way");
