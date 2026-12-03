@@ -14,6 +14,7 @@
 #include <jni_utils.h>
 #include <log.h>
 #include <libyuv.h>
+#include <algorithm>
 #include <android/bitmap.h>
 #include <cstdint>
 #include <limits>
@@ -261,6 +262,20 @@ JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaT
                                          BITMAP_TARGET_FORMAT, newWidth == srcWidth && newHeight == srcHeight ? SWS_FAST_BILINEAR : SWS_BILINEAR, nullptr, nullptr,
                                          nullptr);
         if (info->scale_ctx != nullptr) {
+          // TGx101 (user 2026-12-03 «превью видео жёлтые, при play нормальные»): sws_scale took every video for BT.601 —
+          // an HD (BT.709) one came out yellow next to the player's own frames. The stream's matrix and range now, and HD
+          // with none said is taken for BT.709, as the players do
+          AVColorSpace cs = info->video_dec_ctx->colorspace;
+          bool hd = std::min(srcWidth, srcHeight) >= 720;
+          int coefficients = cs == AVCOL_SPC_BT709 ? SWS_CS_ITU709
+            : cs == AVCOL_SPC_BT2020_NCL || cs == AVCOL_SPC_BT2020_CL ? SWS_CS_BT2020
+            : cs == AVCOL_SPC_SMPTE240M ? SWS_CS_SMPTE240M
+            : (cs == AVCOL_SPC_UNSPECIFIED || cs == AVCOL_SPC_RESERVED) && hd ? SWS_CS_ITU709
+            : SWS_CS_ITU601;
+          int srcRange = info->video_dec_ctx->color_range == AVCOL_RANGE_JPEG || fmt == AV_PIX_FMT_YUVJ420P ? 1 : 0;
+          sws_setColorspaceDetails(info->scale_ctx, sws_getCoefficients(coefficients), srcRange,
+                                   sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
+          logi(TAG_GIF_LOADER, "Scale colours: space %d range %d -> coefficients %d, full range %d", cs, info->video_dec_ctx->color_range, coefficients, srcRange);
           dstWidth = newWidth;
           dstHeight = newHeight;
           logi(TAG_GIF_LOADER, "Created scale context %dx%d -> %dx%d, format: %d -> %d", srcWidth, srcHeight, dstWidth, dstHeight, fmt, BITMAP_TARGET_FORMAT);
@@ -402,7 +417,11 @@ void to_android_bitmap (JNIEnv *env, VideoInfo *info, jobject bitmap, jlongArray
           }
           case AV_PIX_FMT_YUV420P:
           case AV_PIX_FMT_YUVJ420P:
-            if (frame->colorspace == AVColorSpace::AVCOL_SPC_BT709) {
+            if (fmt == AV_PIX_FMT_YUVJ420P || frame->color_range == AVCOL_RANGE_JPEG) {
+              libyuv::J420ToARGB(frame->data[0], frame->linesize[0], frame->data[2],
+                                 frame->linesize[2], frame->data[1], frame->linesize[1],
+                                 (uint8_t *) pixels, frameWidth * 4, frameWidth, frameHeight);
+            } else if (frame->colorspace == AVColorSpace::AVCOL_SPC_BT709 || ((frame->colorspace == AVCOL_SPC_UNSPECIFIED || frame->colorspace == AVCOL_SPC_RESERVED) && std::min(frameWidth, frameHeight) >= 720)) {
               libyuv::H420ToARGB(frame->data[0], frame->linesize[0], frame->data[2],
                                  frame->linesize[2], frame->data[1], frame->linesize[1],
                                  (uint8_t *) pixels, frameWidth * 4, frameWidth, frameHeight);

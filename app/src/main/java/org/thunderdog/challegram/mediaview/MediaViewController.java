@@ -1917,6 +1917,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         boolean isVisible = item.getCaption() != null;
         if (isVisible) {
           tgx101SetCaptionWithChapters(item);
+          if (tgx101Bar != null && contentView != null) contentView.postDelayed(this::tgx101DumpBottom, 400);
           if (!animated && !this.isCaptionVisible) {
             this.isCaptionVisible = true;
             this.captionFactor = 1f;
@@ -2231,6 +2232,31 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       matrix.setTranslate(0, top);
       gradient.setLocalMatrix(matrix);
       c.drawRect(0, top, getWidth(), getHeight(), paint);
+    }
+  }
+
+  /** (2026-12-03 recordings: a second caption in a rounded plate over the video's) what stands at the bottom, to the journal */
+  private void tgx101DumpBottom () {
+    if (contentView == null) return;
+    StringBuilder b = new StringBuilder("viewer bottom:");
+    tgx101DumpChildren(b, contentView, 0);
+    if (tgx101UnifiedShade != null) b.append(" | shade a ").append(tgx101UnifiedShade.getAlpha()).append(" top ").append(tgx101UnifiedShade.top).append(" h ").append(tgx101UnifiedShade.getHeight()).append(" z ").append(Build.VERSION.SDK_INT >= 21 ? tgx101UnifiedShade.getZ() : 0f).append(" media z ").append(Build.VERSION.SDK_INT >= 21 && mediaView != null ? mediaView.getZ() : 0f);
+    org.thunderdog.challegram.Tgx101Diag.mark(b.toString());
+  }
+
+  private static void tgx101DumpChildren (StringBuilder b, ViewGroup group, int depth) {
+    for (int i = 0; i < group.getChildCount(); i++) {
+      View v = group.getChildAt(i);
+      if (v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0f || v.getHeight() == 0) continue;
+      int[] at = new int[2];
+      v.getLocationOnScreen(at);
+      if (at[1] + v.getHeight() < Screen.currentHeight() / 2) continue; // the bottom half only
+      b.append("\n  ").append(depth == 0 ? "" : depth == 1 ? "  " : depth == 2 ? "    " : "      ").append(v.getClass().getSimpleName()).append(' ').append(at[1]).append('+').append(v.getHeight())
+        .append(" a ").append(String.format(java.util.Locale.US, "%.2f", v.getAlpha())).append(" ty ").append((int) v.getTranslationY());
+      if (Build.VERSION.SDK_INT >= 21) b.append(" z ").append(v.getZ());
+      if (v instanceof android.widget.TextView) b.append(" «").append(((android.widget.TextView) v).getText().toString().replace('\n', ' '), 0, Math.min(30, ((android.widget.TextView) v).getText().length())).append('»');
+      if (v.getBackground() != null) b.append(" bg ").append(v.getBackground().getClass().getSimpleName());
+      if (v instanceof ViewGroup && depth < 4) tgx101DumpChildren(b, (ViewGroup) v, depth + 1);
     }
   }
 
