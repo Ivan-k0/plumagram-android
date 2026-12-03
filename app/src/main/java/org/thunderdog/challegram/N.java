@@ -137,6 +137,7 @@ public final class N {
 
   // Unavailable in legacy flavor
   public static native String[] getTgCallsVersions ();
+  public static native void tgx101SetCallSkippedInterfaces (String[] names);
   public static native String toHexString (byte[] array);
 
   private static boolean loaded;

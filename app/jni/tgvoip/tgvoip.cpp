@@ -21,6 +21,7 @@
 #include <sdk/android/native_api/video/wrapper.h>
 #include <sdk/android/native_api/base/init.h>
 #include <rtc_base/ssl_adapter.h>
+#include <rtc_base/network.h>
 #include <webrtc/media/base/media_constants.h>
 
 #include <tgcalls/InstanceImpl.h>
@@ -828,6 +829,22 @@ JNI_OBJECT_FUNC(void, voip_TgCallsController, destroyInstance, jlong ptr) {
       delete context;
     });
   });
+}
+
+// TGx101 (user 2026-12-03 14:05 call, nothing heard: the call went over the hotspot's wlan2, taken for Wi-Fi)
+JNI_FUNC(void, tgx101SetCallSkippedInterfaces, jobjectArray jNames) {
+#ifndef DISABLE_TGCALLS
+  std::vector<std::string> names;
+  jsize count = jNames != nullptr ? env->GetArrayLength(jNames) : 0;
+  for (jsize i = 0; i < count; i++) {
+    auto jName = (jstring) env->GetObjectArrayElement(jNames, i);
+    if (jName != nullptr) {
+      names.push_back(jni::from_jstring(env, jName));
+      env->DeleteLocalRef(jName);
+    }
+  }
+  rtc::BasicNetworkManager::Tgx101SetSkippedInterfaces(names);
+#endif
 }
 
 JNI_FUNC(jobjectArray, getTgCallsVersions) {

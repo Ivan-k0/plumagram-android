@@ -33,9 +33,50 @@ public class TgCallsController extends VoIPInstance {
     if (configuration.state.encryptionKey.length != 256)
       throw new IllegalArgumentException(Integer.toString(configuration.state.encryptionKey.length));
     this.version = version;
+    tgx101SkipForeignInterfaces();
     this.nativePtr = newInstance(version, configuration, options);
     if (nativePtr != 0) {
       Tgx101Video.onInstanceCreated(nativePtr, call); // TGx101: video calls
+    }
+  }
+
+  /**
+   * (user 2026-12-03 14:05: a call with nothing heard — the hotspot was on and the call went over its wlan2, taken for Wi-Fi
+   * by its name; the earlier calls, heard, went over rmnet or wlan0): only the phone's own networks (mobile, Wi-Fi, VPN —
+   * what Android lists) carry a call; any other interface that is up is left out
+   */
+  static void tgx101SkipForeignInterfaces () {
+    java.util.ArrayList<String> skipped = new java.util.ArrayList<>();
+    java.util.HashSet<String> own = new java.util.HashSet<>();
+    try {
+      android.net.ConnectivityManager cm = (android.net.ConnectivityManager) org.thunderdog.challegram.tool.UI.getAppContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+      if (cm != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+        for (android.net.Network network : cm.getAllNetworks()) {
+          android.net.LinkProperties props = cm.getLinkProperties(network);
+          String name = props != null ? props.getInterfaceName() : null;
+          if (name != null) own.add(name);
+        }
+      }
+      if (!own.isEmpty()) {
+        java.util.Enumeration<java.net.NetworkInterface> all = java.net.NetworkInterface.getNetworkInterfaces();
+        while (all != null && all.hasMoreElements()) {
+          java.net.NetworkInterface iface = all.nextElement();
+          String name = iface.getName();
+          if (name == null || own.contains(name) || iface.isLoopback() || !iface.isUp()) continue;
+          // the IPv4 side of an IPv6-only mobile network (clat) belongs to it
+          if (name.startsWith("v4-") || name.startsWith("clat")) continue;
+          skipped.add(name);
+        }
+      }
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("call networks: could not list (" + t.getClass().getSimpleName() + ") — none left out");
+      skipped.clear();
+    }
+    try {
+      org.thunderdog.challegram.N.tgx101SetCallSkippedInterfaces(skipped.toArray(new String[0]));
+      org.thunderdog.challegram.Tgx101Diag.mark("call networks: the phone's " + own + ", left out " + skipped);
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("call networks: native side missing (" + t.getClass().getSimpleName() + ")");
     }
   }
 

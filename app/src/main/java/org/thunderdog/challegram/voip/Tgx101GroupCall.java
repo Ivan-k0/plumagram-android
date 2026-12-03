@@ -287,6 +287,7 @@ public final class Tgx101GroupCall implements GroupCallListener {
     VoIP.initialize(context);
     File log = new File(context.getCacheDir(), "tgx101_voice_chat.log");
     try {
+      TgCallsController.tgx101SkipForeignInterfaces(); // the hotspot's interface stays out (2026-12-03)
       ptr = nativeCreate(log.getPath(), muted, isConference);
     } catch (UnsatisfiedLinkError e) {
       ptr = 0; // (review) Android 4 builds have no group call module — a message instead of a crash
