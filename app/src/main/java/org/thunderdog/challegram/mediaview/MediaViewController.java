@@ -1914,7 +1914,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void updateCaption (boolean animated) {
-    MediaItem item = stack.getCurrent();
+    MediaItem item = tgx101BottomItem();
+    tgx101CaptionShownFor = item;
     switch (mode) {
       case MODE_GALLERY: {
         ignoreCaptionUpdate = true;
@@ -1999,7 +2000,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void updateVideoState (boolean animated) {
-    MediaItem item = stack.getCurrent();
+    MediaItem item = tgx101BottomItem();
     setVideoVisible(item.isVideo(), Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE || item.isLoaded(), item.getVideoDuration(true, TimeUnit.MILLISECONDS), TimeUnit.MILLISECONDS, animated);
     if (mode == MODE_GALLERY) {
       boolean isVideo = item.isVideo();
@@ -2073,6 +2074,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
       case MODE_MESSAGES:
       case MODE_SIMPLE: {
+        // the swipe already put the bottom on this item at the page's middle (tgx101FadeCaptionWithPage)
+        boolean shown = tgx101PeekItem == currentItem && tgx101CaptionShownFor == currentItem;
+        tgx101PeekItem = null;
+        tgx101InMediaChange = true;
         if (!itemCountChanged) {
           updateVideoState(true);
           // TGx101 (user 2026-10-04): paging to a video plays it (it stayed paused)
@@ -2086,9 +2091,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         // coming to one it popped in once the photo stood): paged by the finger, the items change places at the page's middle where
         // the caption is faded out by the swipe itself (tgx101FadeCaptionWithPage) — it changes there at once, its own 150 ms fade
         // only fought the swipe's
-        updateCaption(mediaView == null || mediaView.getFactor() == 0f);
+        if (!shown) updateCaption(mediaView == null || mediaView.getFactor() == 0f);
         tgx101UpdateTuck(true);
-        tgx101FadeCaptionWithPage(mediaView != null ? mediaView.getFactor() : 0f);
+        tgx101InMediaChange = false;
         updateCaptionAlpha();
 
         updateHeaderButtons();
@@ -3047,15 +3052,36 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // text was swapped in one frame at the page's middle): the caption fades out as the page goes to its middle — where the items
   // change places — and the next one's fades in over the rest of the swipe. Not when both have the same text (an album's caption)
   private float tgx101PageCaptionFade = 1f;
+  // (user 2026-12-03 14:55 recording «как мигает текст… 10-й раз»): MediaView swaps the items only at the END of the page's
+  // flight (applyPreview at ±1), not at its middle — the old caption faded out to the middle, came back to full over the second
+  // half and was swapped for the new one in a single frame at the end, the player's row jumping in with it. Past the middle the
+  // bottom (caption, player) now stands on the incoming item already; the swap at the end changes nothing there
+  private @Nullable MediaItem tgx101PeekItem, tgx101CaptionShownFor;
+  private boolean tgx101InMediaChange;
+
+  /** the item the bottom shows: past the swipe's middle, the incoming one */
+  private MediaItem tgx101BottomItem () {
+    return tgx101PeekItem != null ? tgx101PeekItem : stack.getCurrent();
+  }
 
   private void tgx101FadeCaptionWithPage (float factor) {
+    if (tgx101InMediaChange) return; // the stack is being swapped under the old factor — the bottom is settled by onMediaChanged
     float fade = 1f;
+    MediaItem peek = null;
     if ((mode == MODE_MESSAGES || mode == MODE_SIMPLE) && factor != 0f && stack != null) {
       MediaItem current = stack.getCurrent();
       MediaItem other = factor > 0f ? (stack.hasNext() ? stack.getNext() : null) : (stack.hasPrevious() ? stack.getPrevious() : null);
-      if (current != null && other != null && !tgx101SameCaption(current.getCaption(), other.getCaption())) {
-        fade = Math.abs(1f - 2f * Math.min(1f, Math.abs(factor)));
+      if (current != null && other != null) {
+        if (Math.abs(factor) >= .5f) peek = other;
+        if (!tgx101SameCaption(current.getCaption(), other.getCaption())) {
+          fade = Math.abs(1f - 2f * Math.min(1f, Math.abs(factor)));
+        }
       }
+    }
+    if (peek != tgx101PeekItem) {
+      tgx101PeekItem = peek;
+      updateVideoState(true);
+      updateCaption(false); // at the middle it is faded out to nothing — the text is changed unseen
     }
     if (tgx101PageCaptionFade != fade) {
       tgx101PageCaptionFade = fade;
@@ -4726,7 +4752,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     boolean needMargin = videoFactor == 1f && !inCaption;
     if (this.needVideoMargin != needMargin) {
       this.needVideoMargin = needMargin;
-      float y = (needMargin ? 0 : (float) -Screen.dp(56f) * videoFactor * (inCaption ? 0f : 1f)) + (thumbsFactor * Screen.dp(THUMBS_PADDING)) - tgx101BarLift();
+      float y = (needMargin ? 0 : (float) -Screen.dp(56f) * videoFactor * (inCaption ? 0f : 1f)) + (tgx101Bar != null ? 0f : thumbsFactor * Screen.dp(THUMBS_PADDING)) - tgx101BarLift();
       captionWrapView.setTranslationY(y);
       // TGx101: off the «home» swipe's edge — a caption being read. The field of a caption being written (sending a video,
       // user photo 2026-11-01 21:18 «поле ввода опять куда-то уехало») went up by the lift while its smiley and ✓ stayed
@@ -4736,7 +4762,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void checkBottomComponentOffsets () {
-    float thumbOffset = thumbsFactor * Screen.dp(THUMBS_PADDING) * (1f - tgx101StripInRow());
+    // (user 2026-12-03 screenshot on 0.3.435 «плеер немножко обрезан снизу»): over the strip the player went 9 dp down out of
+    // the bottom block, whose edge cut its capsule's round bottom off — with the iPhone-style bottom it stays whole over the strip
+    float thumbOffset = tgx101Bar != null ? 0f : thumbsFactor * Screen.dp(THUMBS_PADDING);
     if (captionWrapView != null) {
       updateCaptionLayout();
       if (!needVideoMargin) {
@@ -4744,11 +4772,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         captionWrapView.setTranslationY(y);
       } else if (tgx101Bar != null) {
         // the player's raise follows the strip coming and going — the caption over it with it
-        captionWrapView.setTranslationY(thumbsFactor * Screen.dp(THUMBS_PADDING) - tgx101BarLift());
+        captionWrapView.setTranslationY(-tgx101BarLift());
       }
     }
     if (videoSliderView != null) {
-      videoSliderView.setTranslationY((float) Screen.dp(56f) * (1f - videoFactor) + thumbOffset - tgx101PlayerRaise());
+      videoSliderView.setTranslationY((float) Screen.dp(56f) * (1f - videoFactor) + thumbOffset - tgx101PlayerRaise() * videoFactor); // a photo's hidden player stays all under the edge (user 2026-12-03 «фантомная полоса»)
     }
   }
 
