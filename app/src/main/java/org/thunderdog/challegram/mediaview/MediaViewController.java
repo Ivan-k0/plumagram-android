@@ -2291,11 +2291,37 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
   }
 
+  private boolean tgx101PageSwiping;
+  private float tgx101ShadeHeldPresence, tgx101ShadeHeldTop = Float.NaN;
+  private long tgx101ShadeHeldAt;
+
   /** {alpha, top in the shade's own coordinates, a key that changes when the parts or the caption's height change} */
   float[] tgx101ShadeTarget (View shade) {
     float presenceCaption = hasCaption() && captionWrapView != null ? MathUtils.clamp(captionFactor) : 0f;
     float presenceThumbs = thumbsRecyclerView != null && thumbsAnimator != null ? MathUtils.clamp(thumbsFactor * (1f - tgx101Tuck)) : 0f;
     float presence = Math.max(presenceCaption, presenceThumbs);
+    // (user 2026-12-03 21:12 recording «подложка не остаётся, а появляется заново»): from a photo with a caption back to an
+    // album the caption goes at the swipe's middle, but the album's strip comes only once the swipe is over (the items are
+    // swapped at its end) — for the rest of the swipe there was nothing under the shade and it went out and came back.
+    // While a swipe runs, and while an incoming strip rises, the shade keeps what it had; past that it fades out softly
+    long now = android.os.SystemClock.uptimeMillis();
+    boolean stripRising = thumbsAnimator != null && thumbsAnimator.getValue() && thumbsFactor < 1f && tgx101ShadeHeldPresence > 0f;
+    boolean holding = false;
+    if (presence < tgx101ShadeHeldPresence) {
+      if (tgx101PageSwiping || stripRising) {
+        presence = tgx101ShadeHeldPresence;
+        holding = true;
+      } else {
+        long dt = tgx101ShadeHeldAt == 0 ? 16 : Math.min(64, now - tgx101ShadeHeldAt);
+        float decayed = tgx101ShadeHeldPresence * (float) Math.exp(-dt / 70.0);
+        if (decayed > .02f && !Float.isNaN(tgx101ShadeHeldTop)) {
+          presence = Math.max(presence, decayed);
+          holding = presenceCaption == 0f && presenceThumbs == 0f;
+        }
+      }
+    }
+    tgx101ShadeHeldPresence = presence;
+    tgx101ShadeHeldAt = now;
     float bottomAlpha = bottomWrap != null ? bottomWrap.getAlpha() : 1f;
     float alpha = presence * MathUtils.clamp(headerVisible.getFloatValue() * (1f - pipFactor)) * tgx101BottomReveal * tgx101HeaderDragAlpha * bottomAlpha * (inForceEditMode() ? 0f : 1f);
     if (alpha <= 0f) return new float[] {0f, Float.NaN, 0};
@@ -2319,7 +2345,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       top = Math.min(top, at[1] - base[1] + videoSliderView.getHeight() - Screen.dp(56f) - soft);
       key += 1 << 22;
     }
-    if (top == Float.MAX_VALUE) return new float[] {0f, Float.NaN, 0};
+    if (top == Float.MAX_VALUE || (holding && presenceCaption == 0f && presenceThumbs == 0f)) {
+      if (!holding || Float.isNaN(tgx101ShadeHeldTop)) return new float[] {0f, Float.NaN, 0};
+      return new float[] {alpha, tgx101ShadeHeldTop, -1}; // nothing to measure meanwhile: it stays where it stood
+    }
+    tgx101ShadeHeldTop = Math.max(0f, top);
     return new float[] {alpha, Math.max(0f, top), key};
   }
   private @Nullable View tgx101Scrim, tgx101TopScrim;
@@ -3076,6 +3106,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void tgx101FadeCaptionWithPage (float factor) {
+    tgx101PageSwiping = factor != 0f && factor != 1f && factor != -1f;
     if (tgx101InMediaChange) return; // the stack is being swapped under the old factor — the bottom is settled by onMediaChanged
     float fade = 1f, bottomFade = 1f;
     boolean kindsDiffer = false;
