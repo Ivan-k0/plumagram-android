@@ -55,6 +55,11 @@ public final class Tgx101FrameTrace {
   public static void start (Activity activity, String reason) {
     // frame traces belong to the developer's own diagnostics builds only
     if (!BuildConfig.TGX101_DIAG || BuildConfig.TGX101_TEST || Build.VERSION.SDK_INT < 29 || activity == null) return;
+    // (user 2026-12-03 «может, лаги из-за того, что пишутся логи»; perfetto trace 22:10): every copy is a PixelCopy of the
+    // whole window on the render thread — up to 17 ms each, 14 of them over the first 1.5 s. After «back», a swipe back or a
+    // folder switch they fell right on the animation (the photo flying into its post: 7–9 frames at 60 Hz with gaps instead
+    // of 15 at 120 Hz). Those blinks were settled in October; the black box stays for the notification and the return only
+    if (reason.startsWith("back") || reason.equals("system-back") || reason.equals("folders")) return;
     long now = SystemClock.uptimeMillis();
     if (now - lastStart < 1500) return; // one trace at a time (a notification tap also resumes the activity); 3 → 1.5 s, two backs in a row are both caught (user 2026-11-03)
     lastStart = now;
