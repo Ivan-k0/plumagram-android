@@ -6893,7 +6893,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     thumbsRecyclerView.setController(this);
     thumbsRecyclerView.addItemDecoration(new ThumbItemDecoration(thumbsAdapter));
     thumbsRecyclerView.setItemAnimator(null);
-    thumbsRecyclerView.setBackgroundColor(Theme.getColor(ColorId.transparentEditor));
+    // (user 2026-12-03 15:32 recording «внизу появляется белая полоса под миниатюрами»): with the bar the strip has no
+    // plate of its own from the start — tgx101UpdateStripShade took it off only later, so the strip's dark band stood over
+    // the one shade and the photo under the gesture bar read as a light stripe beneath it
+    if (!tgx101UseBar()) {
+      thumbsRecyclerView.setBackgroundColor(Theme.getColor(ColorId.transparentEditor));
+    }
     thumbsRecyclerView.setLayoutManager(thumbsLayoutManager);
     thumbsRecyclerView.setAdapter(thumbsAdapter);
 
@@ -6902,6 +6907,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     Views.setBottomMargin(thumbsRecyclerView, controlsMargin);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DISABLE_VIEWER_ELEVATION) {
       thumbsRecyclerView.setElevation(Screen.dp(3f));
+      if (tgx101UseBar()) thumbsRecyclerView.setOutlineProvider(null); // no plate, no shadow of one
     }
 
     checkBottomWrapY();
