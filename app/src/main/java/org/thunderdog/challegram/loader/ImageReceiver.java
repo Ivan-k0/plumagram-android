@@ -1186,6 +1186,7 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
         c.save();
         c.clipRect(left, top, right, bottom);
       }
+      tgx101Describe(c, bitmap, "rounded shader");
       drawRoundRect(c, roundRect, radius, radius, roundPaint);
       if (rotation != 0) {
         c.restore();
@@ -1291,7 +1292,21 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
     void onComplete (ImageReceiver receiver, ImageFile imageFile);
   }
 
+  // TGx101 (perfetto 2026-12-03: the chat's photos went to the GPU again every frame while scrolling, through scratch
+  // textures — not mutability): what the drawn bitmaps are, once each, to find what keeps the GPU from caching them
+  private static final java.util.Set<Integer> tgx101Described = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+  private static void tgx101Describe (Canvas c, Bitmap bitmap, String how) {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG || bitmap == null || bitmap.getWidth() < 300) return;
+    if (!tgx101Described.add(System.identityHashCode(bitmap)) || tgx101Described.size() > 60) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("image draw: " + bitmap.getWidth() + "x" + bitmap.getHeight() + " " + bitmap.getConfig()
+      + (bitmap.isMutable() ? " mutable" : " immutable") + (bitmap.hasAlpha() ? " alpha" : " opaque") + (bitmap.isPremultiplied() ? "" : " unpremultiplied")
+      + (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.getColorSpace() != null ? " " + bitmap.getColorSpace().getName() : " no colour space")
+      + ", gen " + bitmap.getGenerationId() + ", " + how + ", canvas " + c.getClass().getSimpleName() + (c.isHardwareAccelerated() ? " hw" : " sw"));
+  }
+
   private static void drawBitmap (Canvas c, Bitmap bitmap, float left, float top, boolean needMirrorHorizontally, boolean needMirrorVertically, Paint paint) {
+    tgx101Describe(c, bitmap, "at a point");
     try {
       c.save();
       c.scale(needMirrorHorizontally ? -1 : 1, needMirrorVertically ? -1 : 1, left + bitmap.getWidth() / 2f, top + bitmap.getHeight() / 2f);
@@ -1306,6 +1321,7 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
   private static final Rect tmpRect = new Rect();
 
   private static void drawBitmap (Canvas c, Bitmap bitmap, Rect rect, Rect drawRegion, boolean needMirrorHorizontally, boolean needMirrorVertically, Paint paint) {
+    tgx101Describe(c, bitmap, "src " + rect.toShortString() + " → " + drawRegion.toShortString());
     try {
       c.save();
       c.scale(needMirrorHorizontally ? -1 : 1, needMirrorVertically ? -1 : 1, drawRegion.centerX(), drawRegion.centerY());

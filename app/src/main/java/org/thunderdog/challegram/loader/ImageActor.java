@@ -131,17 +131,6 @@ public class ImageActor implements ImageReader.Listener, AudioController.ApicLis
         + ", readable " + (f != null && f.canRead()) + ", " + (f != null ? f.length() : -1) + " bytes, cancelled " + isCancelled);
     }
     if (success) {
-      // TGx101 (perfetto 2026-12-03 22:10 and 23:21: the chat's photos went to the GPU again every frame while scrolling —
-      // the two screenshots of an album 245 times in 10 s each, only their visible part): a bitmap the reader decoded,
-      // scaled or blurred stays mutable, and the GPU never keeps a texture of a mutable bitmap. Done with, it's sealed
-      if (result != null && result.isMutable() && !file.isSwOnly()) {
-        long at = android.os.SystemClock.elapsedRealtimeNanos();
-        Bitmap sealed = org.thunderdog.challegram.U.tgx101Seal(result);
-        if (sealed != result) {
-          tgx101Mark(-1, "image: sealed for the GPU (were mutable) — first " + sealed.getWidth() + "x" + sealed.getHeight() + " " + file.getClass().getSimpleName() + " in " + (android.os.SystemClock.elapsedRealtimeNanos() - at) / 1000 + " µs on " + Thread.currentThread().getName());
-          result = sealed;
-        }
-      }
       if (file.needPalette()) {
         try {
           file.setPalette(Palette.from(result).generate().getDarkVibrantSwatch());
