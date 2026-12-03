@@ -3256,13 +3256,16 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // until the window was gone — over the chat's own header and sliding down as the status bar came back. It now fades
   // out in the first half of the shrink into the post (and in during the opening)
   private float tgx101HeaderRevealAlpha = 1f, tgx101HeaderDragAlpha = 1f;
+  private float tgx101PaintShown, tgx101CropShown; // the editor's sections, for the top shade
 
   private void updateHeaderAlpha () {
     float alpha = MathUtils.clamp(headerVisible.getFloatValue() * (1f - pipFactor)) * tgx101HeaderRevealAlpha * tgx101HeaderDragAlpha;
     if (headerView != null) {
       headerView.setAlpha(alpha);
     }
-    if (tgx101TopScrim != null) tgx101TopScrim.setAlpha(alpha);
+    // (user 2026-12-04 screenshot «кнопки смотри вверху. стрелка и вернуть все»): the shade is raised 3 dp — over the editor's
+    // own top buttons it lay as an 80 % dark veil and «↶» / «Clear all» showed at a fifth of their white; it goes in the editor
+    if (tgx101TopScrim != null) tgx101TopScrim.setAlpha(alpha * (1f - Math.max(tgx101PaintShown, tgx101CropShown)));
     tgx101UpdateBar();
     tgx101UpdateCenterPlay();
     /*if (bottomPaddingView != null) {
@@ -11237,11 +11240,15 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
       case SECTION_CROP: {
         cropControlsWrap.setAlpha(factor);
+        tgx101CropShown = MathUtils.clamp(factor);
+        updateHeaderAlpha();
         mediaView.getBaseCell().getImageReceiver().setCropApplyFactor(1f - factor);
         break;
       }
       case SECTION_PAINT: {
         paintControlsWrap.setAlpha(factor);
+        tgx101PaintShown = MathUtils.clamp(factor);
+        updateHeaderAlpha();
         break;
       }
     }
