@@ -542,7 +542,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void setBottomAlpha (float alpha) {
     float visibility = alpha * headerVisible.getFloatValue() * (1f - pipFactor);
     if (tgx101BottomShade != null) tgx101BottomShade.setAlpha(visibility);
-    if (hasCaption() || mode == MODE_GALLERY) {
+    if (tgx101Bar != null && mode != MODE_GALLERY) {
+      tgx101BottomReveal = alpha;
+      updateCaptionAlpha();
+    } else if (hasCaption() || mode == MODE_GALLERY) {
       captionWrapView.setAlpha(visibility);
     }
     if (videoSliderView != null) {
@@ -1962,7 +1965,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void setCaptionFactor (float factor) {
     if (this.captionFactor != factor) {
       this.captionFactor = factor;
-      captionWrapView.setAlpha(factor * headerVisible.getFloatValue());
+      if (tgx101Bar != null) updateCaptionAlpha(); else captionWrapView.setAlpha(factor * headerVisible.getFloatValue());
       if (tgx101Scrim != null) tgx101Scrim.setAlpha(captionWrapView.getAlpha());
       updateBottomSpaceAlpha();
       tgx101UpdateStripShade();
@@ -2148,6 +2151,116 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // videos keep their own controls — the bar goes while a video is shown
 
   private @Nullable Tgx101ViewerBar tgx101Bar;
+  private float tgx101BottomReveal = 1f;
+  private @Nullable Tgx101UnifiedShade tgx101UnifiedShade;
+
+  /**
+   * (user 2026-12-03 «подложка должна быть единая везде, единый блюр… не должно быть только если нет описания и нет
+   * миниатюр»; recordings 13:38–13:49): one shade the full width from above the caption (or the player, or the strip) down to
+   * the screen's edge. Its top glides to a new place (a caption of other height, paging) instead of jumping, and it does not
+   * fade with the caption's text when pages change
+   */
+  static final class Tgx101UnifiedShade extends View {
+    private final MediaViewController owner;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+    private final android.graphics.Matrix matrix = new android.graphics.Matrix();
+    private final android.graphics.LinearGradient gradient;
+    private final int soft;
+    private float top = Float.NaN, offset, lastTarget = Float.NaN;
+    private int lastKey;
+    private long lastFrame;
+    private final android.view.ViewTreeObserver.OnPreDrawListener listener = () -> { place(); return true; };
+
+    Tgx101UnifiedShade (Context context, MediaViewController owner) {
+      super(context);
+      this.owner = owner;
+      this.soft = Screen.dp(TGX101_SHADE_SOFT) + Screen.dp(14f);
+      gradient = new android.graphics.LinearGradient(0, 0, 0, soft, tgx101EasedRamp(0xb4), tgx101RampStops(), android.graphics.Shader.TileMode.CLAMP);
+      paint.setShader(gradient);
+      setAlpha(0f);
+      setWillNotDraw(false);
+    }
+
+    @Override
+    protected void onAttachedToWindow () {
+      super.onAttachedToWindow();
+      getViewTreeObserver().addOnPreDrawListener(listener);
+    }
+
+    @Override
+    protected void onDetachedFromWindow () {
+      getViewTreeObserver().removeOnPreDrawListener(listener);
+      super.onDetachedFromWindow();
+    }
+
+    private void place () {
+      float[] out = owner.tgx101ShadeTarget(this);
+      float alpha = out[0], target = out[1];
+      int key = (int) out[2];
+      long now = android.os.SystemClock.uptimeMillis();
+      long dt = lastFrame == 0 ? 16 : Math.min(64, now - lastFrame);
+      lastFrame = now;
+      if (alpha <= 0f || Float.isNaN(target)) {
+        if (getAlpha() != 0f) setAlpha(0f);
+        lastTarget = Float.NaN;
+        offset = 0f;
+        return;
+      }
+      if (!Float.isNaN(lastTarget) && key != lastKey && getAlpha() > 0f) {
+        offset += lastTarget - target; // a new caption or another part: the top stays where it was and glides on
+      }
+      lastKey = key;
+      lastTarget = target;
+      offset *= (float) Math.exp(-dt / 60.0);
+      if (Math.abs(offset) < .5f) offset = 0f;
+      float y = target + offset;
+      if (getAlpha() != alpha) setAlpha(alpha);
+      if (Float.isNaN(top) || Math.abs(y - top) >= .5f) {
+        top = y;
+        invalidate();
+      }
+    }
+
+    @Override
+    protected void onDraw (Canvas c) {
+      if (Float.isNaN(top)) return;
+      matrix.setTranslate(0, top);
+      gradient.setLocalMatrix(matrix);
+      c.drawRect(0, top, getWidth(), getHeight(), paint);
+    }
+  }
+
+  /** {alpha, top in the shade's own coordinates, a key that changes when the parts or the caption's height change} */
+  float[] tgx101ShadeTarget (View shade) {
+    float presenceCaption = hasCaption() && captionWrapView != null ? MathUtils.clamp(captionFactor) : 0f;
+    float presenceThumbs = thumbsRecyclerView != null && thumbsAnimator != null ? MathUtils.clamp(thumbsFactor * (1f - tgx101Tuck)) : 0f;
+    float presence = Math.max(presenceCaption, presenceThumbs);
+    float bottomAlpha = bottomWrap != null ? bottomWrap.getAlpha() : 1f;
+    float alpha = presence * MathUtils.clamp(headerVisible.getFloatValue() * (1f - pipFactor)) * tgx101BottomReveal * tgx101HeaderDragAlpha * bottomAlpha * (inForceEditMode() ? 0f : 1f);
+    if (alpha <= 0f) return new float[] {0f, Float.NaN, 0};
+    int[] base = new int[2], at = new int[2];
+    shade.getLocationInWindow(base);
+    float top = Float.MAX_VALUE;
+    int soft = Screen.dp(TGX101_SHADE_SOFT) + Screen.dp(14f);
+    int key = 0;
+    if (presenceCaption > 0f) {
+      captionWrapView.getLocationInWindow(at);
+      top = Math.min(top, at[1] - base[1] + captionWrapView.getPaddingTop() - Screen.dp(TGX101_SHADE_SOFT));
+      key += captionWrapView.getHeight();
+    }
+    if (presenceThumbs > 0f) {
+      thumbsRecyclerView.getLocationInWindow(at);
+      top = Math.min(top, at[1] - base[1] + Screen.dp(THUMBS_PADDING) - soft);
+      key += 1 << 20;
+    }
+    if (videoSliderView != null && videoFactor > 0f && videoSliderView.getAlpha() > 0f) {
+      videoSliderView.getLocationInWindow(at);
+      top = Math.min(top, at[1] - base[1] + videoSliderView.getHeight() - Screen.dp(56f) - soft);
+      key += 1 << 22;
+    }
+    if (top == Float.MAX_VALUE) return new float[] {0f, Float.NaN, 0};
+    return new float[] {alpha, Math.max(0f, top), key};
+  }
   private @Nullable View tgx101Scrim, tgx101TopScrim;
 
   private boolean tgx101UseBar () {
@@ -2161,7 +2274,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     // the buttons, and its text scrolls on under them (as the iPhone's)
     // (user 2026-11-29 «там текст с подложкой всю дорогу идёт»): the shade is soft only over its top padding, under the
     // text itself it is a steady dark — the text read badly over light photos where the gradient was still thin
-    captionScroll.setBackground(new Tgx101CaptionShade(Screen.dp(TGX101_SHADE_SOFT) + Screen.dp(14f)));
+    // (user 2026-12-03 «подложка должна быть единая везде»): no shade of its own — one shade under caption, player and strip
+    captionScroll.setBackground(null);
+    tgx101UnifiedShade = new Tgx101UnifiedShade(context, this);
+    contentView.addView(tgx101UnifiedShade, indexAfterMediaView(), FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     captionScroll.setVerticalScrollBarEnabled(false); // (user 2026-11-29 «полоса прокрутки в тексте превью не нужна»)
     captionScroll.setPadding(0, Screen.dp(TGX101_SHADE_SOFT), 0, Screen.dp(TGX101_WRAP_UNDER));
     if (captionScroll instanceof ViewGroup) ((ViewGroup) captionScroll).setClipToPadding(false);
@@ -2909,7 +3025,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private void updateCaptionAlpha () {
     if (captionWrapView != null) {
-      float alpha = captionFactor * headerVisible.getFloatValue() * (1f - pipFactor) * tgx101PageCaptionFade;
+      float alpha = captionFactor * headerVisible.getFloatValue() * (1f - pipFactor) * tgx101PageCaptionFade * (tgx101Bar != null ? tgx101BottomReveal : 1f);
       captionWrapView.setAlpha(alpha);
       if (tgx101Scrim != null) tgx101Scrim.setAlpha(alpha);
     }
@@ -2925,6 +3041,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       float alpha;
       if (mode == MODE_GALLERY) {
         alpha = editWrap != null ? editWrap.getAlpha() : 0f;
+      } else if (tgx101Bar != null) {
+        alpha = 0f; // the one shade runs down to the screen's edge
       } else {
         float captionWrapAlpha = Views.isValid(captionWrapView) ? captionWrapView.getAlpha() : 0f;
         float sliderAlpha = Views.isValid(videoSliderView) ? videoSliderView.getAlpha() * videoSliderView.getInnerAlpha() : 0f;
@@ -3119,6 +3237,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           // before the opening began — moved up by its size, a status bar's offset short of its real height): unseen
           // until the reveal brings it in
           tgx101HeaderRevealAlpha = 0f;
+          // (user 2026-12-03 recording 13:38:40): the caption came in whole a frame before the photo began to open — its
+          // alpha took the caption factor set at once, not the opening's curve
+          tgx101BottomReveal = 0f;
           updateHeaderAlpha();
         }
       } else {
@@ -5837,18 +5958,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   /** with no caption the strip has the same soft shade under it; with one, the caption's shade runs down under it — one */
   private void tgx101UpdateStripShade () {
     if (thumbsRecyclerView == null || tgx101Bar == null) return;
-    if (tgx101StripShade == null) {
-      tgx101StripShade = new Tgx101CaptionShade(Screen.dp(TGX101_SHADE_SOFT));
-      thumbsRecyclerView.setBackground(tgx101StripShade);
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-        // over the caption's shade (the bottom block's elevation is 3 dp) and casting no shadow edge of its own
-        thumbsRecyclerView.setElevation(Screen.dp(4f));
-        thumbsRecyclerView.setOutlineProvider(null);
-      }
+    // (user 2026-12-03 «подложка под миниатюрами какая-то обрезанная»): the strip has no plate of its own — the one shade
+    // (tgx101UnifiedShade) runs the full width under it
+    if (thumbsRecyclerView.getBackground() != null) {
+      thumbsRecyclerView.setBackground(null);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) thumbsRecyclerView.setOutlineProvider(null);
     }
-    float captionShown = captionWrapView != null ? MathUtils.clamp(captionFactor * (1f - videoFactor)) : 0f;
-    tgx101StripShade.setAlpha(Math.round(255 * (1f - captionShown) * tgx101StripInRow()));
-    thumbsRecyclerView.invalidate();
   }
 
   /** how much higher the caption's text ends over a photo whose strip is out: it comes down to the strip's top */
@@ -5945,7 +6060,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       // TGx101 (user 2026-12-02, mockup «В»): a video's strip waits under the player with its top edge showing — the player keeps the
       // height it has with no strip; a swipe up over the player brings the strip out
       float tuckedLift = Math.max(0, tgx101ThumbsPeek() - tuck);
-      float lift = (float) (thumbsDistance - tuck) * (1f - tgx101Tuck) + tuckedLift * tgx101Tuck;
+      // (user 2026-12-03 recording 13:47 «плеер обрезается снизу»): a video's player stood 18 dp down into the strip and the
+      // strip, drawn over it, cut its bottom off — it now stands right over the strip
+      float lift = (float) thumbsDistance * (1f - tgx101Tuck) + tuckedLift * tgx101Tuck;
       // (user 2026-12-02 «кнопки поделиться и стрелка у фото всегда внизу, а миникарты расположи между ними»; recording 23:11:
       // paging from a photo to an album the buttons and the caption rode 35 px up and back): over a photo nothing is lifted —
       // the strip stands in the buttons' own row; a video's player still goes over the strip
