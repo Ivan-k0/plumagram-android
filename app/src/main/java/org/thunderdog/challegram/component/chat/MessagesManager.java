@@ -2165,6 +2165,84 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     recyclerView.removeOnScrollListener(listener);
     recyclerView.addOnScrollListener(listener);
     recyclerView.setAdapter(adapter);
+    tgx101AttachStickToEnd(recyclerView);
+  }
+
+  // TGx101 chat bottom, step 2 (user 2026-12-03, the official app's list read): «at the end — stays at the end». The
+  // official list is pinned to its bottom by its layout; ours wasn't — the newest message growing (a translation or a
+  // transcription opened, a reaction, an edit) went under the field. Every frame: if the list stood at its end last frame,
+  // the same newest message is there and nothing else moves it (a finger, a glide, a new message), it's held at the end
+  private boolean tgx101StickAttached, tgx101WasAtEnd;
+  private long tgx101StickNewestId;
+  private int tgx101StickCount = -1;
+
+  private void tgx101AttachStickToEnd (final RecyclerView list) {
+    if (tgx101StickAttached) return;
+    tgx101StickAttached = true;
+    list.getViewTreeObserver().addOnPreDrawListener(() -> {
+      if (adapter == null || manager == null) return true;
+      int count = adapter.getMessageCount();
+      TGMessage newest = count > 0 ? adapter.getMessage(0) : null;
+      long newestId = newest != null ? newest.getId() : 0;
+      int hidden = tgx101HiddenBelowEnd(list);
+      boolean same = count == tgx101StickCount && newestId == tgx101StickNewestId && newestId != 0;
+      if (same && tgx101WasAtEnd && hidden != Integer.MIN_VALUE && hidden > 0
+        && list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE && !tgx101IsGlidingToEnd() && !tgx101GlidingNew
+        && !tgx101AutoScrolling && !tgx101IsRestoringPosition() && controller.isFocused()) {
+        list.scrollBy(0, hidden); // a scroll by dy raises the messages by dy
+        hidden = tgx101HiddenBelowEnd(list);
+      }
+      tgx101StickCount = count;
+      tgx101StickNewestId = newestId;
+      tgx101WasAtEnd = hidden != Integer.MIN_VALUE && hidden <= Screen.dp(2f);
+      return true;
+    });
+  }
+
+  // TGx101 chat bottom, step 2: the official list moves every message from its old place to the new one when one
+  // leaves (ChatListItemAnimator, 250 ms). Ours had no item animator at all — the rest jumped there in one frame. The
+  // places on screen are taken before the change and the messages glide from there
+  private static final android.view.animation.Interpolator TGX101_MOVE_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.199f, .011f, .279f, .910f); // the official ChatListItemAnimator's
+  private static final long TGX101_MOVE_DURATION = 250;
+
+  private @Nullable java.util.IdentityHashMap<TGMessage, Integer> tgx101TakePlaces () {
+    RecyclerView list = controller.getMessagesView();
+    if (list == null || manager == null || !list.isShown()) return null;
+    java.util.IdentityHashMap<TGMessage, Integer> places = new java.util.IdentityHashMap<>();
+    for (int i = 0; i < list.getChildCount(); i++) {
+      View view = list.getChildAt(i);
+      TGMessage shown = view instanceof MessageProvider ? ((MessageProvider) view).getMessage() : null;
+      if (shown != null) places.put(shown, Math.round(view.getTop() + view.getTranslationY()));
+    }
+    return places.isEmpty() ? null : places;
+  }
+
+  private void tgx101GlideFromPlaces (@Nullable final java.util.IdentityHashMap<TGMessage, Integer> places) {
+    final RecyclerView list = controller.getMessagesView();
+    if (places == null || list == null) return;
+    list.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+      @Override
+      public boolean onPreDraw () {
+        list.getViewTreeObserver().removeOnPreDrawListener(this);
+        int lastShift = 0, moved = 0;
+        // children go from the bottom (newest) up: a message that came into view has no old place — it rides with the
+        // one below it
+        for (int i = 0; i < list.getChildCount(); i++) {
+          View view = list.getChildAt(i);
+          TGMessage shown = view instanceof MessageProvider ? ((MessageProvider) view).getMessage() : null;
+          Integer old = shown != null ? places.get(shown) : null;
+          int shift = old != null ? old - view.getTop() : lastShift;
+          if (old != null) lastShift = shift;
+          if (shift == 0 || Math.abs(shift) > list.getHeight()) continue;
+          view.animate().cancel();
+          view.setTranslationY(shift);
+          view.animate().translationY(0f).setDuration(TGX101_MOVE_DURATION).setInterpolator(TGX101_MOVE_CURVE).start();
+          moved++;
+        }
+        if (moved > 0) org.thunderdog.challegram.Tgx101Diag.mark("messages left: " + moved + " glide to their new places");
+        return true;
+      }
+    });
   }
 
   public boolean isSecretChat () {
@@ -2929,6 +3007,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     }
 
     tgx101RememberFailedLeaving(messageIds);
+    final java.util.IdentityHashMap<TGMessage, Integer> tgx101Places = tgx101TakePlaces();
 
     int tgx101RemovedRows = 0;
     int index = 0;
@@ -2985,6 +3064,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     }
 
     controller.tgx101LaunchDust(); // TGx101: the messages photographed above turn to dust together
+    if (tgx101RemovedRows > 0) tgx101GlideFromPlaces(tgx101Places);
 
     if (unselectedSomeMessages) {
       if (selectedCount == 0) {
