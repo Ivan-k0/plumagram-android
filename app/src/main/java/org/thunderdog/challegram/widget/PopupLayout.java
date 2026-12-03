@@ -592,6 +592,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     if (from != null && !tgx101HandoffClaimed && !from.isDismissed) {
       tgx101HandoffClaimed = true;
       tgx101From = from;
+      tgx101SetKeepsDim(); // (user 2026-12-03 20:45 video «экран не должен тухнуть в окнах подтверждения, если перед этим экран был затемнён»)
       if (backgroundView != null && from.tgx101Background instanceof org.thunderdog.challegram.ui.Tgx101MessageMenu.BlurDrawable) {
         backgroundView.tgx101Blur = ((org.thunderdog.challegram.ui.Tgx101MessageMenu.BlurDrawable) from.tgx101Background).copy(); // the very same picture
       }
@@ -622,6 +623,10 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     if (from != null && !tgx101HandoffClaimed && !from.isDismissed) {
       tgx101HandoffClaimed = true;
       tgx101From = from;
+      // (user 2026-12-03 20:45 video «экран не должен тухнуть в окнах подтверждения, если перед этим экран был затемнён»):
+      // the card («Delete 1 message?», pin…) had no dim of its own — the menu's melted into nothing as it came; a window that
+      // takes the menu's dim over keeps it (the same 40 % / 27 %) till it goes
+      tgx101SetKeepsDim();
       if (backgroundView != null && from.tgx101Background instanceof org.thunderdog.challegram.ui.Tgx101MessageMenu.BlurDrawable) {
         backgroundView.tgx101Blur = ((org.thunderdog.challegram.ui.Tgx101MessageMenu.BlurDrawable) from.tgx101Background).copy();
       }
