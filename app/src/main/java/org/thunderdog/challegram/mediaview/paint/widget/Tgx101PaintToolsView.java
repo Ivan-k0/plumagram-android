@@ -174,19 +174,20 @@ public class Tgx101PaintToolsView extends View {
     path.moveTo(cx - w, cy + s);
     path.cubicTo(cx - w / 2f, cy - s * 1.6f, cx + w / 3f, cy + s * 1.6f, cx + w, cy - s);
     switch (tool) {
+      // (user 2026-12-04 «кнопки в редакторе делай ярче»): thicker strokes, the marker and the mosaic no longer greyed
       case TOOL_PEN:
-        paint.setStrokeWidth(Screen.dp(2.4f));
+        paint.setStrokeWidth(Screen.dp(3f));
         c.drawPath(path, paint);
         break;
       case TOOL_MARKER:
         paint.setStrokeWidth(Screen.dp(6f));
         paint.setStrokeCap(Paint.Cap.SQUARE);
-        paint.setColor(me.vkryl.core.ColorUtils.alphaColor(.5f, sample));
+        paint.setColor(me.vkryl.core.ColorUtils.alphaColor(.85f, sample));
         c.drawPath(path, paint);
         break;
       case TOOL_PENCIL:
-        paint.setStrokeWidth(Screen.dp(1.6f));
-        paint.setPathEffect(new DashPathEffect(new float[] {Screen.dp(1.6f), Screen.dp(1f)}, 0));
+        paint.setStrokeWidth(Screen.dp(2.2f));
+        paint.setPathEffect(new DashPathEffect(new float[] {Screen.dp(2f), Screen.dp(1.2f)}, 0));
         c.drawPath(path, paint);
         break;
       case TOOL_NEON:
@@ -195,18 +196,18 @@ public class Tgx101PaintToolsView extends View {
         paint.setColor(tool == selected ? sample : 0xffff2d95);
         c.drawPath(path, paint);
         paint.setMaskFilter(null);
-        paint.setStrokeWidth(Screen.dp(1.5f));
+        paint.setStrokeWidth(Screen.dp(2f));
         paint.setColor(0xffffffff);
         c.drawPath(path, paint);
         break;
       case TOOL_FREE_ARROW:
-        paint.setStrokeWidth(Screen.dp(2.2f));
+        paint.setStrokeWidth(Screen.dp(2.8f));
         c.drawPath(path, paint);
         c.drawLine(cx + w, cy - s, cx + w - Screen.dp(6f), cy - s - Screen.dp(1f), paint);
         c.drawLine(cx + w, cy - s, cx + w - Screen.dp(2f), cy - s + Screen.dp(5.5f), paint);
         break;
       case TOOL_SHAPE: {
-        paint.setStrokeWidth(Screen.dp(2f));
+        paint.setStrokeWidth(Screen.dp(2.6f));
         float r = Screen.dp(8f);
         switch (shapeMode) {
           case PaintMode.ELLIPSE:
@@ -225,14 +226,14 @@ public class Tgx101PaintToolsView extends View {
             break;
         }
         // the small corner mark: hold for more shapes
-        fill.setColor(0x99ffffff);
+        fill.setColor(0xddffffff);
         c.drawCircle(cx + r * 1.9f, cy + r * 1.1f, Screen.dp(1.6f), fill);
         break;
       }
       case TOOL_MOSAIC: {
         // a small grid of squares in shades
-        float q = Screen.dp(4.5f);
-        int[] shades = {0xffffffff, 0x99ffffff, 0xccffffff, 0x66ffffff, 0xddffffff, 0x88ffffff, 0xbbffffff, 0x55ffffff, 0xeeffffff};
+        float q = Screen.dp(5f);
+        int[] shades = {0xffffffff, 0xc4ffffff, 0xe6ffffff, 0xa8ffffff, 0xf2ffffff, 0xb8ffffff, 0xdcffffff, 0x9cffffff, 0xffffffff};
         for (int yy = 0; yy < 3; yy++) {
           for (int xx = 0; xx < 3; xx++) {
             fill.setColor(shades[yy * 3 + xx]);
@@ -242,7 +243,7 @@ public class Tgx101PaintToolsView extends View {
         break;
       }
       case TOOL_ERASER: {
-        paint.setStrokeWidth(Screen.dp(1.8f));
+        paint.setStrokeWidth(Screen.dp(2.4f));
         paint.setColor(0xffffffff);
         c.save();
         c.rotate(-35f, cx, cy);
