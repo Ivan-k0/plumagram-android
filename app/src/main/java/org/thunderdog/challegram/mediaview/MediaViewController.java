@@ -1796,7 +1796,22 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   /** Under the caption: the chapter's title and, with the iPhone-style bottom, the buttons */
   private int tgx101CaptionPadBottom () {
     // П2 (user 2026-11-29): the text comes down between the buttons — only a sliver under it
-    return tgx101ChapterGap() + (tgx101Bar != null ? Screen.dp(TGX101_WRAP_UNDER) + tgx101CaptionStripRoom() : 0);
+    // (user 2026-12-03 14:39 recording, «делай»: the last line stood on the buttons' row and over the player): the text ends
+    // over the buttons' row — the strip of thumbs stands in that row too
+    return tgx101ChapterGap() + (tgx101Bar != null ? tgx101CaptionFloor() : 0);
+  }
+
+  /** how high over the bottom block's bottom the caption's text ends: over the round buttons and the strip in their row */
+  private int tgx101CaptionFloor () {
+    return Tgx101ViewerBar.topReach() + Screen.dp(6f);
+  }
+
+  /** a video's player stands this much higher with no strip under it: its capsule's middle on the buttons' middle (it stood
+   *  20 dp under them, user 2026-12-03 «когда миниатюр нет, то плеер слишком низко») */
+  private float tgx101PlayerRaise () {
+    if (tgx101Bar == null) return 0f;
+    float strip = thumbsRecyclerView != null ? MathUtils.clamp(thumbsFactor) : 0f;
+    return Math.max(0, Tgx101ViewerBar.buttonsMiddle() - Screen.dp(28f)) * (1f - strip);
   }
 
   /** Space under the caption for the current chapter's title above the bar (they overlapped, user 2026-10-03) */
@@ -1838,7 +1853,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (inner != null && inner.getPaddingBottom() != 0) inner.setPadding(0, 0, 0, 0);
     // П4, folded and open alike (user 2026-11-29 «давай всё-таки выезд текста как П4 весь — чтобы текст был отцентрован и
     // выезжал равномерно без расхождений»): a centred column between «share» and «⋮»; opening only lets more of it show
-    text.tgx101SetColumn(Tgx101ViewerBar.sideReach() + Screen.dp(8f) - captionView.getPaddingLeft());
+    // (user 2026-12-03 «делай»): the text stands over the buttons, the full width, still centred
+    text.tgx101SetColumn(0);
   }
 
   private long tgx101CaptionReadAt;
@@ -1917,7 +1933,6 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         boolean isVisible = item.getCaption() != null;
         if (isVisible) {
           tgx101SetCaptionWithChapters(item);
-          if (tgx101Bar != null && contentView != null) contentView.postDelayed(this::tgx101DumpBottom, 400);
           if (!animated && !this.isCaptionVisible) {
             this.isCaptionVisible = true;
             this.captionFactor = 1f;
@@ -2309,9 +2324,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     tgx101UnifiedShade = new Tgx101UnifiedShade(context, this);
     contentView.addView(tgx101UnifiedShade, indexAfterMediaView(), FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     captionScroll.setVerticalScrollBarEnabled(false); // (user 2026-11-29 «полоса прокрутки в тексте превью не нужна»)
-    captionScroll.setPadding(0, Screen.dp(TGX101_SHADE_SOFT), 0, Screen.dp(TGX101_WRAP_UNDER));
+    captionScroll.setPadding(0, Screen.dp(TGX101_SHADE_SOFT), 0, tgx101CaptionFloor());
     if (captionScroll instanceof ViewGroup) ((ViewGroup) captionScroll).setClipToPadding(false);
-    if (captionScroll instanceof MaxHeightScrollView) ((MaxHeightScrollView) captionScroll).setMaxHeight(Text.getLineHeight(TGMessage.getTextStyleProvider(), true) * 10 + Screen.dp(14f) + Screen.dp(TGX101_SHADE_SOFT) + Screen.dp(TGX101_WRAP_UNDER));
+    if (captionScroll instanceof MaxHeightScrollView) ((MaxHeightScrollView) captionScroll).setMaxHeight(Text.getLineHeight(TGMessage.getTextStyleProvider(), true) * 10 + Screen.dp(14f) + Screen.dp(TGX101_SHADE_SOFT) + tgx101CaptionFloor());
     tgx101Bar = new Tgx101ViewerBar(context, new Tgx101ViewerBar.Callback() {
       @Override
       public void onBarAction (int action) {
@@ -2415,7 +2430,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   /** how far the caption goes up over the bar (none over a video, which has its own controls there) */
   private float tgx101BarLift () {
     // the caption's bottom padding holds it over the bar; over a video (its own controls there) the padding is taken back
-    return tgx101Bar != null ? -Screen.dp(TGX101_WRAP_UNDER) * videoFactor : 0f;
+    return tgx101Bar != null ? -(tgx101CaptionFloor() - tgx101PlayerRaise()) * videoFactor : 0f;
   }
 
   private void tgx101UpdateScrimHeight () {
@@ -4727,10 +4742,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       if (!needVideoMargin) {
         float y = (float) -Screen.dp(56f) * videoFactor + thumbOffset - tgx101BarLift();
         captionWrapView.setTranslationY(y);
+      } else if (tgx101Bar != null) {
+        // the player's raise follows the strip coming and going — the caption over it with it
+        captionWrapView.setTranslationY(thumbsFactor * Screen.dp(THUMBS_PADDING) - tgx101BarLift());
       }
     }
     if (videoSliderView != null) {
-      videoSliderView.setTranslationY((float) Screen.dp(56f) * (1f - videoFactor) + thumbOffset);
+      videoSliderView.setTranslationY((float) Screen.dp(56f) * (1f - videoFactor) + thumbOffset - tgx101PlayerRaise());
     }
   }
 
@@ -5599,6 +5617,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       if (settings.tgx101PlayerGesture(g)) gesturesOn++;
     }
     String off = Lang.getString(R.string.Tgx101Off);
+    // (user 2026-12-03 «делай»): a video's bottom row is the player — «share» from its buttons comes here
+    if (tgx101Bar != null && tgx101BarCanDo(Tgx101ViewerBar.ACTION_SHARE)) {
+      tgx101SettingsRow(rows, R.drawable.tgx101_share_links_24, Lang.getString(R.string.Share), "", -1, () -> {
+        tgx101CloseSettings();
+        tgx101OnBarAction(Tgx101ViewerBar.ACTION_SHARE);
+      });
+    }
     tgx101SettingsRow(rows, R.drawable.baseline_fast_forward_24, Lang.getString(R.string.Tgx101PlayerSpeed), speedText, -1, () -> tgx101OpenSettingsPage(PAGE_SPEED));
     // (user 2026-11-27 22:16 «слишком большая простыня»): the rest in four pages of their own
     tgx101SettingsRow(rows, R.drawable.baseline_repeat_24, Lang.getString(R.string.Tgx101PlayerPagePlayback), "", -1, () -> tgx101OpenSettingsPage(PAGE_PLAYBACK));
