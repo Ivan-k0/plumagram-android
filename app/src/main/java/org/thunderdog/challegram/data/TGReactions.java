@@ -285,11 +285,34 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     return senders != null && senders.length > maxCount ? Arrays.copyOfRange(senders, 0, maxCount) : senders;
   }
 
-  private TdApi.MessageSender[] getRecentSenderIds (TdApi.MessageReaction reaction, int mode) {
-    if (reaction.recentSenderIds == null || reaction.recentSenderIds.length == 0)
-      return reaction.recentSenderIds;
+  private TdApi.MessageSender[] getRecentSenderIds (TdApi.MessageReaction source, int mode) {
     if (mode == Settings.REACTION_AVATARS_MODE_NEVER)
       return null;
+    // TGx101 (user 2026-12-03 12:54 «в реакции не видна аватарка»): a reaction put again after taking it off came back
+    // from the server without its recent senders — your own avatar went from the chip. As the official app, a chosen
+    // reaction with few people on it always shows you
+    if (source.isChosen && source.totalCount <= 3) {
+      TdApi.MessageSender self = source.usedSenderId != null ? source.usedSenderId : (tdlib.myUserId() != 0 ? new TdApi.MessageSenderUser(tdlib.myUserId()) : null);
+      boolean hasSelf = false;
+      if (source.recentSenderIds != null) {
+        for (TdApi.MessageSender sender : source.recentSenderIds) {
+          if (tdlib.isSelfSender(sender) || Td.equalsTo(sender, self)) {
+            hasSelf = true;
+            break;
+          }
+        }
+      }
+      if (!hasSelf && self != null) {
+        int count = source.recentSenderIds != null ? source.recentSenderIds.length : 0;
+        TdApi.MessageSender[] withSelf = new TdApi.MessageSender[count + 1];
+        withSelf[0] = self;
+        if (count > 0) System.arraycopy(source.recentSenderIds, 0, withSelf, 1, count);
+        source = new TdApi.MessageReaction(source.type, source.totalCount, source.isChosen, source.usedSenderId, withSelf);
+      }
+    }
+    final TdApi.MessageReaction reaction = source;
+    if (reaction.recentSenderIds == null || reaction.recentSenderIds.length == 0)
+      return reaction.recentSenderIds;
 
     // Filter out current user/reaction.usedSenderId, unless reaction.isChosen == true
     List<TdApi.MessageSender> sendersPreFiltered = ArrayUtils.filter(ArrayUtils.asList(reaction.recentSenderIds),

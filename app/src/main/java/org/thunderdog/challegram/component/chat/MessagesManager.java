@@ -3902,22 +3902,42 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
    * and all, is in view. The row comes with the server's answer, so it's looked at a few times over the next second
    */
   public void tgx101RevealNewest (long messageId) {
+    // (user 2026-12-03 12:54 video «пузырь поднимается с рывками»): the row grew the bubble down under the field for
+    // 120 ms, then a glide caught up — two moves with a stop between. Now, as the official app's list pinned to its end:
+    // every frame while the row grows the newest message's bottom is held where it was (it grows upward), and whatever
+    // of it was already under the field comes out on one 250 ms curve
     final RecyclerView list = controller.getMessagesView();
-    if (list == null) return;
-    for (long delay : new long[] {120, 350, 700}) {
-      list.postDelayed(() -> {
-        if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || tgx101IsGlidingToEnd()) return; // a finger or a glide of its own
-        int i = adapter.indexOfMessageContainer(messageId);
-        if (i != 0) return;
-        View view = manager.findViewByPosition(0);
-        if (view == null) return;
-        int hidden = view.getBottom() - (list.getHeight() - list.getPaddingBottom());
-        if (hidden > Screen.dp(2f) && list.canScrollVertically(1)) {
-          org.thunderdog.challegram.Tgx101Diag.mark("reaction on the newest message: " + hidden + " px under the field — brought into view");
-          if (!tgx101IsGlidingToEnd()) tgx101GlideToEnd(hidden, TGX101_GLIDE, 250, 0, null);
+    if (list == null || adapter.indexOfMessageContainer(messageId) != 0) return;
+    View view0 = manager.findViewByPosition(0);
+    final int startHidden = view0 != null ? Math.max(0, tgx101HiddenBelowEnd(list)) : 0;
+    final long start = android.os.SystemClock.uptimeMillis();
+    final android.view.ViewTreeObserver observer = list.getViewTreeObserver();
+    final boolean[] logged = {false};
+    observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+      @Override
+      public boolean onPreDraw () {
+        long elapsed = android.os.SystemClock.uptimeMillis() - start;
+        boolean done = elapsed > 900 || list.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING || adapter.indexOfMessageContainer(messageId) != 0;
+        if (done) {
+          if (list.getViewTreeObserver().isAlive()) list.getViewTreeObserver().removeOnPreDrawListener(this);
+          return true;
         }
-      }, delay);
-    }
+        if (tgx101IsGlidingToEnd() || list.getScrollState() == RecyclerView.SCROLL_STATE_SETTLING) return true;
+        int hidden = tgx101HiddenBelowEnd(list);
+        if (hidden == Integer.MIN_VALUE) return true;
+        float t = Math.min(1f, elapsed / 250f);
+        int allowed = Math.round(startHidden * (1f - TGX101_GLIDE.getInterpolation(t)));
+        if (hidden > allowed) {
+          if (!logged[0]) {
+            logged[0] = true;
+            org.thunderdog.challegram.Tgx101Diag.mark("reaction on the newest message: held at the end (" + startHidden + " px under the field before)");
+          }
+          list.scrollBy(0, hidden - allowed); // a scroll by dy raises the messages by dy
+        }
+        return true;
+      }
+    });
+    list.invalidate();
   }
 
   public boolean tgx101HasMessage (MessageId messageId) {
