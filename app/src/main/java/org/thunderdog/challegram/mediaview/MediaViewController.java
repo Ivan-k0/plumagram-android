@@ -9707,7 +9707,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           TextView clearAll = new TextView(context());
           clearAll.setText(Lang.getString(R.string.Tgx101PaintClearAll));
           clearAll.setTextColor(0xffffffff);
-          clearAll.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+          clearAll.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16f);
+          clearAll.setTypeface(Fonts.getRobotoMedium()); // (user 2026-12-04 «кнопки смотри вверху»): the thin text read dim
           clearAll.setGravity(Gravity.CENTER);
           clearAll.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
           Views.setClickable(clearAll);
@@ -10573,7 +10574,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void setCanUndo (boolean canUndo) {
     if (this.canUndo != canUndo) {
       this.canUndo = canUndo;
-      undoButton.setAlpha(canUndo ? 1f : .6f); // (user 2026-11-30 «тусклые») nothing to undo: paler, not lost
+      undoButton.setAlpha(canUndo ? 1f : .85f); // (user 2026-11-30, 2026-12-04 «кнопки смотри вверху») nothing to undo: hardly paler — it read as grey at 60 %
       undoButton.setEnabled(canUndo);
     }
   }
