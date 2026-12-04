@@ -1358,6 +1358,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       shelfPeek.invalidate();
     }
     if (shelfPeek.getVisibility() != View.VISIBLE) shelfPeek.setVisibility(View.VISIBLE);
+    if (shelfPeek.getAlpha() != 1f) {
+      shelfPeek.animate().cancel();
+      shelfPeek.setAlpha(1f);
+    }
     float w = list.getWidth();
     shelfPeek.setTranslationX(listTx + (listTx < 0 ? w : -w));
   }
@@ -1404,8 +1408,16 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         list.setLayerType(View.LAYER_TYPE_NONE, null);
         invalidateShelfDots();
         flashShelfDots(); // 2 s from where it stopped
-        // two frames for the feed to lay out where it was left, then the picture goes
-        list.postOnAnimation(() -> list.postOnAnimation(() -> showPeek(Integer.MIN_VALUE, 0f)));
+        // (user 2026-12-05 video «видео мигает обложкой вначале»): the picture — its videos on the frame they were left on —
+        // stays over the live feed while the videos decode on from there and the pictures load past their blurred
+        // previews, then fades away
+        list.postDelayed(() -> {
+          if (shelfPeek == null || peekAt != at || list.getTranslationX() != 0f) return;
+          shelfPeek.animate().alpha(0f).setDuration(150L).withEndAction(() -> {
+            showPeek(Integer.MIN_VALUE, 0f);
+            shelfPeek.setAlpha(1f);
+          }).start();
+        }, 180L);
       }
     });
     stripAnimator.start();
@@ -1736,7 +1748,8 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       }
       pos = Math.max(0f, Math.min(n - 1, pos));
       getLocationOnScreen(loc);
-      float y = HeaderView.getTopOffset() + Size.getHeaderPortraitSize() - headerHide - loc[1] + Screen.dp(5f);
+      // (user 2026-12-05 «всегда на уровне, как если бы шапка была опущена»): under the header's place, slid away or not
+      float y = HeaderView.getTopOffset() + Size.getHeaderPortraitSize() - loc[1] + Screen.dp(5f);
       float dot = Screen.dp(5f), wide = Screen.dp(16f), gap = Screen.dp(5f);
       float total = (n - 1) * (dot + gap) + wide;
       float x = (getWidth() - total) / 2f;
