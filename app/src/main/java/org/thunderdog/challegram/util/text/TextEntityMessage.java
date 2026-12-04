@@ -207,6 +207,9 @@ public class TextEntityMessage extends TextEntity {
     if (customColorSet != null) {
       return customColorSet;
     }
+    if (isMonospace() && !isFullWidth()) {
+      return null; // TGx101 (user 2026-12-04 «ссылка, на которую можно нажать, не выделяется… видна только при нажатии»): inline code is tapped to copy — it's in the links' colour from the start, not only while pressed
+    }
     if (isMonospace()) {
       if (monospaceColorSet == null || monospaceColorSet.originalColorSet() != defaultColorSet) {
         monospaceColorSet = new TextColorSetOverride(defaultColorSet) {
