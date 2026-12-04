@@ -1000,12 +1000,16 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     // is nearly one colour. Once per picture, then looked at again every 5 s while it's drawn and told only if it changed
     private long tgx101DescribedAt;
     private Object tgx101DescribedReceiver;
+    private boolean tgx101DescribedPlaceholder;
     private static final java.util.Map<String, String> tgx101Looks = new java.util.HashMap<>(); // reaction and kind → last told
 
     private void tgx101Describe (Receiver receiver) {
       long now = android.os.SystemClock.uptimeMillis();
-      if (receiver == tgx101DescribedReceiver && now - tgx101DescribedAt < 5000) return;
+      boolean placeholder = receiver.needPlaceholder();
+      // a picture that just came in is looked at at once — a still one is drawn again only when it loads
+      if (receiver == tgx101DescribedReceiver && placeholder == tgx101DescribedPlaceholder && now - tgx101DescribedAt < 5000) return;
       tgx101DescribedReceiver = receiver;
+      tgx101DescribedPlaceholder = placeholder;
       tgx101DescribedAt = now;
       try {
         String kind, file;
@@ -1051,7 +1055,7 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
           look = seen + " px seen, " + colours.size() + " shades, yellow " + (seen > 0 ? yellow * 100 / seen : 0) + " %";
           if (copied) picture.recycle();
         }
-        String state = kind + " file " + file + (receiver.needPlaceholder() ? " placeholder" : "") + ", " + look;
+        String state = kind + " file " + file + (placeholder ? " placeholder" : "") + ", " + look;
         // told once per reaction and kind for the whole app, then only when it looks different (scrolling doesn't repeat it)
         String told = tgx101Looks.put(reactionObj.key + "/" + kind, state);
         if (state.equals(told) || tgx101Looks.size() > 400) return;
