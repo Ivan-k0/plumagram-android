@@ -4200,6 +4200,17 @@ public class Settings {
   public void setTgx101NavCapsule (boolean v) { pmc.putBoolean(KEY_TGX101_NAV_CAPSULE, v); }
   // TGx101 (4PDA request, user 2026-10-06 «делай вебсокет»): Telegram through WebSocket like the web version
   // TGx101 (4PDA 2026-11-30, user 2026-12-04 «вариант А… сделать отключаемой в меню прокси»): the ping pill in the main header
+  /** TGx101 (user 2026-12-04): the folder icons' pack — «Контур» (Tabler, thin outline) unless «Стандарт» is chosen */
+  public static final int TGX101_FOLDER_ICONS_STANDARD = 0, TGX101_FOLDER_ICONS_OUTLINE = 1;
+  private int tgx101FolderIconPack = -1;
+  public int tgx101FolderIconPack () {
+    if (tgx101FolderIconPack == -1) tgx101FolderIconPack = pmc.getInt("tgx101_folder_icon_pack", TGX101_FOLDER_ICONS_OUTLINE);
+    return tgx101FolderIconPack;
+  }
+  public void setTgx101FolderIconPack (int pack) {
+    tgx101FolderIconPack = pack;
+    pmc.putInt("tgx101_folder_icon_pack", pack);
+  }
   public boolean tgx101ProxyPingMain () { return pmc.getBoolean("tgx101_proxy_ping_main", true); }
   public void setTgx101ProxyPingMain (boolean v) { pmc.putBoolean("tgx101_proxy_ping_main", v); }
   private static final String KEY_TGX101_WS_PROXY = "tgx101_ws_proxy";

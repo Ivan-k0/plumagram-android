@@ -55,6 +55,7 @@ public class ChatFolderIconSelector {
   private final @Nullable String selectedIconName;
 
   private PopupLayout popupLayout;
+  private static final float PACKS_HEIGHT = 52f;
 
   public ChatFolderIconSelector (ViewController<?> owner, @Nullable String selectedIconName, boolean isDefault, Delegate delegate) {
     this.context = owner.context();
@@ -127,9 +128,57 @@ public class ChatFolderIconSelector {
     shadowView.setSimpleTopShadow(true);
     owner.addThemeInvalidateListener(shadowView);
 
+    // TGx101 (user 2026-12-04 «где выбор иконок… плашечку, где мы будем добавлять разные айкон-паки… пузырёк вверху с
+    // названием»): the packs as chips above the icons; a tap redraws the grid and every folder tab at once
+    android.widget.LinearLayout packs = new android.widget.LinearLayout(context);
+    packs.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+    packs.setGravity(Gravity.CENTER_VERTICAL);
+    packs.setPadding(Screen.dp(12f), 0, Screen.dp(12f), 0);
+    ViewSupport.setThemedBackground(packs, ColorId.background);
+    final int[] packIds = {org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_STANDARD, org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_OUTLINE};
+    final String[] packNames = {org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101IconPackStandard), org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101IconPackOutline)};
+    final android.widget.TextView[] chips = new android.widget.TextView[packIds.length];
+    final Runnable paintChips = () -> {
+      int current = org.thunderdog.challegram.unsorted.Settings.instance().tgx101FolderIconPack();
+      for (int i = 0; i < chips.length; i++) {
+        boolean on = packIds[i] == current;
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(Screen.dp(16f));
+        int accent = Theme.getColor(ColorId.iconActive);
+        bg.setColor(on ? me.vkryl.core.ColorUtils.alphaColor(.16f, accent) : Theme.fillingColor());
+        chips[i].setBackground(bg);
+        chips[i].setTextColor(on ? accent : Theme.getColor(ColorId.text));
+      }
+    };
+    for (int i = 0; i < packIds.length; i++) {
+      final int pack = packIds[i];
+      android.widget.TextView chip = new android.widget.TextView(context);
+      chip.setText(packNames[i]);
+      chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+      chip.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+      chip.setGravity(Gravity.CENTER);
+      chip.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
+      chip.setOnClickListener(v -> {
+        if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101FolderIconPack() == pack) return;
+        org.thunderdog.challegram.unsorted.Settings.instance().setTgx101FolderIconPack(pack);
+        for (ListItem item : items) {
+          item.setIconRes(TD.iconByName(item.getStringValue(), 0));
+        }
+        popupAdapter.notifyItemRangeChanged(0, items.size());
+        paintChips.run();
+        owner.tdlib().settings().tgx101NotifyMainChanged();
+      });
+      chips[i] = chip;
+      android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(32f));
+      lp.rightMargin = Screen.dp(8f);
+      packs.addView(chip, lp);
+    }
+    paintChips.run();
+
     FrameLayoutFix popupView = new FrameLayoutFix(context);
     popupView.addView(shadowView, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(7f), Gravity.TOP));
-    popupView.addView(recyclerView, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP, 0, Screen.dp(7f), 0, 0));
+    popupView.addView(packs, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(PACKS_HEIGHT), Gravity.TOP, 0, Screen.dp(7f), 0, 0));
+    popupView.addView(recyclerView, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP, 0, Screen.dp(7f + PACKS_HEIGHT), 0, 0));
     popupView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
     this.popupView = popupView;
   }
@@ -138,7 +187,7 @@ public class ChatFolderIconSelector {
     int itemCount = layoutManager.getItemCount();
     int spanCount = layoutManager.getSpanCount();
     int rowCount = (itemCount + spanCount - 1) / spanCount;
-    int popupHeight = rowCount * (Screen.currentWidth() / spanCount) + Screen.dp(7f);
+    int popupHeight = rowCount * (Screen.currentWidth() / spanCount) + Screen.dp(7f + PACKS_HEIGHT);
 
     popupLayout = new PopupLayout(context) {
       @Override

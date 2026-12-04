@@ -1200,6 +1200,44 @@ public class TdlibSettingsManager implements CleanupStartupDelegate {
     }
   }
 
+  // TGx101 (user 2026-12-04 «папку "Все чаты" тоже нужно дать видоизменять; без премиума дать перемещать, как будто премиум
+  // есть»): «All chats» keeps its icon and — without Premium, where Telegram holds it first — its place on the phone
+  private static final String TGX101_MAIN_FOLDER_ICON = "tgx101_main_folder_icon";
+  private static final String TGX101_MAIN_CHAT_LIST_POSITION = "tgx101_main_chat_list_position";
+
+  public @Nullable String tgx101MainFolderIcon () {
+    return Settings.instance().getString(key(TGX101_MAIN_FOLDER_ICON, tdlib.accountId()), null);
+  }
+
+  public void setTgx101MainFolderIcon (@Nullable String iconName) {
+    if (StringUtils.isEmpty(iconName)) {
+      Settings.instance().remove(key(TGX101_MAIN_FOLDER_ICON, tdlib.accountId()));
+    } else {
+      Settings.instance().putString(key(TGX101_MAIN_FOLDER_ICON, tdlib.accountId()), iconName);
+    }
+    tgx101NotifyMainChanged();
+  }
+
+  /** -1: not set — Telegram's own place */
+  public int tgx101MainChatListPosition () {
+    return Settings.instance().getInt(key(TGX101_MAIN_CHAT_LIST_POSITION, tdlib.accountId()), -1);
+  }
+
+  public void setTgx101MainChatListPosition (int position) {
+    if (tgx101MainChatListPosition() == position) return;
+    Settings.instance().putInt(key(TGX101_MAIN_CHAT_LIST_POSITION, tdlib.accountId()), position);
+    tgx101NotifyMainChanged();
+  }
+
+  public void tgx101NotifyMainChanged () {
+    if (chatListPositionListeners != null) {
+      boolean enabled = isChatListEnabled(ChatPosition.CHAT_LIST_MAIN);
+      for (ChatListPositionListener listener : chatListPositionListeners) {
+        listener.onChatListStateChanged(tdlib, ChatPosition.CHAT_LIST_MAIN, enabled);
+      }
+    }
+  }
+
   public int archiveChatListPosition () {
     if (_archiveChatListPosition == null) {
       _archiveChatListPosition = Settings.instance().getInt(key(ARCHIVE_CHAT_LIST_POSITION, tdlib.accountId()), DEFAULT_ARCHIVE_CHAT_LIST_POSITION);

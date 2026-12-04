@@ -3712,6 +3712,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public int mainChatListPosition () {
+    // TGx101 (user 2026-12-04): without Premium Telegram keeps «All chats» first — its place chosen here is kept on the phone
+    if (!hasPremium()) {
+      int local = settings().tgx101MainChatListPosition();
+      if (local >= 0) return local;
+    }
     synchronized (dataLock) {
       return mainChatListPosition;
     }

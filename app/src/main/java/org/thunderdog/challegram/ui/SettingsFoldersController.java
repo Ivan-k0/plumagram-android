@@ -405,12 +405,17 @@ public class SettingsFoldersController extends RecyclerViewController<Void> impl
       if (isMainChatFolder(item) && !Config.RESTRICT_HIDING_MAIN_LIST) {
         // TGx101 (user 2026-10-13): «All chats» can be hidden from the folder strip — and brought back here
         boolean shown = tdlib.settings().isChatListEnabled(ChatPosition.CHAT_LIST_MAIN);
-        showOptions(Lang.getString(R.string.CategoryMain), new int[] {R.id.btn_hideFolder, R.id.btn_cancel},
-          new String[] {Lang.getString(shown ? R.string.HideAllChats : R.string.Tgx101ShowAllChats), Lang.getString(R.string.Cancel)},
-          null, new int[] {shown ? R.drawable.baseline_eye_off_24 : R.drawable.baseline_visibility_24, R.drawable.baseline_cancel_24}, (optionView, optionId) -> {
+        showOptions(Lang.getString(R.string.CategoryMain), new int[] {R.id.btn_changeFolderIcon, R.id.btn_hideFolder, R.id.btn_cancel},
+          new String[] {Lang.getString(R.string.ChatFolderChangeIcon), Lang.getString(shown ? R.string.HideAllChats : R.string.Tgx101ShowAllChats), Lang.getString(R.string.Cancel)},
+          null, new int[] {R.drawable.baseline_image_24, shown ? R.drawable.baseline_eye_off_24 : R.drawable.baseline_visibility_24, R.drawable.baseline_cancel_24}, (optionView, optionId) -> {
             if (optionId == R.id.btn_hideFolder) {
               tdlib.settings().setChatListEnabled(ChatPosition.CHAT_LIST_MAIN, !shown);
               adapter.notifyItemChanged(adapter.indexOfView(item));
+            } else if (optionId == R.id.btn_changeFolderIcon) {
+              tgx101ChangeMainIcon(this, () -> {
+                item.setIconRes(tgx101MainIcon(tdlib));
+                adapter.notifyItemChanged(adapter.indexOfView(item));
+              });
             }
             return true;
           });
@@ -514,7 +519,7 @@ public class SettingsFoldersController extends RecyclerViewController<Void> impl
     if (viewHolder == null)
       return;
     ListItem listItem = (ListItem) viewHolder.itemView.getTag();
-    if (isMainChatFolder(listItem) && !tdlib.hasPremium()) {
+    if (false && isMainChatFolder(listItem) && !tdlib.hasPremium()) { // TGx101: moved without Premium too, kept on the phone
       UI.forceVibrateError(viewHolder.itemView);
       CharSequence markdown = Lang.getString(R.string.PremiumRequiredMoveFolder, Lang.getString(R.string.CategoryMain));
       context()
@@ -627,9 +632,11 @@ public class SettingsFoldersController extends RecyclerViewController<Void> impl
     if (archiveChatListPosition > chatFoldersIds.size()) {
       archiveChatListPosition = Integer.MAX_VALUE;
     }
-    if (mainChatListPosition > 0 && !tdlib.hasPremium()) {
-      updateChatFolders();
-      return;
+    if (!tdlib.hasPremium() && mainChatListPosition != -1) {
+      // TGx101 (user 2026-12-04 «без премиума дать перемещать, как будто бы премиум у него есть»): Telegram keeps «All chats»
+      // first without Premium — its place is kept on the phone and Telegram gets only the folders' own order
+      tdlib.settings().setTgx101MainChatListPosition(mainChatListPosition);
+      mainChatListPosition = 0;
     }
     if (archiveChatListPosition != -1) {
       tdlib.settings().setArchiveChatListPosition(archiveChatListPosition);
@@ -670,7 +677,7 @@ public class SettingsFoldersController extends RecyclerViewController<Void> impl
   }
 
   private boolean canMoveChatFolder (ListItem item) {
-    return isChatFolder(item) && (tdlib.hasPremium() || !isMainChatFolder(item));
+    return isChatFolder(item); // TGx101: «All chats» moves without Premium too
   }
 
   private int indexOfFirstChatFolder () {
@@ -743,12 +750,26 @@ public class SettingsFoldersController extends RecyclerViewController<Void> impl
     return itemList;
   }
 
+  static @androidx.annotation.DrawableRes int tgx101MainIcon (org.thunderdog.challegram.telegram.Tdlib tdlib) {
+    String name = tdlib.settings().tgx101MainFolderIcon();
+    return name != null ? TD.findFolderIcon(new TdApi.ChatFolderIcon(name), R.drawable.baseline_forum_24) : R.drawable.baseline_forum_24;
+  }
+
+  /** TGx101 (user 2026-12-04): the icon picker of the folders for «All chats»; the choice stays on the phone */
+  static void tgx101ChangeMainIcon (org.thunderdog.challegram.navigation.ViewController<?> c, @androidx.annotation.Nullable Runnable after) {
+    String name = c.tdlib().settings().tgx101MainFolderIcon();
+    ChatFolderIconSelector.show(c, new TdApi.ChatFolderIcon(name != null ? name : "All"), name == null, selectedIcon -> {
+      c.tdlib().settings().setTgx101MainFolderIcon(selectedIcon != null ? selectedIcon.name : null);
+      if (after != null) after.run();
+    });
+  }
+
   private ListItem mainChatFolderItem () {
     ListItem item = new ListItem(ListItem.TYPE_CUSTOM - TYPE_CHAT_FOLDER, R.id.chatFolder);
     item.setString(R.string.CategoryMain);
     item.setLongId(MAIN_CHAT_FOLDER_ID);
-    item.setIconRes(R.drawable.baseline_forum_24);
-    item.setDrawModifier(tdlib.hasPremium() ? null : premiumLockModifier);
+    item.setIconRes(tgx101MainIcon(tdlib)); // TGx101: the icon chosen for it
+    item.setDrawModifier(null); // TGx101: no Premium lock — it moves anyway
     return item;
   }
 
@@ -756,7 +777,7 @@ public class SettingsFoldersController extends RecyclerViewController<Void> impl
     ListItem item = new ListItem(ListItem.TYPE_CUSTOM - TYPE_CHAT_FOLDER, R.id.chatFolder);
     item.setString(R.string.CategoryArchive);
     item.setLongId(ARCHIVE_CHAT_FOLDER_ID);
-    item.setIconRes(R.drawable.baseline_archive_24);
+    item.setIconRes(TD.tgx101Pack(R.drawable.baseline_archive_24));
     item.setStringValue(Lang.getString(R.string.LocalFolder));
     return item;
   }

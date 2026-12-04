@@ -6397,8 +6397,50 @@ public class TD {
     if (icon != null && !StringUtils.isEmpty(icon.name)) {
       return iconByName(icon.name, defaultIcon);
     } else {
-      return defaultIcon;
+      return tgx101Pack(defaultIcon);
     }
+  }
+
+  /**
+   * TGx101 (user 2026-12-04 «нарисовать новые значки для папок… без заливки», «tabler ок. тонкий контур», «плашечка, где
+   * мы будем добавлять разные айкон-паки»): the folder icons of the chosen pack. «Контур» — Tabler Icons (MIT), thin
+   * outline; «Стандарт» — the app's own
+   */
+  public static @DrawableRes int tgx101Pack (@DrawableRes int res) {
+    if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101FolderIconPack() != org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_OUTLINE)
+      return res;
+    if (res == R.drawable.baseline_forum_24) return R.drawable.tgx101_tabler_messages_24;
+    if (res == R.drawable.baseline_mark_chat_unread_24) return R.drawable.tgx101_tabler_message_dots_24;
+    if (res == R.drawable.baseline_notifications_24) return R.drawable.tgx101_tabler_bell_24;
+    if (res == R.drawable.deproko_baseline_bots_24) return R.drawable.tgx101_tabler_robot_24;
+    if (res == R.drawable.baseline_bullhorn_24) return R.drawable.tgx101_tabler_speakerphone_24;
+    if (res == R.drawable.baseline_group_24) return R.drawable.tgx101_tabler_users_24;
+    if (res == R.drawable.baseline_person_24) return R.drawable.tgx101_tabler_user_24;
+    if (res == R.drawable.baseline_folder_24) return R.drawable.tgx101_tabler_folder_24;
+    if (res == R.drawable.baseline_assignment_24) return R.drawable.tgx101_tabler_clipboard_list_24;
+    if (res == R.drawable.templarian_baseline_cat_24) return R.drawable.tgx101_tabler_cat_24;
+    if (res == R.drawable.baseline_crown_24) return R.drawable.tgx101_tabler_crown_24;
+    if (res == R.drawable.baseline_star_24) return R.drawable.tgx101_tabler_star_24;
+    if (res == R.drawable.baseline_local_florist_24) return R.drawable.tgx101_tabler_flower_24;
+    if (res == R.drawable.baseline_sports_esports_24) return R.drawable.tgx101_tabler_device_gamepad_2_24;
+    if (res == R.drawable.baseline_home_24) return R.drawable.tgx101_tabler_home_24;
+    if (res == R.drawable.baseline_favorite_24) return R.drawable.tgx101_tabler_heart_24;
+    if (res == R.drawable.deproko_baseline_masks_24) return R.drawable.tgx101_tabler_masks_theater_24;
+    if (res == R.drawable.baseline_party_popper_24) return R.drawable.tgx101_tabler_confetti_24;
+    if (res == R.drawable.baseline_sports_soccer_24) return R.drawable.tgx101_tabler_ball_football_24;
+    if (res == R.drawable.baseline_school_24) return R.drawable.tgx101_tabler_school_24;
+    if (res == R.drawable.baseline_finance_24) return R.drawable.tgx101_tabler_chart_line_24;
+    if (res == R.drawable.baseline_airplane_24) return R.drawable.tgx101_tabler_plane_24;
+    if (res == R.drawable.baseline_work_24) return R.drawable.tgx101_tabler_briefcase_24;
+    if (res == R.drawable.baseline_telegram_24) return R.drawable.tgx101_tabler_send_24;
+    if (res == R.drawable.baseline_book_24) return R.drawable.tgx101_tabler_book_24;
+    if (res == R.drawable.deproko_baseline_lamp_filled_24) return R.drawable.tgx101_tabler_bulb_24;
+    if (res == R.drawable.baseline_thumb_up_24) return R.drawable.tgx101_tabler_thumb_up_24;
+    if (res == R.drawable.baseline_currency_bitcoin_24) return R.drawable.tgx101_tabler_currency_bitcoin_24;
+    if (res == R.drawable.baseline_music_note_24) return R.drawable.tgx101_tabler_music_24;
+    if (res == R.drawable.baseline_palette_24) return R.drawable.tgx101_tabler_palette_24;
+    if (res == R.drawable.baseline_archive_24) return R.drawable.tgx101_tabler_archive_24;
+    return res;
   }
 
   public static @Nullable String getIconName (@Nullable TdApi.ChatFolderInfo info) {
@@ -6410,6 +6452,10 @@ public class TD {
   }
 
   public static @DrawableRes int iconByName (String iconName, @DrawableRes int defaultIcon) {
+    return tgx101Pack(iconByNameStandard(iconName, defaultIcon));
+  }
+
+  private static @DrawableRes int iconByNameStandard (String iconName, @DrawableRes int defaultIcon) {
     if (StringUtils.isEmpty(iconName))
       return defaultIcon;
     switch (iconName) {

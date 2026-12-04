@@ -4133,6 +4133,9 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         options.item(new OptionItem(R.id.btn_shareFolder, Lang.getString(R.string.ShareFolder), OptionColor.NORMAL, R.drawable.baseline_share_arrow_24));
       }
     }
+    if (isMain && hasIcon(tdlib.settings().chatFolderStyle())) {
+      options.item(new OptionItem(R.id.btn_changeFolderIcon, Lang.getString(R.string.ChatFolderChangeIcon), OptionColor.NORMAL, R.drawable.baseline_image_24)); // TGx101
+    }
     if (isMain) {
       if (!Config.RESTRICT_HIDING_MAIN_LIST) {
         options.item(new OptionItem(R.id.btn_hideFolder, Lang.getString(R.string.HideAllChats), OptionColor.NORMAL, R.drawable.baseline_eye_off_24));
@@ -4184,6 +4187,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
             navigateTo(controller);
           }
         }));
+      } else if (id == R.id.btn_changeFolderIcon && isMain) {
+        SettingsFoldersController.tgx101ChangeMainIcon(this, null); // TGx101: «All chats» — kept on the phone
       } else if (id == R.id.btn_changeFolderIcon) {
         tdlib.send(new TdApi.GetChatFolder(chatFolderId), (chatFolder, error) -> runOnUiThreadOptional(() -> {
           if (error != null) {
@@ -4663,13 +4668,13 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
 
   private ViewPagerTopView.Item buildMainSectionItem (int pagerItemPosition, @ChatFolderStyle int chatFolderStyle) {
     CharSequence sectionName = getMenuSectionName(MAIN_PAGER_ITEM_ID, pagerItemPosition, /* hasFolders */ true, chatFolderStyle, /* upperCase */ false);
-    int iconResource = menuNeedArchive ? R.drawable.baseline_archive_24 : R.drawable.baseline_forum_24;
+    int iconResource = menuNeedArchive ? TD.tgx101Pack(R.drawable.baseline_archive_24) : SettingsFoldersController.tgx101MainIcon(tdlib); // TGx101: its chosen icon
     return buildSectionItem(MAIN_PAGER_ITEM_ID, pagerItemPosition, ChatPosition.CHAT_LIST_MAIN, sectionName, iconResource, chatFolderStyle);
   }
 
   private ViewPagerTopView.Item buildArchiveSectionItem (int pagerItemPosition, @ChatFolderStyle int chatFolderStyle) {
     CharSequence sectionName = getMenuSectionName(ARCHIVE_PAGER_ITEM_ID, pagerItemPosition, /* hasFolders */ true, chatFolderStyle, /* upperCase */ false);
-    int iconResource = R.drawable.baseline_archive_24;
+    int iconResource = TD.tgx101Pack(R.drawable.baseline_archive_24);
     return buildSectionItem(ARCHIVE_PAGER_ITEM_ID, pagerItemPosition, ChatPosition.CHAT_LIST_ARCHIVE, sectionName, iconResource, chatFolderStyle);
   }
 
