@@ -469,7 +469,8 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       Tgx101Gazeta.Post post = Tgx101Gazeta.newPost(message);
       posts.add(post);
       adapter.notifyItemInserted(posts.size() - 1);
-      if (posts.size() > 1) adapter.notifyItemChanged(posts.size() - 2); // a channel's run: one header
+      // a channel's run: one header; its thread comes once it's three posts long
+      for (int i = posts.size() - 2; i >= 0 && i >= posts.size() - 4; i--) adapter.notifyItemChanged(i);
     }
     empty.setVisibility(View.GONE);
     if (atEnd && list != null) list.post(() -> list.smoothScrollToPosition(posts.size() - 1));
@@ -670,9 +671,12 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           // (user 2026-10-28 09:50 «вернулся — туда, где остался»): the place it was left first; the first unread a
           // tap on the arrow in the header away
           int at = placeIndex();
+          int offset = Screen.dp(4f) + Size.getHeaderPortraitSize() + shelvesHeight();
+          long[] kept = org.thunderdog.challegram.unsorted.Settings.instance().pmc().getLongArray(placeKey());
+          if (at != -1 && kept != null && kept.length == 3) offset = (int) kept[2]; // where it was stopped, to the pixel
           if (at == -1) at = firstUnread;
           if (at == -1) at = posts.size() - 1;
-          manager.scrollToPositionWithOffset(at, Screen.dp(4f) + Size.getHeaderPortraitSize() + shelvesHeight());
+          manager.scrollToPositionWithOffset(at, offset);
         }
         list.post(() -> {
           markVisibleRead();
@@ -1119,7 +1123,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   /** a collection was made or changed on its own screen: the title anew, the feed gathered again if it's the one open */
   void shelfChanged (boolean reload) {
     buildShelves();
-    if (reload) needShelfReload = true;
+    if (reload) {
+      needShelfReload = true;
+      shelfStates.clear(); // a collection's channels changed: its kept feed is not it any more
+    }
   }
 
   // ---- (user 2026-12-04 «переход между подборками можно осуществлять по свайпам в газете», the reference does so): a
@@ -1241,13 +1248,73 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     return super.canSlideBackFrom(navigationController, x, y);
   }
 
-  /** another shelf: its own feed, gathered anew, opened where it was left */
+  /** a collection's feed as it was left: its posts and the place to the pixel (user 2026-12-05 video: back in «Все» the
+   * feed was gathered anew — it came in empty, its posts fell in from the top, the videos started over, the place was the
+   * top post's, not where it was stopped) */
+  private static final class ShelfState {
+    final ArrayList<Tgx101Gazeta.Post> posts;
+    final int index, offset;
+    final @Nullable Tgx101Gazeta.Post anchor;
+
+    ShelfState (List<Tgx101Gazeta.Post> posts, int index, int offset, @Nullable Tgx101Gazeta.Post anchor) {
+      this.posts = new ArrayList<>(posts);
+      this.index = index;
+      this.offset = offset;
+      this.anchor = anchor;
+    }
+  }
+
+  private final java.util.HashMap<String, ShelfState> shelfStates = new java.util.HashMap<>();
+
+  /** the first post on screen and how far its top is from the list's: [index, offset], or null */
+  private @Nullable int[] exactPlace () {
+    LinearLayoutManager manager = list != null ? (LinearLayoutManager) list.getLayoutManager() : null;
+    if (manager == null || !loaded || posts.isEmpty()) return null;
+    int first = manager.findFirstVisibleItemPosition();
+    View v = first != RecyclerView.NO_POSITION ? manager.findViewByPosition(first) : null;
+    if (v == null || first >= posts.size()) return null;
+    RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) v.getLayoutParams();
+    return new int[] {first, manager.getDecoratedTop(v) - lp.topMargin - list.getPaddingTop()};
+  }
+
+  /** another shelf: its own feed — as it was left if it was seen this time, else gathered anew where it was left */
   private void switchShelf (int at) {
     if (Tgx101Gazeta.activeShelf(tdlib) == at && loaded) return;
+    int[] place = exactPlace();
+    if (place != null) {
+      Tgx101Gazeta.Post top = posts.get(place[0]);
+      shelfStates.put(placeKey(), new ShelfState(posts, place[0], place[1], unreadAnchor));
+      org.thunderdog.challegram.unsorted.Settings.instance().pmc().putLongArray(placeKey(), new long[] {top.chatId, top.first().id, place[1]});
+    }
     Tgx101Gazeta.setActiveShelf(tdlib, at);
     org.thunderdog.challegram.Tgx101Diag.mark("gazeta: shelf " + at);
     buildShelves();
-    reloadAll();
+    ShelfState kept = shelfStates.get(placeKey());
+    if (kept != null && !kept.posts.isEmpty()) {
+      restoreShelf(kept);
+    } else {
+      reloadAll();
+    }
+  }
+
+  private void restoreShelf (ShelfState kept) {
+    loaded = true;
+    waitingPortion = null;
+    waitingComplete = false;
+    rememberedIndex = -1;
+    posts.clear();
+    posts.addAll(kept.posts);
+    unreadAnchor = kept.anchor;
+    adapter.notifyDataSetChanged();
+    if (empty != null) empty.setVisibility(View.GONE);
+    LinearLayoutManager manager = (LinearLayoutManager) list.getLayoutManager();
+    if (manager != null) manager.scrollToPositionWithOffset(Math.min(kept.index, posts.size() - 1), kept.offset);
+    org.thunderdog.challegram.Tgx101Diag.mark("gazeta: collection kept, " + posts.size() + " posts, at " + kept.index + " " + kept.offset + " px");
+    list.post(() -> {
+      markVisibleRead();
+      updateArrow();
+    });
+    load(); // what came since joins by date, the place stays
   }
 
   private void reloadAll () {
@@ -1365,7 +1432,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
 
   private int placeIndex () {
     long[] at = org.thunderdog.challegram.unsorted.Settings.instance().pmc().getLongArray(placeKey());
-    if (at == null || at.length != 2) return -1;
+    if (at == null || at.length < 2) return -1;
     for (int i = 0; i < posts.size(); i++) {
       Tgx101Gazeta.Post post = posts.get(i);
       if (post.chatId != at[0]) continue;
@@ -1402,8 +1469,23 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       if (isAnchor(view, parent)) outRect.top = Screen.dp(36f);
     }
 
+    private final android.graphics.Paint thread = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
     @Override
     public void onDraw (@NonNull android.graphics.Canvas c, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
+      // a channel's thread (variant «В») goes on through the gap between its posts
+      for (int i = 0; i < parent.getChildCount(); i++) {
+        View child = parent.getChildAt(i);
+        if (!(child instanceof Card)) continue;
+        Card card = (Card) child;
+        if (!card.inRun || !card.runPrev) continue;
+        RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) child.getLayoutParams();
+        float x = child.getLeft() + child.getTranslationX() + card.pad + Screen.dp(.75f);
+        float bottom = child.getTop() + child.getTranslationY();
+        thread.setStrokeWidth(Screen.dp(1.5f));
+        thread.setColor(card.threadPaint.getColor());
+        c.drawLine(x, bottom - lp.topMargin, x, bottom, thread);
+      }
       for (int i = 0; i < parent.getChildCount(); i++) {
         View child = parent.getChildAt(i);
         if (!isAnchor(child, parent)) continue;
@@ -2819,14 +2901,19 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       RecyclerView.LayoutParams lp = getLayoutParams() instanceof RecyclerView.LayoutParams ? (RecyclerView.LayoutParams) getLayoutParams() : null;
       if (lp != null) {
         float channelGap = Tgx101Gazeta.channelGap();
-        lp.topMargin = samePrev ? 0 : Screen.dp(channelGap / 2f);
+        // (user 2026-12-05 «отступа нет совсем»): between a channel's posts a gap of the feed's own paper, as between channels
+        lp.topMargin = samePrev ? Screen.dp(Tgx101Gazeta.postGap()) : Screen.dp(channelGap / 2f);
         lp.bottomMargin = sameNext ? 0 : Screen.dp(channelGap / 2f);
       }
-      // the thread (variant «В»): the run's posts moved right of it, the gap between them inside the card, in its colour
+      // the thread (variant «В»): the run's posts moved right of it, the gap between them inside the card, in its colour;
+      // (user 2026-12-05 «нить только если подряд более двух постов от одного канала»): two in a row — the gap alone
+      int runFrom = position, runTo = position;
+      while (runFrom > 0 && posts.get(runFrom - 1).chatId == post.chatId) runFrom--;
+      while (runTo + 1 < posts.size() && posts.get(runTo + 1).chatId == post.chatId) runTo++;
       runPrev = samePrev;
       runNext = sameNext;
-      inRun = samePrev || sameNext;
-      setPadding(inRun ? threadIndent : 0, samePrev ? Screen.dp(Tgx101Gazeta.postGap()) : 0, 0, 0);
+      inRun = !sample && runTo - runFrom + 1 >= 3;
+      setPadding(inRun ? threadIndent : 0, 0, 0, 0);
       // (user 2026-10-30 18:57): each channel's name in its own colour — the channel's name colour, a quarter towards the
       // feed's text so it reads on any of the feed's papers
       int nameColor = pal[2];
