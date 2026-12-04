@@ -1436,6 +1436,29 @@ public class MessagesLoader implements Client.ResultHandler {
       }
     }
 
+    // TGx101 (user 2026-12-04 10:45 «как-то всё прыгнуло, подмигнуло»): a page ending in the middle of an album showed
+    // the album with only its newer pictures; the rest came with the next page ~1 s later and the album was laid out
+    // again on screen (1647 → 1356 px) with everything around it jumping. The oldest album of a page that grows the top
+    // is held back now and comes whole with the next page (never the whole page, never the message being opened)
+    if (messages.length > 1 && !hasSearchFilter() && specialMode == SPECIAL_MODE_NONE
+      && (loadingMode == MODE_MORE_TOP || ((loadingMode == MODE_INITIAL || loadingMode == MODE_REPEAT_INITIAL) && (scrollMessageId == null || !scrollMessageId.isHistoryStart())))) {
+      long edgeAlbum = messages[messages.length - 1].mediaAlbumId;
+      if (edgeAlbum != 0) {
+        int keep = messages.length;
+        boolean holdsTarget = false;
+        while (keep > 0 && messages[keep - 1].mediaAlbumId == edgeAlbum) {
+          if (scrollMessageId != null && scrollMessageId.compareTo(messages[keep - 1].chatId, messages[keep - 1].id)) holdsTarget = true;
+          keep--;
+        }
+        if (keep > 0 && !holdsTarget) {
+          org.thunderdog.challegram.Tgx101Diag.mark("album: " + (messages.length - keep) + " picture(s) at the page's old edge held back till the next page (mode " + loadingMode + ")");
+          TdApi.Message[] kept = new TdApi.Message[keep];
+          System.arraycopy(messages, 0, kept, 0, keep);
+          messages = kept;
+        }
+      }
+    }
+
     final ArrayList<TGMessage> items = new ArrayList<>(messages.length);
 
     final long chatId, lastReadOutboxMessageId, lastReadInboxMessageId;
