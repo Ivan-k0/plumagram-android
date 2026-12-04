@@ -365,6 +365,7 @@ public class EmojiHeaderView extends FrameLayout implements FactorAnimator.Targe
         return new ViewHolder(sectionView);
       } else if (viewType == TYPE_STICKER_SET) {
         StickerSectionView sectionView = new StickerSectionView(context);
+        sectionView.setHapticFeedbackEnabled(false); // TGx101 (user 2026-12-04 «не должно вызывать двойную вибрацию»): one light tick, from the drag
         if (themeProvider != null) {
           themeProvider.addThemeInvalidateListener(sectionView);
         }

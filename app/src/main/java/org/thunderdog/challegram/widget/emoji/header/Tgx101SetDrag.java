@@ -103,7 +103,7 @@ public final class Tgx101SetDrag {
         super.onSelectedChanged(viewHolder, actionState);
         if (viewHolder != null && actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
           viewHolder.itemView.animate().scaleX(1.15f).scaleY(1.15f).setDuration(150).start();
-          org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
+          org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.TICK); // the only one: the icon's own long-press buzz is off
         }
       }
 

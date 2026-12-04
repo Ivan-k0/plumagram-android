@@ -230,6 +230,7 @@ public class MediaHeaderView extends RecyclerView {
         }
         case TYPE_STICKER_SECTION: {
           StickerSectionView sectionView = new StickerSectionView(context);
+          sectionView.setHapticFeedbackEnabled(false); // TGx101 (user 2026-12-04 «не должно вызывать двойную вибрацию»): one light tick, from the drag
           if (themeProvider != null) {
             themeProvider.addThemeInvalidateListener(sectionView);
           }
