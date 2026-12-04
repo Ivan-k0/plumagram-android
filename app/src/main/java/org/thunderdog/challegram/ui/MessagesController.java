@@ -1772,7 +1772,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     });
     addThemeInvalidateListener(scrollToBottomButton);
     scrollToBottomButton.init(R.drawable.baseline_arrow_downward_24, 48f, 4f, ColorId.circleButtonChat, ColorId.circleButtonChatIcon);
-    scrollToBottomButton.tgx101SetChevrons(0f); // (user 2026-12-04, variant «Б»): chevrons — two while there's a step short of the end
+    scrollToBottomButton.tgx101SetChevrons(0f);
+    scrollToBottomButton.tgx101SetNoPress(true); // (user 2026-12-04, variant «Б»): chevrons — two while there's a step short of the end
     if (floatingLook) {
       applyFloatingCircleShape(scrollToBottomButton, 48f);
     }

@@ -125,6 +125,32 @@ public class CircleButton extends View implements FactorAnimator.Target, Reactio
     }
   }
 
+  // TGx101 (user 2026-12-04 «кнопка темнеет… анимация нажатия не нужна»): a button whose background never shows the
+  // pressed state — the view stays pressed (the click needs it), the drawable state just leaves «pressed» out
+  private boolean tgx101NoPress;
+
+  public void tgx101SetNoPress (boolean noPress) {
+    this.tgx101NoPress = noPress;
+    refreshDrawableState();
+  }
+
+  @Override
+  protected int[] onCreateDrawableState (int extraSpace) {
+    int[] state = super.onCreateDrawableState(extraSpace);
+    if (!tgx101NoPress) return state;
+    int[] out = new int[state.length];
+    int n = 0;
+    for (int s : state) {
+      if (s != android.R.attr.state_pressed) out[n++] = s;
+    }
+    return n == state.length ? state : java.util.Arrays.copyOf(out, state.length); // the tail stays 0, as Android pads it
+  }
+
+  @Override
+  public void drawableHotspotChanged (float x, float y) {
+    if (!tgx101NoPress) super.drawableHotspotChanged(x, y);
+  }
+
   @Override
   public boolean onTouchEvent (MotionEvent e) {
     return !(e.getAction() == MotionEvent.ACTION_DOWN && (getAlpha() == 0f || !isEnabled() || (getParent() != null && ((View) getParent()).getAlpha() == 0f))) && super.onTouchEvent(e);
