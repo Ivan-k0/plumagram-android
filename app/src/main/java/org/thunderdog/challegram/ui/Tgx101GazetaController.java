@@ -1778,7 +1778,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
 
   // (user 2026-12-05 «точки только во время свайпа, первые 2 секунды, и тихо затухнуть»)
   private final Runnable hideShelfDots = () -> {
-    if (shelfDots != null) shelfDots.animate().alpha(0f).setDuration(500L).start();
+    if (shelfDots != null) shelfDots.animate().alpha(0f).setDuration(400L).start();
   };
 
   /** the dots come for a swipe or a switch and go quietly 2 s after the feed stops */
@@ -1786,7 +1786,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (shelfDots == null) return;
     shelfDots.removeCallbacks(hideShelfDots);
     if (shelfDots.getAlpha() < 1f) shelfDots.animate().alpha(1f).setDuration(120L).start();
-    shelfDots.postDelayed(hideShelfDots, 2000L);
+    shelfDots.postDelayed(hideShelfDots, 1500L); // (user 2026-12-05 «скрывай чуть раньше»)
   }
 
   private void tgx101AddArrow (Context context) {
