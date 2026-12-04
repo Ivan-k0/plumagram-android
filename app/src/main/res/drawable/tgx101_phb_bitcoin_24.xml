@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor Icons (Regular, thickened to the search icon's 2 dp line), MIT License, Copyright (c) 2023 Phosphor Icons. Fitted to the size of the app's own folder icon (baseline_currency_bitcoin_24), centred -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+  <group android:pivotX="128" android:pivotY="128" android:scaleX="0.870" android:scaleY="0.870">
+    <group android:translateX="-8.00" android:translateY="4.00">
+      <path android:fillColor="#FF000000" android:strokeColor="#FF000000" android:strokeWidth="8.52" android:strokeLineJoin="round" android:pathData="M178.48,115.7A44,44,0,0,0,152,40.19V24a8,8,0,0,0-16,0V40H120V24a8,8,0,0,0-16,0V40H72a8,8,0,0,0,0,16h8V192H72a8,8,0,0,0,0,16h32v16a8,8,0,0,0,16,0V208h16v16a8,8,0,0,0,16,0V208h8a48,48,0,0,0,18.48-92.3ZM176,84a28,28,0,0,1-28,28H96V56h52A28,28,0,0,1,176,84ZM160,192H96V128h64a32,32,0,0,1,0,64Z"/>
+    </group>
+  </group>
+</vector>

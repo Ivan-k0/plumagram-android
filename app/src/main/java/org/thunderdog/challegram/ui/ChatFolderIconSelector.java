@@ -135,8 +135,8 @@ public class ChatFolderIconSelector {
     packs.setGravity(Gravity.CENTER_VERTICAL);
     packs.setPadding(Screen.dp(12f), 0, Screen.dp(12f), 0);
     ViewSupport.setThemedBackground(packs, ColorId.background);
-    final int[] packIds = {org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_STANDARD, org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_OUTLINE};
-    final String[] packNames = {org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101IconPackStandard), org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101IconPackOutline)};
+    final int[] packIds = {org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_STANDARD, org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_OUTLINE, org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_BOLD};
+    final String[] packNames = {org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101IconPackStandard), org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101IconPackOutline), org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101IconPackBold)};
     final android.widget.TextView[] chips = new android.widget.TextView[packIds.length];
     final Runnable paintChips = () -> {
       int current = org.thunderdog.challegram.unsorted.Settings.instance().tgx101FolderIconPack();

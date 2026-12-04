@@ -859,7 +859,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
   }
 
   public HeaderButton addSearchButton (LinearLayout menu, @Nullable ViewController<?> themeProvider, @ColorId int colorId) {
-    return addButton(menu, R.id.menu_btn_search, R.drawable.baseline_search_24, 49f, themeProvider, colorId);
+    return addButton(menu, R.id.menu_btn_search, org.thunderdog.challegram.data.TD.tgx101Pack(R.drawable.baseline_search_24), 49f, themeProvider, colorId); // TGx101: «Тонкий» icons — a thin search
   }
 
   public HeaderButton addButton (LinearLayout menu, @IdRes int buttonId, @DrawableRes int iconRes, float widthDp, @Nullable ViewController<?> themeProvider, @ColorId int colorId) {

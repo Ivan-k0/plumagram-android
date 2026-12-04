@@ -165,6 +165,7 @@ public class BackHeaderButton extends HeaderButton implements View.OnClickListen
   @Override
   public void onDraw (Canvas c) {
     super.onDraw(c);
+    paint.setStrokeWidth(Screen.dp(org.thunderdog.challegram.data.TD.tgx101ThinHeader() ? 1.25f : 2f)); // TGx101 (user 2026-12-04): «Тонкий» icons — thin menu lines, as the search
 
     boolean reverseAngle = Lang.rtl() != this.reverseAngle;
 
