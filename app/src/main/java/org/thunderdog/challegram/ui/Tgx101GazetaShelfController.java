@@ -17,7 +17,6 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.Editable;
@@ -34,11 +33,8 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
-import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
-import org.thunderdog.challegram.component.sticker.TGStickerObj;
 import org.thunderdog.challegram.core.Lang;
-import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
@@ -46,7 +42,6 @@ import org.thunderdog.challegram.tool.Fonts;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.v.CustomRecyclerView;
-import org.thunderdog.challegram.widget.CustomEmojiTextView;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -57,7 +52,7 @@ import me.vkryl.core.ColorUtils;
 
 /**
  * TGx101 (user 2026-12-04, a recording of the reference «пиши видео. смотри как в эталоне… чтобы вместе с именем можно было
- * смайл выставить»): one screen to make a collection of «Газета» or change it — a round button for its emoji on top, its name
+ * смайл выставить»): one screen to make a collection of «Газета» or change it — a circle on top (its icon to come), its name
  * with the letters left, the channels ticked below, «Создать» at the bottom. A collection of a folder has no channels to tick.
  * The argument: the collection's place in the list; -1 — a new one
  */
@@ -92,9 +87,8 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
   private SettingsAdapter adapter;
   private final Set<Long> picked = new LinkedHashSet<>();
   private String name = "";
-  private long emojiId;
-  private String emoji = "";
   private int folderId;
+  private int color;
 
   private @Nullable Tgx101Gazeta.Shelf stored () {
     List<Tgx101Gazeta.Shelf> all = Tgx101Gazeta.shelves(tdlib);
@@ -102,12 +96,12 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     return at >= 0 && at < all.size() ? all.get(at) : null;
   }
 
-  // ---- the top: the emoji's circle and the name
+  // ---- the top: the icon's circle, the name, the colour
 
   private LinearLayout top;
-  private FrameLayout emojiCircle;
-  private SmileyPlus smileyPlus;
-  private CustomEmojiTextView emojiView;
+  private FrameLayout iconCircle;
+  private TextView letter;
+  private LinearLayout colors;
   private EditText nameField;
   private TextView counter;
 
@@ -118,28 +112,16 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     top.setPadding(0, Screen.dp(20f), 0, Screen.dp(8f));
     top.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-    emojiCircle = new FrameLayout(context);
-    GradientDrawable circle = new GradientDrawable();
-    circle.setShape(GradientDrawable.OVAL);
-    circle.setColor(Theme.getColor(ColorId.filling));
-    emojiCircle.setBackground(new RippleDrawable(ColorStateList.valueOf(ColorUtils.alphaColor(.12f, Theme.getColor(ColorId.text))), circle, circle));
-    smileyPlus = new SmileyPlus(context);
-    emojiCircle.addView(smileyPlus, new FrameLayout.LayoutParams(Screen.dp(48f), Screen.dp(48f), Gravity.CENTER));
-    emojiView = new CustomEmojiTextView(context, tdlib);
-    emojiView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 44f);
-    emojiView.setGravity(Gravity.CENTER);
-    emojiView.setIncludeFontPadding(false);
-    emojiCircle.addView(emojiView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-    emojiCircle.setOnClickListener(v -> pickEmoji());
-    emojiCircle.setOnLongClickListener(v -> {
-      if (emojiId == 0) return false;
-      emojiId = 0; // a hold on a chosen emoji takes it away
-      emoji = "";
-      bindEmoji();
-      saveIfEditing();
-      return true;
-    });
-    top.addView(emojiCircle, new LinearLayout.LayoutParams(Screen.dp(92f), Screen.dp(92f)));
+    // (user 2026-12-04 «реакции для папок давай уберём пока что, но место оставь для выбора — будем рисовать свои иконки»):
+    // the circle stays, for the icons to come; for now it shows the name's first letter in the collection's colour
+    iconCircle = new FrameLayout(context);
+    letter = new TextView(context);
+    letter.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 38f);
+    letter.setTypeface(Fonts.getRobotoMedium());
+    letter.setGravity(Gravity.CENTER);
+    letter.setIncludeFontPadding(false);
+    iconCircle.addView(letter, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    top.addView(iconCircle, new LinearLayout.LayoutParams(Screen.dp(92f), Screen.dp(92f)));
 
     FrameLayout card = new FrameLayout(context);
     GradientDrawable cardBg = new GradientDrawable();
@@ -168,6 +150,7 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
       public void afterTextChanged (Editable s) {
         name = s.toString();
         bindCounter();
+        bindIcon();
         saveIfEditing();
       }
     });
@@ -180,7 +163,30 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(52f));
     cardParams.setMargins(Screen.dp(16f), Screen.dp(20f), Screen.dp(16f), 0);
     top.addView(card, cardParams);
-    bindEmoji();
+
+    // (user 2026-12-04 «цвет папки нужно дать менять людям самим, если хотят»): the colours in a row, the chosen one ringed
+    colors = new LinearLayout(context);
+    colors.setOrientation(LinearLayout.HORIZONTAL);
+    colors.setGravity(Gravity.CENTER);
+    for (int c : Tgx101Gazeta.SHELF_COLORS) {
+      ColorDot dot = new ColorDot(context, c);
+      dot.setOnClickListener(v -> {
+        color = c;
+        bindIcon();
+        saveIfEditing();
+      });
+      LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Screen.dp(36f), Screen.dp(36f));
+      dp.leftMargin = dp.rightMargin = Screen.dp(3f);
+      colors.addView(dot, dp);
+    }
+    android.widget.HorizontalScrollView colorsWrap = new android.widget.HorizontalScrollView(context);
+    colorsWrap.setHorizontalScrollBarEnabled(false);
+    colorsWrap.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    colorsWrap.addView(colors, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    LinearLayout.LayoutParams colorsParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    colorsParams.topMargin = Screen.dp(14f);
+    top.addView(colorsWrap, colorsParams);
+    bindIcon();
     bindCounter();
     return top;
   }
@@ -189,28 +195,41 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     if (counter != null) counter.setText(String.valueOf(NAME_MAX - name.length()));
   }
 
-  private void bindEmoji () {
-    if (emojiView == null) return;
-    boolean has = emojiId != 0 && !emoji.isEmpty();
-    smileyPlus.setVisibility(has ? View.GONE : View.VISIBLE);
-    emojiView.setVisibility(has ? View.VISIBLE : View.GONE);
-    if (has) {
-      emojiView.setText(TD.toCharSequence(new TdApi.FormattedText(emoji, new TdApi.TextEntity[] {
-        new TdApi.TextEntity(0, emoji.length(), new TdApi.TextEntityTypeCustomEmoji(emojiId))
-      })));
-    }
+  private void bindIcon () {
+    if (iconCircle == null) return;
+    GradientDrawable circle = new GradientDrawable();
+    circle.setShape(GradientDrawable.OVAL);
+    circle.setColor(ColorUtils.alphaColor(.18f, color));
+    iconCircle.setBackground(circle);
+    String t = name.trim();
+    letter.setText(t.isEmpty() ? "" : t.substring(0, t.offsetByCodePoints(0, 1)).toUpperCase());
+    letter.setTextColor(color);
+    for (int i = 0; i < colors.getChildCount(); i++) colors.getChildAt(i).invalidate();
   }
 
-  private void pickEmoji () {
-    org.thunderdog.challegram.tool.Keyboard.hide(nameField);
-    EmojiStatusSelectorEmojiPage.Wrapper.tgx101ForPick(context(), tdlib, this, (TGStickerObj sticker) -> {
-      if (isDestroyed() || sticker.getCustomEmojiId() == 0) return;
-      emojiId = sticker.getCustomEmojiId();
-      TdApi.Sticker raw = sticker.getSticker();
-      emoji = raw != null ? TD.stickerEmoji(raw) : "😀";
-      bindEmoji();
-      saveIfEditing();
-    }).show();
+  /** one colour to choose: a filled circle, ringed when it's the collection's */
+  @SuppressLint("ViewConstructor")
+  private final class ColorDot extends View {
+    private final int dotColor;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    ColorDot (Context context, int dotColor) {
+      super(context);
+      this.dotColor = dotColor;
+    }
+
+    @Override
+    protected void onDraw (Canvas c) {
+      float cx = getWidth() / 2f, cy = getHeight() / 2f;
+      paint.setStyle(Paint.Style.FILL);
+      paint.setColor(dotColor);
+      c.drawCircle(cx, cy, Screen.dp(dotColor == color ? 11f : 13f), paint);
+      if (dotColor == color) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Screen.dp(2f));
+        c.drawCircle(cx, cy, Screen.dp(16f), paint);
+      }
+    }
   }
 
   // ---- the list
@@ -277,17 +296,16 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
   @Override
   protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
     Tgx101Gazeta.Shelf shelf = stored();
+    if (shelf == null) color = Tgx101Gazeta.nextShelfColor(Tgx101Gazeta.shelves(tdlib)); // a new one: the first colour not taken
     if (shelf != null) {
       name = shelf.name;
-      emojiId = shelf.emojiId;
-      emoji = shelf.emoji;
       folderId = shelf.folderId;
+      color = shelf.color;
       for (long id : shelf.chatIds) picked.add(id);
     }
     adapter = new SettingsAdapter(this) {
       @Override
       protected SettingHolder initCustom (ViewGroup parent) {
-        if (emojiView != null) emojiView.performDestroy(); // a holder made anew: the top built anew from what's typed so far
         return new SettingHolder(buildTop(parent.getContext()));
       }
     };
@@ -328,8 +346,7 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
 
   private void fill (Tgx101Gazeta.Shelf shelf) {
     shelf.name = name.trim();
-    shelf.emojiId = emojiId;
-    shelf.emoji = emojiId != 0 ? emoji : "";
+    shelf.color = color;
     if (shelf.folderId == 0) {
       long[] arr = new long[picked.size()];
       int i = 0;
@@ -359,7 +376,7 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     if (isNew()) {
       List<Tgx101Gazeta.Shelf> all = Tgx101Gazeta.shelves(tdlib);
       Tgx101Gazeta.Shelf made = new Tgx101Gazeta.Shelf(name.trim(), 0, null);
-      made.color = Tgx101Gazeta.nextShelfColor(all);
+      made.color = color;
       fill(made);
       all.add(made);
       Tgx101Gazeta.setShelves(tdlib, all);
@@ -375,38 +392,5 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
   @Override
   public void destroy () {
     super.destroy();
-    if (emojiView != null) emojiView.performDestroy();
-  }
-
-  /** the reference's empty face with a plus at its upper right, drawn with the header icons' 2 dp line */
-  @SuppressLint("ViewConstructor")
-  private static final class SmileyPlus extends View {
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
-
-    SmileyPlus (Context context) {
-      super(context);
-      paint.setStyle(Paint.Style.STROKE);
-      paint.setStrokeCap(Paint.Cap.ROUND);
-    }
-
-    @Override
-    protected void onDraw (Canvas c) {
-      float u = getWidth() / 24f;
-      paint.setStrokeWidth(Screen.dp(2.5f));
-      paint.setColor(ColorUtils.alphaColor(.55f, Theme.getColor(ColorId.text)));
-      // the face: a ring broken at its upper right for the plus
-      rect.set(2.5f * u, 3.5f * u, 20.5f * u, 21.5f * u);
-      c.drawArc(rect, -15f, 300f, false, paint);
-      paint.setStyle(Paint.Style.FILL);
-      c.drawCircle(8.6f * u, 10.5f * u, 1.3f * u, paint);
-      c.drawCircle(14.4f * u, 10.5f * u, 1.3f * u, paint);
-      paint.setStyle(Paint.Style.STROKE);
-      rect.set(7.2f * u, 10.2f * u, 15.8f * u, 17.6f * u);
-      c.drawArc(rect, 25f, 130f, false, paint);
-      // the plus
-      c.drawLine(20f * u, 1.5f * u, 20f * u, 7.5f * u, paint);
-      c.drawLine(17f * u, 4.5f * u, 23f * u, 4.5f * u, paint);
-    }
   }
 }

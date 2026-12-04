@@ -87,10 +87,8 @@ public final class Tgx101Gazeta {
 
     /** the bubble's text: the emoji drawn as itself, then the name */
     public CharSequence title () {
-      if (emojiId == 0 || emoji.isEmpty()) return name;
-      return org.thunderdog.challegram.data.TD.toCharSequence(new org.drinkless.tdlib.TdApi.FormattedText(emoji + " " + name, new org.drinkless.tdlib.TdApi.TextEntity[] {
-        new org.drinkless.tdlib.TdApi.TextEntity(0, emoji.length(), new org.drinkless.tdlib.TdApi.TextEntityTypeCustomEmoji(emojiId))
-      }));
+      // (user 2026-12-04 «реакции для папок давай уберём пока что»): the name alone; the emoji kept, not shown, until own icons
+      return name;
     }
 
     public Shelf (String name, int folderId, long[] chatIds) {
