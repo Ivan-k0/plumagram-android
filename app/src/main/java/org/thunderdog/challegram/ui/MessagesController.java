@@ -4397,8 +4397,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void scrollToUnreadOrStartMessage () {
     int anchorMode = MessagesManager.getAnchorHighlightMode(tdlib.id(), chat, messageThread);
     org.thunderdog.challegram.Tgx101Diag.mark("arrow: pressed (return " + manager.hasReturnMessage() + ", anchor " + anchorMode + ")");
-    boolean midway = tgx101ArrowStep(true);
-    manager.tgx101SetArrowHold(midway); // (user 2026-12-04) a step short of the end keeps the arrow for the next one
+    // (user 2026-12-04) a step short of the end keeps the arrow for the next one — held before the step, not after: the
+    // step itself asked the arrow's state with no way back left and no hold yet, and the arrow went out and came back
+    // 30 ms later (user 11:07 «не должна мигать»)
+    boolean midway;
+    try {
+      midway = tgx101ArrowStep(false);
+    } catch (Throwable t) {
+      midway = false;
+    }
+    if (midway) manager.tgx101SetArrowHold(true);
+    midway = tgx101ArrowStep(true);
+    manager.tgx101SetArrowHold(midway);
   }
 
   /** Whether the arrow's next tap stops short of the end (a remembered place, the first unread); with {@code act} it goes there */
@@ -8907,7 +8917,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101ArrowDouble.getValue() != midway) {
       org.thunderdog.challegram.Tgx101Diag.mark("arrow: " + (midway ? "two steps (double chevron)" : "last step (one chevron)"));
     }
-    tgx101ArrowDouble.setValue(midway, scrollToBottomVisible.getFloatValue() > 0f && isFocused());
+    tgx101ArrowDouble.setValue(midway, false); // at once: the blue chevron just goes (user 2026-12-04 «никаких анимаций»)
   }
 
   public void onFirstChatScroll () {
