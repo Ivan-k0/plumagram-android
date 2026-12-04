@@ -178,7 +178,7 @@ public class Tgx101CallBackground extends View {
       }
     }
     patternTile = org.thunderdog.challegram.U.tgx101Seal(bitmap);
-    return bitmap;
+    return patternTile; // the sealing recycles bitmap and hands back a copy (the spoiler dust crashed on the same)
   }
 
   private static void drawPlane (Canvas c, Path path, Paint stroke, Paint fill, float[] item, float size) {

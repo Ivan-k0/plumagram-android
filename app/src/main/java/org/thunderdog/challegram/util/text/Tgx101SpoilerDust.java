@@ -63,11 +63,18 @@ public final class Tgx101SpoilerDust {
         c.drawCircle(x + dx * size, y + dy * size, r, dot);
       }
     }
-    tile = org.thunderdog.challegram.U.tgx101Seal(b);
-    near = new Paint(Paint.FILTER_BITMAP_FLAG);
-    near.setShader(new BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
-    far = new Paint(Paint.FILTER_BITMAP_FLAG);
-    far.setShader(new BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+    // TGx101 (a tester's crash 2026-12-04, 0.3.463, OBLUE TANK 2 PRO): the sealing recycles b and hands back a copy — the
+    // shaders were made of the recycled b, threw once (caught) with the tile already set, and the next draw found the
+    // tile and no paints. The shaders take the sealed copy, and the tile is set last, when everything is in place
+    Bitmap sealed = org.thunderdog.challegram.U.tgx101Seal(b);
+    Paint nearPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    nearPaint.setShader(new BitmapShader(sealed, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+    Paint farPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    farPaint.setShader(new BitmapShader(sealed, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+    near = nearPaint;
+    far = farPaint;
+    lastColor = 0; // new paints have no colour filter yet
+    tile = sealed;
   }
 
   /** Draws the dust inside {@code path} (bounds {@code bounds}); {@code alpha} 0…1. Returns true while it moves */
