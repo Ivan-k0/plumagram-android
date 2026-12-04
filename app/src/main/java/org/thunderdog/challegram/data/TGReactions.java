@@ -991,6 +991,74 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
         receiver.setBounds(l, t, r, b);
         receiver.setAlpha(alpha);
         receiver.drawScaled(c, scale);
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && !inAnimation) tgx101Describe(receiver); // the still picture — the one that stayed yellow
+      }
+    }
+
+    // TGx101 diagnostics (user 2026-12-04 09:25: a reaction on a photo became a plain yellow circle, and stayed one in
+    // every chat): what the reaction's picture is drawn from and what it looks like — a face that lost its eyes and mouth
+    // is nearly one colour. Once per picture, then looked at again every 5 s while it's drawn and told only if it changed
+    private long tgx101DescribedAt;
+    private Object tgx101DescribedReceiver;
+    private static final java.util.Map<String, String> tgx101Looks = new java.util.HashMap<>(); // reaction and kind → last told
+
+    private void tgx101Describe (Receiver receiver) {
+      long now = android.os.SystemClock.uptimeMillis();
+      if (receiver == tgx101DescribedReceiver && now - tgx101DescribedAt < 5000) return;
+      tgx101DescribedReceiver = receiver;
+      tgx101DescribedAt = now;
+      try {
+        String kind, file;
+        android.graphics.Bitmap picture = null;
+        boolean copied = false;
+        long frame = -1;
+        if (receiver instanceof org.thunderdog.challegram.loader.gif.GifReceiver) {
+          org.thunderdog.challegram.loader.gif.GifReceiver gif = (org.thunderdog.challegram.loader.gif.GifReceiver) receiver;
+          org.thunderdog.challegram.loader.gif.GifFile f = gif.getCurrentFile();
+          kind = inAnimation ? "animation" : "still animation";
+          file = f != null ? f.getFileId() + (f.isLottie() ? " lottie" : "") + (f.isStill() ? " still" : "") : "none";
+          frame = gif.tgx101FrameNo();
+          picture = gif.tgx101CopyFrame(24);
+          copied = true;
+        } else if (receiver instanceof org.thunderdog.challegram.loader.ImageReceiver) {
+          org.thunderdog.challegram.loader.ImageReceiver image = (org.thunderdog.challegram.loader.ImageReceiver) receiver;
+          org.thunderdog.challegram.loader.ImageFile f = image.getCurrentFile();
+          kind = "image";
+          file = f != null ? String.valueOf(f.getId()) : "none";
+          android.graphics.Bitmap b = image.getCurrentBitmap();
+          if (b != null && !b.isRecycled()) {
+            picture = android.graphics.Bitmap.createScaledBitmap(b, 24, Math.max(1, 24 * b.getHeight() / Math.max(1, b.getWidth())), true);
+            copied = picture != b;
+          }
+        } else {
+          kind = receiver.getClass().getSimpleName();
+          file = "?";
+        }
+        String look = "no picture";
+        if (picture != null) {
+          java.util.HashSet<Integer> colours = new java.util.HashSet<>();
+          int seen = 0, yellow = 0;
+          for (int y = 0; y < picture.getHeight(); y++) {
+            for (int x = 0; x < picture.getWidth(); x++) {
+              int px = picture.getPixel(x, y);
+              if (android.graphics.Color.alpha(px) < 128) continue;
+              seen++;
+              int r = android.graphics.Color.red(px), g = android.graphics.Color.green(px), bl = android.graphics.Color.blue(px);
+              if (r > 200 && g > 150 && bl < 110) yellow++;
+              colours.add(((r >> 5) << 6) | ((g >> 5) << 3) | (bl >> 5)); // 512 coarse shades
+            }
+          }
+          look = seen + " px seen, " + colours.size() + " shades, yellow " + (seen > 0 ? yellow * 100 / seen : 0) + " %";
+          if (copied) picture.recycle();
+        }
+        String state = kind + " file " + file + (receiver.needPlaceholder() ? " placeholder" : "") + ", " + look;
+        // told once per reaction and kind for the whole app, then only when it looks different (scrolling doesn't repeat it)
+        String told = tgx101Looks.put(reactionObj.key + "/" + kind, state);
+        if (state.equals(told) || tgx101Looks.size() > 400) return;
+        org.thunderdog.challegram.Tgx101Diag.mark("reaction draw: " + reactionObj.key + " (" + (reactionObj.isCustom() ? "custom" : "emoji") + ") "
+          + state + (frame >= 0 ? ", frame " + frame : "") + (told != null ? " — was: " + told : ""));
+      } catch (Throwable t) {
+        org.thunderdog.challegram.Tgx101Diag.mark("reaction draw: " + reactionObj.key + " not described " + t.getClass().getSimpleName());
       }
     }
 
