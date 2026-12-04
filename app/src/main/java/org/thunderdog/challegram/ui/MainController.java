@@ -3323,6 +3323,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       if (Tgx101Stories.mode() == Tgx101Stories.MODE_HEADER) {
         header.addButton(menu, tgx101StoriesStack(menu.getContext()));
       }
+      Tgx101ProxyPing.add(this, menu, getHeaderIconColorId()); // TGx101 (user 2026-12-04, variant «А»): the proxy's ping before the search
       Tgx101ProxyQuick.bindSearchHold(this, header.addSearchButton(menu, this), header);
     } else if (id == R.id.menu_clear) {
       header.addClearButton(menu, getSearchHeaderIconColorId(), getSearchBackButtonResource());

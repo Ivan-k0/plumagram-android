@@ -51,6 +51,55 @@ public class Tgx101ProfileCard extends FrameLayout {
     return Screen.dp(76f);
   }
 
+  /** TGx101 (user 2026-12-04 «увеличить размер пузыря, чтобы обложка помещалась красиво»): the song's card is taller */
+  public static int musicRowHeight () {
+    return Screen.dp(92f);
+  }
+
+  /** The song's cover: a rounded square drawn by an image receiver (a picture of a list can't be a plain bitmap) */
+  private static final class CoverView extends View {
+    private final org.thunderdog.challegram.loader.ImageReceiver receiver;
+
+    CoverView (Context context) {
+      super(context);
+      receiver = new org.thunderdog.challegram.loader.ImageReceiver(this, Screen.dp(10f));
+    }
+
+    void setImage (@Nullable org.thunderdog.challegram.loader.ImageFile file) {
+      receiver.requestFile(file);
+    }
+
+    @Override
+    protected void onAttachedToWindow () {
+      super.onAttachedToWindow();
+      receiver.attach();
+    }
+
+    @Override
+    protected void onDetachedFromWindow () {
+      super.onDetachedFromWindow();
+      receiver.detach();
+    }
+
+    @Override
+    protected void onLayout (boolean changed, int left, int top, int right, int bottom) {
+      super.onLayout(changed, left, top, right, bottom);
+      receiver.setBounds(0, 0, getWidth(), getHeight());
+    }
+
+    @Override
+    protected void onDraw (android.graphics.Canvas c) {
+      if (receiver.needPlaceholder()) {
+        receiver.drawPlaceholderRounded(c, Screen.dp(10f), ColorUtils.alphaColor(.12f, Theme.getColor(ColorId.text)));
+      }
+      receiver.draw(c);
+    }
+  }
+
+  private final CoverView cover;
+  private @Nullable org.thunderdog.challegram.player.Tgx101CoverTint.Colors coverColors;
+  private int coverKey;
+
   private final LinearLayout card;
   private final FrameLayout lead;
   private final ImageView playIcon;
@@ -80,6 +129,10 @@ public class Tgx101ProfileCard extends FrameLayout {
     int pad = Screen.dp(8f);
     playIcon.setPadding(pad, pad, pad, pad);
     lead.addView(playIcon, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+    cover = new CoverView(context);
+    cover.setVisibility(View.GONE);
+    lead.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
     avatar = new AvatarView(context);
     avatar.setVisibility(View.GONE);
@@ -132,6 +185,41 @@ public class Tgx101ProfileCard extends FrameLayout {
 
   /** A song card: ▶ on the left; {@code more} is «ещё N ›», or nothing */
   public void bindMusic (CharSequence title, CharSequence subtitle, @Nullable CharSequence more) {
+    bindMusic(null, null, title, subtitle, more);
+  }
+
+  /**
+   * TGx101 (user 2026-12-04, 4PDA: the profile's songs had no covers; «пузырь перекрашивается в тон обложки»): a song
+   * with a cover shows it on the left, bigger, and the card takes the cover's colours; without one — the round ▶
+   */
+  public void bindMusic (@Nullable org.thunderdog.challegram.telegram.Tdlib tdlib, @Nullable TdApi.Audio audio, CharSequence title, CharSequence subtitle, @Nullable CharSequence more) {
+    org.thunderdog.challegram.loader.ImageFile image = tdlib != null && audio != null ? org.thunderdog.challegram.data.TD.toImageFile(tdlib, audio.albumCoverThumbnail) : null;
+    setLead(image != null ? Screen.dp(56f) : Screen.dp(40f));
+    setRowHeight(image != null ? musicRowHeight() : rowHeight());
+    int key = audio != null && audio.audio != null ? audio.audio.id : 0;
+    if (image != null) {
+      avatar.setVisibility(View.GONE);
+      playIcon.setVisibility(View.GONE);
+      cover.setVisibility(View.VISIBLE);
+      if (key != coverKey) {
+        coverKey = key;
+        coverColors = null;
+        cover.setImage(image);
+        final int want = key;
+        org.thunderdog.challegram.player.Tgx101CoverTint.requestForAudio(tdlib, audio, colors -> {
+          if (coverKey == want) {
+            coverColors = colors;
+            applyColors();
+          }
+        });
+      }
+      bindTexts(title, subtitle, more);
+      return;
+    }
+    coverKey = 0;
+    coverColors = null;
+    cover.setImage(null);
+    cover.setVisibility(View.GONE);
     avatar.setVisibility(View.GONE);
     playIcon.setVisibility(View.VISIBLE);
     playIcon.setImageResource(R.drawable.baseline_play_arrow_36_white);
@@ -140,6 +228,12 @@ public class Tgx101ProfileCard extends FrameLayout {
 
   /** The channel's card: its avatar on the left (a bullhorn on the accent circle when there is no channel yet) */
   public void bindChannel (Tdlib tdlib, @Nullable TdApi.Chat chat, CharSequence title, CharSequence subtitle, @Nullable CharSequence more) {
+    setLead(Screen.dp(40f));
+    setRowHeight(rowHeight());
+    coverKey = 0;
+    coverColors = null;
+    cover.setImage(null);
+    cover.setVisibility(View.GONE);
     if (chat != null) {
       playIcon.setVisibility(View.GONE);
       avatar.setVisibility(View.VISIBLE);
@@ -162,16 +256,40 @@ public class Tgx101ProfileCard extends FrameLayout {
     applyColors();
   }
 
+  private void setRowHeight (int height) {
+    ViewGroup.LayoutParams p = getLayoutParams();
+    if (p != null && p.height != height) {
+      p.height = height;
+      setLayoutParams(p);
+    }
+  }
+
+  private void setLead (int size) {
+    ViewGroup.LayoutParams p = lead.getLayoutParams();
+    if (p.width != size) {
+      p.width = p.height = size;
+      lead.setLayoutParams(p);
+    }
+  }
+
   /** Colours are read on every bind, so a theme change re-binds them with the list */
   private void applyColors () {
     setBackgroundColor(Theme.fillingColor());
+    final boolean onCover = coverKey != 0;
     int accent = Theme.getColor(ColorId.textNeutral);
-    int fill = ColorUtils.compositeColor(Theme.fillingColor(), ColorUtils.alphaColor(Theme.isDark() ? .16f : .10f, accent));
+    int fill;
+    if (onCover) {
+      // TGx101 (user 2026-12-04, the reference's card): a deep shade of the cover under white words; dark grey till it's known
+      fill = coverColors != null ? coverColors.deep() : 0xff3a3f45;
+    } else {
+      fill = ColorUtils.compositeColor(Theme.fillingColor(), ColorUtils.alphaColor(Theme.isDark() ? .16f : .10f, accent));
+    }
     GradientDrawable shape = new GradientDrawable();
     shape.setColor(fill);
     shape.setCornerRadius(Screen.dp(14f));
+    int ripple = onCover ? 0x33ffffff : ColorUtils.alphaColor(.18f, accent);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-      card.setBackground(new RippleDrawable(ColorStateList.valueOf(ColorUtils.alphaColor(.18f, accent)), shape, null));
+      card.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), shape, null));
     } else {
       card.setBackgroundDrawable(shape);
     }
@@ -180,8 +298,9 @@ public class Tgx101ProfileCard extends FrameLayout {
     circle.setColor(accent);
     playIcon.setBackgroundDrawable(circle);
     playIcon.setColorFilter(0xffffffff);
-    titleView.setTextColor(Theme.getColor(ColorId.text));
-    subtitleView.setTextColor(Theme.getColor(ColorId.textLight));
-    moreView.setTextColor(accent);
+    titleView.setTextColor(onCover ? 0xffffffff : Theme.getColor(ColorId.text));
+    subtitleView.setTextColor(onCover ? 0xb8ffffff : Theme.getColor(ColorId.textLight));
+    moreView.setTextColor(onCover ? 0xdcffffff : accent);
   }
+
 }

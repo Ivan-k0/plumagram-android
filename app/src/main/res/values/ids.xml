@@ -1659,6 +1659,7 @@
   <item name="btn_tgx101CapsuleTabs" type="id"/>
   <item name="btn_tgx101MenuHidesKeyboard" type="id"/>
   <item name="btn_tgx101WsProxy" type="id"/>
+  <item name="btn_tgx101ProxyPingMain" type="id"/>
   <item name="btn_tgx101HideBlocked" type="id"/>
   <item name="btn_tgx101SameSettings" type="id"/>
   <item name="btn_tgx101PersonalChannel" type="id"/>

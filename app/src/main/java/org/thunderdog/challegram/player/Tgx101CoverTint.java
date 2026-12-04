@@ -43,6 +43,12 @@ public final class Tgx101CoverTint {
 
   public static final class Colors {
     private final int darkBackground, lightBackground, darkAccent, lightAccent;
+    private int deep;
+
+    /** TGx101 (user 2026-12-04, the reference's profile song card): a deep shade of the cover, under white words, in both themes */
+    public int deep () {
+      return deep;
+    }
 
     Colors (int darkBackground, int lightBackground, int darkAccent, int lightAccent) {
       this.darkBackground = darkBackground;
@@ -51,11 +57,11 @@ public final class Tgx101CoverTint {
       this.lightAccent = lightAccent;
     }
 
-    int background () {
+    public int background () {
       return Theme.isDark() ? darkBackground : lightBackground;
     }
 
-    int accent () {
+    public int accent () {
       return Theme.isDark() ? darkAccent : lightAccent;
     }
   }
@@ -100,6 +106,40 @@ public final class Tgx101CoverTint {
         }
       }
       fromThumbnail(tdlib, message, audio, done);
+    });
+    return false;
+  }
+
+  /**
+   * TGx101 (user 2026-12-04, 4PDA «аудио в профиле не использует обложки», «пузырь перекрашивается в тон обложки»): the
+   * colours of a song that isn't a message — the profile's music card. Only its cover's pictures are read
+   */
+  public static boolean requestForAudio (Tdlib tdlib, TdApi.Audio audio, Callback callback) {
+    final String key = tdlib.id() + "_audio_" + (audio.audio != null ? audio.audio.id : 0);
+    final Object known = CACHE.get(key);
+    if (known != null) {
+      callback.onColors(known instanceof Colors ? (Colors) known : null);
+      return true;
+    }
+    final Callback done = colors -> UI.post(() -> {
+      CACHE.put(key, colors != null ? colors : NO_COVER);
+      callback.onColors(colors);
+    });
+    Background.instance().post(() -> {
+      if (audio.albumCoverMinithumbnail != null) {
+        Colors colors = fromBytes(audio.albumCoverMinithumbnail.data);
+        if (colors != null) {
+          done.onColors(colors);
+          return;
+        }
+      }
+      ImageFile thumbnail = TD.toImageFile(tdlib, audio.albumCoverThumbnail);
+      if (thumbnail == null) {
+        done.onColors(null);
+        return;
+      }
+      thumbnail.setNoCache();
+      ImageLoader.instance().loadFile(thumbnail, (success, bitmap) -> done.onColors(success ? fromBitmap(bitmap) : null));
     });
     return false;
   }
@@ -165,12 +205,14 @@ public final class Tgx101CoverTint {
       if (accent == null) accent = palette.getLightMutedSwatch();
       if (accent == null) accent = main;
       float[] mainHsl = main.getHsl(), accentHsl = accent.getHsl();
-      return new Colors(
+      Colors result = new Colors(
         hsl(mainHsl[0], Math.min(mainHsl[1], .42f), .13f),
         hsl(mainHsl[0], Math.min(mainHsl[1], .5f), .93f),
         hsl(accentHsl[0], Math.min(accentHsl[1], .8f), clamp(accentHsl[2], .62f, .78f)),
         hsl(accentHsl[0], Math.max(accentHsl[1], Math.min(accentHsl[1] * 1.2f, .7f)), clamp(accentHsl[2], .32f, .44f))
       );
+      result.deep = hsl(mainHsl[0], Math.min(mainHsl[1], .45f), .24f);
+      return result;
     } catch (Throwable ignored) {
       return null;
     }

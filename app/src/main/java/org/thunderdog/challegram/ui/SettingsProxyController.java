@@ -418,7 +418,7 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
   }
 
   // TGx101: + "Return to direct connection" and "Hide proxy sponsor" toggles (was 4 items)
-  private static final int AUTO_SWITCH_ITEM_COUNT = 8;
+  private static final int AUTO_SWITCH_ITEM_COUNT = 10; // TGx101: + the main screen ping (separator and toggle)
   // TGx101: the WebSocket block above the list (4 rows). The fixed positions below didn't count it, so every proxy cell
   // lookup was 4 rows off and threw «index: 17, proxyIndex: 21» (crash on the Proxy screen, 2026-10-07)
   private static final int WS_ITEM_COUNT = org.thunderdog.challegram.Tgx101WsProxy.isSupported() ? 4 : 0;
@@ -431,6 +431,8 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
       new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_proxyReturnDirect, 0, R.string.ProxyReturnDirect),
       new ListItem(ListItem.TYPE_SEPARATOR_FULL),
       new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_hideProxySponsor, 0, R.string.ProxyHideSponsor),
+      new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+      new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ProxyPingMain, 0, R.string.Tgx101ProxyPingMain),
       new ListItem(ListItem.TYPE_SHADOW_BOTTOM),
       new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.ProxyAutoSwitchHintTgx101)
     };
@@ -530,6 +532,8 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
           view.getToggler().setRadioEnabled(Settings.instance().checkProxySetting(Settings.PROXY_FLAG_SWITCH_AUTOMATICALLY), isUpdate);
         } else if (itemId == R.id.btn_hideProxySponsor) {
           view.getToggler().setRadioEnabled(Settings.instance().hideProxySponsor(), isUpdate);
+        } else if (itemId == R.id.btn_tgx101ProxyPingMain) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101ProxyPingMain(), isUpdate);
         } else if (itemId == R.id.btn_proxyReturnDirect) {
           view.getToggler().setRadioEnabled(Settings.instance().checkProxySetting(Tgx101Proxies.PROXY_FLAG_RETURN_DIRECT), isUpdate);
         } else if (itemId == R.id.btn_noProxy || itemId == R.id.btn_proxy) {
@@ -681,6 +685,9 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
       }
     } else if (viewId == R.id.btn_hideProxySponsor) {
       Settings.instance().setHideProxySponsor(adapter.toggleView(v));
+    } else if (viewId == R.id.btn_tgx101ProxyPingMain) {
+      Settings.instance().setTgx101ProxyPingMain(adapter.toggleView(v));
+      Tgx101ProxyPing.refreshAll();
     } else if (viewId == R.id.btn_proxyReturnDirect) {
       Settings.instance().setProxySetting(Tgx101Proxies.PROXY_FLAG_RETURN_DIRECT, adapter.toggleView(v));
     } else if (viewId == R.id.btn_tgx101WsProxy) {

@@ -3033,7 +3033,12 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       String title = performer + (StringUtils.isEmpty(a.title) ? a.fileName : a.title);
       String duration = a.duration > 0 ? Strings.buildDuration(a.duration) : Lang.getString(R.string.Tgx101ProfileMusic);
       int more = tgx101ProfileMusicCount - 1;
-      card.bindMusic(title, duration, more > 0 ? Lang.getString(R.string.Tgx101ProfileMusicMore, more) + " ›" : null);
+      if (a.albumCoverThumbnail != null) {
+        // TGx101 (user 2026-12-04, the reference): with a cover — the song's name, and under it the performer and the length
+        title = StringUtils.isEmpty(a.title) ? a.fileName : a.title;
+        duration = StringUtils.isEmpty(a.performer) ? duration : (a.duration > 0 ? a.performer + " · " + Strings.buildDuration(a.duration) : a.performer);
+      }
+      card.bindMusic(tdlib, a, title, duration, more > 0 ? Lang.getString(R.string.Tgx101ProfileMusicMore, more) + " ›" : null);
     } else if (id == R.id.btn_tgx101PersonalChannel) {
       long pcId = userFull != null ? userFull.personalChatId : 0;
       TdApi.Chat pc = pcId != 0 ? tdlib.chat(pcId) : null;
@@ -6031,6 +6036,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       return item.getHeight(); // TGx101: the gap under the music and the channel (crash 2026-11-20 00:57 «AssertionError: 35»)
     }
     if (item.getViewType() == ListItem.TYPE_CUSTOM - TGX101_CARD) {
+      if (itemId == R.id.btn_tgx101ProfileMusic && userFull != null && userFull.firstProfileAudio != null && userFull.firstProfileAudio.albumCoverThumbnail != null) {
+        return org.thunderdog.challegram.widget.Tgx101ProfileCard.musicRowHeight(); // TGx101: a song with a cover has the taller card
+      }
       return org.thunderdog.challegram.widget.Tgx101ProfileCard.rowHeight();
     }
     switch (item.getViewType()) {
