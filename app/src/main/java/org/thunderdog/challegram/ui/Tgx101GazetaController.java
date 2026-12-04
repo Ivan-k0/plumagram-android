@@ -549,6 +549,9 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       }
     });
     inner.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    shelfPeek = new ShelfPeek(context);
+    shelfPeek.setVisibility(View.GONE);
+    inner.addView(shelfPeek, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     shelfDots = new ShelfDots(context);
     inner.addView(shelfDots, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     buildShelves();
@@ -1028,6 +1031,11 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         super.clearView(rv, holder);
         holder.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
         androidx.core.view.ViewCompat.setElevation(holder.itemView, 0f);
+        // (user 2026-12-05 video «баг с контуром»): the clip the drag gave the row stayed and cut its edge at the corners
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+          holder.itemView.setClipToOutline(false);
+          holder.itemView.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        }
         rowsAdapter.notifyItemChanged(holder.getBindingAdapterPosition());
         if (moved) {
           moved = false;
@@ -1080,6 +1088,12 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     cardParams.leftMargin = Math.max(Screen.dp(8f), loc[0] - Screen.dp(8f));
     cardParams.topMargin = loc[1] + anchor.getHeight() + Screen.dp(8f);
     root.addView(card, cardParams);
+    // (user 2026-12-05 video «почему окно свернулось во время перетаскивания»): the menu stands at the screen's left edge —
+    // a finger dragging a row there was taken for the system's back gesture, which closed it; no back gesture over it
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+      card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+        v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new android.graphics.Rect(0, 0, r - l, b - t))));
+    }
 
     card.setAlpha(0f);
     card.setScaleX(.92f);
@@ -1088,6 +1102,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     card.setPivotY(0f);
     card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     popup.setOnDismissListener(() -> {
+      org.thunderdog.challegram.Tgx101Diag.mark("gazeta menu: closed");
       if (shelvesMenu == popup) shelvesMenu = null;
       buildShelves(); // the order or the names may have changed
     });
@@ -1154,6 +1169,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (reload) {
       needShelfReload = true;
       shelfStates.clear(); // a collection's channels changed: its kept feed is not it any more
+      shelfShots.clear();
     }
   }
 
@@ -1178,7 +1194,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         swipeY = e.getY();
         swipeTaken = false;
         fingerMoved = false;
-        swipeLive = hasShelves != null && hasShelves && list.getTranslationX() == 0f;
+        swipeLive = hasShelves != null && hasShelves && list.getTranslationX() == 0f && (stripAnimator == null || !stripAnimator.isRunning());
         if (swipeVelocity != null) swipeVelocity.clear();
         else swipeVelocity = android.view.VelocityTracker.obtain();
         swipeVelocity.addMovement(e);
@@ -1212,10 +1228,13 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         if (can) {
           list.setScaleX(1f);
           list.setTranslationX(dx);
+          showPeek(next, dx);
         } else if (active == -1 && dx > 0) {
           list.setScaleX(1f);
           list.setTranslationX(dx / 2f); // from «Все» out to the chats: half the way — a light safety catch
+          showPeek(Integer.MIN_VALUE, 0f);
         } else {
+          showPeek(Integer.MIN_VALUE, 0f);
           // (user 2026-12-04 «упираюсь в конец списка… пружинит, как в списке чатов у края»): the feed stretches at the edge
           list.setTranslationX(0f);
           list.setPivotX(dx < 0 ? list.getWidth() : 0);
@@ -1247,8 +1266,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           list.setLayerType(View.LAYER_TYPE_NONE, null);
           navigateBack();
         } else {
-          list.animate().translationX(0f).scaleX(1f).setDuration(220L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR)
-            .withEndAction(() -> list.setLayerType(View.LAYER_TYPE_NONE, null)).start();
+          slideBack();
         }
         return SWIPE_CONSUME;
       }
@@ -1257,25 +1275,160 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   }
 
   /** the feed goes on from where the finger left it, the other collection comes in from the far side */
+  // ---- (user 2026-12-05 «переходы между папками — бесшовно, как свайпы между чатами»): the next collection comes in
+  // beside the feed, moving with it as one strip — its picture as it was left (taken when leaving it, half the size), or,
+  // never opened yet, its name in its colour over grey cards; let go, the strip glides on and the live feed takes the
+  // picture's place where it stands, so no seam shows
+  private final java.util.HashMap<String, Bitmap> shelfShots = new java.util.HashMap<>();
+  private @Nullable ShelfPeek shelfPeek;
+  private int peekAt = Integer.MIN_VALUE;
+  private @Nullable android.animation.ValueAnimator stripAnimator;
+
+  private void takeShelfShot () {
+    if (list == null || list.getWidth() <= 0 || list.getHeight() <= 0 || !loaded || posts.isEmpty()) return;
+    try {
+      int w = list.getWidth() / 2, h = list.getHeight() / 2;
+      Bitmap shot = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+      android.graphics.Canvas c = new android.graphics.Canvas(shot);
+      c.drawColor(Tgx101Gazeta.palette()[0]);
+      c.scale(.5f, .5f);
+      list.draw(c);
+      Bitmap old = shelfShots.put(placeKey(), shot);
+      if (old != null && old != shot && shelfPeek != null && shelfPeek.shot != old) old.recycle();
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("gazeta: no picture of the collection — " + t.getClass().getSimpleName());
+    }
+  }
+
+  private final class ShelfPeek extends View {
+    @Nullable Bitmap shot;
+    int shelf;
+    private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+    private final android.text.TextPaint text = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF rect = new android.graphics.RectF();
+    private final android.graphics.Rect dst = new android.graphics.Rect();
+
+    ShelfPeek (Context context) {
+      super(context);
+    }
+
+    @Override
+    protected void onDraw (android.graphics.Canvas c) {
+      int[] pal = Tgx101Gazeta.palette();
+      c.drawColor(pal[0]);
+      if (shot != null && !shot.isRecycled()) {
+        dst.set(0, 0, getWidth(), getHeight());
+        c.drawBitmap(shot, null, dst, paint);
+        return;
+      }
+      // never opened: its name in its colour, grey cards under it
+      List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+      String name = shelf >= 0 && shelf < shelves.size() ? shelves.get(shelf).name : Lang.getString(R.string.Tgx101GazetaShelfAll);
+      int color = shelf >= 0 && shelf < shelves.size() ? shelves.get(shelf).color : pal[2];
+      float top = HeaderView.getTopOffset() + Size.getHeaderPortraitSize() + Screen.dp(24f);
+      text.setTypeface(Fonts.getRobotoMedium());
+      text.setTextSize(Screen.dp(22f));
+      text.setColor(color);
+      c.drawText(name, Screen.dp(20f), top + Screen.dp(22f), text);
+      paint.setColor(pal[1]);
+      float y = top + Screen.dp(44f);
+      for (int i = 0; i < 4 && y < getHeight(); i++) {
+        rect.set(0, y, getWidth(), y + Screen.dp(i % 2 == 0 ? 150f : 110f));
+        c.drawRect(rect, paint);
+        y = rect.bottom + Screen.dp(Tgx101Gazeta.channelGap());
+      }
+    }
+  }
+
+  /** the collection beside the feed while it moves: `at`, or none (Integer.MIN_VALUE) */
+  private void showPeek (int at, float listTx) {
+    if (shelfPeek == null || list == null) return;
+    if (at == Integer.MIN_VALUE) {
+      if (shelfPeek.getVisibility() != View.GONE) shelfPeek.setVisibility(View.GONE);
+      peekAt = Integer.MIN_VALUE;
+      return;
+    }
+    if (peekAt != at) {
+      peekAt = at;
+      shelfPeek.shelf = at;
+      shelfPeek.shot = shelfShots.get(placeKeyFor(at));
+      shelfPeek.invalidate();
+    }
+    if (shelfPeek.getVisibility() != View.VISIBLE) shelfPeek.setVisibility(View.VISIBLE);
+    float w = list.getWidth();
+    shelfPeek.setTranslationX(listTx + (listTx < 0 ? w : -w));
+  }
+
+  /** glides the strip from where the finger left it to the collection `at` (toLeft: it comes in from the right) */
   private void slideToShelf (int at, boolean toLeft) {
     if (list == null) return;
-    float w = list.getWidth();
+    final float w = list.getWidth();
     list.animate().cancel();
+    if (stripAnimator != null) stripAnimator.cancel();
     slidingIn = false;
     if (list.getLayerType() != View.LAYER_TYPE_HARDWARE) list.setLayerType(View.LAYER_TYPE_HARDWARE, null);
     list.setScaleX(1f);
-    list.animate().translationX(toLeft ? -w : w).alpha(0f).setDuration(150L).setInterpolator(me.vkryl.android.AnimatorUtils.ACCELERATE_INTERPOLATOR).withEndAction(() -> {
-      switchShelf(at);
-      slidingIn = true; // the dots stand on the new one already
-      list.setTranslationX(toLeft ? w * .3f : -w * .3f);
+    list.setAlpha(1f);
+    float from = list.getTranslationX();
+    if (from == 0f || (from < 0) != toLeft) from = toLeft ? -.001f : .001f; // from the menu: from where it stands
+    final float target = toLeft ? -w : w;
+    showPeek(at, from);
+    stripAnimator = android.animation.ValueAnimator.ofFloat(from, target);
+    stripAnimator.setDuration((long) (120 + 180 * Math.abs(target - from) / Math.max(1f, w)));
+    stripAnimator.setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR);
+    stripAnimator.addUpdateListener(a -> {
+      float tx = (float) a.getAnimatedValue();
+      list.setTranslationX(tx);
+      showPeek(at, tx);
       invalidateShelfDots();
-      list.animate().translationX(0f).alpha(1f).setDuration(220L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR)
-        .withEndAction(() -> {
-          slidingIn = false;
-          list.setLayerType(View.LAYER_TYPE_NONE, null);
-          invalidateShelfDots();
-        }).start();
-    }).start();
+    });
+    stripAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+      boolean cancelled;
+
+      @Override
+      public void onAnimationCancel (android.animation.Animator animation) {
+        cancelled = true;
+      }
+
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (cancelled) return;
+        // the peek, now where the feed was, covers it while the live feed takes the collection's place under it
+        if (shelfPeek != null) shelfPeek.setTranslationX(0f);
+        switchShelf(at);
+        list.setTranslationX(0f);
+        list.setLayerType(View.LAYER_TYPE_NONE, null);
+        invalidateShelfDots();
+        // two frames for the feed to lay out where it was left, then the picture goes
+        list.postOnAnimation(() -> list.postOnAnimation(() -> showPeek(Integer.MIN_VALUE, 0f)));
+      }
+    });
+    stripAnimator.start();
+  }
+
+  /** the strip back where it was: the swipe didn't go far enough */
+  private void slideBack () {
+    if (list == null) return;
+    if (stripAnimator != null) stripAnimator.cancel();
+    final int at = peekAt;
+    stripAnimator = android.animation.ValueAnimator.ofFloat(list.getTranslationX(), 0f);
+    stripAnimator.setDuration(220L);
+    stripAnimator.setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR);
+    stripAnimator.addUpdateListener(a -> {
+      float tx = (float) a.getAnimatedValue();
+      list.setTranslationX(tx);
+      if (at != Integer.MIN_VALUE && tx != 0f) showPeek(at, tx);
+      invalidateShelfDots();
+    });
+    list.animate().scaleX(1f).setDuration(220L).start();
+    stripAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        showPeek(Integer.MIN_VALUE, 0f);
+        list.setLayerType(View.LAYER_TYPE_NONE, null);
+      }
+    });
+    stripAnimator.start();
   }
 
   @Override
@@ -1317,6 +1470,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   /** another shelf: its own feed — as it was left if it was seen this time, else gathered anew where it was left */
   private void switchShelf (int at) {
     if (Tgx101Gazeta.activeShelf(tdlib) == at && loaded) return;
+    takeShelfShot(); // the picture the strip shows coming back here
     int[] place = exactPlace();
     if (place != null) {
       Tgx101Gazeta.Post top = posts.get(place[0]);
@@ -1447,7 +1601,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   }
 
   private String placeKey () {
-    int shelf = Tgx101Gazeta.activeShelf(tdlib);
+    return placeKeyFor(Tgx101Gazeta.activeShelf(tdlib));
+  }
+
+  private String placeKeyFor (int shelf) {
     List<Tgx101Gazeta.Shelf> all = Tgx101Gazeta.shelves(tdlib);
     // by the collection's colour, not its place: moving it in the menu keeps where it was read to
     return "tgx101_gazeta_at_" + tdlib.id() + (shelf >= 0 && shelf < all.size() ? "_c" + Integer.toHexString(all.get(shelf).color) : "");
