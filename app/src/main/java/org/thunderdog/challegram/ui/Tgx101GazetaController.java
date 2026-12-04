@@ -553,6 +553,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     shelfPeek.setVisibility(View.GONE);
     inner.addView(shelfPeek, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     shelfDots = new ShelfDots(context);
+    shelfDots.setAlpha(0f);
     inner.addView(shelfDots, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     buildShelves();
     list.addItemDecoration(new UnreadMark());
@@ -1218,6 +1219,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
             // (user 2026-12-04 «желе на тексте при свайпах»): the feed moves as one drawn picture and stays opaque
             list.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             list.setAlpha(1f);
+            flashShelfDots();
             return SWIPE_TAKE;
           }
           return SWIPE_PASS;
@@ -1229,6 +1231,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           list.setScaleX(1f);
           list.setTranslationX(dx);
           showPeek(next, dx);
+          flashShelfDots(); // the finger still on it: the dots stay
         } else if (active == -1 && dx > 0) {
           list.setScaleX(1f);
           list.setTranslationX(dx / 2f); // from «Все» out to the chats: half the way — a light safety catch
@@ -1373,6 +1376,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (from == 0f || (from < 0) != toLeft) from = toLeft ? -.001f : .001f; // from the menu: from where it stands
     final float target = toLeft ? -w : w;
     showPeek(at, from);
+    flashShelfDots();
     stripAnimator = android.animation.ValueAnimator.ofFloat(from, target);
     stripAnimator.setDuration((long) (120 + 180 * Math.abs(target - from) / Math.max(1f, w)));
     stripAnimator.setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR);
@@ -1399,6 +1403,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         list.setTranslationX(0f);
         list.setLayerType(View.LAYER_TYPE_NONE, null);
         invalidateShelfDots();
+        flashShelfDots(); // 2 s from where it stopped
         // two frames for the feed to lay out where it was left, then the picture goes
         list.postOnAnimation(() -> list.postOnAnimation(() -> showPeek(Integer.MIN_VALUE, 0f)));
       }
@@ -1751,6 +1756,19 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
 
   private void invalidateShelfDots () {
     if (shelfDots != null) shelfDots.invalidate();
+  }
+
+  // (user 2026-12-05 «точки только во время свайпа, первые 2 секунды, и тихо затухнуть»)
+  private final Runnable hideShelfDots = () -> {
+    if (shelfDots != null) shelfDots.animate().alpha(0f).setDuration(500L).start();
+  };
+
+  /** the dots come for a swipe or a switch and go quietly 2 s after the feed stops */
+  private void flashShelfDots () {
+    if (shelfDots == null) return;
+    shelfDots.removeCallbacks(hideShelfDots);
+    if (shelfDots.getAlpha() < 1f) shelfDots.animate().alpha(1f).setDuration(120L).start();
+    shelfDots.postDelayed(hideShelfDots, 2000L);
   }
 
   private void tgx101AddArrow (Context context) {
