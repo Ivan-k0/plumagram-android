@@ -1773,7 +1773,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
     addThemeInvalidateListener(scrollToBottomButton);
     scrollToBottomButton.init(R.drawable.baseline_arrow_downward_24, 48f, 4f, ColorId.circleButtonChat, ColorId.circleButtonChatIcon);
     scrollToBottomButton.tgx101SetChevrons(0f);
-    scrollToBottomButton.tgx101SetNoPress(true); // (user 2026-12-04, variant «Б»): chevrons — two while there's a step short of the end
     if (floatingLook) {
       applyFloatingCircleShape(scrollToBottomButton, 48f);
     }
@@ -1789,6 +1788,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     addThemeInvalidateListener(unreadCountView);
     scrollToBottomButtonWrap.addView(unreadCountView);
     scrollToBottomButton.setTag(unreadCountView);
+    // (user 2026-12-04 «кнопка темнеет») after the tag: the no-press refresh runs the button's raise animator, which lifts the
+    // tagged badge with it — set before the tag it lifted the button alone and the badge went under it, cut (11:20 screenshot)
+    scrollToBottomButton.tgx101SetNoPress(true);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      unreadCountView.setTranslationZ(scrollToBottomButton.getTranslationZ());
+    }
 
     // TGx101 (user 2026-10-21, mockup «ИИ/Кратко-и-Пропущенное» 2а): «✨ What I missed» left of the arrow when much is unread
     tgx101MissedPill = new android.widget.TextView(context);
