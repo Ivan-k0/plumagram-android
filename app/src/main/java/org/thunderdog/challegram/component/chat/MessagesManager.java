@@ -2217,9 +2217,34 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     return places.isEmpty() ? null : places;
   }
 
+  // (user 2026-12-04 «после удаления чат подпрыгнул»): one animator per row, held here — the chat's old gap close ran its
+  // own over the same rows and put them back for a frame; a view's animate() would also keep a start delay for later moves
+  private final java.util.WeakHashMap<View, android.animation.Animator> tgx101Glides = new java.util.WeakHashMap<>();
+
+  private void tgx101GlideRow (View view, float from, long delay, long duration) {
+    android.animation.Animator old = tgx101Glides.remove(view);
+    if (old != null) old.cancel();
+    view.animate().cancel();
+    view.setTranslationY(from);
+    android.animation.ObjectAnimator glide = android.animation.ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, from, 0f);
+    glide.setStartDelay(Math.max(0, delay));
+    glide.setDuration(duration);
+    glide.setInterpolator(TGX101_MOVE_CURVE);
+    glide.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (tgx101Glides.get(view) == animation) tgx101Glides.remove(view);
+      }
+    });
+    tgx101Glides.put(view, glide);
+    glide.start();
+  }
+
   private void tgx101GlideFromPlaces (@Nullable final java.util.IdentityHashMap<TGMessage, Integer> places) {
     final RecyclerView list = controller.getMessagesView();
     if (places == null || list == null) return;
+    // a deletion of ours: the rows wait while the dust goes, as the chat's gap close did
+    final long delay = controller.tgx101GapGlideDelay();
     list.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
       @Override
       public boolean onPreDraw () {
@@ -2234,13 +2259,11 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           int shift = old != null ? old - view.getTop() : lastShift;
           if (old != null) lastShift = shift;
           if (shift == 0 || Math.abs(shift) > list.getHeight()) continue;
-          view.animate().cancel();
-          view.setTranslationY(shift);
-          view.animate().translationY(0f).setDuration(TGX101_MOVE_DURATION).setInterpolator(TGX101_MOVE_CURVE).start();
+          tgx101GlideRow(view, shift, delay, TGX101_MOVE_DURATION);
           moved++;
         }
-        if (moved > 0) org.thunderdog.challegram.Tgx101Diag.mark("messages left: " + moved + " glide to their new places");
-        tgx101AbsorbLateMoves(list);
+        if (moved > 0) org.thunderdog.challegram.Tgx101Diag.mark("messages left: " + moved + " glide to their new places" + (delay > 0 ? " after " + delay + " ms" : ""));
+        tgx101AbsorbLateMoves(list, delay);
         return true;
       }
     });
@@ -2249,9 +2272,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   /**
    * (recording 2026-12-03 13:12:14): ~125 ms after the delete the message above the gone one was laid out again as the
    * last of its group (its tail and bottom gap) — 23 px lower, and everything above jumped by that in one frame in the
-   * middle of the glide. For 350 ms any such move of the layout is drawn from where it was and glides on
+   * middle of the glide. For 350 ms after the glide starts any such move of the layout is drawn from where it was and
+   * glides on (still waiting out the delay if it hasn't run out)
    */
-  private void tgx101AbsorbLateMoves (final RecyclerView list) {
+  private void tgx101AbsorbLateMoves (final RecyclerView list, final long delay) {
     final java.util.IdentityHashMap<TGMessage, Integer> lastTops = new java.util.IdentityHashMap<>();
     for (int i = 0; i < list.getChildCount(); i++) {
       View view = list.getChildAt(i);
@@ -2262,10 +2286,12 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     list.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
       @Override
       public boolean onPreDraw () {
-        if (android.os.SystemClock.uptimeMillis() - start > 350 || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || tgx101IsGlidingToEnd()) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - start > delay + 350 || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || tgx101IsGlidingToEnd()) {
           if (list.getViewTreeObserver().isAlive()) list.getViewTreeObserver().removeOnPreDrawListener(this);
           return true;
         }
+        long waitLeft = Math.max(0, start + delay - now);
         int lastShift = 0;
         for (int i = 0; i < list.getChildCount(); i++) {
           View view = list.getChildAt(i);
@@ -2276,10 +2302,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           if (old != null) lastShift = shift;
           lastTops.put(shown, view.getTop());
           if (shift == 0 || Math.abs(shift) > list.getHeight()) continue;
-          float from = view.getTranslationY() + shift;
-          view.animate().cancel();
-          view.setTranslationY(from);
-          view.animate().translationY(0f).setDuration(200).setInterpolator(TGX101_MOVE_CURVE).start();
+          tgx101GlideRow(view, view.getTranslationY() + shift, waitLeft, waitLeft > 0 ? TGX101_MOVE_DURATION : 200);
         }
         return true;
       }

@@ -957,18 +957,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // with a wave it waits for the wave's last message to start going
   // «television» (2026-11-18): the chat closes in once the picture is a thin line running in (А+В was 80 ms)
   private static final long TGX101_GAP_CLOSE_DURATION = 260, TGX101_GAP_CLOSE_DELAY = 240; // the TV line is a dot by then
-  // (user 2026-11-21 «удаление топорно»: the rows fell into the gap in 3–4 frames — the curve started at full speed): a
-  // soft start and end, and as long as the gap is tall — 220 ms for a line of text, up to 380 ms for a big photo
-  private static final android.view.animation.Interpolator TGX101_GAP_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
 
   private long tgx101GapDelay () {
     long base = tgx101DeleteEffect != null ? tgx101DeleteEffect.tgx101GapDelay() : TGX101_GAP_CLOSE_DELAY;
     return base + (tgx101DeleteEffect != null ? tgx101DeleteEffect.lastWave() : 0);
   }
 
-  private static long tgx101GapDuration (float distancePx) {
-    float dp = Math.abs(distancePx) / Math.max(1f, Screen.density());
-    return Math.max(220L, Math.min(380L, Math.round(200 + dp * .5f)));
+  /** The pause before the rows close a deletion's gap (the dust goes first), or 0 when this isn't one of ours */
+  public long tgx101GapGlideDelay () {
+    return tgx101GapTops != null ? tgx101GapDelay() : 0;
   }
 
   private void tgx101CaptureGapClose () {
@@ -1031,26 +1028,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     for (int i = 0; i < n; i++) if (known[i]) { first = deltas[i]; break; }
     if (Float.isNaN(first)) return;
     for (int i = 0; i < n && !known[i]; i++) deltas[i] = first;
-    int moved = 0;
+    // (user 2026-12-04 «после удаления чат подпрыгнул», recording 10:18:47): the rows glided twice — here and by
+    // MessagesManager's own move (step 2 of the chat bottom); its glide ran at once, this one woke after the delay and
+    // set every row back to its old place for a frame. The manager moves them alone now, with this delay (tgx101GapGlideDelay)
     float farthest = 0f;
     for (int i = 0; i < n; i++) farthest = Math.max(farthest, Math.abs(deltas[i]));
-    final long gapDuration = tgx101GapDuration(farthest);
-    for (int i = 0; i < n; i++) {
-      if (deltas[i] == 0f) continue;
-      View child = messagesView.getChildAt(i);
-      child.animate().cancel();
-      child.setTranslationY(deltas[i]);
-      // (user recording 2026-10-30 09:09 «медиа удаляется не красиво»): the neighbours slid into the freed space at once and
-      // the deleted photo's dust flew over their text — two pictures at once. They wait until most of the dust has left
-      // (an ObjectAnimator: a start delay set on the view's own animate() would stay for every later animation of the row)
-      android.animation.ObjectAnimator glide = android.animation.ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, deltas[i], 0f);
-      glide.setStartDelay(tgx101GapDelay());
-      glide.setDuration(gapDuration);
-      glide.setInterpolator(TGX101_GAP_CURVE);
-      glide.start();
-      moved++;
-    }
-    org.thunderdog.challegram.Tgx101Diag.mark("delete effect: gap closes after " + tgx101GapDelay() + " ms over " + gapDuration + " ms, " + moved + " rows glide " + Math.round(farthest) + " px");
+    org.thunderdog.challegram.Tgx101Diag.mark("delete effect: gap closes after " + tgx101GapDelay() + " ms, rows go " + Math.round(farthest) + " px");
   }
 
   private void tgx101UpdateKeyboardFiller () {
