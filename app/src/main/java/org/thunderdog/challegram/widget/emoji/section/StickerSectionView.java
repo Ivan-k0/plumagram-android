@@ -141,9 +141,10 @@ public class StickerSectionView extends View implements Destroyable, FactorAnima
 
     final boolean saved = selectionFactor != 0f;
     if (saved) {
-      final int selectionColor = Theme.chatSelectionColor();
-      final int selectionAlpha = Color.alpha(selectionColor);
-      int color = ColorUtils.color((int) ((float) selectionAlpha * selectionFactor), selectionColor);
+      // TGx101 (user 2026-12-04 «подложка … бледно-голубая, непонятно, какой пак выбран»): the chosen set stands on the
+      // theme's active icon colour at a fifth (a quarter in a dark theme), not the chat's faint selection tint
+      final float strength = Theme.isDark() ? .26f : .2f;
+      int color = ColorUtils.alphaColor(strength * selectionFactor, Theme.getColor(ColorId.iconActive));
       int radius = Screen.dp(18f) - (int) ((float) Screen.dp(4f) * (1f - selectionFactor));
 
       c.drawCircle(cx, cy, radius, Paints.fillingPaint(color));

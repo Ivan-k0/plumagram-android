@@ -63,7 +63,6 @@ public class EmojiLayoutRecyclerController extends ViewController<EmojiLayoutRec
   TdlibEmojiManager.Watcher,
   StickersListener {
 
-  private static final int SCROLL_BY_SECTION_LIMIT = 8;
 
   private final @IdRes int controllerId;
   protected @EmojiMediaType int mediaType;
@@ -561,7 +560,10 @@ public class EmojiLayoutRecyclerController extends ViewController<EmojiLayoutRec
 
     final int currentSection = getStickerSetSection();
 
-    if (!animated || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP || callbacks == null || Math.abs(futureSection - currentSection) > SCROLL_BY_SECTION_LIMIT) {
+    // TGx101 (user 2026-12-04 recording 10:51 «сильно перепрыгивает, а в начале вообще без анимации»): a set more than 8 away
+    // was put in place in one frame, its pictures not there yet. Every tapped set glides now — from a screen short of it
+    // when it's far (tgx101GlideTo)
+    if (!animated || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP || callbacks == null) {
       if (callbacks != null) {
         callbacks.setIgnoreMovement(true);
         callbacks.setCurrentStickerSectionByPosition(controllerId, futureSection, true, true);
@@ -586,8 +588,54 @@ public class EmojiLayoutRecyclerController extends ViewController<EmojiLayoutRec
       final int currentScrollTop = getStickersScrollY(showRecentTitle);
       final int scrollDiff = scrollTop - currentScrollTop;
 
-      scrollAnimatedImpl(scrollDiff, currentSection, futureSection);
+      tgx101GlideTo(scrollDiff, futureSection);
     }
+  }
+
+  // the official panel's way: a soft start and stop, never more than about a screen of travel — a far set is reached by a
+  // jump to a screen short of it first (drawn as an ordinary scroll position, its pictures asked for at once), then the glide
+  private static final android.view.animation.Interpolator TGX101_SET_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
+
+  private void tgx101GlideTo (int scrollDiff, final int futureSection) {
+    if (lastScrollAnimator != null) {
+      lastScrollAnimator.cancel();
+    }
+    int lead = Math.max(Screen.dp(120f), (int) (recyclerView.getMeasuredHeight() * .6f));
+    if (Math.abs(scrollDiff) > lead) {
+      int jump = scrollDiff - (scrollDiff > 0 ? lead : -lead);
+      recyclerView.scrollBy(0, jump);
+      scrollDiff -= jump;
+    }
+    final int diffLeft = scrollDiff;
+    if (diffLeft == 0) {
+      if (callbacks != null) callbacks.setCurrentStickerSectionByPosition(controllerId, futureSection, true, true);
+      return;
+    }
+    final int[] totalScrolled = new int[1];
+    recyclerView.setScrollDisabled(true);
+    if (callbacks != null) {
+      callbacks.setIgnoreMovement(true);
+      callbacks.setCurrentStickerSectionByPosition(controllerId, futureSection, true, true);
+    }
+    float dp = Math.abs(diffLeft) / Math.max(1f, Screen.density());
+    long duration = Math.max(220L, Math.min(340L, Math.round(200 + dp * .35f)));
+    lastScrollAnimator = new FactorAnimator(0, new FactorAnimator.Target() {
+      @Override
+      public void onFactorChanged (int id, float factor, float fraction, FactorAnimator callee) {
+        int diff = (int) ((float) diffLeft * factor);
+        recyclerView.scrollBy(0, diff - totalScrolled[0]);
+        totalScrolled[0] = diff;
+      }
+
+      @Override
+      public void onFactorChangeFinished (int id, float finalFactor, FactorAnimator callee) {
+        recyclerView.setScrollDisabled(false);
+        if (callbacks != null) {
+          callbacks.setIgnoreMovement(false);
+        }
+      }
+    }, TGX101_SET_CURVE, duration);
+    lastScrollAnimator.animateTo(1f);
   }
 
   public TGStickerSetInfo getStickerSetBySectionIndex (int index) {
