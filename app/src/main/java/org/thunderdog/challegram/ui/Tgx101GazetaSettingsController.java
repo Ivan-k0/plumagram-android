@@ -114,6 +114,11 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
       items.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
       items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaLook, R.drawable.baseline_palette_24, R.string.Tgx101GazetaLook));
+      if (feed != null && Tgx101Gazeta.shelves(tdlib).isEmpty()) {
+        // (user 2026-12-04 «первую подборку можно создать из настроек газеты»): the next ones — «+» in the row under the feed's header
+        items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+        items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaShelfNew, R.drawable.baseline_playlist_add_24, R.string.Tgx101GazetaShelfNew));
+      }
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
       items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101GazetaLookHint));
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
@@ -186,7 +191,9 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
   @Override
   public void onClick (View v) {
     int id = v.getId();
-    if (id == R.id.btn_tgx101GazetaLook) {
+    if (id == R.id.btn_tgx101GazetaShelfNew) {
+      if (feed != null) feed.addShelf(this);
+    } else if (id == R.id.btn_tgx101GazetaLook) {
       navigateTo(new Tgx101GazetaLookController(context, tdlib, feed));
     } else if (id == R.id.btn_tgx101GazetaColor) {
       int[] res = paletteNames();

@@ -795,9 +795,16 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   private @Nullable LinearLayout shelvesRow;
 
   /** (user 2026-12-04 «если нет подборок, то пузырей быть не должно, даже „Все“»): no row until the first shelf */
+  /**
+   * (user 2026-12-04 «если нет подборок — пузырей быть не должно», «плюс не нужен, когда ничего нет; первую подборку можно
+   * создать из настроек газеты»): no row until the first shelf; then «Все», the shelves and «+» for the next ones
+   */
   private int shelvesHeight () {
-    return Screen.dp(44f); // (user 2026-12-04 «новая подборка добавляется из шапки, там будет пузырь „+“»): the row is always there
+    if (hasShelves == null) hasShelves = !Tgx101Gazeta.shelves(tdlib).isEmpty(); // asked on every scroll: read once
+    return hasShelves ? Screen.dp(44f) : 0;
   }
+
+  private @Nullable Boolean hasShelves;
 
 
   /** how far the row has gone up with the header: all the way out once the header is hidden */
@@ -827,14 +834,15 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     shelvesWrap.setBackgroundColor(pal[1]);
     shelvesRow.removeAllViews();
     List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+    hasShelves = !shelves.isEmpty();
+    shelvesWrap.setVisibility(shelves.isEmpty() ? View.GONE : View.VISIBLE);
     if (list != null) {
       int top = Screen.dp(4f) + Size.getHeaderPortraitSize() + shelvesHeight();
       if (list.getPaddingTop() != top) list.setPadding(list.getPaddingLeft(), top, list.getPaddingRight(), list.getPaddingBottom());
     }
+    if (shelves.isEmpty()) return;
     int active = Tgx101Gazeta.activeShelf(tdlib);
-    if (!shelves.isEmpty()) { // no shelves — only «+», no «Все» (user 2026-12-04)
-      shelvesRow.addView(shelfBubble(Lang.getString(R.string.Tgx101GazetaShelfAll), active == -1, Tgx101Gazeta.palette()[4], v -> switchShelf(-1), null));
-    }
+    shelvesRow.addView(shelfBubble(Lang.getString(R.string.Tgx101GazetaShelfAll), active == -1, Tgx101Gazeta.palette()[4], v -> switchShelf(-1), null));
     for (int i = 0; i < shelves.size(); i++) {
       final int at = i;
       shelvesRow.addView(shelfBubble(shelves.get(i).name, active == i, shelves.get(i).color, v -> switchShelf(at), v -> {

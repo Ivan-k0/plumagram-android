@@ -7921,7 +7921,7 @@
   <string name="Tgx101GazetaShelfChannels">Channels</string>
   <string name="Tgx101GazetaShelfHint">Only these channels are shown when the collection is open in «Gazeta».</string>
   <string name="Tgx101GazetaSort">Sort</string>
-  <string name="Tgx101GazetaSortNoShelves">No collections yet — add one with «+» under the header</string>
+  <string name="Tgx101GazetaSortNoShelves">No collections yet — the first one is made in the «Gazeta» settings</string>
   <string name="Tgx101GazetaSortedTo">«%1$s» is in «%2$s»</string>
   <string name="Tgx101GazetaSortedOut">«%1$s» is out of «%2$s»</string>
   <string name="Tgx101GazetaSettings">Gazeta</string>
