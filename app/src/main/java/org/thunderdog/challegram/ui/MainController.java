@@ -1672,6 +1672,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     return stack;
   }
 
+  private Tgx101ProxyPing tgx101ProxyPing;
+
   private int tgx101StoriesStackWidth () {
     android.widget.LinearLayout stack = tgx101StoriesStackView;
     int count = stack != null && stack.getVisibility() == View.VISIBLE ? stack.getChildCount() : 0;
@@ -2427,6 +2429,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         menuWidth += Screen.dp(48f);
       }
       menuWidth += tgx101StoriesStackWidth(); // the tabs end before the stories stack, not under it
+      menuWidth += tgx101ProxyPing != null ? tgx101ProxyPing.takenWidth() : 0; // and before the proxy's ping (user 2026-12-04)
       int backWidth = Settings.instance().tgx101NavCapsule() ? 0 : Screen.dp(44f); // TGx101: no ☰ with the capsule
       if (Lang.rtl()) {
         paddingLeft = menuWidth;
@@ -3323,7 +3326,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       if (Tgx101Stories.mode() == Tgx101Stories.MODE_HEADER) {
         header.addButton(menu, tgx101StoriesStack(menu.getContext()));
       }
-      Tgx101ProxyPing.add(this, menu, getHeaderIconColorId()); // TGx101 (user 2026-12-04, variant «А»): the proxy's ping before the search
+      tgx101ProxyPing = Tgx101ProxyPing.add(this, menu, getHeaderIconColorId(), this::checkHeaderMargins); // TGx101 (user 2026-12-04, variant «А»): the proxy's ping before the search
       Tgx101ProxyQuick.bindSearchHold(this, header.addSearchButton(menu, this), header);
     } else if (id == R.id.menu_clear) {
       header.addClearButton(menu, getSearchHeaderIconColorId(), getSearchBackButtonResource());

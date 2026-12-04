@@ -15,7 +15,6 @@ package org.thunderdog.challegram.ui;
 import android.annotation.SuppressLint;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.text.TextPaint;
@@ -65,8 +64,9 @@ public final class Tgx101ProxyPing extends View {
     }
   }
 
-  public static Tgx101ProxyPing add (ViewController<?> c, LinearLayout menu, int headerIconColorId) {
+  public static Tgx101ProxyPing add (ViewController<?> c, LinearLayout menu, int headerIconColorId, @androidx.annotation.Nullable Runnable onWidthChanged) {
     Tgx101ProxyPing v = new Tgx101ProxyPing(c, headerIconColorId);
+    v.onWidthChanged = onWidthChanged;
     menu.addView(v, Lang.rtl() ? 0 : -1);
     v.check();
     return v;
@@ -74,7 +74,6 @@ public final class Tgx101ProxyPing extends View {
 
   private final ViewController<?> controller;
   private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-  private final RectF rect = new RectF();
   private final Drawable shield;
 
   private int proxyId = Settings.PROXY_ID_NONE;
@@ -86,6 +85,28 @@ public final class Tgx101ProxyPing extends View {
   private boolean attached;
 
   private final int iconColorId;
+  private @androidx.annotation.Nullable Runnable onWidthChanged;
+  private int reportedWidth = -1;
+
+  /**
+   * TGx101 (user 2026-12-04 screenshot «папки испарялись в нём, как в лупе»): the room the pill takes in the header — the
+   * folder tabs end before it, as before the search
+   */
+  public int takenWidth () {
+    return getVisibility() == View.VISIBLE ? fullWidth() : 0;
+  }
+
+  private int fullWidth () {
+    return Math.max(Screen.dp(ICON), (int) Math.ceil(textPaint.measureText(text))) + Screen.dp(MARGIN * 2);
+  }
+
+  private void reportWidth () {
+    int w = takenWidth();
+    if (w != reportedWidth) {
+      reportedWidth = w;
+      if (onWidthChanged != null) UI.post(onWidthChanged);
+    }
+  }
 
   private Tgx101ProxyPing (ViewController<?> c, int iconColorId) {
     super(c.context());
@@ -93,7 +114,7 @@ public final class Tgx101ProxyPing extends View {
     this.iconColorId = iconColorId;
     ALL.add(new WeakReference<>(this));
     textPaint.setTypeface(Fonts.getRobotoMedium());
-    textPaint.setTextSize(Screen.dp(12f));
+    textPaint.setTextSize(Screen.dp(11f));
     shield = Drawables.get(getResources(), R.drawable.baseline_security_24);
     setVisibility(View.GONE);
     setOnClickListener(v -> Tgx101ProxyQuick.show(controller));
@@ -131,6 +152,7 @@ public final class Tgx101ProxyPing extends View {
     final boolean show = proxy != null && proxy.proxy != null;
     if ((getVisibility() == View.VISIBLE) != show) {
       setVisibility(show ? View.VISIBLE : View.GONE);
+      reportWidth();
     }
     if (!show) {
       proxyId = Settings.PROXY_ID_NONE;
@@ -161,11 +183,14 @@ public final class Tgx101ProxyPing extends View {
 
   private void setPing (long ms) {
     pingMs = ms;
-    String newText = ms >= 0 ? Lang.getString(R.string.Tgx101ProxyPingMs, String.valueOf(ms)) : ms == -1 ? "—" : "…";
+    String newText = ms >= 0 ? String.valueOf(ms) : ms == -1 ? "—" : "…"; // variant «1»: the number alone under the shield
     if (!newText.equals(text)) {
       boolean resize = newText.length() != text.length();
       text = newText;
-      if (resize) requestLayout();
+      if (resize) {
+        requestLayout();
+        reportWidth();
+      }
     }
     invalidate();
   }
@@ -182,32 +207,29 @@ public final class Tgx101ProxyPing extends View {
     return Theme.getColor(iconColorId);
   }
 
-  private static final float PAD = 8f, ICON = 15f, GAP = 3f, MARGIN = 4f, HEIGHT = 26f;
+  private static final float ICON = 19f, GAP = 1f, MARGIN = 5f; // user 2026-12-04 mock-up «1 · щит и число»: no pill, ~29 dp
 
   @Override
   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
-    int w = Screen.dp(MARGIN * 2 + PAD * 2 + ICON + GAP) + (int) Math.ceil(textPaint.measureText(text));
+    int w = fullWidth();
     setMeasuredDimension(w, getDefaultSize(Screen.dp(56f), heightMeasureSpec));
   }
 
   @Override
   protected void onDraw (Canvas c) {
-    int icon = iconColor();
-    float h = Screen.dp(HEIGHT);
-    float top = (getHeight() - h) / 2f;
-    rect.set(Screen.dp(MARGIN), top, getWidth() - Screen.dp(MARGIN), top + h);
-    c.drawRoundRect(rect, h / 2f, h / 2f, Paints.fillingPaint(ColorUtils.alphaColor(.18f, icon)));
     float iconSize = Screen.dp(ICON);
-    float x = rect.left + Screen.dp(PAD);
-    float cy = getHeight() / 2f;
+    float textHeight = textPaint.descent() - textPaint.ascent();
+    float total = iconSize + Screen.dp(GAP) + textHeight * .8f;
+    float top = (getHeight() - total) / 2f;
+    float cx = getWidth() / 2f;
     c.save();
     float scale = iconSize / shield.getMinimumWidth();
-    c.translate(x, cy - iconSize / 2f);
+    c.translate(cx - iconSize / 2f, top);
     c.scale(scale, scale);
     Drawables.draw(c, shield, 0, 0, Paints.getPorterDuffPaint(shieldColor()));
     c.restore();
-    textPaint.setColor(icon);
-    float tx = x + iconSize + Screen.dp(GAP);
-    c.drawText(text, tx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint);
+    textPaint.setColor(iconColor());
+    float tw = textPaint.measureText(text);
+    c.drawText(text, cx - tw / 2f, top + iconSize + Screen.dp(GAP) - textPaint.ascent() * .8f, textPaint);
   }
 }
