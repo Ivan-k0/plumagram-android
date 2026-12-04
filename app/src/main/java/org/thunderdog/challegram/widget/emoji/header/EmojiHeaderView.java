@@ -89,6 +89,36 @@ public class EmojiHeaderView extends FrameLayout implements FactorAnimator.Targe
     recyclerView.setPadding(Screen.dp(DEFAULT_PADDING), 0, Screen.dp(DEFAULT_PADDING + 44), 0);
     recyclerView.setClipToPadding(false);
     recyclerView.setAdapter(adapter);
+    tgx101Drag = new Tgx101SetDrag(recyclerView, new Tgx101SetDrag.Host() {
+      @Override
+      public TGStickerSetInfo setAt (int position) {
+        if (position == RecyclerView.NO_POSITION) return null;
+        int idx = position - adapter.getAddItemCount();
+        TGStickerSetInfo info = idx >= 0 && idx < adapter.stickerSets.size() ? adapter.stickerSets.get(idx) : null;
+        return info != null && info.isInstalled() && !info.isSystem() && !info.isFakeClassicEmoji() && !info.isTrendingEmoji() ? info : null;
+      }
+
+      @Override
+      public void move (int from, int to) {
+        int base = adapter.getAddItemCount();
+        adapter.stickerSets.add(to - base, adapter.stickerSets.remove(from - base));
+        adapter.notifyItemMoved(from, to);
+      }
+
+      @Override
+      public long[] installedSetIds () {
+        java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+        for (TGStickerSetInfo info : adapter.stickerSets) if (info.isInstalled() && !info.isSystem() && !info.isFakeClassicEmoji() && !info.isTrendingEmoji()) ids.add(info.getId());
+        long[] out = new long[ids.size()];
+        for (int k = 0; k < out.length; k++) out[k] = ids.get(k);
+        return out;
+      }
+
+      @Override
+      public void onReordered (long[] ids) {
+        if (tgx101Layout != null) tgx101Layout.tgx101OnHeaderSetsReordered(true, ids);
+      }
+    });
     recyclerView.setVisibility(GONE);
     recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
       @Override
@@ -208,6 +238,15 @@ public class EmojiHeaderView extends FrameLayout implements FactorAnimator.Targe
   public void addStickerSection (int index, TGStickerSetInfo info) {
     adapter.addStickerSection(index - adapter.getAddIndexCount(), info);
     checkStickerSections(true);
+  }
+
+  private final Tgx101SetDrag tgx101Drag;
+  private @Nullable org.thunderdog.challegram.widget.EmojiLayout tgx101Layout;
+
+  /** TGx101: a held set can be dragged to a new place; {@code onMoveStart} runs once the finger goes */
+  public boolean tgx101StartDrag (View v, org.thunderdog.challegram.widget.EmojiLayout layout, Runnable onMoveStart) {
+    tgx101Layout = layout;
+    return tgx101Drag.start(v, onMoveStart);
   }
 
   public void moveStickerSection (int fromIndex, int toIndex) {

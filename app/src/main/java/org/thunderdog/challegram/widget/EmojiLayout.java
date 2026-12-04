@@ -204,11 +204,20 @@ public class EmojiLayout extends FrameLayoutFix implements ViewPager.OnPageChang
     });
   }
 
+  private @Nullable org.thunderdog.challegram.widget.PopupLayout tgx101SetMenu;
+
+  /** TGx101: a set's menu goes once its icon is dragged (user 2026-12-04 «начинаешь передвигать — окно скрывается») */
+  public void tgx101HideSetMenu () {
+    org.thunderdog.challegram.widget.PopupLayout p = tgx101SetMenu;
+    tgx101SetMenu = null;
+    if (p != null && !p.isWindowHidden()) p.hideWindow(true);
+  }
+
   public void removeStickerSet (final TGStickerSetInfo info) {
     if (animatedEmojiOnly) return;
 
     if (themeProvider != null) {
-      themeProvider.showOptions(null, new int[] {R.id.btn_copyLink, R.id.btn_archive, R.id.more_btn_delete}, new String[] {Lang.getString(R.string.CopyLink), Lang.getString(R.string.ArchivePack), Lang.getString(R.string.DeletePack)}, new int[] {ViewController.OptionColor.NORMAL, ViewController.OptionColor.NORMAL, ViewController.OptionColor.RED}, new int[] {R.drawable.baseline_link_24, R.drawable.baseline_archive_24, R.drawable.baseline_delete_24}, (itemView, id) -> {
+      tgx101SetMenu = themeProvider.showOptions(null, new int[] {R.id.btn_copyLink, R.id.btn_archive, R.id.more_btn_delete}, new String[] {Lang.getString(R.string.CopyLink), Lang.getString(R.string.ArchivePack), Lang.getString(R.string.DeletePack)}, new int[] {ViewController.OptionColor.NORMAL, ViewController.OptionColor.NORMAL, ViewController.OptionColor.RED}, new int[] {R.drawable.baseline_link_24, R.drawable.baseline_archive_24, R.drawable.baseline_delete_24}, (itemView, id) -> {
         if (id == R.id.more_btn_delete) {
           if (themeProvider != null) {
             themeProvider.showOptions(Lang.getStringBold(R.string.RemoveStickerSet, info.getTitle()), new int[] {R.id.btn_delete, R.id.btn_cancel}, new String[] {Lang.getString(R.string.RemoveStickerSetAction), Lang.getString(R.string.Cancel)}, new int[] {ViewController.OptionColor.RED, ViewController.OptionColor.NORMAL}, new int[] {R.drawable.baseline_delete_24, R.drawable.baseline_cancel_24}, (resultItemView, resultId) -> {
@@ -654,7 +663,9 @@ public class EmojiLayout extends FrameLayoutFix implements ViewPager.OnPageChang
     if (v instanceof StickerSectionView) {
       StickerSectionView sectionView = (StickerSectionView) v;
       TGStickerSetInfo info = sectionView.getStickerSet();
+      // TGx101 (user 2026-12-04): the menu as before, ‹ › by the icon; moving the finger closes the menu and drags the set
       removeStickerSet(info);
+      if (emojiHeaderView != null) emojiHeaderView.tgx101StartDrag(v, this, this::tgx101HideSetMenu);
       return true;
     } else if (viewId == R.id.btn_section) {
       EmojiSection section = ((EmojiSectionView) v).getSection();
@@ -1301,11 +1312,35 @@ public class EmojiLayout extends FrameLayoutFix implements ViewPager.OnPageChang
 
   @Override
   public void onMoveStickerSection (@IdRes int controllerId, int fromSection, int toSection) {
+    if (tgx101HeaderLeads) return; // the strip is already in the new order — it was dragged there
     if (controllerId == EmojiLayout.STICKERS_INSTALLED_CONTROLLER_ID && mediaSectionsView != null) {
       mediaSectionsView.moveStickerSection(fromSection, toSection);
     } else if (controllerId == EmojiLayout.EMOJI_INSTALLED_CONTROLLER_ID && emojiHeaderView != null) {
       emojiHeaderView.moveStickerSection(fromSection, toSection);
     }
+  }
+
+  private boolean tgx101HeaderLeads;
+
+  /**
+   * TGx101 (user 2026-12-04 «наборы… по удержанию надо дать возможность перемещать»): a set dragged in the strip —
+   * the panel's list follows the strip's new order (the strip itself already stands so), and Telegram gets it
+   */
+  public void tgx101OnHeaderSetsReordered (boolean emoji, long[] ids) {
+    if (ids == null || ids.length == 0 || parentController == null) return;
+    org.thunderdog.challegram.widget.emoji.EmojiLayoutRecyclerController list = null;
+    ViewController<?> c = adapter.getCachedItem(emoji ? 0 : 1);
+    if (emoji && c instanceof org.thunderdog.challegram.ui.EmojiListController) list = ((org.thunderdog.challegram.ui.EmojiListController) c).tgx101Controller();
+    if (!emoji && c instanceof EmojiMediaListController) list = ((EmojiMediaListController) c).tgx101Controller();
+    tgx101HeaderLeads = true;
+    try {
+      if (list != null) list.tgx101ApplyOrder(ids);
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Log.e("TGx101: set order", t);
+    } finally {
+      tgx101HeaderLeads = false;
+    }
+    parentController.tdlib().send(new TdApi.ReorderInstalledStickerSets(emoji ? new TdApi.StickerTypeCustomEmoji() : new TdApi.StickerTypeRegular(), ids), parentController.tdlib().typedOkHandler());
   }
 
   @Override

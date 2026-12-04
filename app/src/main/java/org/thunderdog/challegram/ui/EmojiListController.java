@@ -483,6 +483,10 @@ public class EmojiListController extends ViewController<EmojiLayout> implements 
     loadStickers(); // synonym
   }
 
+  public org.thunderdog.challegram.widget.emoji.EmojiLayoutRecyclerController tgx101Controller () {
+    return emojiController;
+  }
+
   private int getSystemSetsCount () {
     int i = 0;
     for (TGStickerSetInfo info : emojiController.stickerSets) {

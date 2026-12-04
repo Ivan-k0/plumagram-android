@@ -1026,6 +1026,21 @@ public class EmojiLayoutRecyclerController extends ViewController<EmojiLayoutRec
     return i;
   }
 
+  /** TGx101: puts the installed sets in this order (ids not here are skipped), system sets stay first */
+  public void tgx101ApplyOrder (long[] ids) {
+    int system = 0;
+    for (TGStickerSetInfo info : stickerSets) {
+      if (info.isSystem() || info.isFakeClassicEmoji()) system++;
+    }
+    int want = 0;
+    for (long id : ids) {
+      int cur = indexOfStickerSetById(id);
+      if (cur == -1) continue;
+      if (cur != want) moveStickerSet(cur + system, want + system);
+      want++;
+    }
+  }
+
   public void moveStickerSet (int oldPosition, int newPosition) {
     beforeStickerChanges();
 

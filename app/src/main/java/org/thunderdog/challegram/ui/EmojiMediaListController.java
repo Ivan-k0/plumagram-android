@@ -1076,6 +1076,10 @@ public class EmojiMediaListController extends ViewController<EmojiLayout> implem
     return true;
   }
 
+  public org.thunderdog.challegram.widget.emoji.EmojiLayoutRecyclerController tgx101Controller () {
+    return stickersController;
+  }
+
   private int getSystemSetsCount () {
     int i = 0;
     for (TGStickerSetInfo info : stickersController.stickerSets) {

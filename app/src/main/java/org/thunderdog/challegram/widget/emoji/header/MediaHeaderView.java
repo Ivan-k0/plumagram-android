@@ -63,7 +63,42 @@ public class MediaHeaderView extends RecyclerView {
   public void init (EmojiLayout emojiLayout, ViewController<?> themeProvider, View.OnClickListener onClickListener) {
     this.emojiLayout = emojiLayout;
     setAdapter(mediaAdapter = new MediaAdapter(getContext(), emojiLayout, onClickListener, emojiLayout.isAnimatedEmojiOnly() ? 8 : emojiLayout.getEmojiSectionsSize(), !emojiLayout.isAnimatedEmojiOnly() && Settings.instance().getEmojiMediaSection() == EmojiMediaType.GIF, themeProvider, emojiLayout.isAnimatedEmojiOnly()));
+    if (!emojiLayout.isAnimatedEmojiOnly()) {
+      final MediaAdapter a = mediaAdapter;
+      a.tgx101Drag = new Tgx101SetDrag(this, new Tgx101SetDrag.Host() {
+        @Override
+        public TGStickerSetInfo setAt (int position) {
+          if (tgx101Found || position == NO_POSITION) return null;
+          int i = position - a.headerItems.size();
+          TGStickerSetInfo info = i >= 0 && i < a.stickerSets.size() ? a.stickerSets.get(i) : null;
+          return info != null && info.isInstalled() && !info.isSystem() ? info : null;
+        }
+
+        @Override
+        public void move (int from, int to) {
+          int base = a.headerItems.size();
+          a.stickerSets.add(to - base, a.stickerSets.remove(from - base));
+          a.notifyItemMoved(from, to);
+        }
+
+        @Override
+        public long[] installedSetIds () {
+          java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+          for (TGStickerSetInfo info : a.stickerSets) if (info.isInstalled() && !info.isSystem()) ids.add(info.getId());
+          long[] out = new long[ids.size()];
+          for (int i = 0; i < out.length; i++) out[i] = ids.get(i);
+          return out;
+        }
+
+        @Override
+        public void onReordered (long[] ids) {
+          emojiLayout.tgx101OnHeaderSetsReordered(false, ids);
+        }
+      });
+    }
   }
+
+  private boolean tgx101Found;
 
   public boolean hasRecents () {
     return mediaAdapter.hasRecents;
@@ -117,6 +152,7 @@ public class MediaHeaderView extends RecyclerView {
     mediaAdapter.setHasFavorite(showFavorite);
     mediaAdapter.setHasRecents(showRecents);
     mediaAdapter.setShowRecentsAsFound(isFound);
+    tgx101Found = isFound;
     mediaAdapter.setHasTrending(showTrending);
     mediaAdapter.setStickerSets(stickers);
   }
@@ -219,6 +255,7 @@ public class MediaHeaderView extends RecyclerView {
 
     private Object selectedObject;
     private boolean hasRecents, hasFavorite;
+    private @Nullable Tgx101SetDrag tgx101Drag;
 
     public MediaAdapter (Context context, EmojiLayout parent, OnClickListener onClickListener, int sectionItemCount, boolean selectedIsGifs, @Nullable ViewController<?> themeProvider, boolean hideSectionsExceptRecent) {
       this.context = context;
@@ -492,7 +529,8 @@ public class MediaHeaderView extends RecyclerView {
           if (parent.isAnimatedEmojiOnly()) {
             parent.openEmojiSetOptions(info);
           } else {
-            parent.removeStickerSet(info);
+            parent.removeStickerSet(info); // the menu, as before; ‹ › by the icon, and a move closes the menu
+            if (tgx101Drag != null) tgx101Drag.start(v, parent::tgx101HideSetMenu);
           }
           return true;
         }
