@@ -6495,6 +6495,9 @@
   <string name="Tgx101PostsUnpin">Unpin</string>
   <string name="Tgx101PostsToAlbum">Add to album</string>
   <string name="Tgx101PostsFromAlbum">Remove from album</string>
+  <string name="Tgx101PostsToArchive">Move to archive</string>
+  <string name="Tgx101PostsToProfile">Show in profile</string>
+  <string name="Tgx101PostsDeleteConfirm">Delete this post? It can\'t be undone.</string>
   <string name="Tgx101PostsAdded">Added to «%1$s»</string>
   <string name="Tgx101ShortcutUnsupported">Your launcher doesn\'t support shortcuts</string>
   <string name="Tgx101Account">Account</string>

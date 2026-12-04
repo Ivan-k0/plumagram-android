@@ -545,21 +545,50 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
   }
 
   private void storyOptions (int position) {
-    if (!isOwn() || getArgumentsStrict().archive || position < 0 || position >= stories.size()) return;
+    // TGx101 (user 2026-12-04 «нет возможности удалять истории, публикации… зажимаешь, а там нет такого пункта; в архиве по
+    // зажатию вообще ничего»): the archive has its menu too, and both can delete and move between the profile and the archive
+    if (!isOwn() || position < 0 || position >= stories.size()) return;
+    final boolean inArchive = getArgumentsStrict().archive;
     TdApi.Story story = stories.get(position);
     long chatId = getArgumentsStrict().chatId;
     List<Integer> ids = new ArrayList<>();
     List<String> names = new ArrayList<>();
     List<Integer> icons = new ArrayList<>();
+    List<Integer> colors = new ArrayList<>();
     boolean isPinned = pinned.contains(story.id);
-    ids.add(R.id.btn_pinUnpin); names.add(Lang.getString(isPinned ? R.string.Tgx101PostsUnpin : R.string.Tgx101PostsPin)); icons.add(R.drawable.deproko_baseline_pin_24);
-    ids.add(R.id.btn_addToFolder); names.add(Lang.getString(R.string.Tgx101PostsToAlbum)); icons.add(R.drawable.baseline_folder_24);
-    if (albumId != 0) {
-      ids.add(R.id.btn_removeFromFolder); names.add(Lang.getString(R.string.Tgx101PostsFromAlbum)); icons.add(R.drawable.baseline_remove_circle_24);
+    if (!inArchive) {
+      ids.add(R.id.btn_pinUnpin); names.add(Lang.getString(isPinned ? R.string.Tgx101PostsUnpin : R.string.Tgx101PostsPin)); icons.add(R.drawable.deproko_baseline_pin_24); colors.add(OptionColor.NORMAL);
+      if (story.canBeAddedToAlbum) {
+        ids.add(R.id.btn_addToFolder); names.add(Lang.getString(R.string.Tgx101PostsToAlbum)); icons.add(R.drawable.baseline_folder_24); colors.add(OptionColor.NORMAL);
+      }
+      if (albumId != 0) {
+        ids.add(R.id.btn_removeFromFolder); names.add(Lang.getString(R.string.Tgx101PostsFromAlbum)); icons.add(R.drawable.baseline_remove_circle_24); colors.add(OptionColor.NORMAL);
+      }
     }
-    int[] idArr = new int[ids.size()], iconArr = new int[ids.size()];
-    for (int i = 0; i < idArr.length; i++) { idArr[i] = ids.get(i); iconArr[i] = icons.get(i); }
-    showOptions(null, idArr, names.toArray(new String[0]), null, iconArr, (v, id) -> {
+    if (story.canToggleIsPostedToChatPage) {
+      ids.add(R.id.btn_archive); names.add(Lang.getString(inArchive ? R.string.Tgx101PostsToProfile : R.string.Tgx101PostsToArchive)); icons.add(inArchive ? R.drawable.baseline_unarchive_24 : R.drawable.baseline_archive_24); colors.add(OptionColor.NORMAL);
+    }
+    if (story.canBeDeleted) {
+      ids.add(R.id.btn_delete); names.add(Lang.getString(R.string.Delete)); icons.add(R.drawable.baseline_delete_24); colors.add(OptionColor.RED);
+    }
+    if (ids.isEmpty()) return;
+    int[] idArr = new int[ids.size()], iconArr = new int[ids.size()], colorArr = new int[ids.size()];
+    for (int i = 0; i < idArr.length; i++) { idArr[i] = ids.get(i); iconArr[i] = icons.get(i); colorArr[i] = colors.get(i); }
+    showOptions(null, idArr, names.toArray(new String[0]), colorArr, iconArr, (v, id) -> {
+      if (id == R.id.btn_archive) {
+        tdlib.send(new TdApi.ToggleStoryIsPostedToChatPage(chatId, story.id, inArchive), (r, e) -> afterStoryGone(story.id, e));
+        return true;
+      }
+      if (id == R.id.btn_delete) {
+        showOptions(Lang.getString(R.string.Tgx101PostsDeleteConfirm), new int[] {R.id.btn_delete, R.id.btn_cancel}, new String[] {Lang.getString(R.string.Delete), Lang.getString(R.string.Cancel)},
+          new int[] {OptionColor.RED, OptionColor.NORMAL}, new int[] {R.drawable.baseline_delete_24, R.drawable.baseline_cancel_24}, (v2, id2) -> {
+            if (id2 == R.id.btn_delete) {
+              tdlib.send(new TdApi.DeleteStory(chatId, story.id), (r, e) -> afterStoryGone(story.id, e));
+            }
+            return true;
+          });
+        return true;
+      }
       if (id == R.id.btn_pinUnpin) {
         List<Integer> now = new ArrayList<>(pinned);
         if (isPinned) now.remove(Integer.valueOf(story.id)); else now.add(0, story.id);
@@ -572,6 +601,28 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
         tdlib.send(new TdApi.RemoveStoryAlbumStories(chatId, albumId, new int[] {story.id}), (r, e) -> afterAlbumChange(e));
       }
       return true;
+    });
+  }
+
+  /** The story left this grid (deleted, or moved between the profile and the archive) */
+  private void afterStoryGone (int storyId, @Nullable TdApi.Error error) {
+    runOnUiThreadOptional(() -> {
+      if (error != null) {
+        UI.showError(error);
+        return;
+      }
+      for (int i = 0; i < stories.size(); i++) {
+        if (stories.get(i).id == storyId) {
+          stories.remove(i);
+          pinned.remove(storyId);
+          if (adapter != null) adapter.notifyItemRemoved(i);
+          break;
+        }
+      }
+      if (stories.isEmpty() && empty != null) {
+        empty.setText(Lang.getString(getArgumentsStrict().archive ? R.string.Tgx101PostsArchiveEmpty : R.string.Tgx101PostsEmpty));
+        empty.setVisibility(View.VISIBLE);
+      }
     });
   }
 

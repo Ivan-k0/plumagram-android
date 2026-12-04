@@ -822,6 +822,9 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101PostsUnpin, "Открепить");
     RU.put(R.string.Tgx101PostsToAlbum, "Добавить в альбом");
     RU.put(R.string.Tgx101PostsFromAlbum, "Убрать из альбома");
+    RU.put(R.string.Tgx101PostsToArchive, "Убрать в архив");
+    RU.put(R.string.Tgx101PostsToProfile, "Показать в профиле");
+    RU.put(R.string.Tgx101PostsDeleteConfirm, "Удалить публикацию? Это нельзя отменить.");
     RU.put(R.string.Tgx101PostsAdded, "Добавлено в «%1$s»");
     RU.put(R.string.Tgx101ShortcutUnsupported, "Рабочий стол не поддерживает ярлыки");
     RU.put(R.string.Tgx101Account, "Аккаунт");
