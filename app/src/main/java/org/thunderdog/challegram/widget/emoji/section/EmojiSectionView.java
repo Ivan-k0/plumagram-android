@@ -33,10 +33,23 @@ public class EmojiSectionView extends View {
     if (this.section != null) {
       this.section.setCurrentView(null);
     }
+    boolean wasHidden = tgx101Hidden(this.section);
     this.section = section;
     if (section != null) {
       section.setCurrentView(this);
     }
+    if (wasHidden != tgx101Hidden(section)) {
+      requestLayout();
+    }
+  }
+
+  /**
+   * TGx101 (user 2026-12-04 «огонёк, который позволяет добавлять новые паки эмодзи, нужно убрать отсюда… доступно в
+   * настройках»): the trending emoji packs button takes no room in the panel's strip — the packs are in Settings ›
+   * Stickers and Emoji › Emoji Packs › Trending. Kept in the list (the strip's positions count it), only not shown
+   */
+  private static boolean tgx101Hidden (@androidx.annotation.Nullable EmojiSection section) {
+    return section != null && section.index == EmojiSection.SECTION_EMOJI_TRENDING;
   }
 
   public EmojiSection getSection () {
@@ -49,13 +62,13 @@ public class EmojiSectionView extends View {
 
   @Override
   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
-    int itemWidth = forceWidth > 0 ? forceWidth : Screen.dp(44);
+    int itemWidth = tgx101Hidden(section) ? 0 : forceWidth > 0 ? forceWidth : Screen.dp(44);
     setMeasuredDimension(MeasureSpec.makeMeasureSpec(itemWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec), MeasureSpec.EXACTLY));
   }
 
   @Override
   protected void onDraw (Canvas c) {
-    if (section != null) {
+    if (section != null && !tgx101Hidden(section)) {
       section.draw(c, getMeasuredWidth() / 2, getMeasuredHeight() / 2);
     }
   }
