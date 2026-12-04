@@ -3033,7 +3033,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       String title = performer + (StringUtils.isEmpty(a.title) ? a.fileName : a.title);
       String duration = a.duration > 0 ? Strings.buildDuration(a.duration) : Lang.getString(R.string.Tgx101ProfileMusic);
       int more = tgx101ProfileMusicCount - 1;
-      if (a.albumCoverThumbnail != null) {
+      org.thunderdog.challegram.Tgx101Diag.mark("profile music card: own cover " + (a.albumCoverThumbnail != null) + ", mini " + (a.albumCoverMinithumbnail != null) + ", outside covers " + (a.externalAlbumCovers != null ? a.externalAlbumCovers.length : 0));
+      if (org.thunderdog.challegram.player.Tgx101CoverTint.coverOf(a) != null) {
         // TGx101 (user 2026-12-04, the reference): with a cover — the song's name, and under it the performer and the length
         title = StringUtils.isEmpty(a.title) ? a.fileName : a.title;
         duration = StringUtils.isEmpty(a.performer) ? duration : (a.duration > 0 ? a.performer + " · " + Strings.buildDuration(a.duration) : a.performer);
@@ -6036,7 +6037,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       return item.getHeight(); // TGx101: the gap under the music and the channel (crash 2026-11-20 00:57 «AssertionError: 35»)
     }
     if (item.getViewType() == ListItem.TYPE_CUSTOM - TGX101_CARD) {
-      if (itemId == R.id.btn_tgx101ProfileMusic && userFull != null && userFull.firstProfileAudio != null && userFull.firstProfileAudio.albumCoverThumbnail != null) {
+      if (itemId == R.id.btn_tgx101ProfileMusic && userFull != null && userFull.firstProfileAudio != null && org.thunderdog.challegram.player.Tgx101CoverTint.coverOf(userFull.firstProfileAudio) != null) {
         return org.thunderdog.challegram.widget.Tgx101ProfileCard.musicRowHeight(); // TGx101: a song with a cover has the taller card
       }
       return org.thunderdog.challegram.widget.Tgx101ProfileCard.rowHeight();

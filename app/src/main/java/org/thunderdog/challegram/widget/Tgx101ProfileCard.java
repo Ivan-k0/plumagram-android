@@ -193,7 +193,7 @@ public class Tgx101ProfileCard extends FrameLayout {
    * with a cover shows it on the left, bigger, and the card takes the cover's colours; without one — the round ▶
    */
   public void bindMusic (@Nullable org.thunderdog.challegram.telegram.Tdlib tdlib, @Nullable TdApi.Audio audio, CharSequence title, CharSequence subtitle, @Nullable CharSequence more) {
-    org.thunderdog.challegram.loader.ImageFile image = tdlib != null && audio != null ? org.thunderdog.challegram.data.TD.toImageFile(tdlib, audio.albumCoverThumbnail) : null;
+    org.thunderdog.challegram.loader.ImageFile image = tdlib != null && audio != null ? org.thunderdog.challegram.data.TD.toImageFile(tdlib, org.thunderdog.challegram.player.Tgx101CoverTint.coverOf(audio)) : null;
     setLead(image != null ? Screen.dp(56f) : Screen.dp(40f));
     setRowHeight(image != null ? musicRowHeight() : rowHeight());
     int key = audio != null && audio.audio != null ? audio.audio.id : 0;

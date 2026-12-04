@@ -111,6 +111,26 @@ public final class Tgx101CoverTint {
   }
 
   /**
+   * TGx101 (user 2026-12-04 screenshot: the profile song had no cover — it has none of its own, only the covers Telegram
+   * found for it): the song's own cover thumbnail, else the smallest outside one that's at least 90 px
+   */
+  public static @Nullable TdApi.Thumbnail coverOf (@Nullable TdApi.Audio audio) {
+    if (audio == null) return null;
+    if (audio.albumCoverThumbnail != null) return audio.albumCoverThumbnail;
+    TdApi.Thumbnail best = null;
+    if (audio.externalAlbumCovers != null) {
+      for (TdApi.Thumbnail t : audio.externalAlbumCovers) {
+        if (t == null || t.file == null) continue;
+        int side = Math.max(t.width, t.height);
+        if (best == null || (side >= 90 && (Math.max(best.width, best.height) < 90 || side < Math.max(best.width, best.height)))) {
+          best = t;
+        }
+      }
+    }
+    return best;
+  }
+
+  /**
    * TGx101 (user 2026-12-04, 4PDA «аудио в профиле не использует обложки», «пузырь перекрашивается в тон обложки»): the
    * colours of a song that isn't a message — the profile's music card. Only its cover's pictures are read
    */
@@ -133,7 +153,7 @@ public final class Tgx101CoverTint {
           return;
         }
       }
-      ImageFile thumbnail = TD.toImageFile(tdlib, audio.albumCoverThumbnail);
+      ImageFile thumbnail = TD.toImageFile(tdlib, coverOf(audio));
       if (thumbnail == null) {
         done.onColors(null);
         return;
