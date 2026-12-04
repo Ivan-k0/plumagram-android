@@ -731,8 +731,11 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     int firstVisible = manager != null ? manager.findFirstVisibleItemPosition() : RecyclerView.NO_POSITION;
     View firstView = manager != null && firstVisible != RecyclerView.NO_POSITION ? manager.findViewByPosition(firstVisible) : null;
     Tgx101Gazeta.Post anchor = firstView != null && firstVisible < posts.size() ? posts.get(firstVisible) : null;
-    int anchorTop = firstView != null ? firstView.getTop() - list.getPaddingTop() : 0;
+    // (user 2026-12-05 «центруется не на том месте»): the place by the post's top with its gap above, as it is put back —
+    // by its view's top alone each portion moved the feed down by that gap
+    int anchorTop = firstView != null ? manager.getDecoratedTop(firstView) - ((RecyclerView.LayoutParams) firstView.getLayoutParams()).topMargin - list.getPaddingTop() : 0;
     int before = posts.size();
+    ArrayList<Tgx101Gazeta.Post> was = new ArrayList<>(posts);
     posts.clear();
     posts.addAll(merged.values());
     java.util.Collections.sort(posts, (x, y) -> {
@@ -747,7 +750,19 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         break;
       }
     }
-    // always: returning from the settings their looks may have changed the cards
+    // always: returning from the settings their looks may have changed the cards. (user 2026-12-05 video «видео
+    // воспроизводится повторно»): the same posts in the same order — each card bound again where it stands, its video going
+    // on; the whole list anew handed the cards round and every video on screen started again
+    if (was.equals(posts)) {
+      adapter.notifyItemRangeChanged(0, posts.size());
+      org.thunderdog.challegram.Tgx101Diag.mark("gazeta: portion, " + before + " posts, the same — cards kept");
+      updateArrow();
+      if (finished) {
+        completeAlbums();
+        readChannelsWithNothingToShow(chatIds);
+      }
+      return;
+    }
     adapter.notifyDataSetChanged();
     if (anchor != null && manager != null) {
       int at = posts.indexOf(anchor);
