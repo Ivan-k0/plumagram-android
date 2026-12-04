@@ -87,6 +87,16 @@ final class Tgx101ShareOrder {
     return true;
   }
 
+  /** TGx101 (user 2026-12-04): the first five rows as the user dragged them, Saved Messages wherever it was put */
+  static void setOrder (Tdlib tdlib, List<Long> ids) {
+    StringBuilder b = new StringBuilder();
+    for (long id : ids) {
+      if (b.length() > 0) b.append(',');
+      b.append(id);
+    }
+    Settings.instance().pmc().putString(pinnedKey(tdlib), b.toString());
+  }
+
   /** Counts a share sent through the Share sheet. */
   static void recordShare (Tdlib tdlib, long chatId) {
     LevelDB pmc = Settings.instance().pmc();
@@ -157,9 +167,9 @@ final class Tgx101ShareOrder {
 
     long selfChatId = tdlib.selfChatId();
     Set<Long> result = new LinkedHashSet<>();
-    // Pinned by the user first (fewer than two rows: the rest is filled the usual way below)
+    // Placed by the user first — the order of the first rows as dragged (Saved Messages included where it was put)
     for (long id : pinnedIds(tdlib)) {
-      if (id != selfChatId && result.size() < privateSlots) result.add(id);
+      result.add(id);
     }
     // Two rows of private chats: shared with most, then chatted with most
     for (long id : shareRank) {

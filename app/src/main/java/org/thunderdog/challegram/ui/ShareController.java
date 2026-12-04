@@ -1052,7 +1052,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   @Override
   protected View onCreateView (Context context) {
-    canShareLink = canShareLink();
+    // TGx101 (user 2026-12-04 «отправить и добавить комментарий всегда активны, но кнопка отправить серая; при выборе чата
+    // кнопка красится»): forwarding keeps the field and «Send» from the start, posts with a link too — the link is in the
+    // header's buttons
+    canShareLink = canShareLink() && mode != MODE_MESSAGES;
 
     headerCell = new DoubleHeaderView(context);
     headerCell.setTitle(R.string.SendTo);
@@ -1167,6 +1170,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     decoration.setDrawColorId(ColorId.filling);*/
     decoration.setSpanSizeLookup(lookup);
     recyclerView.addItemDecoration(decoration);
+    tgx101AttachDrag();
     recyclerView.addItemDecoration(new RecyclerView.ItemDecoration() {
       @Override
       public void getItemOffsets (@NonNull Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
@@ -1471,8 +1475,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
       @Override
       protected void setChatData (ListItem item, VerticalChatView chatView) {
         TGFoundChat chat = (TGFoundChat) item.getData();
-        chatView.setPreviewActionListProvider(ShareController.this);
+        chatView.setPreviewActionListProvider(TD.isChatListMain(displayingChatList) ? null : ShareController.this); // TGx101 (user 2026-12-04): a hold moves the chat, no preview
         chatView.setChat(chat);
+        if (TD.isChatListMain(displayingChatList)) chatView.setPreviewChatId(null, 0, (TdApi.Message[]) null); // the hold is the drag's
         chatView.setIsChecked(isChecked(chat.getAnyId()), false);
       }
     };
@@ -1693,7 +1698,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       if (!tgx101Ordered) {
         tgx101Ordered = true;
         int index = 0;
-        if (!entries.isEmpty() && tdlib.isSelfChat(entries.get(0).chat)) {
+        if (!entries.isEmpty() && tdlib.isSelfChat(entries.get(0).chat) && !tgx101Promoted.contains(entries.get(0).chat.id)) {
           result.add(newChat(chatList, entries.get(0).chat)); // Saved Messages stay first
           tgx101PromotedShown.add(entries.get(0).chat.id);
           index = 1;
@@ -2840,6 +2845,81 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   private void bindListToChatList (TdApi.ChatList chatList, TdlibChatListSlice list) {
     listByChatList.put(TD.makeChatListKey(chatList), list);
+  }
+
+  // ---- TGx101 (user 2026-12-04 «при удержании чат можно перемещать и ставить на любое место из 5 первых строк, текущую
+  // логику с предпросмотром убираем»): a hold picks a chat of the first five rows up, it goes where the finger lets it go;
+  // those five rows stay in that order next times
+
+  private int tgx101DragLimit () {
+    return calculateSpanCount() * 5;
+  }
+
+  private boolean tgx101CanDrag () {
+    return TD.isChatListMain(displayingChatList) && tgx101Ordered && !inSearchMode();
+  }
+
+  private void tgx101AttachDrag () {
+    new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.Callback() {
+      private boolean moved;
+
+      @Override
+      public int getMovementFlags (@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder holder) {
+        int at = holder.getBindingAdapterPosition();
+        if (!tgx101CanDrag() || at < 0 || at >= tgx101DragLimit() || !(adapter.getItems().get(at).getData() instanceof TGFoundChat)) return 0;
+        int all = androidx.recyclerview.widget.ItemTouchHelper.UP | androidx.recyclerview.widget.ItemTouchHelper.DOWN | androidx.recyclerview.widget.ItemTouchHelper.LEFT | androidx.recyclerview.widget.ItemTouchHelper.RIGHT;
+        return makeMovementFlags(all, 0);
+      }
+
+      @Override
+      public boolean onMove (@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder from, @NonNull RecyclerView.ViewHolder to) {
+        int a = from.getBindingAdapterPosition(), b = to.getBindingAdapterPosition();
+        if (a < 0 || b < 0 || b >= tgx101DragLimit() || !(adapter.getItems().get(b).getData() instanceof TGFoundChat)) return false;
+        List<TGFoundChat> chats = getChatsByChatList(displayingChatList);
+        if (chats != null && a < chats.size() && b < chats.size()) {
+          chats.add(b, chats.remove(a));
+        }
+        adapter.getItems().add(b, adapter.getItems().remove(a));
+        adapter.notifyItemMoved(a, b);
+        moved = true;
+        return true;
+      }
+
+      @Override
+      public void onSelectedChanged (@Nullable RecyclerView.ViewHolder holder, int state) {
+        super.onSelectedChanged(holder, state);
+        if (state == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
+          moved = false;
+          holder.itemView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start();
+          UI.hapticVibrate(holder.itemView, false);
+        }
+      }
+
+      @Override
+      public void clearView (@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder holder) {
+        super.clearView(rv, holder);
+        holder.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+        if (!moved) return;
+        moved = false;
+        List<Long> order = new ArrayList<>();
+        List<ListItem> items = adapter.getItems();
+        for (int i = 0; i < items.size() && order.size() < tgx101DragLimit(); i++) {
+          Object data = items.get(i).getData();
+          if (data instanceof TGFoundChat && ((TGFoundChat) data).getChatId() != 0) order.add(((TGFoundChat) data).getChatId());
+        }
+        Tgx101ShareOrder.setOrder(tdlib, order);
+        recyclerView.invalidateItemDecorations();
+        org.thunderdog.challegram.Tgx101Diag.mark("share picker: order of the first rows set, " + order.size() + " chats");
+      }
+
+      @Override
+      public void onSwiped (@NonNull RecyclerView.ViewHolder holder, int direction) { }
+
+      @Override
+      public boolean isLongPressDragEnabled () {
+        return true;
+      }
+    }).attachToRecyclerView(recyclerView);
   }
 
   private @Nullable List<TGFoundChat> getChatsByChatList (TdApi.ChatList chatList) {
