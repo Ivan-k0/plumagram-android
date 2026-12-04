@@ -15,7 +15,7 @@ package org.thunderdog.challegram.ui;
 import android.annotation.SuppressLint;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.drawable.Drawable;
+import android.graphics.RectF;
 import android.os.SystemClock;
 import android.text.TextPaint;
 import android.view.View;
@@ -26,9 +26,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.theme.Theme;
-import org.thunderdog.challegram.tool.Drawables;
 import org.thunderdog.challegram.tool.Fonts;
-import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.unsorted.Settings;
@@ -74,7 +72,6 @@ public final class Tgx101ProxyPing extends View {
 
   private final ViewController<?> controller;
   private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-  private final Drawable shield;
 
   private int proxyId = Settings.PROXY_ID_NONE;
   private long lastPingAt;
@@ -97,7 +94,7 @@ public final class Tgx101ProxyPing extends View {
   }
 
   private int fullWidth () {
-    return Math.max(Screen.dp(ICON), (int) Math.ceil(textPaint.measureText(text))) + Screen.dp(MARGIN * 2);
+    return Screen.dp(MARGIN * 2 + ICON) + Math.max(0, badgeWidth() - Screen.dp(BADGE_OVERHANG));
   }
 
   private void reportWidth () {
@@ -114,8 +111,7 @@ public final class Tgx101ProxyPing extends View {
     this.iconColorId = iconColorId;
     ALL.add(new WeakReference<>(this));
     textPaint.setTypeface(Fonts.getRobotoMedium());
-    textPaint.setTextSize(Screen.dp(11f));
-    shield = Drawables.get(getResources(), R.drawable.baseline_security_24);
+    textPaint.setTextSize(Screen.dp(9f));
     setVisibility(View.GONE);
     setOnClickListener(v -> Tgx101ProxyQuick.show(controller));
     setClickable(true);
@@ -183,7 +179,7 @@ public final class Tgx101ProxyPing extends View {
 
   private void setPing (long ms) {
     pingMs = ms;
-    String newText = ms >= 0 ? String.valueOf(ms) : ms == -1 ? "—" : "…"; // variant «1»: the number alone under the shield
+    String newText = ms >= 1000 ? "1с+" : ms >= 0 ? String.valueOf(ms) : ms == -1 ? "!" : "…"; // the counter: up to 3 digits, «1с+» a second or more, «!» no answer
     if (!newText.equals(text)) {
       boolean resize = newText.length() != text.length();
       text = newText;
@@ -197,7 +193,7 @@ public final class Tgx101ProxyPing extends View {
 
   private int shieldColor () {
     if (pingMs == -1) return 0xffff6b6b;
-    if (pingMs < 0) return ColorUtils.alphaColor(.7f, iconColor());
+    if (pingMs == -2) return ColorUtils.alphaColor(.6f, iconColor());
     if (pingMs <= 150) return 0xff5fd38a;
     if (pingMs <= 500) return 0xfff2c14e;
     return 0xffff8a5c;
@@ -207,7 +203,16 @@ public final class Tgx101ProxyPing extends View {
     return Theme.getColor(iconColorId);
   }
 
-  private static final float ICON = 19f, GAP = 1f, MARGIN = 5f; // user 2026-12-04 mock-up «1 · щит и число»: no pill, ~29 dp
+  // user 2026-12-04 «щит в стиле наших папок, обводка другого цвета, без заливки, цифры справа снизу»: the header icons'
+  // 24 dp box on their line, the shield's outline in the quality's colour, the number a counter at its lower right
+  private static final float ICON = 24f, MARGIN = 6f, BADGE_H = 14f, BADGE_PAD = 3.5f, BADGE_OVERHANG = 9f;
+  private final android.graphics.Path shieldPath = new android.graphics.Path();
+  private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final RectF badgeRect = new RectF(), ringRect = new RectF();
+
+  private int badgeWidth () {
+    return Math.max(Screen.dp(BADGE_H), (int) Math.ceil(textPaint.measureText(text)) + Screen.dp(BADGE_PAD * 2));
+  }
 
   @Override
   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
@@ -217,19 +222,36 @@ public final class Tgx101ProxyPing extends View {
 
   @Override
   protected void onDraw (Canvas c) {
-    float iconSize = Screen.dp(ICON);
-    float textHeight = textPaint.descent() - textPaint.ascent();
-    float total = iconSize + Screen.dp(GAP) + textHeight * .8f;
-    float top = (getHeight() - total) / 2f;
-    float cx = getWidth() / 2f;
-    c.save();
-    float scale = iconSize / shield.getMinimumWidth();
-    c.translate(cx - iconSize / 2f, top);
-    c.scale(scale, scale);
-    Drawables.draw(c, shield, 0, 0, Paints.getPorterDuffPaint(shieldColor()));
-    c.restore();
-    textPaint.setColor(iconColor());
+    final float box = Screen.dp(ICON);
+    final float left = Screen.dp(MARGIN), top = (getHeight() - box) / 2f;
+    final float u = box / 24f; // the Material shield's own 24-unit frame
+    shieldPath.reset();
+    shieldPath.moveTo(left + 12 * u, top + 2 * u);
+    shieldPath.lineTo(left + 4 * u, top + 5.5f * u);
+    shieldPath.lineTo(left + 4 * u, top + 11 * u);
+    shieldPath.cubicTo(left + 4 * u, top + 16 * u, left + 7.4f * u, top + 20.6f * u, left + 12 * u, top + 22 * u);
+    shieldPath.cubicTo(left + 16.6f * u, top + 20.6f * u, left + 20 * u, top + 16 * u, left + 20 * u, top + 11 * u);
+    shieldPath.lineTo(left + 20 * u, top + 5.5f * u);
+    shieldPath.close();
+    strokePaint.setStyle(Paint.Style.STROKE);
+    strokePaint.setStrokeJoin(Paint.Join.ROUND);
+    strokePaint.setStrokeWidth(Screen.dp(2f));
+    strokePaint.setColor(shieldColor());
+    c.drawPath(shieldPath, strokePaint);
+
+    // the counter: the quality's colour, white digits, ringed by the header so it stands off the shield
+    final float bw = badgeWidth(), bh = Screen.dp(BADGE_H);
+    final float bcx = left + 19 * u, bcy = top + 19 * u;
+    badgeRect.set(bcx - bw / 2f, bcy - bh / 2f, bcx + bw / 2f, bcy + bh / 2f);
+    final float ring = Screen.dp(1.5f);
+    strokePaint.setStyle(Paint.Style.FILL);
+    strokePaint.setColor(Theme.headerColor());
+    ringRect.set(badgeRect.left - ring, badgeRect.top - ring, badgeRect.right + ring, badgeRect.bottom + ring);
+    c.drawRoundRect(ringRect, bh / 2f + ring, bh / 2f + ring, strokePaint);
+    strokePaint.setColor(shieldColor());
+    c.drawRoundRect(badgeRect, bh / 2f, bh / 2f, strokePaint);
+    textPaint.setColor(0xffffffff);
     float tw = textPaint.measureText(text);
-    c.drawText(text, cx - tw / 2f, top + iconSize + Screen.dp(GAP) - textPaint.ascent() * .8f, textPaint);
+    c.drawText(text, bcx - tw / 2f, bcy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint);
   }
 }
