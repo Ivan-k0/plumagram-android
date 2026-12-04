@@ -76,12 +76,37 @@ public final class Tgx101Gazeta {
     /** a chat folder's id; 0 — the channels picked by hand */
     public int folderId;
     public long[] chatIds = new long[0];
+    /** its own colour: its bubble, and «Сортировать» on a post of its channel (user 2026-12-04) */
+    public int color;
 
     public Shelf (String name, int folderId, long[] chatIds) {
       this.name = name;
       this.folderId = folderId;
       this.chatIds = chatIds != null ? chatIds : new long[0];
     }
+
+    public boolean has (long chatId) {
+      for (long id : chatIds) if (id == chatId) return true;
+      return false;
+    }
+  }
+
+  public static final int[] SHELF_COLORS = {0xff5fa8ff, 0xff5fd38a, 0xfff2c14e, 0xffff8a5c, 0xffe86b9a, 0xff9b8cff, 0xff4fd1c5, 0xffc9a26b};
+
+  /** a colour for a new shelf: the first one no shelf has yet */
+  public static int nextShelfColor (List<Shelf> shelves) {
+    for (int c : SHELF_COLORS) {
+      boolean used = false;
+      for (Shelf s : shelves) if (s.color == c) used = true;
+      if (!used) return c;
+    }
+    return SHELF_COLORS[shelves.size() % SHELF_COLORS.length];
+  }
+
+  /** the first shelf picked by hand that has this channel; null — not sorted */
+  public static @Nullable Shelf shelfOf (Tdlib tdlib, long chatId) {
+    for (Shelf s : shelves(tdlib)) if (s.folderId == 0 && s.has(chatId)) return s;
+    return null;
   }
 
   public static List<Shelf> shelves (Tdlib tdlib) {
@@ -105,7 +130,12 @@ public final class Tgx101Gazeta {
       }
       long[] arr = new long[ids.size()];
       for (int i = 0; i < arr.length; i++) arr[i] = ids.get(i);
-      out.add(new Shelf(part[0], folderId, arr));
+      Shelf shelf = new Shelf(part[0], folderId, arr);
+      try {
+        shelf.color = part.length > 3 ? (int) Long.parseLong(part[3], 16) : 0;
+      } catch (NumberFormatException ignored) { }
+      if (shelf.color == 0) shelf.color = SHELF_COLORS[out.size() % SHELF_COLORS.length];
+      out.add(shelf);
     }
     return out;
   }
@@ -119,6 +149,7 @@ public final class Tgx101Gazeta {
         if (i > 0) b.append(',');
         b.append(shelf.chatIds[i]);
       }
+      b.append('\t').append(Long.toHexString(shelf.color & 0xffffffffL));
     }
     Settings.instance().pmc().putString(key(tdlib, "shelves"), b.toString());
   }

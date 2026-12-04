@@ -837,18 +837,18 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     }
     if (shelves.isEmpty()) return;
     int active = Tgx101Gazeta.activeShelf(tdlib);
-    shelvesRow.addView(shelfBubble(Lang.getString(R.string.Tgx101GazetaShelfAll), active == -1, v -> switchShelf(-1), null));
+    shelvesRow.addView(shelfBubble(Lang.getString(R.string.Tgx101GazetaShelfAll), active == -1, Tgx101Gazeta.palette()[4], v -> switchShelf(-1), null));
     for (int i = 0; i < shelves.size(); i++) {
       final int at = i;
-      shelvesRow.addView(shelfBubble(shelves.get(i).name, active == i, v -> switchShelf(at), v -> {
+      shelvesRow.addView(shelfBubble(shelves.get(i).name, active == i, shelves.get(i).color, v -> switchShelf(at), v -> {
         shelfMenu(at);
         return true;
       }));
     }
-    shelvesRow.addView(shelfBubble("+", false, v -> addShelf(this), null));
+    shelvesRow.addView(shelfBubble("+", false, Tgx101Gazeta.palette()[3], v -> addShelf(this), null));
   }
 
-  private TextView shelfBubble (String title, boolean on, View.OnClickListener click, @Nullable View.OnLongClickListener hold) {
+  private TextView shelfBubble (String title, boolean on, int color, View.OnClickListener click, @Nullable View.OnLongClickListener hold) {
     int[] pal = Tgx101Gazeta.palette();
     TextView t = new TextView(context());
     t.setText(title);
@@ -860,11 +860,11 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
     bg.setCornerRadius(Screen.dp(16f));
     if (on) {
-      bg.setColor(pal[4]);
+      bg.setColor(color);
       t.setTextColor(pal[0]);
     } else {
       bg.setColor(0);
-      bg.setStroke(Screen.dp(1f), me.vkryl.core.ColorUtils.alphaColor(.45f, pal[3]));
+      bg.setStroke(Screen.dp(1.5f), me.vkryl.core.ColorUtils.alphaColor(.7f, color));
       t.setTextColor(pal[2]);
     }
     t.setBackground(bg);
@@ -910,7 +910,9 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         } else {
           askShelfName(-1, name -> {
             List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
-            shelves.add(new Tgx101Gazeta.Shelf(name, 0, null));
+            Tgx101Gazeta.Shelf made = new Tgx101Gazeta.Shelf(name, 0, null);
+            made.color = Tgx101Gazeta.nextShelfColor(shelves);
+            shelves.add(made);
             Tgx101Gazeta.setShelves(tdlib, shelves);
             int at = shelves.size() - 1;
             Tgx101Gazeta.setActiveShelf(tdlib, at);
@@ -942,7 +944,9 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     host.showOptions(Lang.getString(R.string.Tgx101GazetaShelfFromFolder), ids, names, null, icons, (v, id) -> {
       TdApi.ChatFolderInfo folder = folders[id - 1];
       List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
-      shelves.add(new Tgx101Gazeta.Shelf(names[id - 1], folder.id, null));
+      Tgx101Gazeta.Shelf made = new Tgx101Gazeta.Shelf(names[id - 1], folder.id, null);
+      made.color = Tgx101Gazeta.nextShelfColor(shelves);
+      shelves.add(made);
       Tgx101Gazeta.setShelves(tdlib, shelves);
       switchShelf(shelves.size() - 1);
       return true;
@@ -1300,6 +1304,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (false && hasText && org.thunderdog.challegram.unsorted.Settings.instance().tgx101Ai()) { // (user 2026-10-28 «пока убери, нужно доработать»)
       ids.add(R.id.btn_tgx101GazetaHideTopic); titles.add(Lang.getString(R.string.Tgx101GazetaHideTopic)); icons.add(R.drawable.baseline_auto_awesome_hide_24);
     }
+    // (user 2026-12-04 «новая кнопка по типу „ещё“ — Сортировать… красится в цвет папки, если канал уже отсортирован»)
+    Tgx101Gazeta.Shelf sortedIn = Tgx101Gazeta.shelfOf(tdlib, post.chatId);
+    ids.add(R.id.btn_tgx101GazetaSort); titles.add(Lang.getString(R.string.Tgx101GazetaSort) + "  ›"); icons.add(R.drawable.baseline_playlist_add_24);
+    if (sortedIn != null) miniTints.put(R.id.btn_tgx101GazetaSort, sortedIn.color);
     ids.add(R.id.btn_tgx101GazetaHideChannel); titles.add(Lang.getString(R.string.Tgx101GazetaHideChannel)); icons.add(R.drawable.baseline_eye_off_24);
     int[] outIds = new int[ids.size()], outIcons = new int[ids.size()];
     for (int i = 0; i < outIds.length; i++) {
@@ -1322,6 +1330,8 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         });
       } else if (id == R.id.btn_tgx101FilterSimilar) {
         Tgx101FiltersController.addRule(this, org.thunderdog.challegram.data.Tgx101MessageFilters.suggestion(main), post.chatId, tdlib.chatTitle(post.chatId));
+      } else if (id == R.id.btn_tgx101GazetaSort) {
+        sortMenu(post);
       } else if (id == R.id.btn_tgx101GazetaHideTopic) {
         hideTopicOf(post);
       } else if (id == R.id.btn_tgx101GazetaHideChannel) {
@@ -1334,6 +1344,63 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         adapter.notifyDataSetChanged(); // the neighbours may join into one channel's run
         UI.showToast(Lang.getString(R.string.Tgx101GazetaChannelHidden, tdlib.chatTitle(post.chatId)), android.widget.Toast.LENGTH_SHORT);
       }
+    });
+  }
+
+  /** colours of some rows of the next mini menu (a shelf's colour); used once */
+  private final java.util.Map<Integer, Integer> miniTints = new java.util.HashMap<>();
+
+  /** the shelves picked by hand: a tap puts the post's channel in or takes it out; the shelf it is in — in its colour */
+  private void sortMenu (Tgx101Gazeta.Post post) {
+    List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+    List<Integer> ids = new ArrayList<>(), icons = new ArrayList<>(), places = new ArrayList<>();
+    List<String> titles = new ArrayList<>();
+    for (int i = 0; i < shelves.size(); i++) {
+      Tgx101Gazeta.Shelf shelf = shelves.get(i);
+      if (shelf.folderId != 0) continue; // a folder's shelf follows the folder
+      int rowId = 1000 + i;
+      boolean in = shelf.has(post.chatId);
+      ids.add(rowId);
+      titles.add(shelf.name);
+      icons.add(in ? R.drawable.baseline_check_circle_24 : R.drawable.baseline_folder_24);
+      places.add(i);
+      miniTints.put(rowId, shelf.color);
+    }
+    ids.add(R.id.btn_tgx101GazetaShelfNew); titles.add(Lang.getString(R.string.Tgx101GazetaShelfNew)); icons.add(R.drawable.baseline_add_24);
+    int[] outIds = new int[ids.size()], outIcons = new int[ids.size()];
+    for (int i = 0; i < outIds.length; i++) {
+      outIds[i] = ids.get(i);
+      outIcons[i] = icons.get(i);
+    }
+    showMiniMenu(post, post.main(), outIds, titles.toArray(new String[0]), outIcons, id -> {
+      if (id == R.id.btn_tgx101GazetaShelfNew) {
+        askShelfName(-1, name -> {
+          List<Tgx101Gazeta.Shelf> now = Tgx101Gazeta.shelves(tdlib);
+          Tgx101Gazeta.Shelf made = new Tgx101Gazeta.Shelf(name, 0, new long[] {post.chatId});
+          made.color = Tgx101Gazeta.nextShelfColor(now);
+          now.add(made);
+          Tgx101Gazeta.setShelves(tdlib, now);
+          buildShelves();
+          UI.showToast(Lang.getString(R.string.Tgx101GazetaSortedTo, tdlib.chatTitle(post.chatId), name), android.widget.Toast.LENGTH_SHORT);
+        });
+        return;
+      }
+      int at = id - 1000;
+      List<Tgx101Gazeta.Shelf> now = Tgx101Gazeta.shelves(tdlib);
+      if (at < 0 || at >= now.size()) return;
+      Tgx101Gazeta.Shelf shelf = now.get(at);
+      java.util.LinkedHashSet<Long> set = new java.util.LinkedHashSet<>();
+      for (long c : shelf.chatIds) set.add(c);
+      boolean add = !set.contains(post.chatId);
+      if (add) set.add(post.chatId);
+      else set.remove(post.chatId);
+      long[] arr = new long[set.size()];
+      int k = 0;
+      for (long c : set) arr[k++] = c;
+      shelf.chatIds = arr;
+      Tgx101Gazeta.setShelves(tdlib, now);
+      UI.showToast(Lang.getString(add ? R.string.Tgx101GazetaSortedTo : R.string.Tgx101GazetaSortedOut, tdlib.chatTitle(post.chatId), shelf.name), android.widget.Toast.LENGTH_SHORT);
+      if (Tgx101Gazeta.activeShelf(tdlib) == at) reloadAll(); // the shelf on screen: its feed follows
     });
   }
 
@@ -1438,13 +1505,15 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       row.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
       row.setPadding(Screen.dp(16f), 0, Screen.dp(16f), 0);
       row.setCompoundDrawablePadding(Screen.dp(14f));
-      row.setTextColor(pal[2]);
+      Integer tint = miniTints.get(id);
+      row.setTextColor(tint != null ? tint : pal[2]);
       row.setText(titles[i]);
       org.thunderdog.challegram.unsorted.Settings.tgx101StyleRow(row, 15f);
+      if (tint != null) row.setTextColor(tint);
       android.graphics.drawable.Drawable icon = org.thunderdog.challegram.tool.Drawables.get(ctx.getResources(), icons[i]);
       if (icon != null) {
         icon = icon.mutate();
-        icon.setColorFilter(org.thunderdog.challegram.tool.Paints.getColorFilter(pal[3]));
+        icon.setColorFilter(org.thunderdog.challegram.tool.Paints.getColorFilter(tint != null ? tint : pal[3]));
         icon.setBounds(0, 0, Screen.dp(21f), Screen.dp(21f));
         row.setCompoundDrawables(icon, null, null, null);
       }
@@ -1456,6 +1525,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       });
       card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
     }
+    miniTints.clear();
     // (user 2026-10-28 «шире на 10%, но чтобы не сместилось вправо — там место под палец»): it grows away from the edge
     int wideCard = Math.min((int) (cardWidth * 1.1f), Screen.currentWidth() - cardEdgeGap - Screen.dp(36f));
     LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(wideCard, ViewGroup.LayoutParams.WRAP_CONTENT);

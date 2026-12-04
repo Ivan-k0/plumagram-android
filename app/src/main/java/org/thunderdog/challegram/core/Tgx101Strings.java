@@ -125,6 +125,9 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101GazetaVoice, "Голосовое сообщение");
     RU.put(R.string.Tgx101GazetaVideoNote, "Видеосообщение");
     RU.put(R.string.Tgx101GazetaSettings, "Газета");
+    RU.put(R.string.Tgx101GazetaSort, "Сортировать");
+    RU.put(R.string.Tgx101GazetaSortedTo, "«%1$s» — в подборке «%2$s»");
+    RU.put(R.string.Tgx101GazetaSortedOut, "«%1$s» убран из подборки «%2$s»");
     RU.put(R.string.Tgx101GazetaShelf, "Подборка");
     RU.put(R.string.Tgx101GazetaShelfAll, "Все");
     RU.put(R.string.Tgx101GazetaShelfNew, "Новая подборка");
