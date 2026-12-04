@@ -323,6 +323,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       for (int i = 0; i < header.getChildCount(); i++) header.getChildAt(i).setAlpha(alpha);
       if (header.getFilling() != null) header.getFilling().tgx101SetBarCollapse(headerHide / (float) max);
     }
+    invalidateShelfDots();
   }
 
   private static final boolean TGX101_ROOT_UNDER_HEADER = android.os.Build.VERSION.SDK_INT >= 35;
@@ -548,6 +549,8 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       }
     });
     inner.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    shelfDots = new ShelfDots(context);
+    inner.addView(shelfDots, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     buildShelves();
     list.addItemDecoration(new UnreadMark());
     tgx101AddArrow(context);
@@ -847,6 +850,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (context().navigation() != null && context().navigation().getHeaderView() != null) {
       context().navigation().getHeaderView().updateTextTitle(getId(), getName());
     }
+    invalidateShelfDots();
   }
 
   private CharSequence tgx101Title () {
@@ -1167,6 +1171,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
 
   private int feedSwipe (android.view.MotionEvent e) {
     if (list == null) return SWIPE_PASS;
+    invalidateShelfDots();
     switch (e.getActionMasked()) {
       case android.view.MotionEvent.ACTION_DOWN:
         swipeX = swipeDownX = e.getX();
@@ -1192,6 +1197,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
             swipeTaken = true;
             swipeX = e.getX(); // the feed starts moving from here, no jump
             list.animate().cancel();
+            slidingIn = false;
             list.stopScroll();
             // (user 2026-12-04 «желе на тексте при свайпах»): the feed moves as one drawn picture and stays opaque
             list.setLayerType(View.LAYER_TYPE_HARDWARE, null);
@@ -1255,13 +1261,20 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (list == null) return;
     float w = list.getWidth();
     list.animate().cancel();
+    slidingIn = false;
     if (list.getLayerType() != View.LAYER_TYPE_HARDWARE) list.setLayerType(View.LAYER_TYPE_HARDWARE, null);
     list.setScaleX(1f);
     list.animate().translationX(toLeft ? -w : w).alpha(0f).setDuration(150L).setInterpolator(me.vkryl.android.AnimatorUtils.ACCELERATE_INTERPOLATOR).withEndAction(() -> {
       switchShelf(at);
+      slidingIn = true; // the dots stand on the new one already
       list.setTranslationX(toLeft ? w * .3f : -w * .3f);
+      invalidateShelfDots();
       list.animate().translationX(0f).alpha(1f).setDuration(220L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR)
-        .withEndAction(() -> list.setLayerType(View.LAYER_TYPE_NONE, null)).start();
+        .withEndAction(() -> {
+          slidingIn = false;
+          list.setLayerType(View.LAYER_TYPE_NONE, null);
+          invalidateShelfDots();
+        }).start();
     }).start();
   }
 
@@ -1528,6 +1541,59 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         c.drawText(text, cx - paint.measureText(text) / 2f, cy - (paint.descent() + paint.ascent()) / 2f, paint);
       }
     }
+  }
+
+  // ---- (user 2026-12-05 mock-up «2 — точки»): which collection is open — a dot each, «Все» first, the open one drawn
+  // long in its colour; under the header's lower edge, going up with it under the status bar when it slides away; during
+  // a swipe the long dot runs between them with the finger
+  private @Nullable ShelfDots shelfDots;
+  private boolean slidingIn;
+
+  private final class ShelfDots extends View {
+    private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF rect = new android.graphics.RectF();
+    private final int[] loc = new int[2];
+
+    ShelfDots (Context context) {
+      super(context);
+      setWillNotDraw(false);
+    }
+
+    @Override
+    protected void onDraw (android.graphics.Canvas c) {
+      if (hasShelves == null || !hasShelves || list == null) return;
+      List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+      int n = shelves.size() + 1;
+      if (n < 2) return;
+      int[] pal = Tgx101Gazeta.palette();
+      float pos = Tgx101Gazeta.activeShelf(tdlib) + 1;
+      float w = list.getWidth();
+      float tx = list.getTranslationX();
+      if (!slidingIn && w > 0 && tx != 0f) {
+        pos -= Math.max(-1f, Math.min(1f, tx / w)); // the finger to the left — on toward the next
+      }
+      pos = Math.max(0f, Math.min(n - 1, pos));
+      getLocationOnScreen(loc);
+      float y = HeaderView.getTopOffset() + Size.getHeaderPortraitSize() - headerHide - loc[1] + Screen.dp(5f);
+      float dot = Screen.dp(5f), wide = Screen.dp(16f), gap = Screen.dp(5f);
+      float total = (n - 1) * (dot + gap) + wide;
+      float x = (getWidth() - total) / 2f;
+      for (int i = 0; i < n; i++) {
+        float near = Math.max(0f, 1f - Math.abs(pos - i));
+        float dw = dot + (wide - dot) * near;
+        int own = i == 0 ? pal[2] : shelves.get(i - 1).color;
+        int idle = me.vkryl.core.ColorUtils.alphaColor(.35f, pal[3]);
+        paint.setColor(me.vkryl.core.ColorUtils.fromToArgb(idle, own, near));
+        rect.set(x, y, x + dw, y + dot);
+        c.drawRoundRect(rect, dot / 2f, dot / 2f, paint);
+        x += dw + gap;
+      }
+      if (tx != 0f) androidx.core.view.ViewCompat.postInvalidateOnAnimation(this); // follows the feed while it moves
+    }
+  }
+
+  private void invalidateShelfDots () {
+    if (shelfDots != null) shelfDots.invalidate();
   }
 
   private void tgx101AddArrow (Context context) {
