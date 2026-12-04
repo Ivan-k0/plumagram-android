@@ -14273,6 +14273,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return bottomWrap;
   }
 
+  /** TGx101: what of {@link #getBottomWrap()} is panels under the input row (the emoji / stickers / GIF panel, a bot's
+   *  keyboard) — the voice recording bar covers the row only, not them */
+  public int tgx101PanelsUnderInput () {
+    int h = 0;
+    if (bottomWrap == null) return 0;
+    for (View v : new View[] {emojiKeyboardFrameLayout, keyboardWrapper}) {
+      if (v != null && v.getParent() == bottomWrap && v.getVisibility() == View.VISIBLE) h += v.getHeight();
+    }
+    return h;
+  }
+
   // Send sticker
 
   private boolean sendContent (View view, int rightId, int defaultRes, int specificRes, int specificUntilRes, boolean canReply, TdApi.MessageSendOptions sendOptions, Future<TdApi.InputMessageContent> content) {

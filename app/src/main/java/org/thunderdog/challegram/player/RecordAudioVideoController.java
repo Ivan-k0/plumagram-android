@@ -908,8 +908,12 @@ public class RecordAudioVideoController implements
       View view = ((MessagesController) c).getBottomWrap();
       // TGx101 (user 2026-10-05): our input row is taller than the 49dp recording bar — its lower part stayed visible
       // under the bar as a grey strip. The bar now has the row's height (without the bottom gap below it).
-      int rowHeight = view.getHeight() - view.getPaddingBottom();
-      tgx101WaveOverPanel = view.getPaddingBottom() < Screen.dp(10f);
+      // (user 2026-12-04 10:32 snapshots + «делай как в эталоне»): with the emoji panel open the wrap holds the panel too
+      // (1299 px, the row ~196) — the white bar covered the whole panel, the timer and the hint hung in its middle. The
+      // bar takes the row only, the panel stays seen under it as in the reference
+      int panels = ((MessagesController) c).tgx101PanelsUnderInput();
+      int rowHeight = view.getHeight() - view.getPaddingBottom() - panels;
+      tgx101WaveOverPanel = panels == 0 && view.getPaddingBottom() < Screen.dp(10f);
       ViewGroup.LayoutParams lp = inputOverlayView.getLayoutParams();
       int want = Math.max(Screen.dp(49f), rowHeight);
       // TGx101 (user 2026-10-07 19:14, mockup «Запись-голосового» 1): with the floating field the bar is the same capsule —
