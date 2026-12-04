@@ -921,7 +921,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
     popup.setClippingEnabled(false);
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP_MR1) popup.setAttachedInDecor(false);
-    root.setOnClickListener(v -> popup.dismiss());
+    root.setOnClickListener(v -> {
+      org.thunderdog.challegram.Tgx101Diag.mark("gazeta menu: tapped outside");
+      popup.dismiss();
+    });
 
     // (user 2026-12-04 «цвет должен отличаться от фона, по подобию меню „три точки“; шрифт увеличь, оформи интереснее»):
     // its own shade between the header's and the letters', a caption, bigger rows, the open one lit in its colour
@@ -941,8 +944,9 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     card.addView(caption);
 
     card.addView(shelfRow(ctx, Lang.getString(R.string.Tgx101GazetaShelfAll), 0, activeAt == -1, v -> {
+      org.thunderdog.challegram.Tgx101Diag.mark("gazeta menu: «Все», open " + Tgx101Gazeta.activeShelf(tdlib));
       popup.dismiss();
-      switchShelf(-1);
+      if (Tgx101Gazeta.activeShelf(tdlib) != -1) slideToShelf(-1, false);
     }));
 
     final RecyclerView rows = new RecyclerView(ctx);
@@ -966,9 +970,14 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         bindShelfRow((LinearLayout) holder.itemView, shelf.title(), shelf.color, shelf == activeShelf);
         holder.itemView.setOnClickListener(v -> {
           int at = holder.getBindingAdapterPosition();
+          // (user 2026-12-05 «переход по папкам из всплывающего меню не работает»): the row, the collection it found
+          List<Tgx101Gazeta.Shelf> now = Tgx101Gazeta.shelves(tdlib);
+          int index = at >= 0 && at < order.size() ? now.indexOf(findSame(now, order.get(at))) : -1;
+          if (index < 0 && at >= 0 && at < now.size()) index = at; // not found by its fields: by its place, as the menu shows them
+          org.thunderdog.challegram.Tgx101Diag.mark("gazeta menu: row " + at + " → collection " + index + " of " + now.size() + ", open " + Tgx101Gazeta.activeShelf(tdlib) + ", loaded " + loaded);
           if (at < 0) return;
           popup.dismiss();
-          switchShelf(Tgx101Gazeta.shelves(tdlib).indexOf(findSame(Tgx101Gazeta.shelves(tdlib), order.get(at))));
+          if (index >= 0) slideToShelf(index, index > Tgx101Gazeta.activeShelf(tdlib));
         });
       }
 
