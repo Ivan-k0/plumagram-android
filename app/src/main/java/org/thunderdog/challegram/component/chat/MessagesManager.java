@@ -926,14 +926,19 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     }
   }
 
+  // TGx101 (user 2026-12-04 11:16 recording «стрелка при нажатии переворачивается и в тот же миг возвращается»): going to
+  // a quote, the way back is the message tapped — about the screen's middle, a few px to scroll either way, and the arrow
+  // turned up for ~0.1 s as the glide began. The direction changes only once the way back is a quarter screen off
+  private boolean tgx101ReturnAbove;
+
   private boolean isReturnAbove () {
     if (!hasReturnMessage())
-      return false;
+      return tgx101ReturnAbove = false;
     long messageId = returnToMessageIds[returnToMessageIds.length - 1];
     int index = adapter.indexOfMessageContainer(messageId);
     if (index == -1) {
       TGMessage message = findTopMessage();
-      return message != null && message.getSmallestId() > messageId;
+      return tgx101ReturnAbove = message != null && message.getSmallestId() > messageId;
     }
 
     TGMessage scrollMessage = adapter.getMessage(index);
@@ -951,8 +956,13 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     int actualOffset = height / 2 - fullHeight / 2 + scrollMessage.findTopEdge();
 
     int scrollBy = calculateScrollBy(index, actualOffset);
-
-    return scrollBy < 0;
+    int margin = Math.max(1, height / 4);
+    if (scrollBy < -margin) {
+      tgx101ReturnAbove = true;
+    } else if (scrollBy > margin) {
+      tgx101ReturnAbove = false;
+    }
+    return tgx101ReturnAbove;
   }
 
   public void scrollToStart (boolean force) {
