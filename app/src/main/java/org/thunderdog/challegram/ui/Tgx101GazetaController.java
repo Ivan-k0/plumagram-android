@@ -882,8 +882,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     t.setSingleLine(true);
     t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
     t.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
-    t.setGravity(Gravity.CENTER);
-    t.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
+    // (user 2026-12-04 video: the emoji sat above the line): the height comes from the padding, not from centring the text in
+    // a fixed box — the custom emoji is drawn over the text and doesn't follow that centring
+    t.setIncludeFontPadding(false);
+    t.setPadding(Screen.dp(14f), Screen.dp(7f), Screen.dp(14f), Screen.dp(7f));
     android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
     bg.setCornerRadius(Screen.dp(16f));
     if (on) {
@@ -897,8 +899,9 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     t.setBackground(bg);
     t.setOnClickListener(click);
     if (hold != null) t.setOnLongClickListener(hold);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(32f));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     lp.rightMargin = Screen.dp(6f);
+    lp.gravity = Gravity.CENTER_VERTICAL;
     t.setLayoutParams(lp);
     return t;
   }
@@ -908,47 +911,82 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   // feed closes as before. Watched beside the list's own scroll, never taking the touch from it
 
   private float swipeX, swipeY;
-  private boolean swipeLive;
+  private boolean swipeLive, swipeTaken;
+  private android.view.VelocityTracker swipeVelocity;
 
-  /** true — the swipe is sideways and the list takes the touch from here on */
+  /** true — the swipe is sideways and the list takes the touch from here on (the card under the finger gets no click) */
   private boolean shelfSwipe (android.view.MotionEvent e) {
+    if (list == null) return false;
     switch (e.getActionMasked()) {
       case android.view.MotionEvent.ACTION_DOWN:
         swipeX = e.getX();
         swipeY = e.getY();
+        swipeTaken = false;
         swipeLive = hasShelves != null && hasShelves;
-        break;
-      case android.view.MotionEvent.ACTION_MOVE:
-        if (swipeLive && Math.abs(e.getY() - swipeY) > Screen.dp(24f) && Math.abs(e.getY() - swipeY) > Math.abs(e.getX() - swipeX)) swipeLive = false; // it's a scroll
-        if (swipeLive && Math.abs(e.getX() - swipeX) > Screen.dp(20f) && Math.abs(e.getX() - swipeX) > Math.abs(e.getY() - swipeY) * 2f) return true;
-        break;
-      case android.view.MotionEvent.ACTION_UP: {
-        if (!swipeLive) break;
-        swipeLive = false;
+        if (swipeVelocity != null) swipeVelocity.clear();
+        else swipeVelocity = android.view.VelocityTracker.obtain();
+        swipeVelocity.addMovement(e);
+        return false;
+      case android.view.MotionEvent.ACTION_MOVE: {
+        if (swipeVelocity != null) swipeVelocity.addMovement(e);
         float dx = e.getX() - swipeX, dy = e.getY() - swipeY;
-        if (Math.abs(dx) < Screen.dp(72f) || Math.abs(dx) < Math.abs(dy) * 2f) break;
-        int count = Tgx101Gazeta.shelves(tdlib).size(), active = Tgx101Gazeta.activeShelf(tdlib);
-        int next = dx < 0 ? active + 1 : active - 1;
-        if (next < -1 || next >= count) break;
-        slideToShelf(next, dx < 0);
-        break;
+        if (!swipeTaken) {
+          if (!swipeLive) return false;
+          if (Math.abs(dy) > Screen.dp(12f) && Math.abs(dy) > Math.abs(dx)) {
+            swipeLive = false; // it's a scroll
+            return false;
+          }
+          if (Math.abs(dx) > Screen.dp(16f) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+            swipeTaken = true;
+            swipeX = e.getX(); // the feed starts moving from here, no jump
+            list.animate().cancel();
+            return true;
+          }
+          return false;
+        }
+        // the feed follows the finger; past the first or the last collection it only gives a little
+        int next = dx < 0 ? Tgx101Gazeta.activeShelf(tdlib) + 1 : Tgx101Gazeta.activeShelf(tdlib) - 1;
+        boolean can = next >= -1 && next < Tgx101Gazeta.shelves(tdlib).size();
+        float shift = can ? dx : dx / 4f;
+        list.setTranslationX(shift);
+        list.setAlpha(1f - Math.min(.5f, Math.abs(shift) / list.getWidth()));
+        return true;
       }
-      case android.view.MotionEvent.ACTION_CANCEL:
+      case android.view.MotionEvent.ACTION_UP:
+      case android.view.MotionEvent.ACTION_CANCEL: {
+        boolean taken = swipeTaken;
+        swipeTaken = false;
         swipeLive = false;
-        break;
+        if (!taken) return false;
+        float dx = e.getX() - swipeX, vx = 0;
+        if (swipeVelocity != null) {
+          swipeVelocity.addMovement(e);
+          swipeVelocity.computeCurrentVelocity(1000);
+          vx = swipeVelocity.getXVelocity();
+        }
+        int count = Tgx101Gazeta.shelves(tdlib).size(), active = Tgx101Gazeta.activeShelf(tdlib);
+        boolean far = Math.abs(dx) > list.getWidth() * .3f || (Math.abs(vx) > Screen.dp(600f) && Math.signum(vx) == Math.signum(dx) && Math.abs(dx) > Screen.dp(24f));
+        int next = dx < 0 ? active + 1 : active - 1;
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && far && next >= -1 && next < count) {
+          slideToShelf(next, dx < 0);
+        } else {
+          list.animate().translationX(0f).alpha(1f).setDuration(180L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+        }
+        return true;
+      }
     }
     return false;
   }
 
-  /** the feed slides away to the side it was pushed, the other collection comes in from the far side */
+  /** the feed goes on from where the finger left it, the other collection comes in from the far side */
   private void slideToShelf (int at, boolean toLeft) {
     if (list == null) return;
-    float w = list.getWidth() * .25f;
+    float w = list.getWidth();
     list.animate().cancel();
-    list.animate().translationX(toLeft ? -w : w).alpha(0f).setDuration(110L).setInterpolator(me.vkryl.android.AnimatorUtils.ACCELERATE_INTERPOLATOR).withEndAction(() -> {
+    list.animate().translationX(toLeft ? -w * .5f : w * .5f).alpha(0f).setDuration(140L).setInterpolator(me.vkryl.android.AnimatorUtils.ACCELERATE_INTERPOLATOR).withEndAction(() -> {
       switchShelf(at);
-      list.setTranslationX(toLeft ? w : -w);
-      list.animate().translationX(0f).alpha(1f).setDuration(180L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+      list.setTranslationX(toLeft ? w * .35f : -w * .35f);
+      list.animate().translationX(0f).alpha(1f).setDuration(240L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR).start();
     }).start();
   }
 
@@ -1454,8 +1492,13 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
    * a dim (or blur) over the screen, the reactions in a pill above a 16 dp-round card of 44 dp rows, the card at the
    * right edge (the left one for the left hand), at the finger when MagiX says so, else above the bottom
    */
+  /** a row's pick opens the next menu (e.g. «Сортировать ›»): the dim stays as it is, the old menu goes once the new one is up */
+  private boolean miniChained;
+
   private void showMiniMenu (Tgx101Gazeta.Post post, TdApi.Message main, int[] ids, String[] titles, int[] icons, MenuPick pick) {
-    if (miniMenu != null) miniMenu.dismiss();
+    final boolean chained = miniChained;
+    final android.widget.PopupWindow previous = miniMenu;
+    if (previous != null && !chained) previous.dismiss();
     Context ctx = context();
     org.thunderdog.challegram.unsorted.Settings settings = org.thunderdog.challegram.unsorted.Settings.instance();
     boolean leftHand = settings.isTgx101MessageMenuLeftHand();
@@ -1548,8 +1591,14 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       org.thunderdog.challegram.tool.Views.setClickable(row);
       org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(row);
       row.setOnClickListener(v -> {
-        popup.dismiss();
-        pick.onPick(id);
+        // (user 2026-12-04 «затемнение не должно пропадать при проваливании в меню дальше»)
+        miniChained = true;
+        try {
+          pick.onPick(id);
+        } finally {
+          miniChained = false;
+        }
+        if (miniMenu == popup) popup.dismiss(); // no next menu came: this one goes as before
       });
       card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
     }
@@ -1643,11 +1692,16 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       column.setPivotY(column.getHeight());
       column.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     });
-    android.animation.ValueAnimator fade = android.animation.ValueAnimator.ofInt(0, 255);
-    fade.setDuration(220);
-    fade.addUpdateListener(a -> dim.setAlpha((int) a.getAnimatedValue()));
-    fade.start();
+    if (chained) {
+      dim.setAlpha(255);
+    } else {
+      android.animation.ValueAnimator fade = android.animation.ValueAnimator.ofInt(0, 255);
+      fade.setDuration(220);
+      fade.addUpdateListener(a -> dim.setAlpha((int) a.getAnimatedValue()));
+      fade.start();
+    }
     popup.showAtLocation(list, Gravity.NO_GRAVITY, 0, 0);
+    if (chained && previous != null) rootView.post(previous::dismiss); // under the new one, so the dim never blinks
   }
 
   /** the look screen's sample: a card of the feed, bound to the post on top (or the first one) */

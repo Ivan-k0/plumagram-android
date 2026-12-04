@@ -76,6 +76,11 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
   protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
     adapter = new SettingsAdapter(this) {
       @Override
+      protected SettingHolder initCustom (android.view.ViewGroup parent) {
+        return new SettingHolder(buildShelfRow(parent.getContext()));
+      }
+
+      @Override
       protected void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
         int id = item.getId();
         if (id == R.id.btn_tgx101GazetaColor) {
@@ -110,15 +115,13 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
       if (isDestroyed()) return;
       channels = all;
       Set<Long> off = Tgx101Gazeta.excluded(tdlib);
+      Tgx101Gazeta.Shelf editing = editingShelf();
+      java.util.Set<Long> inShelf = new java.util.HashSet<>();
+      if (editing != null) for (long id : editing.chatIds) inShelf.add(id);
       List<ListItem> items = new ArrayList<>();
       items.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
       items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaLook, R.drawable.baseline_palette_24, R.string.Tgx101GazetaLook));
-      if (feed != null && Tgx101Gazeta.shelves(tdlib).isEmpty()) {
-        // (user 2026-12-04 «первую подборку можно создать из настроек газеты»): the next ones — «+» in the row under the feed's header
-        items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-        items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaShelfNew, R.drawable.baseline_playlist_add_24, R.string.Tgx101GazetaShelfNew));
-      }
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
       items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101GazetaLookHint));
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
@@ -146,13 +149,16 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
         items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101GazetaTopicsHint));
       }
       items.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, Lang.getString(R.string.Tgx101GazetaChannelsN, all.length)));
+      // (user 2026-12-04 «там, где каналы, нашу сортировку с пузырями и плюсиком»): «Все» — the feed's channels; a
+      // collection — the channels ticked are its own; «+» — a new one
+      items.add(new ListItem(ListItem.TYPE_CUSTOM_SINGLE));
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
       items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaSelectAll, R.drawable.baseline_done_all_24, R.string.Tgx101GazetaSelectAll));
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaSelectNone, R.drawable.baseline_remove_circle_24, R.string.Tgx101GazetaSelectNone));
       for (long chatId : all) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-        items.add(new ListItem(ListItem.TYPE_CHECKBOX_OPTION_WITH_AVATAR, R.id.btn_tgx101GazetaChannel, 0, tdlib.chatTitle(chatId), !off.contains(chatId)).setLongId(chatId).setLongValue(chatId));
+        items.add(new ListItem(ListItem.TYPE_CHECKBOX_OPTION_WITH_AVATAR, R.id.btn_tgx101GazetaChannel, 0, tdlib.chatTitle(chatId), editing != null ? inShelf.contains(chatId) : !off.contains(chatId)).setLongId(chatId).setLongValue(chatId));
       }
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
       adapter.setItems(items, false);
@@ -160,6 +166,18 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
   }
 
   private void setAll (boolean on) {
+    Tgx101Gazeta.Shelf editing = editingShelf();
+    if (editing != null) {
+      editShelf(ids -> {
+        if (on) for (long id : channels) ids.add(id);
+        else ids.clear();
+      });
+      for (ListItem item : adapter.getItems()) {
+        if (item.getId() == R.id.btn_tgx101GazetaChannel) item.setSelected(on);
+      }
+      adapter.notifyDataSetChanged();
+      return;
+    }
     Set<Long> off = Tgx101Gazeta.excluded(tdlib);
     for (long id : channels) {
       if (on) off.remove(id);
@@ -272,6 +290,13 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
       setAll(true);
     } else if (id == R.id.btn_tgx101GazetaSelectNone) {
       setAll(false);
+    } else if (id == R.id.btn_tgx101GazetaChannel && editingShelf() != null) {
+      ListItem item = (ListItem) v.getTag();
+      boolean on = adapter.toggleView(v);
+      editShelf(ids -> {
+        if (on) ids.add(item.getLongId());
+        else ids.remove(item.getLongId());
+      });
     } else if (id == R.id.btn_tgx101GazetaChannel) {
       ListItem item = (ListItem) v.getTag();
       boolean on = adapter.toggleView(v);
@@ -280,5 +305,132 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
       else off.add(item.getLongId());
       Tgx101Gazeta.setExcluded(tdlib, off);
     }
+  }
+
+  // ---- the collections' row over the channels
+
+  /** the collection whose channels are ticked below; -1 — the feed's own channels («Все») */
+  private int editing = -1;
+  private @androidx.annotation.Nullable android.widget.LinearLayout shelfRow;
+
+  private @androidx.annotation.Nullable Tgx101Gazeta.Shelf editingShelf () {
+    List<Tgx101Gazeta.Shelf> all = Tgx101Gazeta.shelves(tdlib);
+    if (editing < 0 || editing >= all.size() || all.get(editing).folderId != 0) return null;
+    return all.get(editing);
+  }
+
+  private interface IdsEdit {
+    void edit (java.util.Set<Long> ids);
+  }
+
+  private void editShelf (IdsEdit edit) {
+    List<Tgx101Gazeta.Shelf> all = Tgx101Gazeta.shelves(tdlib);
+    if (editing < 0 || editing >= all.size()) return;
+    Tgx101Gazeta.Shelf shelf = all.get(editing);
+    java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
+    for (long id : shelf.chatIds) ids.add(id);
+    edit.edit(ids);
+    long[] arr = new long[ids.size()];
+    int k = 0;
+    for (long id : ids) arr[k++] = id;
+    shelf.chatIds = arr;
+    Tgx101Gazeta.setShelves(tdlib, all);
+    if (feed != null) feed.shelfChanged(Tgx101Gazeta.activeShelf(tdlib) == editing);
+  }
+
+  private View buildShelfRow (Context context) {
+    android.widget.HorizontalScrollView wrap = new android.widget.HorizontalScrollView(context);
+    wrap.setHorizontalScrollBarEnabled(false);
+    wrap.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    shelfRow = new android.widget.LinearLayout(context);
+    shelfRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+    shelfRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+    shelfRow.setPadding(org.thunderdog.challegram.tool.Screen.dp(12f), org.thunderdog.challegram.tool.Screen.dp(4f), org.thunderdog.challegram.tool.Screen.dp(12f), org.thunderdog.challegram.tool.Screen.dp(10f));
+    wrap.addView(shelfRow, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+    wrap.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+    fillShelfRow();
+    return wrap;
+  }
+
+  private void fillShelfRow () {
+    if (shelfRow == null) return;
+    for (int i = 0; i < shelfRow.getChildCount(); i++) {
+      View old = shelfRow.getChildAt(i);
+      if (old instanceof org.thunderdog.challegram.widget.CustomEmojiTextView) ((org.thunderdog.challegram.widget.CustomEmojiTextView) old).performDestroy();
+    }
+    shelfRow.removeAllViews();
+    List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+    if (editing >= shelves.size()) editing = -1;
+    int accent = org.thunderdog.challegram.theme.Theme.getColor(org.thunderdog.challegram.theme.ColorId.fillingPositive);
+    shelfRow.addView(bubble(Lang.getString(R.string.Tgx101GazetaShelfAll), editing == -1, accent, v -> pickShelf(-1), null));
+    for (int i = 0; i < shelves.size(); i++) {
+      final int at = i;
+      Tgx101Gazeta.Shelf shelf = shelves.get(i);
+      shelfRow.addView(bubble(shelf.title(), editing == i, shelf.color, v -> {
+        if (shelf.folderId != 0) {
+          openShelf(at); // a folder's collection: its channels are the folder's, only its emoji and name change
+        } else {
+          pickShelf(at);
+        }
+      }, v -> {
+        openShelf(at);
+        return true;
+      }));
+    }
+    int plain = org.thunderdog.challegram.theme.Theme.getColor(org.thunderdog.challegram.theme.ColorId.textLight);
+    shelfRow.addView(bubble("+", false, plain, v -> {
+      if (feed != null) {
+        feed.addShelf(this);
+      } else {
+        openShelf(-1);
+      }
+    }, null));
+  }
+
+  private void openShelf (int at) {
+    Tgx101GazetaShelfController c = new Tgx101GazetaShelfController(context, tdlib).setFeed(feed);
+    c.setArguments(at);
+    navigateTo(c);
+  }
+
+  private void pickShelf (int at) {
+    if (editing == at) return;
+    editing = at;
+    fillShelfRow();
+    build();
+  }
+
+  private android.widget.TextView bubble (CharSequence title, boolean on, int color, View.OnClickListener click, @androidx.annotation.Nullable View.OnLongClickListener hold) {
+    org.thunderdog.challegram.widget.CustomEmojiTextView t = new org.thunderdog.challegram.widget.CustomEmojiTextView(context, tdlib);
+    t.setText(title);
+    t.setSingleLine(true);
+    t.setIncludeFontPadding(false);
+    t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+    t.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+    t.setPadding(org.thunderdog.challegram.tool.Screen.dp(14f), org.thunderdog.challegram.tool.Screen.dp(7f), org.thunderdog.challegram.tool.Screen.dp(14f), org.thunderdog.challegram.tool.Screen.dp(7f));
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+    bg.setCornerRadius(org.thunderdog.challegram.tool.Screen.dp(16f));
+    if (on) {
+      bg.setColor(color);
+      t.setTextColor(0xffffffff);
+    } else {
+      bg.setColor(0);
+      bg.setStroke(org.thunderdog.challegram.tool.Screen.dp(1.5f), me.vkryl.core.ColorUtils.alphaColor(.7f, color));
+      t.setTextColor(org.thunderdog.challegram.theme.Theme.getColor(org.thunderdog.challegram.theme.ColorId.text));
+    }
+    t.setBackground(bg);
+    t.setOnClickListener(click);
+    if (hold != null) t.setOnLongClickListener(hold);
+    android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.rightMargin = org.thunderdog.challegram.tool.Screen.dp(6f);
+    t.setLayoutParams(lp);
+    return t;
+  }
+
+  @Override
+  public void onFocus () {
+    super.onFocus();
+    fillShelfRow(); // a collection made or changed on its own screen
+    if (editingShelf() != null) build();
   }
 }

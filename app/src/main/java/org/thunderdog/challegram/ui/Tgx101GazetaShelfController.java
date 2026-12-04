@@ -153,6 +153,7 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     nameField.setTextColor(Theme.getColor(ColorId.text));
     nameField.setHintTextColor(Theme.getColor(ColorId.textLight));
     nameField.setHint(Lang.getString(R.string.Tgx101GazetaShelfNamePlaceholder));
+    org.thunderdog.challegram.tool.Views.setCursorDrawable(nameField, R.drawable.cursor_blue); // (user 2026-12-04 «нет мигающей полоски»)
     nameField.setFilters(new InputFilter[] {new InputFilter.LengthFilter(NAME_MAX)});
     nameField.setPadding(Screen.dp(16f), 0, Screen.dp(44f), 0);
     nameField.setText(name);
@@ -225,20 +226,19 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
   @Override
   protected View onCreateView (Context context) {
     FrameLayout wrap = (FrameLayout) super.onCreateView(context);
+    // (user 2026-12-04 «кнопку сделать в нашем стиле, прямоугольную»): a bar across the whole width, as «Send» in the share
+    // sheet; its colour runs under the navigation bar
     bottomBar = new FrameLayout(context);
-    bottomBar.setPadding(Screen.dp(16f), Screen.dp(8f), Screen.dp(16f), Screen.dp(12f));
+    bottomBar.setBackgroundColor(Theme.getColor(ColorId.fillingPositive));
     doneButton = new TextView(context);
     doneButton.setGravity(Gravity.CENTER);
     doneButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
     doneButton.setTypeface(Fonts.getRobotoMedium());
     doneButton.setTextColor(Theme.getColor(ColorId.fillingPositiveContent));
     doneButton.setText(Lang.getString(isNew() ? R.string.Tgx101GazetaShelfCreate : R.string.Done));
-    GradientDrawable pill = new GradientDrawable();
-    pill.setCornerRadius(Screen.dp(24f));
-    pill.setColor(Theme.getColor(ColorId.fillingPositive));
-    doneButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), pill, pill));
+    doneButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, new android.graphics.drawable.ColorDrawable(0xffffffff)));
     doneButton.setOnClickListener(v -> commit());
-    bottomBar.addView(doneButton, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(48f)));
+    bottomBar.addView(doneButton, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(BAR_HEIGHT)));
     wrap.addView(bottomBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
     applyInsets();
     return wrap;
@@ -250,14 +250,27 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     applyInsets();
   }
 
+  private static final float BAR_HEIGHT = 52f;
+  private int barLift = -1;
+
   private void applyInsets () {
     if (bottomBar == null) return;
-    ((FrameLayout.LayoutParams) bottomBar.getLayoutParams()).bottomMargin = extraBottomInset;
+    boolean ime = extraBottomInset > extraBottomInsetWithoutIme;
+    int lift = ime ? extraBottomInset : 0; // over the keyboard; without it, the bar's colour goes under the navigation bar
+    ((FrameLayout.LayoutParams) bottomBar.getLayoutParams()).bottomMargin = lift;
+    bottomBar.setPadding(0, 0, 0, ime ? 0 : extraBottomInset);
     bottomBar.requestLayout();
+    // (user 2026-12-04 «кнопка „Создать“ после нажатия на поле появляется резко»): it rides up and down with the keyboard
+    if (barLift >= 0 && barLift != lift && androidx.core.view.ViewCompat.isAttachedToWindow(bottomBar)) {
+      bottomBar.animate().cancel();
+      bottomBar.setTranslationY(bottomBar.getTranslationY() + lift - barLift);
+      bottomBar.animate().translationY(0f).setDuration(220L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+    }
+    barLift = lift;
     CustomRecyclerView list = getRecyclerView();
     if (list != null) {
       list.setClipToPadding(false);
-      list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), extraBottomInset + Screen.dp(68f));
+      list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), extraBottomInset + Screen.dp(BAR_HEIGHT + 8f));
     }
   }
 

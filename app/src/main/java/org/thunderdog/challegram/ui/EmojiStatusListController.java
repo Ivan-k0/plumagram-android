@@ -421,6 +421,12 @@ public class EmojiStatusListController extends ViewController<EmojiLayout> imple
 
   @Override
   public boolean onStickerClick (StickerSmallView view, View clickView, TGStickerObj sticker, boolean isMenuClick, TdApi.MessageSendOptions sendOptions) {
+    if (tgx101PickOnly && getArguments() != null) {
+      // TGx101 (user 2026-12-04 «выбралась только когда я нажал на неё второй раз»): found by the search, picked at the first
+      // tap — the keyboard goes with the panel
+      context.hideSoftwareKeyboard();
+      return getArguments().setEmojiStatus(clickView, sticker, 0);
+    }
     if (lockClickListenersByKeyboard || context.isKeyboardVisible()) {
       context.hideSoftwareKeyboard();
     } else if (getArguments() != null) {
