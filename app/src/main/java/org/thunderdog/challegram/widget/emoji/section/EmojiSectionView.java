@@ -62,7 +62,7 @@ public class EmojiSectionView extends View {
 
   @Override
   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
-    int itemWidth = tgx101Hidden(section) ? 0 : forceWidth > 0 ? forceWidth : Screen.dp(44);
+    int itemWidth = tgx101Hidden(section) ? 0 : forceWidth > 0 ? forceWidth : Screen.dp(33); // TGx101 (user 2026-12-04 «расстояние меньше между наборами… как в эталоне, скруглённо»): 33 dp a cell, as the reference, not 44
     setMeasuredDimension(MeasureSpec.makeMeasureSpec(itemWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec), MeasureSpec.EXACTLY));
   }
 

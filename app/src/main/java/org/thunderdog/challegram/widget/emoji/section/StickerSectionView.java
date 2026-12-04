@@ -38,7 +38,7 @@ import me.vkryl.core.ColorUtils;
 import me.vkryl.core.lambda.Destroyable;
 
 public class StickerSectionView extends View implements Destroyable, FactorAnimator.Target {
-  private static final int WIDTH = 44;
+  private static final int WIDTH = 33; // TGx101 (user 2026-12-04 «расстояние меньше между наборами… как в эталоне, скруглённо»): 33 dp a cell, as the reference, not 44
   private static final int PADDING = 10;
 
   private final ImageReceiver receiver;
@@ -124,10 +124,14 @@ public class StickerSectionView extends View implements Destroyable, FactorAnima
   }
 
   private void setBounds () {
-    int padding = Screen.dp(PADDING);
     int width = receiver.getWidth(), height = receiver.getHeight();
-    receiver.setBounds(padding, padding, getMeasuredWidth() - padding, getMeasuredHeight() - padding);
-    gifReceiver.setBounds(padding, padding, getMeasuredWidth() - padding, getMeasuredHeight() - padding);
+    // TGx101: a 24 dp picture in the middle of the narrower cell, its corners rounded (a set's photo had sharp ones)
+    int side = Math.min(Screen.dp(24f), Math.max(0, getMeasuredHeight() - Screen.dp(PADDING) * 2));
+    int left = (getMeasuredWidth() - side) / 2, top = (getMeasuredHeight() - side) / 2;
+    receiver.setBounds(left, top, left + side, top + side);
+    gifReceiver.setBounds(left, top, left + side, top + side);
+    receiver.setRadius(Screen.dp(6f));
+    gifReceiver.setRadius(Screen.dp(6f));
     if (info != null && (width != receiver.getWidth() || height != receiver.getHeight())) {
       this.contour = info.getPreviewContour(Math.min(receiver.getWidth(), receiver.getHeight()));
     }
@@ -144,7 +148,7 @@ public class StickerSectionView extends View implements Destroyable, FactorAnima
       // theme's active icon colour at a fifth (a quarter in a dark theme), not the chat's faint selection tint
       final float strength = Theme.isDark() ? .26f : .2f;
       int color = ColorUtils.alphaColor(strength * selectionFactor, Theme.getColor(ColorId.iconActive));
-      int radius = Screen.dp(18f) - (int) ((float) Screen.dp(4f) * (1f - selectionFactor));
+      int radius = Screen.dp(15f) - (int) ((float) Screen.dp(3f) * (1f - selectionFactor)); // TGx101: fits the 33 dp cell
 
       c.drawCircle(cx, cy, radius, Paints.fillingPaint(color));
       c.save();

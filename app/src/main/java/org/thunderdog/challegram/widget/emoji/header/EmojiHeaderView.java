@@ -194,7 +194,7 @@ public class EmojiHeaderView extends FrameLayout implements FactorAnimator.Targe
     int section = adapter.getPositionFromIndex(adapter.indexOfObject(obj));
     int first = adapter.manager.findFirstVisibleItemPosition();
     int last = adapter.manager.findLastVisibleItemPosition();
-    int itemWidth = Screen.dp(44);
+    int itemWidth = Screen.dp(33); // TGx101: the strip's cells are 33 dp
     float sectionsCount = (float) Screen.currentWidth() / itemWidth;
 
     if (first != -1) {

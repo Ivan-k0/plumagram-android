@@ -107,7 +107,7 @@ public class EmojiHeaderCollapsibleSectionView extends FrameLayout implements Fa
 
   @Override
   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
-    int defaultWidth = Screen.dp(44);
+    int defaultWidth = Screen.dp(33); // TGx101 (user 2026-12-04 «расстояние меньше между наборами… как в эталоне, скруглённо»): 33 dp a cell, as the reference, not 44
     int expandedWidth = Math.max(Screen.dp(35 * emojiSectionsViews.size() + 9), defaultWidth);
     int width = MathUtils.fromTo(defaultWidth, expandedWidth, expandAnimator.getFloatValue());
     super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec);
@@ -119,7 +119,7 @@ public class EmojiHeaderCollapsibleSectionView extends FrameLayout implements Fa
     for (int a = 0; a < emojiSectionsViews.size(); a++) {
       EmojiSectionView view = emojiSectionsViews.get(a);
       view.setForceWidth(Screen.dp(35));
-      view.setTranslationX(Screen.dp(4.5f + 35 * a));
+      view.setTranslationX(Screen.dp(MathUtils.fromTo(-1f, 4.5f, factor) + 35 * a)); // TGx101: collapsed, the 35 dp icon sits in the middle of 33 dp
       if (a != 0) {
         view.setAlpha(factor);
       }
