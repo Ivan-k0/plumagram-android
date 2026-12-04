@@ -1747,12 +1747,17 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         pos -= Math.max(-1f, Math.min(1f, tx / w)); // the finger to the left — on toward the next
       }
       pos = Math.max(0f, Math.min(n - 1, pos));
-      getLocationOnScreen(loc);
-      // (user 2026-12-05 «всегда на уровне, как если бы шапка была опущена»): under the header's place, slid away or not
-      float y = HeaderView.getTopOffset() + Size.getHeaderPortraitSize() - loc[1] + Screen.dp(5f);
-      float dot = Screen.dp(5f), wide = Screen.dp(16f), gap = Screen.dp(5f);
+      // (user 2026-12-05 «пилюлю опустим вниз на уровень со стрелкой, с полупрозрачной подложкой»): centred at the bottom,
+      // on the line of the arrow's middle, over a see-through pill of the header's colour
+      float dot = Screen.dp(6f), wide = Screen.dp(18f), gap = Screen.dp(6f);
+      float cy = getHeight() - (Screen.dp(16f) + MainController.tgx101CapsuleSpace() + Screen.dp(22f));
+      float y = cy - dot / 2f;
       float total = (n - 1) * (dot + gap) + wide;
       float x = (getWidth() - total) / 2f;
+      float padX = Screen.dp(9f), padY = Screen.dp(7f);
+      rect.set(x - padX, y - padY, x + total + padX, y + dot + padY);
+      paint.setColor(me.vkryl.core.ColorUtils.alphaColor(.72f, pal[1]));
+      c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, paint);
       for (int i = 0; i < n; i++) {
         float near = Math.max(0f, 1f - Math.abs(pos - i));
         float dw = dot + (wide - dot) * near;
