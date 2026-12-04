@@ -271,12 +271,11 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
       folderId = shelf.folderId;
       for (long id : shelf.chatIds) picked.add(id);
     }
-    View topView = buildTop(context);
     adapter = new SettingsAdapter(this) {
       @Override
       protected SettingHolder initCustom (ViewGroup parent) {
-        if (topView.getParent() != null) ((ViewGroup) topView.getParent()).removeView(topView);
-        return new SettingHolder(topView);
+        if (emojiView != null) emojiView.performDestroy(); // a holder made anew: the top built anew from what's typed so far
+        return new SettingHolder(buildTop(parent.getContext()));
       }
     };
     recyclerView.setAdapter(adapter);
@@ -287,7 +286,6 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     Tgx101Gazeta.allChannels(tdlib, true, all -> {
       if (isDestroyed()) return;
       List<ListItem> list = new ArrayList<>();
-      list.add(new ListItem(ListItem.TYPE_CUSTOM_SINGLE));
       list.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, Lang.getString(R.string.Tgx101GazetaShelfChannels)));
       list.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
       boolean first = true;
@@ -298,7 +296,10 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
       }
       list.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
       list.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101GazetaShelfHint));
-      adapter.setItems(list, false);
+      // added under the top, never the list replaced: the top's row stays the one on screen
+      int at = adapter.getItems().size();
+      adapter.getItems().addAll(list);
+      adapter.notifyItemRangeInserted(at, list.size());
     });
   }
 
