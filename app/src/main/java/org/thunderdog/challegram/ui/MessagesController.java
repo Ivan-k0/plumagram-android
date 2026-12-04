@@ -1772,6 +1772,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     });
     addThemeInvalidateListener(scrollToBottomButton);
     scrollToBottomButton.init(R.drawable.baseline_arrow_downward_24, 48f, 4f, ColorId.circleButtonChat, ColorId.circleButtonChatIcon);
+    scrollToBottomButton.tgx101SetChevrons(0f); // (user 2026-12-04, variant «Б»): chevrons — two while there's a step short of the end
     if (floatingLook) {
       applyFloatingCircleShape(scrollToBottomButton, 48f);
     }
@@ -4396,6 +4397,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void scrollToUnreadOrStartMessage () {
     int anchorMode = MessagesManager.getAnchorHighlightMode(tdlib.id(), chat, messageThread);
     org.thunderdog.challegram.Tgx101Diag.mark("arrow: pressed (return " + manager.hasReturnMessage() + ", anchor " + anchorMode + ")");
+    boolean midway = tgx101ArrowStep(true);
+    manager.tgx101SetArrowHold(midway); // (user 2026-12-04) a step short of the end keeps the arrow for the next one
+  }
+
+  /** Whether the arrow's next tap stops short of the end (a remembered place, the first unread); with {@code act} it goes there */
+  public boolean tgx101ArrowStep (boolean act) {
     if (!manager.hasReturnMessage()) {
       // TGx101 (user 2026-10-29 «при нажатиях сообщения просто съезжают вниз»): since chats open on the first unread
       // (27.10) the anchor is «unread» whenever there are any, and every tap went to the first unread one again, a
@@ -4411,27 +4418,29 @@ public class MessagesController extends ViewController<MessagesController.Argume
         int messageIndex = manager.getAdapter().indexOfMessageContainer(messageId);
         if (bottomMessageId == null || bottomMessageId.getChatId() != messageId.getChatId()) {
           if (messageIndex != -1) {
-            manager.highlightMessage(messageId, MessagesManager.HIGHLIGHT_MODE_UNREAD_NEXT, null, true);
+            if (act) manager.highlightMessage(messageId, MessagesManager.HIGHLIGHT_MODE_UNREAD_NEXT, null, true);
           } else {
-            manager.resetByMessage(messageId, MessagesManager.HIGHLIGHT_MODE_UNREAD);
+            if (act) manager.resetByMessage(messageId, MessagesManager.HIGHLIGHT_MODE_UNREAD);
           }
-          return;
+          return true;
         } else if (bottomMessageId.getMessageId() < messageId.getMessageId()) {
           int bottomMessageIndex = manager.getAdapter().indexOfMessageContainer(bottomMessageId);
           if (firstUnreadIndex == -1 || bottomMessageIndex > firstUnreadIndex) {
             if (messageIndex != -1 && (bottomMessageIndex - messageIndex > 1 || (firstUnreadIndex != -1 && bottomMessageIndex > firstUnreadIndex))) {
-              manager.highlightMessage(messageId, MessagesManager.HIGHLIGHT_MODE_UNREAD_NEXT, null, true);
-              return;
+              if (act) manager.highlightMessage(messageId, MessagesManager.HIGHLIGHT_MODE_UNREAD_NEXT, null, true);
+              return true;
             }
             if (messageIndex == -1) {
-              manager.resetByMessage(messageId, MessagesManager.HIGHLIGHT_MODE_UNREAD);
-              return;
+              if (act) manager.resetByMessage(messageId, MessagesManager.HIGHLIGHT_MODE_UNREAD);
+              return true;
             }
           }
         }
       }
     }
-    manager.scrollToStart(false);
+    boolean midway = manager.hasReturnMessage() && !manager.inSpecialModeTgx101();
+    if (act) manager.scrollToStart(false);
+    return midway;
   }
 
   public boolean centerMessage (long chatId, long messageId, boolean delayed, boolean centered) {
@@ -8878,6 +8887,27 @@ public class MessagesController extends ViewController<MessagesController.Argume
     scrollToBottomVisible.setValue(isVisible, animated);
     scrollToBottomReverse.setValue(isReverse, animated && scrollToBottomVisible.getFloatValue() > 0f);
     checkExtraPadding();
+  }
+
+  // TGx101: two chevrons while the arrow's next tap stops short of the end, one for the last step (the upper one rises away)
+  private final BoolAnimator tgx101ArrowDouble = new BoolAnimator(0, new FactorAnimator.Target() {
+    @Override
+    public void onFactorChanged (int id, float factor, float fraction, FactorAnimator callee) {
+      if (scrollToBottomButton != null) scrollToBottomButton.tgx101SetChevrons(factor);
+    }
+  }, androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f), 260L);
+
+  public void tgx101CheckArrowSteps () {
+    boolean midway;
+    try {
+      midway = tgx101ArrowStep(false);
+    } catch (Throwable t) {
+      midway = false;
+    }
+    if (tgx101ArrowDouble.getValue() != midway) {
+      org.thunderdog.challegram.Tgx101Diag.mark("arrow: " + (midway ? "two steps (double chevron)" : "last step (one chevron)"));
+    }
+    tgx101ArrowDouble.setValue(midway, scrollToBottomVisible.getFloatValue() > 0f && isFocused());
   }
 
   public void onFirstChatScroll () {

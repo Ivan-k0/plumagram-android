@@ -493,6 +493,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     tgx101ScrollDistance += dy;
     if (Math.abs(tgx101ScrollDistance) >= Screen.dp(24f)) {
       boolean down = tgx101ScrollDistance > 0;
+      if (!down && tgx101ArrowHold && controller.getMessagesView() != null && controller.getMessagesView().getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING) {
+        tgx101ArrowHold = false; // the finger took the chat up: the arrow goes by the scroll direction again
+      }
       if (tgx101ScrollingDown != down) {
         tgx101ScrollingDown = down;
         checkScrollToBottomButton();
@@ -501,6 +504,26 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   private String tgx101LastArrowReason;
+
+  // TGx101 (user 2026-12-04 «стрелка сразу тухнет… чтобы не опуститься в самый низ, нужно провести чат и опять нажать»):
+  // after a tap that stops short of the end (the remembered place, the first unread) the arrow stays for the next step
+  // until the end is reached, the finger takes the chat up, or the next tap goes all the way
+  private boolean tgx101ArrowHold;
+
+  public void tgx101SetArrowHold (boolean hold) {
+    if (tgx101ArrowHold != hold) {
+      tgx101ArrowHold = hold;
+      org.thunderdog.challegram.Tgx101Diag.mark("arrow: " + (hold ? "held for the next step" : "hold off"));
+      checkScrollToBottomButton();
+    }
+  }
+
+  private boolean tgx101AtVeryEnd () {
+    if (loader.canLoadBottom() || hasReturnMessage() || manager == null) return false;
+    if (manager.findFirstVisibleItemPosition() != 0) return false;
+    View bottomView = manager.findViewByPosition(0);
+    return bottomView != null && bottomView.getBottom() <= getRecyclerHeight() + Screen.dp(2f);
+  }
 
   public void checkScrollToBottomButton () {
     if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
@@ -511,7 +534,13 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         org.thunderdog.challegram.Tgx101Diag.mark("chat arrow: " + reason);
       }
     }
-    controller.setScrollToBottomVisible(getActiveMessageCount() > 0 && ((tgx101ScrollingDown && (lastScrollToBottomVisible || loader.canLoadBottom())) || hasReturnMessage()), isReturnAbove());
+    if (tgx101ArrowHold && !tgx101AutoScrolling && tgx101AtVeryEnd()) {
+      tgx101ArrowHold = false;
+      org.thunderdog.challegram.Tgx101Diag.mark("arrow: hold off — at the end");
+    }
+    boolean visible = getActiveMessageCount() > 0 && ((tgx101ScrollingDown && (lastScrollToBottomVisible || loader.canLoadBottom())) || hasReturnMessage() || tgx101ArrowHold);
+    controller.setScrollToBottomVisible(visible, isReturnAbove());
+    if (visible) controller.tgx101CheckArrowSteps();
   }
 
   public void checkMessageThreadHeaderPreview (int last) {
@@ -674,6 +703,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       loadFromStart();
     }
     subscribeForUpdates();
+  }
+
+  public boolean inSpecialModeTgx101 () {
+    return inSpecialMode();
   }
 
   private boolean inSpecialMode () {

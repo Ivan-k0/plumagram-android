@@ -211,6 +211,53 @@ public class CircleButton extends View implements FactorAnimator.Target, Reactio
   private FactorAnimator hideAnimator;
   private static final int HIDE_ANIMATOR_ID = 2;
 
+  // TGx101 (user 2026-12-04, variant «Б» of the arrow mock-up): the chat's scroll-down arrow as chevrons — two while
+  // the next tap stops short of the end (the upper one in the accent colour), one for the last step. 0…1: one → two;
+  // below 0: the button's own icon
+  private float tgx101Chevrons = -1f;
+  private android.graphics.Paint tgx101ChevronPaint;
+  private android.graphics.Path tgx101ChevronPath;
+
+  public void tgx101SetChevrons (float doubleFactor) {
+    if (tgx101Chevrons != doubleFactor) {
+      tgx101Chevrons = doubleFactor;
+      invalidate();
+    }
+  }
+
+  private void tgx101DrawChevrons (android.graphics.Canvas c, float cx, float cy, int color, int alpha) {
+    if (tgx101ChevronPaint == null) {
+      tgx101ChevronPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+      tgx101ChevronPaint.setStyle(android.graphics.Paint.Style.STROKE);
+      tgx101ChevronPaint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+      tgx101ChevronPaint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+      tgx101ChevronPath = new android.graphics.Path();
+    }
+    float d = Math.max(0f, Math.min(1f, tgx101Chevrons));
+    float half = Screen.dp(6.5f), rise = Screen.dp(2.9f);
+    tgx101ChevronPaint.setStrokeWidth(Screen.dp(2.2f));
+    // the lower (or only) chevron in the icon colour
+    float y = cy + Screen.dp(2.75f) * d;
+    tgx101ChevronPaint.setColor(color);
+    tgx101ChevronPaint.setAlpha(alpha);
+    tgx101ChevronPath.rewind();
+    tgx101ChevronPath.moveTo(cx - half, y - rise);
+    tgx101ChevronPath.lineTo(cx, y + rise);
+    tgx101ChevronPath.lineTo(cx + half, y - rise);
+    c.drawPath(tgx101ChevronPath, tgx101ChevronPaint);
+    if (d > 0f) {
+      // the upper one comes down into place as it shows and rises away as it goes
+      float top = cy - Screen.dp(2.75f) * d - Screen.dp(3f) * (1f - d);
+      tgx101ChevronPaint.setColor(org.thunderdog.challegram.theme.Theme.getColor(org.thunderdog.challegram.theme.ColorId.iconActive));
+      tgx101ChevronPaint.setAlpha((int) (alpha * d));
+      tgx101ChevronPath.rewind();
+      tgx101ChevronPath.moveTo(cx - half, top - rise);
+      tgx101ChevronPath.lineTo(cx, top + rise);
+      tgx101ChevronPath.lineTo(cx + half, top - rise);
+      c.drawPath(tgx101ChevronPath, tgx101ChevronPaint);
+    }
+  }
+
   public void setIsHidden (boolean isHidden, boolean animated) {
     if (this.isHidden != isHidden) {
       this.isHidden = isHidden;
@@ -489,7 +536,11 @@ public class CircleButton extends View implements FactorAnimator.Target, Reactio
           // TODO scale text down if it does not fit
           c.drawText(bottomText, cx - bottomTextWidth / 2, cy + Screen.dp(17f), Paints.getRegularTextPaint(14f, ColorUtils.alphaColor(scaleFactor, iconColor)));
         }
-        Drawables.draw(c, icon, cx - icon.getMinimumWidth() / 2f, cy - icon.getMinimumHeight() / 2f - (hasText ? Screen.dp(8f) : 0), bitmapPaint);
+        if (tgx101Chevrons >= 0f) {
+          tgx101DrawChevrons(c, cx, cy, iconColor, bitmapPaint.getAlpha());
+        } else {
+          Drawables.draw(c, icon, cx - icon.getMinimumWidth() / 2f, cy - icon.getMinimumHeight() / 2f - (hasText ? Screen.dp(8f) : 0), bitmapPaint);
+        }
         if (savedRotation) {
           c.restore();
         }
