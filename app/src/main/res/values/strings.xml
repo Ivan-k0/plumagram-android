@@ -7910,6 +7910,16 @@
   <string name="Tgx101GazetaShowFull">Show in full</string>
   <string name="Tgx101GazetaVoice">Voice message</string>
   <string name="Tgx101GazetaVideoNote">Video message</string>
+  <string name="Tgx101GazetaShelf">Collection</string>
+  <string name="Tgx101GazetaShelfAll">All</string>
+  <string name="Tgx101GazetaShelfNew">New collection</string>
+  <string name="Tgx101GazetaShelfPick">Choose channels</string>
+  <string name="Tgx101GazetaShelfFromFolder">From a folder</string>
+  <string name="Tgx101GazetaShelfNoFolders">You have no chat folders yet</string>
+  <string name="Tgx101GazetaShelfName">Name</string>
+  <string name="Tgx101GazetaShelfRename">Rename</string>
+  <string name="Tgx101GazetaShelfChannels">Channels</string>
+  <string name="Tgx101GazetaShelfHint">Only these channels are shown when the collection is open in «Gazeta».</string>
   <string name="Tgx101GazetaSettings">Gazeta</string>
   <string name="Tgx101GazetaPhotos">Photos in posts</string>
   <string name="Tgx101GazetaPhotosAsIs">Full width</string>

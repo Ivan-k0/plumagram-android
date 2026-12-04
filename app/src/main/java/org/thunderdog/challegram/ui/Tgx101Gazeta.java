@@ -67,6 +67,102 @@ public final class Tgx101Gazeta {
     cache.remove(tdlib.id());
   }
 
+  // ---- (user 2026-12-04 «в шапке будут только пузыри, которые я буду выбирать сам и наполнять их сам каналами, которые
+  // я читаю, либо все, либо отдельно по папкам»): the feed's own shelves — a name and its channels picked by hand, or a
+  // chat folder whose channels it takes as they are now. Kept on the phone, one list per account
+
+  public static final class Shelf {
+    public String name;
+    /** a chat folder's id; 0 — the channels picked by hand */
+    public int folderId;
+    public long[] chatIds = new long[0];
+
+    public Shelf (String name, int folderId, long[] chatIds) {
+      this.name = name;
+      this.folderId = folderId;
+      this.chatIds = chatIds != null ? chatIds : new long[0];
+    }
+  }
+
+  public static List<Shelf> shelves (Tdlib tdlib) {
+    List<Shelf> out = new ArrayList<>();
+    String raw = Settings.instance().pmc().getString(key(tdlib, "shelves"), null);
+    if (raw == null || raw.isEmpty()) return out;
+    for (String line : raw.split("\n")) {
+      String[] part = line.split("\t", -1);
+      if (part.length < 3 || part[0].isEmpty()) continue;
+      int folderId;
+      try {
+        folderId = Integer.parseInt(part[1]);
+      } catch (NumberFormatException e) {
+        continue;
+      }
+      List<Long> ids = new ArrayList<>();
+      for (String id : part[2].split(",")) {
+        try {
+          if (!id.isEmpty()) ids.add(Long.parseLong(id));
+        } catch (NumberFormatException ignored) { }
+      }
+      long[] arr = new long[ids.size()];
+      for (int i = 0; i < arr.length; i++) arr[i] = ids.get(i);
+      out.add(new Shelf(part[0], folderId, arr));
+    }
+    return out;
+  }
+
+  public static void setShelves (Tdlib tdlib, List<Shelf> shelves) {
+    StringBuilder b = new StringBuilder();
+    for (Shelf shelf : shelves) {
+      if (b.length() > 0) b.append('\n');
+      b.append(shelf.name.replace('\n', ' ').replace('\t', ' ')).append('\t').append(shelf.folderId).append('\t');
+      for (int i = 0; i < shelf.chatIds.length; i++) {
+        if (i > 0) b.append(',');
+        b.append(shelf.chatIds[i]);
+      }
+    }
+    Settings.instance().pmc().putString(key(tdlib, "shelves"), b.toString());
+  }
+
+  /** the shelf shown: its place in the list; -1 — all the feed's channels */
+  public static int activeShelf (Tdlib tdlib) {
+    int at = Settings.instance().pmc().getInt(key(tdlib, "shelf"), -1);
+    return at >= 0 && at < shelves(tdlib).size() ? at : -1;
+  }
+
+  public static void setActiveShelf (Tdlib tdlib, int at) {
+    Settings.instance().pmc().putInt(key(tdlib, "shelf"), at);
+  }
+
+  /** a shelf's channels: picked by hand, or the channels of its folder now; on the UI thread */
+  public static void shelfChannels (Tdlib tdlib, Shelf shelf, ChannelsCallback callback) {
+    if (shelf.folderId == 0) {
+      long[] ids = shelf.chatIds;
+      shelfCache.put(tdlib.id(), ids);
+      UI.post(() -> callback.onChannels(ids));
+      return;
+    }
+    tdlib.send(new TdApi.GetChats(new TdApi.ChatListFolder(shelf.folderId), 1000), (chats, error) -> {
+      List<Long> out = new ArrayList<>();
+      if (chats != null) {
+        for (long chatId : chats.chatIds) {
+          TdApi.Chat chat = tdlib.chat(chatId);
+          if (chat != null && TD.isChannel(chat.type)) out.add(chatId);
+        }
+      }
+      long[] ids = new long[out.size()];
+      for (int i = 0; i < ids.length; i++) ids[i] = out.get(i);
+      shelfCache.put(tdlib.id(), ids);
+      UI.post(() -> callback.onChannels(ids));
+    });
+  }
+
+  /** the shown shelf's channels: their new posts come in live too, even when left out of the whole feed */
+  private static final Map<Integer, long[]> shelfCache = new HashMap<>();
+
+  public static void forgetShelf (Tdlib tdlib) {
+    shelfCache.remove(tdlib.id());
+  }
+
   public static boolean withArchive (Tdlib tdlib) {
     return Settings.instance().pmc().getBoolean(key(tdlib, "archive"), false);
   }
@@ -781,9 +877,11 @@ public final class Tgx101Gazeta {
   public static void onNewMessage (Tdlib tdlib, TdApi.Message message) {
     if (newPostListeners.isEmpty() || message == null || message.isOutgoing || !isPost(message)) return;
     long[] ids = cache.get(tdlib.id());
-    if (ids == null) return;
+    long[] shelf = shelfCache.get(tdlib.id());
+    if (ids == null && shelf == null) return;
     boolean ours = false;
-    for (long id : ids) if (id == message.chatId) ours = true;
+    if (ids != null) for (long id : ids) if (id == message.chatId) ours = true;
+    if (shelf != null) for (long id : shelf) if (id == message.chatId) ours = true;
     if (!ours) return;
     for (NewPostListener listener : newPostListeners) {
       if (listenerAccounts.get(listener) == tdlib) UI.post(() -> listener.onNewPost(message));

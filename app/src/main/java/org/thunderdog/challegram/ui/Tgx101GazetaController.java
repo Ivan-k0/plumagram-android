@@ -323,6 +323,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       for (int i = 0; i < header.getChildCount(); i++) header.getChildAt(i).setAlpha(alpha);
       if (header.getFilling() != null) header.getFilling().tgx101SetBarCollapse(headerHide / (float) max);
     }
+    if (shelvesWrap != null) {
+      shelvesWrap.setTranslationY(-shelvesShift());
+      shelvesWrap.setAlpha(1f - headerHide / (float) max);
+    }
   }
 
   private static final boolean TGX101_ROOT_UNDER_HEADER = android.os.Build.VERSION.SDK_INT >= 35;
@@ -359,6 +363,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     // showed the app theme's light background
     if (inner != null) inner.setBackgroundColor(Tgx101Gazeta.palette()[0]);
     if (empty != null) empty.setTextColor(Tgx101Gazeta.palette()[3]);
+    buildShelves();
   }
 
   // ---- selection (user's п.9: «удержание — режим выделения, как при удержании поста в канале»)
@@ -496,7 +501,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     list.setItemAnimator(null);
     list.setAdapter(adapter);
     list.setClipToPadding(false);
-    list.setPadding(0, Screen.dp(4f) + Size.getHeaderPortraitSize(), 0, Screen.dp(4f) + MainController.tgx101CapsuleSpace());
+    list.setPadding(0, Screen.dp(4f) + Size.getHeaderPortraitSize() + shelvesHeight(), 0, Screen.dp(4f) + MainController.tgx101CapsuleSpace());
     list.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
       @Override
       public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
@@ -529,6 +534,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       }
     });
     inner.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    tgx101AddShelves(context);
     list.addItemDecoration(new UnreadMark());
     tgx101AddArrow(context);
     empty = new TextView(context);
@@ -560,7 +566,12 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     String look = Tgx101Gazeta.lookSignature();
     if (shownLook != null && !shownLook.equals(look)) adapter.notifyDataSetChanged();
     shownLook = look;
-    if (needReload) {
+    if (needShelfReload) {
+      needShelfReload = false;
+      needReload = false;
+      buildShelves();
+      reloadAll();
+    } else if (needReload) {
       needReload = false;
       prunePortion = true; // what the settings left out goes, the post in view stays
       load();
@@ -604,11 +615,28 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     // gathered again only after its settings, where the channels may have changed
   }
 
+  private int loadGeneration;
+
   private void load () {
-    Tgx101Gazeta.loadChannels(tdlib, chatIds -> {
-      if (isDestroyed()) return;
+    final int generation = ++loadGeneration;
+    Tgx101Gazeta.loadChannels(tdlib, allIds -> {
+      if (isDestroyed() || generation != loadGeneration) return;
+      int at = Tgx101Gazeta.activeShelf(tdlib);
+      if (at < 0) {
+        Tgx101Gazeta.forgetShelf(tdlib);
+        loadFrom(allIds, generation);
+      } else {
+        Tgx101Gazeta.shelfChannels(tdlib, Tgx101Gazeta.shelves(tdlib).get(at), ids -> {
+          if (!isDestroyed() && generation == loadGeneration) loadFrom(ids, generation);
+        });
+      }
+    });
+  }
+
+  private void loadFrom (long[] chatIds, int generation) {
+    {
       Tgx101Gazeta.loadFeed(tdlib, chatIds, (feed, firstUnread, complete) -> {
-        if (isDestroyed()) return;
+        if (isDestroyed() || generation != loadGeneration) return;
         if (!loaded && feed.isEmpty() && !complete) return; // nothing at hand yet: «Loading» stays
         if (loaded) {
           applyPortion(feed, complete, chatIds);
@@ -631,7 +659,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           int at = placeIndex();
           if (at == -1) at = firstUnread;
           if (at == -1) at = posts.size() - 1;
-          manager.scrollToPositionWithOffset(at, Screen.dp(4f) + Size.getHeaderPortraitSize());
+          manager.scrollToPositionWithOffset(at, Screen.dp(4f) + Size.getHeaderPortraitSize() + shelvesHeight());
         }
         list.post(() -> {
           markVisibleRead();
@@ -642,7 +670,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           readChannelsWithNothingToShow(chatIds);
         }
       });
-    });
+    }
   }
 
   // What the network brought joins the feed by date; the post under the finger stays where it is. Waits for the list to
@@ -760,8 +788,240 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     }
   }
 
+  // ---- (user 2026-12-04 «в шапке будут только пузыри, которые я буду выбирать сам и наполнять их сам каналами… либо
+  // все, либо отдельно по папкам»): a row of bubbles under the header — «Все», the shelves, «+»; it slides away with the header
+
+  private @Nullable android.widget.HorizontalScrollView shelvesWrap;
+  private @Nullable LinearLayout shelvesRow;
+
+  /** (user 2026-12-04 «если нет подборок, то пузырей быть не должно, даже „Все“»): no row until the first shelf */
+  private int shelvesHeight () {
+    if (hasShelves == null) hasShelves = !Tgx101Gazeta.shelves(tdlib).isEmpty(); // asked on every scroll: read once
+    return hasShelves ? Screen.dp(44f) : 0;
+  }
+
+  private @Nullable Boolean hasShelves;
+
+  /** how far the row has gone up with the header: all the way out once the header is hidden */
+  private int shelvesShift () {
+    int max = Size.getHeaderPortraitSize();
+    return max == 0 ? 0 : headerHide * (max + shelvesHeight()) / max;
+  }
+
+  private void tgx101AddShelves (Context context) {
+    shelvesWrap = new android.widget.HorizontalScrollView(context);
+    shelvesWrap.setHorizontalScrollBarEnabled(false);
+    shelvesWrap.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    shelvesRow = new LinearLayout(context);
+    shelvesRow.setOrientation(LinearLayout.HORIZONTAL);
+    shelvesRow.setGravity(Gravity.CENTER_VERTICAL);
+    shelvesRow.setPadding(Screen.dp(10f), 0, Screen.dp(10f), 0);
+    shelvesWrap.addView(shelvesRow, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(44f)));
+    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f));
+    params.topMargin = Size.getHeaderPortraitSize();
+    inner.addView(shelvesWrap, params);
+    buildShelves();
+  }
+
+  private void buildShelves () {
+    if (shelvesRow == null || shelvesWrap == null) return;
+    int[] pal = Tgx101Gazeta.palette();
+    shelvesWrap.setBackgroundColor(pal[1]);
+    shelvesRow.removeAllViews();
+    List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+    hasShelves = !shelves.isEmpty();
+    shelvesWrap.setVisibility(shelves.isEmpty() ? View.GONE : View.VISIBLE);
+    if (list != null) {
+      int top = Screen.dp(4f) + Size.getHeaderPortraitSize() + shelvesHeight();
+      if (list.getPaddingTop() != top) list.setPadding(list.getPaddingLeft(), top, list.getPaddingRight(), list.getPaddingBottom());
+    }
+    if (shelves.isEmpty()) return;
+    int active = Tgx101Gazeta.activeShelf(tdlib);
+    shelvesRow.addView(shelfBubble(Lang.getString(R.string.Tgx101GazetaShelfAll), active == -1, v -> switchShelf(-1), null));
+    for (int i = 0; i < shelves.size(); i++) {
+      final int at = i;
+      shelvesRow.addView(shelfBubble(shelves.get(i).name, active == i, v -> switchShelf(at), v -> {
+        shelfMenu(at);
+        return true;
+      }));
+    }
+    shelvesRow.addView(shelfBubble("+", false, v -> addShelf(this), null));
+  }
+
+  private TextView shelfBubble (String title, boolean on, View.OnClickListener click, @Nullable View.OnLongClickListener hold) {
+    int[] pal = Tgx101Gazeta.palette();
+    TextView t = new TextView(context());
+    t.setText(title);
+    t.setSingleLine(true);
+    t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+    t.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+    t.setGravity(Gravity.CENTER);
+    t.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+    bg.setCornerRadius(Screen.dp(16f));
+    if (on) {
+      bg.setColor(pal[4]);
+      t.setTextColor(pal[0]);
+    } else {
+      bg.setColor(0);
+      bg.setStroke(Screen.dp(1f), me.vkryl.core.ColorUtils.alphaColor(.45f, pal[3]));
+      t.setTextColor(pal[2]);
+    }
+    t.setBackground(bg);
+    t.setOnClickListener(click);
+    if (hold != null) t.setOnLongClickListener(hold);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(32f));
+    lp.rightMargin = Screen.dp(6f);
+    t.setLayoutParams(lp);
+    return t;
+  }
+
+  /** another shelf: its own feed, gathered anew, opened where it was left */
+  private void switchShelf (int at) {
+    if (Tgx101Gazeta.activeShelf(tdlib) == at && loaded) return;
+    Tgx101Gazeta.setActiveShelf(tdlib, at);
+    org.thunderdog.challegram.Tgx101Diag.mark("gazeta: shelf " + at);
+    buildShelves();
+    reloadAll();
+  }
+
+  private void reloadAll () {
+    loaded = false;
+    waitingPortion = null;
+    waitingComplete = false;
+    unreadAnchor = null;
+    rememberedIndex = -1;
+    posts.clear();
+    adapter.notifyDataSetChanged();
+    if (empty != null) {
+      empty.setText(Lang.getString(R.string.Tgx101GazetaLoading));
+      empty.setVisibility(View.VISIBLE);
+    }
+    updateArrow();
+    load();
+  }
+
+  void addShelf (org.thunderdog.challegram.navigation.ViewController<?> host) {
+    host.showOptions(Lang.getString(R.string.Tgx101GazetaShelfNew), new int[] {R.id.btn_tgx101GazetaChannel, R.id.btn_folder},
+      new String[] {Lang.getString(R.string.Tgx101GazetaShelfPick), Lang.getString(R.string.Tgx101GazetaShelfFromFolder)}, null,
+      new int[] {R.drawable.baseline_playlist_add_check_24, R.drawable.baseline_folder_24}, (v, id) -> {
+        if (id == R.id.btn_folder) {
+          chooseFolder(host);
+        } else {
+          askShelfName(-1, name -> {
+            List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+            shelves.add(new Tgx101Gazeta.Shelf(name, 0, null));
+            Tgx101Gazeta.setShelves(tdlib, shelves);
+            int at = shelves.size() - 1;
+            Tgx101Gazeta.setActiveShelf(tdlib, at);
+            needShelfReload = true;
+            Tgx101GazetaShelfController c = new Tgx101GazetaShelfController(context(), tdlib);
+            c.setArguments(at);
+            host.navigateTo(c);
+          });
+        }
+        return true;
+      });
+  }
+
+  private boolean needShelfReload;
+
+  private void chooseFolder (org.thunderdog.challegram.navigation.ViewController<?> host) {
+    TdApi.ChatFolderInfo[] folders = tdlib.chatFolders();
+    if (folders == null || folders.length == 0) {
+      UI.showToast(R.string.Tgx101GazetaShelfNoFolders, android.widget.Toast.LENGTH_SHORT);
+      return;
+    }
+    int[] ids = new int[folders.length], icons = new int[folders.length];
+    String[] names = new String[folders.length];
+    for (int i = 0; i < folders.length; i++) {
+      ids[i] = i + 1;
+      names[i] = TD.toCharSequence(folders[i].name).toString();
+      icons[i] = TD.findFolderIcon(folders[i].icon, R.drawable.baseline_folder_24);
+    }
+    host.showOptions(Lang.getString(R.string.Tgx101GazetaShelfFromFolder), ids, names, null, icons, (v, id) -> {
+      TdApi.ChatFolderInfo folder = folders[id - 1];
+      List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+      shelves.add(new Tgx101Gazeta.Shelf(names[id - 1], folder.id, null));
+      Tgx101Gazeta.setShelves(tdlib, shelves);
+      switchShelf(shelves.size() - 1);
+      return true;
+    });
+  }
+
+  private interface NameCallback {
+    void onName (String name);
+  }
+
+  private void askShelfName (int at, NameCallback callback) {
+    android.widget.EditText input = new android.widget.EditText(context());
+    input.setSingleLine(true);
+    input.setHint(Lang.getString(R.string.Tgx101GazetaShelfName));
+    if (at >= 0) input.setText(Tgx101Gazeta.shelves(tdlib).get(at).name);
+    FrameLayout box = new FrameLayout(context());
+    box.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(20f), 0);
+    box.addView(input);
+    new android.app.AlertDialog.Builder(context())
+      .setTitle(at >= 0 ? R.string.Tgx101GazetaShelfRename : R.string.Tgx101GazetaShelfNew)
+      .setView(box)
+      .setPositiveButton(R.string.Done, (d, w) -> {
+        String name = input.getText().toString().trim();
+        if (!name.isEmpty()) callback.onName(name);
+      })
+      .setNegativeButton(R.string.Cancel, null)
+      .show();
+  }
+
+  private void shelfMenu (int at) {
+    List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+    if (at < 0 || at >= shelves.size()) return;
+    Tgx101Gazeta.Shelf shelf = shelves.get(at);
+    List<Integer> ids = new ArrayList<>();
+    List<String> names = new ArrayList<>();
+    List<Integer> icons = new ArrayList<>();
+    List<Integer> colors = new ArrayList<>();
+    if (shelf.folderId == 0) {
+      ids.add(R.id.btn_tgx101GazetaChannel); names.add(Lang.getString(R.string.Tgx101GazetaShelfChannels)); icons.add(R.drawable.baseline_playlist_add_check_24); colors.add(OptionColor.NORMAL);
+    }
+    ids.add(R.id.btn_edit); names.add(Lang.getString(R.string.Tgx101GazetaShelfRename)); icons.add(R.drawable.baseline_edit_24); colors.add(OptionColor.NORMAL);
+    ids.add(R.id.btn_delete); names.add(Lang.getString(R.string.Delete)); icons.add(R.drawable.baseline_delete_24); colors.add(OptionColor.RED);
+    int[] idArr = new int[ids.size()], iconArr = new int[ids.size()], colorArr = new int[ids.size()];
+    for (int i = 0; i < idArr.length; i++) { idArr[i] = ids.get(i); iconArr[i] = icons.get(i); colorArr[i] = colors.get(i); }
+    showOptions(shelf.name, idArr, names.toArray(new String[0]), colorArr, iconArr, (v, id) -> {
+      if (id == R.id.btn_tgx101GazetaChannel) {
+        if (Tgx101Gazeta.activeShelf(tdlib) == at) needShelfReload = true;
+        Tgx101GazetaShelfController c = new Tgx101GazetaShelfController(context(), tdlib);
+        c.setArguments(at);
+        navigateTo(c);
+      } else if (id == R.id.btn_edit) {
+        askShelfName(at, name -> {
+          List<Tgx101Gazeta.Shelf> now = Tgx101Gazeta.shelves(tdlib);
+          if (at < now.size()) {
+            now.get(at).name = name;
+            Tgx101Gazeta.setShelves(tdlib, now);
+            buildShelves();
+          }
+        });
+      } else if (id == R.id.btn_delete) {
+        List<Tgx101Gazeta.Shelf> now = Tgx101Gazeta.shelves(tdlib);
+        if (at >= now.size()) return true;
+        int active = Tgx101Gazeta.activeShelf(tdlib);
+        now.remove(at);
+        Tgx101Gazeta.setShelves(tdlib, now);
+        if (active == at) {
+          switchShelf(-1);
+        } else {
+          if (active > at) Tgx101Gazeta.setActiveShelf(tdlib, active - 1);
+          buildShelves();
+        }
+      }
+      return true;
+    });
+  }
+
   private String placeKey () {
-    return "tgx101_gazeta_at_" + tdlib.id();
+    int shelf = Tgx101Gazeta.activeShelf(tdlib);
+    return "tgx101_gazeta_at_" + tdlib.id() + (shelf >= 0 ? "_s" + shelf : "");
   }
 
   private int rememberedIndex = -1;
@@ -933,7 +1193,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     }
     org.thunderdog.challegram.Tgx101Diag.mark("gazeta: arrow → " + (toEnd ? "the end" : "the first unread, post " + target + " of " + posts.size()));
     final int to = target;
-    final int topOffset = Screen.dp(4f) + Size.getHeaderPortraitSize() - headerHide + (posts.get(to) == unreadAnchor ? Screen.dp(36f) : 0);
+    final int topOffset = Screen.dp(4f) + Size.getHeaderPortraitSize() + shelvesHeight() - shelvesShift() + (posts.get(to) == unreadAnchor ? Screen.dp(36f) : 0);
     // far away: stand a few posts before, then one quick glide the rest of the way
     if (Math.abs(to - first) > 4) {
       int pre = to > first ? Math.max(0, to - 3) : Math.min(posts.size() - 1, to + 3);
@@ -2877,7 +3137,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     // what the header or the screen's edge covers is cut off, as in a chat
     int[] listLoc = new int[2];
     list.getLocationInWindow(listLoc);
-    int visibleTop = listLoc[1] + Size.getHeaderPortraitSize() - headerHide;
+    int visibleTop = listLoc[1] + Size.getHeaderPortraitSize() + shelvesHeight() - shelvesShift();
     int clipTop = Math.max(0, visibleTop - loc[1]);
     int clipBottom = Math.max(0, loc[1] + target.getHeight() - (listLoc[1] + list.getHeight()));
     // (user 2026-10-29 «когда фото вышло за рамки контента газеты — пусть просто растворяется аккуратно, без этих съездов

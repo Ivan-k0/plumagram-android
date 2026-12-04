@@ -125,6 +125,16 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101GazetaVoice, "Голосовое сообщение");
     RU.put(R.string.Tgx101GazetaVideoNote, "Видеосообщение");
     RU.put(R.string.Tgx101GazetaSettings, "Газета");
+    RU.put(R.string.Tgx101GazetaShelf, "Подборка");
+    RU.put(R.string.Tgx101GazetaShelfAll, "Все");
+    RU.put(R.string.Tgx101GazetaShelfNew, "Новая подборка");
+    RU.put(R.string.Tgx101GazetaShelfPick, "Выбрать каналы");
+    RU.put(R.string.Tgx101GazetaShelfFromFolder, "Из папки");
+    RU.put(R.string.Tgx101GazetaShelfNoFolders, "Папок с чатами пока нет");
+    RU.put(R.string.Tgx101GazetaShelfName, "Название");
+    RU.put(R.string.Tgx101GazetaShelfRename, "Переименовать");
+    RU.put(R.string.Tgx101GazetaShelfChannels, "Каналы");
+    RU.put(R.string.Tgx101GazetaShelfHint, "Когда подборка открыта в «Газете», показываются только эти каналы.");
     RU.put(R.string.Tgx101GazetaPhotos, "Фото в постах");
     RU.put(R.string.Tgx101GazetaPhotosAsIs, "Во всю ширину");
     RU.put(R.string.Tgx101GazetaPhotosPaperShort, "Газета");
