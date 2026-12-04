@@ -87,11 +87,33 @@ public final class Tgx101CrashReport {
         new String[] {Lang.getString(R.string.Tgx101CrashReportSend), Lang.getString(R.string.Tgx101CrashReportSkip)},
         new int[] {ViewController.OptionColor.BLUE, ViewController.OptionColor.NORMAL},
         new int[] {R.drawable.baseline_share_arrow_24, R.drawable.baseline_cancel_24}, (v, id) -> {
-          if (id == R.id.btn_share) Intents.shareText(text);
+          if (id == R.id.btn_share) share(c, text);
           return true;
         });
     } catch (Throwable ignored) {
       // the report must never be a crash of its own
+    }
+  }
+
+  /**
+   * TGx101 (user 2026-12-04 «в списке приложений я не вижу PlumaGram»): the system sheet opened from inside the app
+   * leaves PlumaGram out (2026-11-20, picking it restarted the app over itself), and a report sent as text came cut into
+   * 4096-letter messages, forwarded later in pieces. The report goes as one .txt file through the app's own chat picker;
+   * the system sheet stays the way out if that fails
+   */
+  private static void share (ViewController<?> c, String text) {
+    try {
+      File dir = new File(c.context().getCacheDir(), "crash_reports");
+      if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("no dir");
+      File file = new File(dir, "PlumaGram-" + BuildConfig.VERSION_NAME + "-crash-" + new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(new java.util.Date()) + ".txt");
+      try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+        out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      }
+      org.thunderdog.challegram.ui.ShareController share = new org.thunderdog.challegram.ui.ShareController(c.context(), c.tdlib());
+      share.setArguments(new org.thunderdog.challegram.ui.ShareController.Args(file, "text/plain"));
+      share.show();
+    } catch (Throwable t) {
+      Intents.shareText(text);
     }
   }
 

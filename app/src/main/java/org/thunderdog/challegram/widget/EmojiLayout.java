@@ -779,9 +779,9 @@ public class EmojiLayout extends FrameLayoutFix implements ViewPager.OnPageChang
   }
 
   public void setHeaderHideFactor (float factor, float offset) {
-    if (animatedEmojiOnly) {
-      factor = 0f;
-    }
+    // TGx101 (user 2026-12-04 «иногда наборы пропадают… наборы должны быть видны всегда»): the strip of sets rode away
+    // with a scroll down (and came back with a scroll up) — it stays put now, as it did for the animated emoji only
+    factor = 0f;
 
     if (this.headerHideFactor != factor || headerOffset != offset) {
       this.headerHideFactor = factor;
