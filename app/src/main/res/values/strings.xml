@@ -7919,6 +7919,7 @@
   <string name="Tgx101GazetaShelfName">Name</string>
   <string name="Tgx101GazetaShelfRename">Rename</string>
   <string name="Tgx101GazetaShelfChannels">Channels</string>
+  <string name="Tgx101GazetaShelves">Collections</string>
   <string name="Tgx101GazetaShelfEmoji">Collection emoji</string>
   <string name="Tgx101GazetaShelfNamePlaceholder">Collection name</string>
   <string name="Tgx101GazetaShelfCreate">Create</string>

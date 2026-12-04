@@ -138,6 +138,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101GazetaShelfName, "Название");
     RU.put(R.string.Tgx101GazetaShelfRename, "Переименовать");
     RU.put(R.string.Tgx101GazetaShelfChannels, "Каналы");
+    RU.put(R.string.Tgx101GazetaShelves, "Подборки");
     RU.put(R.string.Tgx101GazetaShelfEmoji, "Смайл подборки");
     RU.put(R.string.Tgx101GazetaShelfNamePlaceholder, "Название подборки");
     RU.put(R.string.Tgx101GazetaShelfCreate, "Создать");

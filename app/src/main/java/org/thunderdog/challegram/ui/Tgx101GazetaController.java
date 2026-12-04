@@ -487,7 +487,24 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   protected View onCreateView (Context context) {
     root = new FrameLayout(context);
     root.setClipChildren(false);
-    inner = new FrameLayout(context);
+    inner = new FrameLayout(context) {
+      // (user 2026-12-04 «если происходит свайп, то никакие другие действия с постом не происходят»): the swipe is watched
+      // here, before any post sees the touch — a post's own parts can't keep it from the feed; once it's a swipe the post
+      // gets a cancel: no unfolding, no menu, no selection
+      @Override
+      public boolean dispatchTouchEvent (android.view.MotionEvent e) {
+        int r = feedSwipe(e);
+        if (r == SWIPE_TAKE) {
+          android.view.MotionEvent cancel = android.view.MotionEvent.obtain(e);
+          cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+          super.dispatchTouchEvent(cancel);
+          cancel.recycle();
+          return true;
+        }
+        if (r == SWIPE_CONSUME) return true;
+        return super.dispatchTouchEvent(e);
+      }
+    };
     inner.setBackgroundColor(Tgx101Gazeta.palette()[0]); // it reaches up under the header, past the root's own colour
     FrameLayout.LayoutParams innerParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     innerParams.topMargin = -Size.getHeaderPortraitSize(); // under the header: it slides away over the posts
@@ -501,17 +518,11 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     list.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
       @Override
       public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
-        if (shelfSwipe(e)) return true; // a sideways swipe: the card under the finger gets no click
         if (autoScroll) {
           if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) tapPausedAuto = autoMoving();
           autoPausedUntil = android.os.SystemClock.uptimeMillis() + 3000;
         }
         return false;
-      }
-
-      @Override
-      public void onTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
-        shelfSwipe(e);
       }
     });
     list.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -893,12 +904,22 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP_MR1) popup.setAttachedInDecor(false);
     root.setOnClickListener(v -> popup.dismiss());
 
+    // (user 2026-12-04 «цвет должен отличаться от фона, по подобию меню „три точки“; шрифт увеличь, оформи интереснее»):
+    // its own shade between the header's and the letters', a caption, bigger rows, the open one lit in its colour
     LinearLayout card = new LinearLayout(ctx);
     card.setOrientation(LinearLayout.VERTICAL);
-    card.setBackground(Tgx101MessageMenu.rounded(pal[1], Screen.dp(16f)));
-    Tgx101MessageMenu.elevate(card, Screen.dp(16f));
+    card.setBackground(Tgx101MessageMenu.rounded(menuColor(), Screen.dp(18f)));
+    Tgx101MessageMenu.elevate(card, Screen.dp(18f));
     card.setClickable(true);
-    card.setPadding(0, Screen.dp(6f), 0, Screen.dp(6f));
+    card.setPadding(Screen.dp(6f), Screen.dp(4f), Screen.dp(6f), Screen.dp(6f));
+    TextView caption = new TextView(ctx);
+    caption.setText(Lang.getString(R.string.Tgx101GazetaShelves).toUpperCase());
+    caption.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+    caption.setTypeface(Fonts.getRobotoMedium());
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) caption.setLetterSpacing(.06f);
+    caption.setTextColor(pal[3]);
+    caption.setPadding(Screen.dp(12f), Screen.dp(10f), Screen.dp(12f), Screen.dp(6f));
+    card.addView(caption);
 
     card.addView(shelfRow(ctx, Lang.getString(R.string.Tgx101GazetaShelfAll), 0, activeAt == -1, v -> {
       popup.dismiss();
@@ -916,7 +937,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       @Override
       public RecyclerView.ViewHolder onCreateViewHolder (@NonNull ViewGroup parent, int viewType) {
         LinearLayout row = shelfRow(ctx, "", 0, false, null);
-        row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(46f)));
+        row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(50f)));
         return new RecyclerView.ViewHolder(row) { };
       }
 
@@ -964,7 +985,8 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           moved = false;
           startedAt = holder.getBindingAdapterPosition();
           holder.itemView.animate().scaleX(1.04f).scaleY(1.04f).setDuration(120).start();
-          holder.itemView.setBackgroundColor(me.vkryl.core.ColorUtils.alphaColor(.08f, pal[2]));
+          holder.itemView.setBackground(Tgx101MessageMenu.rounded(me.vkryl.core.ColorUtils.fromToArgb(menuColor(), pal[2], .1f), Screen.dp(12f)));
+          Tgx101MessageMenu.elevate(holder.itemView, Screen.dp(12f));
           UI.forceVibrate(holder.itemView, false);
         }
       }
@@ -973,7 +995,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       public void clearView (@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder holder) {
         super.clearView(rv, holder);
         holder.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
-        holder.itemView.setBackground(null);
+        androidx.core.view.ViewCompat.setElevation(holder.itemView, 0f);
         rowsAdapter.notifyItemChanged(holder.getBindingAdapterPosition());
         if (moved) {
           moved = false;
@@ -1003,17 +1025,26 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     View divider = Tgx101MessageMenu.divider(ctx);
     divider.setBackgroundColor(me.vkryl.core.ColorUtils.alphaColor(.12f, pal[2]));
     card.addView(divider);
-    LinearLayout plus = shelfRow(ctx, "+", 0, false, v -> {
+    LinearLayout plus = shelfRow(ctx, Lang.getString(R.string.Tgx101GazetaShelfNew), 0, false, v -> {
       popup.dismiss();
       addShelf(this);
     });
-    ((TextView) plus.getChildAt(0)).setTextColor(pal[3]);
-    ((TextView) plus.getChildAt(0)).setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f);
+    TextView plusText = (TextView) plus.getChildAt(0);
+    plusText.setTextColor(pal[4]);
+    android.graphics.drawable.Drawable plusIcon = org.thunderdog.challegram.tool.Drawables.get(ctx.getResources(), R.drawable.baseline_add_24);
+    if (plusIcon != null) {
+      plusIcon = plusIcon.mutate();
+      plusIcon.setColorFilter(org.thunderdog.challegram.tool.Paints.getColorFilter(pal[4]));
+      plusIcon.setBounds(0, 0, Screen.dp(22f), Screen.dp(22f));
+      plusText.setCompoundDrawables(plusIcon, null, null, null);
+      plusText.setCompoundDrawablePadding(Screen.dp(10f));
+    }
+    ((LinearLayout.LayoutParams) divider.getLayoutParams()).setMargins(Screen.dp(12f), Screen.dp(4f), Screen.dp(12f), Screen.dp(4f));
     card.addView(plus);
 
     int[] loc = new int[2];
     anchor.getLocationOnScreen(loc);
-    FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(Math.min(Screen.dp(250f), Screen.currentWidth() - Screen.dp(24f)), ViewGroup.LayoutParams.WRAP_CONTENT);
+    FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(Math.min(Screen.dp(270f), Screen.currentWidth() - Screen.dp(24f)), ViewGroup.LayoutParams.WRAP_CONTENT);
     cardParams.leftMargin = Math.max(Screen.dp(8f), loc[0] - Screen.dp(8f));
     cardParams.topMargin = loc[1] + anchor.getHeight() + Screen.dp(8f);
     root.addView(card, cardParams);
@@ -1037,27 +1068,32 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     return null;
   }
 
+  /** the menu's own shade: off the header's colour toward the letters', as the app's «⋮» menu stands off its screen */
+  private static int menuColor () {
+    int[] pal = Tgx101Gazeta.palette();
+    return me.vkryl.core.ColorUtils.fromToArgb(pal[1], pal[2], .07f);
+  }
+
   private LinearLayout shelfRow (Context ctx, CharSequence title, int color, boolean on, @Nullable View.OnClickListener click) {
     LinearLayout row = new LinearLayout(ctx);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(Screen.dp(16f), 0, Screen.dp(14f), 0);
-    org.thunderdog.challegram.widget.CustomEmojiTextView text = new org.thunderdog.challegram.widget.CustomEmojiTextView(ctx, tdlib);
+    row.setPadding(Screen.dp(12f), 0, Screen.dp(12f), 0);
+    TextView text = new TextView(ctx);
     text.setSingleLine(true);
     text.setEllipsize(TextUtils.TruncateAt.END);
-    text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+    text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f);
     text.setIncludeFontPadding(false);
     row.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     View stripe = new View(ctx);
-    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Screen.dp(3f), Screen.dp(20f));
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Screen.dp(3f), Screen.dp(22f));
     sp.leftMargin = Screen.dp(12f);
     row.addView(stripe, sp);
     bindShelfRow(row, title, color, on);
     if (click != null) {
       row.setOnClickListener(click);
-      row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(46f)));
+      row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(50f)));
     }
-    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(row);
     return row;
   }
 
@@ -1066,10 +1102,18 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     TextView text = (TextView) row.getChildAt(0);
     text.setText(title);
     text.setTypeface(on ? Fonts.getRobotoMedium() : Fonts.getRobotoRegular());
-    text.setTextColor(pal[2]);
+    text.setTextColor(on && color != 0 ? color : pal[2]);
     View stripe = row.getChildAt(1);
     stripe.setVisibility(color != 0 ? View.VISIBLE : View.GONE);
     if (color != 0) stripe.setBackground(Tgx101MessageMenu.rounded(color, Screen.dp(1.5f)));
+    // the open one: a soft pill of its colour (the letters' for «Все»); a press ripples inside the pill's shape
+    int lit = me.vkryl.core.ColorUtils.alphaColor(.14f, color != 0 ? color : pal[2]);
+    android.graphics.drawable.Drawable shape = Tgx101MessageMenu.rounded(on ? lit : 0, Screen.dp(12f));
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+      row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(me.vkryl.core.ColorUtils.alphaColor(.12f, pal[2])), shape, Tgx101MessageMenu.rounded(0xffffffff, Screen.dp(12f))));
+    } else {
+      row.setBackground(shape); // Android 4: no ripple
+    }
   }
 
   /** a collection was made or changed on its own screen: the title anew, the feed gathered again if it's the one open */
@@ -1088,59 +1132,67 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   private boolean fingerMoved;
   private android.view.VelocityTracker swipeVelocity;
 
-  /** true — the swipe is sideways and the list takes the touch from here on (the card under the finger gets no click) */
-  private boolean shelfSwipe (android.view.MotionEvent e) {
-    if (list == null) return false;
+  private static final int SWIPE_PASS = 0, SWIPE_CONSUME = 1, SWIPE_TAKE = 2;
+
+  private int feedSwipe (android.view.MotionEvent e) {
+    if (list == null) return SWIPE_PASS;
     switch (e.getActionMasked()) {
       case android.view.MotionEvent.ACTION_DOWN:
         swipeX = swipeDownX = e.getX();
         swipeY = e.getY();
         swipeTaken = false;
         fingerMoved = false;
-        swipeLive = hasShelves != null && hasShelves;
+        swipeLive = hasShelves != null && hasShelves && list.getTranslationX() == 0f;
         if (swipeVelocity != null) swipeVelocity.clear();
         else swipeVelocity = android.view.VelocityTracker.obtain();
         swipeVelocity.addMovement(e);
-        return false;
+        return SWIPE_PASS;
       case android.view.MotionEvent.ACTION_MOVE: {
         if (swipeVelocity != null) swipeVelocity.addMovement(e);
         float dx = e.getX() - swipeX, dy = e.getY() - swipeY;
         if (Math.hypot(e.getX() - swipeDownX, dy) > Screen.dp(10f)) fingerMoved = true;
         if (!swipeTaken) {
-          if (!swipeLive) return false;
+          if (!swipeLive) return SWIPE_PASS;
           if (Math.abs(dy) > Screen.dp(12f) && Math.abs(dy) > Math.abs(dx) * 1.2f) {
             swipeLive = false; // it's a scroll
-            return false;
+            return SWIPE_PASS;
           }
           if (Math.abs(dx) > Screen.dp(10f) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
             swipeTaken = true;
             swipeX = e.getX(); // the feed starts moving from here, no jump
             list.animate().cancel();
-            // (user 2026-12-04 «желе на тексте при свайпах», «свайпы очень тяжёлые»): the feed moves as one drawn picture
-            // and stays opaque — no posts redrawn each frame under a fading layer
+            list.stopScroll();
+            // (user 2026-12-04 «желе на тексте при свайпах»): the feed moves as one drawn picture and stays opaque
             list.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             list.setAlpha(1f);
-            return true;
+            return SWIPE_TAKE;
           }
-          return false;
+          return SWIPE_PASS;
         }
-        // the feed follows the finger; past the first or the last collection it only gives a little
         int active = Tgx101Gazeta.activeShelf(tdlib);
         int next = dx < 0 ? active + 1 : active - 1;
         boolean can = next >= -1 && next < Tgx101Gazeta.shelves(tdlib).size();
-        // past the last collection it only gives a little; from «Все» to the right (out to the chats) it gives half — a light
-        // safety catch
-        float shift = can ? dx : active == -1 && dx > 0 ? dx / 2f : dx / 4f;
-        list.setTranslationX(shift);
-        return true;
+        if (can) {
+          list.setScaleX(1f);
+          list.setTranslationX(dx);
+        } else if (active == -1 && dx > 0) {
+          list.setScaleX(1f);
+          list.setTranslationX(dx / 2f); // from «Все» out to the chats: half the way — a light safety catch
+        } else {
+          // (user 2026-12-04 «упираюсь в конец списка… пружинит, как в списке чатов у края»): the feed stretches at the edge
+          list.setTranslationX(0f);
+          list.setPivotX(dx < 0 ? list.getWidth() : 0);
+          list.setScaleX(1f + Math.min(.06f, Math.abs(dx) / list.getWidth() * .15f));
+        }
+        return SWIPE_CONSUME;
       }
       case android.view.MotionEvent.ACTION_UP:
       case android.view.MotionEvent.ACTION_CANCEL: {
         boolean taken = swipeTaken;
         swipeTaken = false;
         swipeLive = false;
-        if (!taken) return false;
-        float dx = e.getX() - swipeX, total = e.getX() - swipeDownX, vx = 0;
+        if (!taken) return SWIPE_PASS;
+        float total = e.getX() - swipeDownX, vx = 0;
         if (swipeVelocity != null) {
           swipeVelocity.addMovement(e);
           swipeVelocity.computeCurrentVelocity(1000);
@@ -1150,20 +1202,21 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         // (user 2026-12-04 video: from «Все» it took several tries): a fifth of the screen or a quick flick is enough
         boolean far = Math.abs(total) > list.getWidth() * .2f || (Math.abs(vx) > Screen.dp(350f) && Math.signum(vx) == Math.signum(total) && Math.abs(total) > Screen.dp(20f));
         int next = total < 0 ? active + 1 : active - 1;
-        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && far && next >= -1 && next < count) {
+        boolean up = e.getActionMasked() == android.view.MotionEvent.ACTION_UP;
+        if (up && far && next >= -1 && next < count) {
           slideToShelf(next, total < 0);
-        } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && active == -1 && total > list.getWidth() * .4f) {
+        } else if (up && active == -1 && total > list.getWidth() * .4f) {
           // (user 2026-12-04 «лёгкая страховка, когда я хочу выйти в чаты из „Все“»): pulled far enough — out to the chats
           list.setLayerType(View.LAYER_TYPE_NONE, null);
           navigateBack();
         } else {
-          list.animate().translationX(0f).setDuration(180L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR)
+          list.animate().translationX(0f).scaleX(1f).setDuration(220L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR)
             .withEndAction(() -> list.setLayerType(View.LAYER_TYPE_NONE, null)).start();
         }
-        return true;
+        return SWIPE_CONSUME;
       }
     }
-    return false;
+    return swipeTaken ? SWIPE_CONSUME : SWIPE_PASS;
   }
 
   /** the feed goes on from where the finger left it, the other collection comes in from the far side */
@@ -1172,6 +1225,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     float w = list.getWidth();
     list.animate().cancel();
     if (list.getLayerType() != View.LAYER_TYPE_HARDWARE) list.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+    list.setScaleX(1f);
     list.animate().translationX(toLeft ? -w : w).alpha(0f).setDuration(150L).setInterpolator(me.vkryl.android.AnimatorUtils.ACCELERATE_INTERPOLATOR).withEndAction(() -> {
       switchShelf(at);
       list.setTranslationX(toLeft ? w * .3f : -w * .3f);
@@ -2471,6 +2525,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       header.addView(title, tp);
       shortIcon = new ShortIcon(context);
       shortIcon.setOnClickListener(v -> {
+        if (fingerMoved) return; // a swipe, not a tap
         if (post != null) toggleShort(post);
       });
       LinearLayout.LayoutParams sip = new LinearLayout.LayoutParams(Screen.dp(30f), Screen.dp(30f));
@@ -2588,6 +2643,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       more = text(context, 14f, true);
       more.setText(Lang.getString(R.string.Tgx101GazetaShowFull));
       more.setOnClickListener(v -> {
+        if (fingerMoved) return; // a swipe, not a tap
         if (post != null) {
           tgx101Unfold(this, () -> {
             post.expanded = true;
@@ -2598,6 +2654,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       links.addView(more);
       shortBtn = text(context, 14f, true);
       shortBtn.setOnClickListener(v -> {
+        if (fingerMoved) return; // a swipe, not a tap
         if (post != null) toggleShort(post);
       });
       LinearLayout.LayoutParams shp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2636,6 +2693,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       commentsArrow.setImageResource(R.drawable.round_keyboard_arrow_right_24);
       comments.addView(commentsArrow, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
       comments.setOnClickListener(v -> {
+        if (fingerMoved) return; // a swipe, not a tap
         if (post != null) openComments(post);
       });
       commentsLine = new View(context);
@@ -2672,6 +2730,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       // came on top of this one — it is off, the app's single one (its strength from the settings) stays
       setHapticFeedbackEnabled(false);
       setOnLongClickListener(v -> {
+        if (fingerMoved) return true; // a swipe, not a hold: nothing selected
         if (post == null || sample) return false;
         UI.forceVibrate(v, false);
         toggleSelected(post);

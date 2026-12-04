@@ -255,7 +255,9 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     doneButton.setTypeface(Fonts.getRobotoMedium());
     doneButton.setTextColor(Theme.getColor(ColorId.fillingPositiveContent));
     doneButton.setText(Lang.getString(isNew() ? R.string.Tgx101GazetaShelfCreate : R.string.Done));
-    doneButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, new android.graphics.drawable.ColorDrawable(0xffffffff)));
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+      doneButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, new android.graphics.drawable.ColorDrawable(0xffffffff)));
+    }
     doneButton.setOnClickListener(v -> commit());
     bottomBar.addView(doneButton, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(BAR_HEIGHT)));
     wrap.addView(bottomBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
