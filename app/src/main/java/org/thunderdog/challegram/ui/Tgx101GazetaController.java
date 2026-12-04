@@ -2499,6 +2499,24 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     int imageToken;
     @Nullable String loadedImageKey;
     final int pad = Screen.dp(14f);
+    // (user 2026-12-04 mock-up «В»): posts of one channel in a row — a thread in the channel's colour down their left,
+    // going on from the bar by the photo; each post's time above it, a gap between them (settings «Вид»)
+    final TextView runTime;
+    final android.graphics.Paint threadPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    boolean inRun, runPrev, runNext;
+    final int threadIndent = Screen.dp(14f);
+
+    @Override
+    protected void dispatchDraw (android.graphics.Canvas c) {
+      super.dispatchDraw(c);
+      if (!inRun) return;
+      float x = pad + Screen.dp(.75f);
+      float top = runPrev ? 0 : header.getVisibility() == VISIBLE ? header.getTop() + quoteBar.getBottom() + Screen.dp(5f) : 0;
+      float bottom = runNext ? getHeight() : reactions.getVisibility() == VISIBLE ? reactions.getBottom() - reactions.getPaddingBottom() : getHeight() - Screen.dp(10f);
+      if (bottom <= top) return;
+      threadPaint.setStrokeWidth(Screen.dp(1.5f));
+      c.drawLine(x, top, x, bottom, threadPaint);
+    }
 
     Card (Context context) {
       super(context);
@@ -2544,6 +2562,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         if (post != null) tdlib.ui().openChat(Tgx101GazetaController.this, post.chatId, new org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters().keepStack());
       });
       addView(header);
+      runTime = text(context, 12.5f, false);
+      runTime.setPadding(pad, Screen.dp(2f), pad, 0);
+      runTime.setVisibility(GONE);
+      addView(runTime);
 
       media = new FrameLayout(context);
       mediaImage = new ImageView(context);
@@ -2797,9 +2819,14 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       RecyclerView.LayoutParams lp = getLayoutParams() instanceof RecyclerView.LayoutParams ? (RecyclerView.LayoutParams) getLayoutParams() : null;
       if (lp != null) {
         float channelGap = Tgx101Gazeta.channelGap();
-        lp.topMargin = samePrev ? Math.max(1, Screen.dp(.5f)) : Screen.dp(channelGap / 2f);
+        lp.topMargin = samePrev ? 0 : Screen.dp(channelGap / 2f);
         lp.bottomMargin = sameNext ? 0 : Screen.dp(channelGap / 2f);
       }
+      // the thread (variant «В»): the run's posts moved right of it, the gap between them inside the card, in its colour
+      runPrev = samePrev;
+      runNext = sameNext;
+      inRun = samePrev || sameNext;
+      setPadding(inRun ? threadIndent : 0, samePrev ? Screen.dp(Tgx101Gazeta.postGap()) : 0, 0, 0);
       // (user 2026-10-30 18:57): each channel's name in its own colour — the channel's name colour, a quarter towards the
       // feed's text so it reads on any of the feed's papers
       int nameColor = pal[2];
@@ -2808,6 +2835,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       } catch (Throwable ignored) { }
       title.setTextColor(nameColor);
       quoteBar.setColor(nameColor);
+      threadPaint.setColor(me.vkryl.core.ColorUtils.alphaColor(.55f, nameColor));
       title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, font);
       if (!samePrev) {
         avatar.setChat(tdlib, tdlib.chat(post.chatId));
@@ -2874,7 +2902,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       }
       int width = list != null && list.getWidth() > 0 ? list.getWidth() : Screen.currentWidth();
       boolean paper = Tgx101Gazeta.photos() == Tgx101Gazeta.PHOTOS_PAPER;
-      int inner = paper ? width - pad * 2 : width; // in «Paper» pictures keep the text's margins
+      int inner = (paper ? width - pad * 2 : width) - (inRun ? threadIndent : 0); // in «Paper» pictures keep the text's margins; right of a run's thread
       // (mockup «Газета», user 2026-10-29): one photo with a text of a few lines stands beside the text, as in a paper;
       // videos, albums and a photo alone take the width between the margins
       boolean side = paper && visual != null && visuals == 1 && !isVideo(visual) && str != null && str.length() >= SIDE_MIN_TEXT;
@@ -3045,7 +3073,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       quoteBar.setVisibility(samePrev ? GONE : VISIBLE);
       title.setVisibility(samePrev ? INVISIBLE : VISIBLE);
       // (user 2026-10-31, variant В): the same 14 dp above and under the channel's row
-      header.setPadding(pad, samePrev ? Screen.dp(4f) : Screen.dp(14f), Screen.dp(10f), samePrev ? 0 : Screen.dp(14f));
+      header.setPadding(inRun && !samePrev ? pad - threadIndent : pad, samePrev ? Screen.dp(4f) : Screen.dp(14f), Screen.dp(10f), samePrev ? 0 : Screen.dp(14f));
 
       // reactions (each one a tap) and stars, wrapping; views and time on the right of the last row — as in a channel
       reactions.removeAllViews();
@@ -3060,8 +3088,15 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       }
       StringBuilder right = new StringBuilder();
       boolean views = info != null && info.viewCount > 0;
-      if (views) right.append(Strings.buildCounter(info.viewCount)).append("   ");
-      right.append(Lang.getMessageTimestamp(main.date, TimeUnit.SECONDS));
+      if (views) right.append(Strings.buildCounter(info.viewCount));
+      // in a channel's run the time stands above each post; alone, by the views as before
+      if (!inRun) right.append(views ? "   " : "").append(Lang.getMessageTimestamp(main.date, TimeUnit.SECONDS));
+      runTime.setVisibility(inRun ? VISIBLE : GONE);
+      if (inRun) {
+        runTime.setText(Lang.getMessageTimestamp(main.date, TimeUnit.SECONDS));
+        runTime.setTextColor(pal[3]);
+        runTime.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(11f, font - 2.5f));
+      }
       meta.setText(right);
       meta.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(11f, font - 2.5f));
       meta.setCompoundDrawablesWithIntrinsicBounds(views ? eye : null, null, null, null);

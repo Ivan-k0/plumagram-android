@@ -411,6 +411,7 @@ public class Tgx101GazetaLookController extends ViewController<Void> implements 
     slider(text, R.string.Tgx101GazetaSpacing, 10, 20, Tgx101Gazeta.lineSpacing(),
       v -> String.format(java.util.Locale.getDefault(), "%.1f", v / 10f), Tgx101Gazeta::setLineSpacing);
     slider(text, R.string.Tgx101GazetaChannelGap, 6, 30, Tgx101Gazeta.channelGap(), v -> v + " dp", Tgx101Gazeta::setChannelGap);
+    slider(text, R.string.Tgx101GazetaPostGap, 4, 30, Tgx101Gazeta.postGap(), v -> v + " dp", Tgx101Gazeta::setPostGap);
     LinearLayout fonts = chipRow(context);
     int[] fontNames = {R.string.Tgx101GazetaFontRegular, R.string.Tgx101GazetaFontSerif, R.string.Tgx101GazetaFontNarrow};
     for (int i = 0; i < fontNames.length; i++) {

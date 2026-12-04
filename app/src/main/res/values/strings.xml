@@ -8002,6 +8002,7 @@
   <string name="Tgx101GazetaAsInApp">as in the app</string>
   <string name="Tgx101GazetaSpacing">Line spacing</string>
   <string name="Tgx101GazetaChannelGap">Gap between channels</string>
+  <string name="Tgx101GazetaPostGap">Gap between a channel\'s posts</string>
   <string name="Tgx101GazetaUnreadMark">Unread messages</string>
   <string name="Tgx101GazetaFontRegular">Regular</string>
   <string name="Tgx101GazetaFontSerif">Serif</string>

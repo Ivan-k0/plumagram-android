@@ -324,6 +324,15 @@ public final class Tgx101Gazeta {
     Settings.instance().pmc().putInt(pkey("gap"), dp);
   }
 
+  /** (user 2026-12-04 «расстояния между постами нужно больше. или дать настраивать»): the gap between posts of one channel in a row, dp */
+  public static int postGap () {
+    return Settings.instance().pmc().getInt(pkey("pgap"), 14);
+  }
+
+  public static void setPostGap (int dp) {
+    Settings.instance().pmc().putInt(pkey("pgap"), dp);
+  }
+
   /** line spacing, tenths: 14 — the usual */
   public static int lineSpacing () {
     return Settings.instance().pmc().getInt(pkey("lh"), 14);
