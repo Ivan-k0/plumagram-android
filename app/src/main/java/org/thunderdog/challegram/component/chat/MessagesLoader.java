@@ -1458,6 +1458,29 @@ public class MessagesLoader implements Client.ResultHandler {
         }
       }
     }
+    // The same at the newest edge (since 2026-11-17 a chat opens on the place left, in the middle of its history, and
+    // scrolling down from there met albums cut by a page just as scrolling up did): the newest album of a page that grows
+    // the bottom waits for the next page — never the chat's last message, never the message being opened
+    if (messages.length > 1 && !hasSearchFilter() && specialMode == SPECIAL_MODE_NONE && chat != null
+      && (loadingMode == MODE_MORE_BOTTOM || ((loadingMode == MODE_INITIAL || loadingMode == MODE_REPEAT_INITIAL) && scrollMessageId != null && !scrollMessageId.isHistoryEnd()))) {
+      long edgeAlbum = messages[0].mediaAlbumId;
+      long lastMessageId = messageThread != null ? messageThread.getLastMessageId() : chat.lastMessage != null ? chat.lastMessage.id : 0;
+      if (edgeAlbum != 0 && lastMessageId != 0) {
+        int skip = 0;
+        boolean holdsKept = false;
+        while (skip < messages.length && messages[skip].mediaAlbumId == edgeAlbum) {
+          if (messages[skip].id >= lastMessageId) holdsKept = true;
+          if (scrollMessageId != null && scrollMessageId.compareTo(messages[skip].chatId, messages[skip].id)) holdsKept = true;
+          skip++;
+        }
+        if (skip < messages.length && !holdsKept) {
+          org.thunderdog.challegram.Tgx101Diag.mark("album: " + skip + " picture(s) at the page's new edge held back till the next page (mode " + loadingMode + ")");
+          TdApi.Message[] kept = new TdApi.Message[messages.length - skip];
+          System.arraycopy(messages, skip, kept, 0, kept.length);
+          messages = kept;
+        }
+      }
+    }
 
     final ArrayList<TGMessage> items = new ArrayList<>(messages.length);
 
