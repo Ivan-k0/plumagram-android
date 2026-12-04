@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor Icons (Light), MIT License, Copyright (c) 2023 Phosphor Icons. Fitted to the size of the app's own folder icon (baseline_finance_24), centred -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+  <group android:pivotX="128" android:pivotY="128" android:scaleX="0.993" android:scaleY="0.993">
+    <group android:translateX="0.00" android:translateY="0.00">
+      <path android:fillColor="#FF000000" android:pathData="M230,208a6,6,0,0,1-6,6H32a6,6,0,0,1-6-6V48a6,6,0,0,1,12,0V161.52l53.76-53.76a6,6,0,0,1,8.48,0L128,135.51,185.52,78H160a6,6,0,0,1,0-12h40a6,6,0,0,1,6,6v40a6,6,0,0,1-12,0V86.48l-61.76,61.76a6,6,0,0,1-8.48,0L96,120.49l-58,58V202H224A6,6,0,0,1,230,208Z"/>
+    </group>
+  </group>
+</vector>

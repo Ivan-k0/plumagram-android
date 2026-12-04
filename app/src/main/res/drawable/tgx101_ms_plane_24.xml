@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols (Outlined, weight 300), Apache License 2.0, Copyright Google LLC -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+  <group android:translateY="960">
+    <path android:fillColor="#FF000000" android:pathData="M298.08-100v-68.39l119.77-83.69V-431L100-302.23v-86.23l317.85-223.69v-185.7q0-25.53 18.3-43.84Q454.46-860 480-860q25.54 0 43.85 18.31 18.3 18.31 18.3 43.84v185.7L860-388.46v86.23L542.15-431v178.92l118.77 83.69V-100L480-155.54 298.08-100Z"/>
+  </group>
+</vector>

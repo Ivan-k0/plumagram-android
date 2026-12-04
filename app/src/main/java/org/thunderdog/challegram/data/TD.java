@@ -6402,44 +6402,52 @@ public class TD {
   }
 
   /**
-   * TGx101 (user 2026-12-04 «нарисовать новые значки для папок… без заливки», «tabler ок. тонкий контур», «плашечка, где
-   * мы будем добавлять разные айкон-паки»): the folder icons of the chosen pack. «Контур» — Tabler Icons (MIT), thin
-   * outline; «Стандарт» — the app's own
+   * TGx101 (user 2026-12-04 «нарисовать новые значки для папок… без заливки», «плашечка, где мы будем добавлять разные
+   * айкон-паки», mock-ups «В, только подгони под наш размер», «вариант А тоже норм, его отдельно 3-м»): the folder icons of
+   * the chosen pack. «Контур» — Phosphor Light (MIT), each fitted to its own icon's size and centred; «Обводка» — Material
+   * Symbols Outlined (Apache 2.0), the same shapes as the app's own; «Стандарт» — the app's own
    */
+  private static final int[][] TGX101_ICON_PACKS = {
+    {R.drawable.baseline_forum_24, R.drawable.tgx101_ph_messages_24, R.drawable.tgx101_ms_messages_24},
+    {R.drawable.baseline_mark_chat_unread_24, R.drawable.tgx101_ph_message_dots_24, R.drawable.tgx101_ms_message_dots_24},
+    {R.drawable.baseline_notifications_24, R.drawable.tgx101_ph_bell_24, R.drawable.tgx101_ms_bell_24},
+    {R.drawable.deproko_baseline_bots_24, R.drawable.tgx101_ph_robot_24, R.drawable.tgx101_ms_robot_24},
+    {R.drawable.baseline_bullhorn_24, R.drawable.tgx101_ph_megaphone_24, R.drawable.tgx101_ms_megaphone_24},
+    {R.drawable.baseline_group_24, R.drawable.tgx101_ph_users_24, R.drawable.tgx101_ms_users_24},
+    {R.drawable.baseline_person_24, R.drawable.tgx101_ph_user_24, R.drawable.tgx101_ms_user_24},
+    {R.drawable.baseline_folder_24, R.drawable.tgx101_ph_folder_24, R.drawable.tgx101_ms_folder_24},
+    {R.drawable.baseline_assignment_24, R.drawable.tgx101_ph_clipboard_24, R.drawable.tgx101_ms_clipboard_24},
+    {R.drawable.templarian_baseline_cat_24, R.drawable.tgx101_ph_cat_24, R.drawable.tgx101_ms_cat_24},
+    {R.drawable.baseline_crown_24, R.drawable.tgx101_ph_crown_24, R.drawable.tgx101_ms_crown_24},
+    {R.drawable.baseline_star_24, R.drawable.tgx101_ph_star_24, R.drawable.tgx101_ms_star_24},
+    {R.drawable.baseline_local_florist_24, R.drawable.tgx101_ph_flower_24, R.drawable.tgx101_ms_flower_24},
+    {R.drawable.baseline_sports_esports_24, R.drawable.tgx101_ph_gamepad_24, R.drawable.tgx101_ms_gamepad_24},
+    {R.drawable.baseline_home_24, R.drawable.tgx101_ph_home_24, R.drawable.tgx101_ms_home_24},
+    {R.drawable.baseline_favorite_24, R.drawable.tgx101_ph_heart_24, R.drawable.tgx101_ms_heart_24},
+    {R.drawable.deproko_baseline_masks_24, R.drawable.tgx101_ph_mask_24, R.drawable.tgx101_ms_mask_24},
+    {R.drawable.baseline_party_popper_24, R.drawable.tgx101_ph_confetti_24, R.drawable.tgx101_ms_confetti_24},
+    {R.drawable.baseline_sports_soccer_24, R.drawable.tgx101_ph_ball_24, R.drawable.tgx101_ms_ball_24},
+    {R.drawable.baseline_school_24, R.drawable.tgx101_ph_school_24, R.drawable.tgx101_ms_school_24},
+    {R.drawable.baseline_finance_24, R.drawable.tgx101_ph_chart_24, R.drawable.tgx101_ms_chart_24},
+    {R.drawable.baseline_airplane_24, R.drawable.tgx101_ph_plane_24, R.drawable.tgx101_ms_plane_24},
+    {R.drawable.baseline_work_24, R.drawable.tgx101_ph_briefcase_24, R.drawable.tgx101_ms_briefcase_24},
+    {R.drawable.baseline_telegram_24, R.drawable.tgx101_ph_send_24, R.drawable.tgx101_ms_send_24},
+    {R.drawable.baseline_book_24, R.drawable.tgx101_ph_book_24, R.drawable.tgx101_ms_book_24},
+    {R.drawable.deproko_baseline_lamp_filled_24, R.drawable.tgx101_ph_bulb_24, R.drawable.tgx101_ms_bulb_24},
+    {R.drawable.baseline_thumb_up_24, R.drawable.tgx101_ph_thumb_up_24, R.drawable.tgx101_ms_thumb_up_24},
+    {R.drawable.baseline_currency_bitcoin_24, R.drawable.tgx101_ph_bitcoin_24, R.drawable.tgx101_ms_bitcoin_24},
+    {R.drawable.baseline_music_note_24, R.drawable.tgx101_ph_music_24, R.drawable.tgx101_ms_music_24},
+    {R.drawable.baseline_palette_24, R.drawable.tgx101_ph_palette_24, R.drawable.tgx101_ms_palette_24},
+    {R.drawable.baseline_archive_24, R.drawable.tgx101_ph_archive_24, R.drawable.tgx101_ms_archive_24}
+  };
+
   public static @DrawableRes int tgx101Pack (@DrawableRes int res) {
-    if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101FolderIconPack() != org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_OUTLINE)
+    int pack = org.thunderdog.challegram.unsorted.Settings.instance().tgx101FolderIconPack();
+    if (pack == org.thunderdog.challegram.unsorted.Settings.TGX101_FOLDER_ICONS_STANDARD || pack < 0 || pack > 2)
       return res;
-    if (res == R.drawable.baseline_forum_24) return R.drawable.tgx101_tabler_messages_24;
-    if (res == R.drawable.baseline_mark_chat_unread_24) return R.drawable.tgx101_tabler_message_dots_24;
-    if (res == R.drawable.baseline_notifications_24) return R.drawable.tgx101_tabler_bell_24;
-    if (res == R.drawable.deproko_baseline_bots_24) return R.drawable.tgx101_tabler_robot_24;
-    if (res == R.drawable.baseline_bullhorn_24) return R.drawable.tgx101_tabler_speakerphone_24;
-    if (res == R.drawable.baseline_group_24) return R.drawable.tgx101_tabler_users_24;
-    if (res == R.drawable.baseline_person_24) return R.drawable.tgx101_tabler_user_24;
-    if (res == R.drawable.baseline_folder_24) return R.drawable.tgx101_tabler_folder_24;
-    if (res == R.drawable.baseline_assignment_24) return R.drawable.tgx101_tabler_clipboard_list_24;
-    if (res == R.drawable.templarian_baseline_cat_24) return R.drawable.tgx101_tabler_cat_24;
-    if (res == R.drawable.baseline_crown_24) return R.drawable.tgx101_tabler_crown_24;
-    if (res == R.drawable.baseline_star_24) return R.drawable.tgx101_tabler_star_24;
-    if (res == R.drawable.baseline_local_florist_24) return R.drawable.tgx101_tabler_flower_24;
-    if (res == R.drawable.baseline_sports_esports_24) return R.drawable.tgx101_tabler_device_gamepad_2_24;
-    if (res == R.drawable.baseline_home_24) return R.drawable.tgx101_tabler_home_24;
-    if (res == R.drawable.baseline_favorite_24) return R.drawable.tgx101_tabler_heart_24;
-    if (res == R.drawable.deproko_baseline_masks_24) return R.drawable.tgx101_tabler_masks_theater_24;
-    if (res == R.drawable.baseline_party_popper_24) return R.drawable.tgx101_tabler_confetti_24;
-    if (res == R.drawable.baseline_sports_soccer_24) return R.drawable.tgx101_tabler_ball_football_24;
-    if (res == R.drawable.baseline_school_24) return R.drawable.tgx101_tabler_school_24;
-    if (res == R.drawable.baseline_finance_24) return R.drawable.tgx101_tabler_chart_line_24;
-    if (res == R.drawable.baseline_airplane_24) return R.drawable.tgx101_tabler_plane_24;
-    if (res == R.drawable.baseline_work_24) return R.drawable.tgx101_tabler_briefcase_24;
-    if (res == R.drawable.baseline_telegram_24) return R.drawable.tgx101_tabler_send_24;
-    if (res == R.drawable.baseline_book_24) return R.drawable.tgx101_tabler_book_24;
-    if (res == R.drawable.deproko_baseline_lamp_filled_24) return R.drawable.tgx101_tabler_bulb_24;
-    if (res == R.drawable.baseline_thumb_up_24) return R.drawable.tgx101_tabler_thumb_up_24;
-    if (res == R.drawable.baseline_currency_bitcoin_24) return R.drawable.tgx101_tabler_currency_bitcoin_24;
-    if (res == R.drawable.baseline_music_note_24) return R.drawable.tgx101_tabler_music_24;
-    if (res == R.drawable.baseline_palette_24) return R.drawable.tgx101_tabler_palette_24;
-    if (res == R.drawable.baseline_archive_24) return R.drawable.tgx101_tabler_archive_24;
+    for (int[] row : TGX101_ICON_PACKS) {
+      if (row[0] == res) return row[pack];
+    }
     return res;
   }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor Icons (Light), MIT License, Copyright (c) 2023 Phosphor Icons. Fitted to the size of the app's own folder icon (baseline_book_24), centred -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+  <group android:pivotX="128" android:pivotY="128" android:scaleX="1.046" android:scaleY="1.046">
+    <group android:translateX="0.00" android:translateY="0.00">
+      <path android:fillColor="#FF000000" android:pathData="M208,26H72A30,30,0,0,0,42,56V224a6,6,0,0,0,6,6H192a6,6,0,0,0,0-12H54v-2a18,18,0,0,1,18-18H208a6,6,0,0,0,6-6V32A6,6,0,0,0,208,26Zm-6,160H72a29.87,29.87,0,0,0-18,6V56A18,18,0,0,1,72,38H202Z"/>
+    </group>
+  </group>
+</vector>

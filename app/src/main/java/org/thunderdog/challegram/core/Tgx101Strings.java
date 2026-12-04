@@ -965,6 +965,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ProxyPingMain, "Пинг прокси на главном экране");
     RU.put(R.string.Tgx101IconPackStandard, "Стандарт");
     RU.put(R.string.Tgx101IconPackOutline, "Контур");
+    RU.put(R.string.Tgx101IconPackMaterial, "Обводка");
     RU.put(R.string.Tgx101ProxyPingMs, "%1$s мс");
     RU.put(R.string.Tgx101WsProxy, "Подключение через WebSocket (как веб-Telegram)");
     RU.put(R.string.Tgx101WsProxyHint, "Трафик Telegram идёт так же, как у веб-версии. Может помочь там, где Telegram замедляют. Включает прокси «WebSocket (веб-Telegram)» в списке ниже.");
