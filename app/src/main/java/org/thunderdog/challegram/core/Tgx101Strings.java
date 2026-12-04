@@ -138,6 +138,11 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101GazetaShelfName, "Название");
     RU.put(R.string.Tgx101GazetaShelfRename, "Переименовать");
     RU.put(R.string.Tgx101GazetaShelfChannels, "Каналы");
+    RU.put(R.string.Tgx101GazetaShelfEmoji, "Смайл подборки");
+    RU.put(R.string.Tgx101GazetaShelfNamePlaceholder, "Название подборки");
+    RU.put(R.string.Tgx101GazetaShelfCreate, "Создать");
+    RU.put(R.string.Tgx101GazetaShelfNeedName, "Дайте подборке название");
+    RU.put(R.string.Tgx101GazetaShelfEdit, "Изменить");
     RU.put(R.string.Tgx101GazetaShelfHint, "Когда подборка открыта в «Газете», показываются только эти каналы.");
     RU.put(R.string.Tgx101GazetaPhotos, "Фото в постах");
     RU.put(R.string.Tgx101GazetaPhotosAsIs, "Во всю ширину");

@@ -7919,6 +7919,11 @@
   <string name="Tgx101GazetaShelfName">Name</string>
   <string name="Tgx101GazetaShelfRename">Rename</string>
   <string name="Tgx101GazetaShelfChannels">Channels</string>
+  <string name="Tgx101GazetaShelfEmoji">Collection emoji</string>
+  <string name="Tgx101GazetaShelfNamePlaceholder">Collection name</string>
+  <string name="Tgx101GazetaShelfCreate">Create</string>
+  <string name="Tgx101GazetaShelfNeedName">Give the collection a name</string>
+  <string name="Tgx101GazetaShelfEdit">Edit</string>
   <string name="Tgx101GazetaShelfHint">Only these channels are shown when the collection is open in «Gazeta».</string>
   <string name="Tgx101GazetaSort">Sort</string>
   <string name="Tgx101GazetaSortNoShelves">No collections yet — the first one is made in the «Gazeta» settings</string>

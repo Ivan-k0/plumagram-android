@@ -505,11 +505,17 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     list.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
       @Override
       public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
+        if (shelfSwipe(e)) return true; // a sideways swipe: the card under the finger gets no click
         if (autoScroll) {
           if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) tapPausedAuto = autoMoving();
           autoPausedUntil = android.os.SystemClock.uptimeMillis() + 3000;
         }
         return false;
+      }
+
+      @Override
+      public void onTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
+        shelfSwipe(e);
       }
     });
     list.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -832,6 +838,10 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (shelvesRow == null || shelvesWrap == null) return;
     int[] pal = Tgx101Gazeta.palette();
     shelvesWrap.setBackgroundColor(pal[1]);
+    for (int i = 0; i < shelvesRow.getChildCount(); i++) {
+      View old = shelvesRow.getChildAt(i);
+      if (old instanceof org.thunderdog.challegram.widget.CustomEmojiTextView) ((org.thunderdog.challegram.widget.CustomEmojiTextView) old).performDestroy();
+    }
     shelvesRow.removeAllViews();
     List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
     hasShelves = !shelves.isEmpty();
@@ -845,17 +855,29 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     shelvesRow.addView(shelfBubble(Lang.getString(R.string.Tgx101GazetaShelfAll), active == -1, Tgx101Gazeta.palette()[4], v -> switchShelf(-1), null));
     for (int i = 0; i < shelves.size(); i++) {
       final int at = i;
-      shelvesRow.addView(shelfBubble(shelves.get(i).name, active == i, shelves.get(i).color, v -> switchShelf(at), v -> {
+      shelvesRow.addView(shelfBubble(shelves.get(i).title(), active == i, shelves.get(i).color, v -> switchShelf(at), v -> {
         shelfMenu(at);
         return true;
       }));
     }
     shelvesRow.addView(shelfBubble("+", false, Tgx101Gazeta.palette()[3], v -> addShelf(this), null));
+    final View on = shelvesRow.getChildAt(active + 1);
+    if (on != null) shelvesWrap.post(() -> { // the bubble shown stays in sight when a swipe takes the feed past the screen's edge
+      int left = on.getLeft() - Screen.dp(10f), right = on.getRight() + Screen.dp(10f), x = shelvesWrap.getScrollX(), w = shelvesWrap.getWidth();
+      if (left < x) shelvesWrap.smoothScrollTo(left, 0);
+      else if (right > x + w) shelvesWrap.smoothScrollTo(right - w, 0);
+    });
   }
 
-  private TextView shelfBubble (String title, boolean on, int color, View.OnClickListener click, @Nullable View.OnLongClickListener hold) {
+  /** a collection was made or changed on its own screen: the row anew, the feed gathered again if it's the one open */
+  void shelfChanged (boolean reload) {
+    buildShelves();
+    if (reload) needShelfReload = true;
+  }
+
+  private TextView shelfBubble (CharSequence title, boolean on, int color, View.OnClickListener click, @Nullable View.OnLongClickListener hold) {
     int[] pal = Tgx101Gazeta.palette();
-    TextView t = new TextView(context());
+    TextView t = new org.thunderdog.challegram.widget.CustomEmojiTextView(context(), tdlib); // the collection's own emoji drawn as itself
     t.setText(title);
     t.setSingleLine(true);
     t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
@@ -879,6 +901,62 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     lp.rightMargin = Screen.dp(6f);
     t.setLayoutParams(lp);
     return t;
+  }
+
+  // ---- (user 2026-12-04 «переход между подборками можно осуществлять по свайпам в газете», the reference does so): a
+  // sideways swipe on the feed — to the left the next collection, to the right the one before; from «Все» to the right the
+  // feed closes as before. Watched beside the list's own scroll, never taking the touch from it
+
+  private float swipeX, swipeY;
+  private boolean swipeLive;
+
+  /** true — the swipe is sideways and the list takes the touch from here on */
+  private boolean shelfSwipe (android.view.MotionEvent e) {
+    switch (e.getActionMasked()) {
+      case android.view.MotionEvent.ACTION_DOWN:
+        swipeX = e.getX();
+        swipeY = e.getY();
+        swipeLive = hasShelves != null && hasShelves;
+        break;
+      case android.view.MotionEvent.ACTION_MOVE:
+        if (swipeLive && Math.abs(e.getY() - swipeY) > Screen.dp(24f) && Math.abs(e.getY() - swipeY) > Math.abs(e.getX() - swipeX)) swipeLive = false; // it's a scroll
+        if (swipeLive && Math.abs(e.getX() - swipeX) > Screen.dp(20f) && Math.abs(e.getX() - swipeX) > Math.abs(e.getY() - swipeY) * 2f) return true;
+        break;
+      case android.view.MotionEvent.ACTION_UP: {
+        if (!swipeLive) break;
+        swipeLive = false;
+        float dx = e.getX() - swipeX, dy = e.getY() - swipeY;
+        if (Math.abs(dx) < Screen.dp(72f) || Math.abs(dx) < Math.abs(dy) * 2f) break;
+        int count = Tgx101Gazeta.shelves(tdlib).size(), active = Tgx101Gazeta.activeShelf(tdlib);
+        int next = dx < 0 ? active + 1 : active - 1;
+        if (next < -1 || next >= count) break;
+        slideToShelf(next, dx < 0);
+        break;
+      }
+      case android.view.MotionEvent.ACTION_CANCEL:
+        swipeLive = false;
+        break;
+    }
+    return false;
+  }
+
+  /** the feed slides away to the side it was pushed, the other collection comes in from the far side */
+  private void slideToShelf (int at, boolean toLeft) {
+    if (list == null) return;
+    float w = list.getWidth() * .25f;
+    list.animate().cancel();
+    list.animate().translationX(toLeft ? -w : w).alpha(0f).setDuration(110L).setInterpolator(me.vkryl.android.AnimatorUtils.ACCELERATE_INTERPOLATOR).withEndAction(() -> {
+      switchShelf(at);
+      list.setTranslationX(toLeft ? w : -w);
+      list.animate().translationX(0f).alpha(1f).setDuration(180L).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+    }).start();
+  }
+
+  @Override
+  public boolean canSlideBackFrom (org.thunderdog.challegram.navigation.NavigationController navigationController, float x, float y) {
+    // a swipe to the right goes to the collection before; only from «Все» does it close the feed
+    if (hasShelves != null && hasShelves && Tgx101Gazeta.activeShelf(tdlib) != -1) return false;
+    return super.canSlideBackFrom(navigationController, x, y);
   }
 
   /** another shelf: its own feed, gathered anew, opened where it was left */
@@ -913,19 +991,9 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         if (id == R.id.btn_folder) {
           chooseFolder(host);
         } else {
-          askShelfName(-1, name -> {
-            List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
-            Tgx101Gazeta.Shelf made = new Tgx101Gazeta.Shelf(name, 0, null);
-            made.color = Tgx101Gazeta.nextShelfColor(shelves);
-            shelves.add(made);
-            Tgx101Gazeta.setShelves(tdlib, shelves);
-            int at = shelves.size() - 1;
-            Tgx101Gazeta.setActiveShelf(tdlib, at);
-            needShelfReload = true;
-            Tgx101GazetaShelfController c = new Tgx101GazetaShelfController(context(), tdlib);
-            c.setArguments(at);
-            host.navigateTo(c);
-          });
+          Tgx101GazetaShelfController c = new Tgx101GazetaShelfController(context(), tdlib).setFeed(this);
+          c.setArguments(-1);
+          host.navigateTo(c);
         }
         return true;
       });
@@ -958,29 +1026,6 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     });
   }
 
-  private interface NameCallback {
-    void onName (String name);
-  }
-
-  private void askShelfName (int at, NameCallback callback) {
-    android.widget.EditText input = new android.widget.EditText(context());
-    input.setSingleLine(true);
-    input.setHint(Lang.getString(R.string.Tgx101GazetaShelfName));
-    if (at >= 0) input.setText(Tgx101Gazeta.shelves(tdlib).get(at).name);
-    FrameLayout box = new FrameLayout(context());
-    box.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(20f), 0);
-    box.addView(input);
-    new android.app.AlertDialog.Builder(context())
-      .setTitle(at >= 0 ? R.string.Tgx101GazetaShelfRename : R.string.Tgx101GazetaShelfNew)
-      .setView(box)
-      .setPositiveButton(R.string.Done, (d, w) -> {
-        String name = input.getText().toString().trim();
-        if (!name.isEmpty()) callback.onName(name);
-      })
-      .setNegativeButton(R.string.Cancel, null)
-      .show();
-  }
-
   private void shelfMenu (int at) {
     List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
     if (at < 0 || at >= shelves.size()) return;
@@ -989,28 +1034,15 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     List<String> names = new ArrayList<>();
     List<Integer> icons = new ArrayList<>();
     List<Integer> colors = new ArrayList<>();
-    if (shelf.folderId == 0) {
-      ids.add(R.id.btn_tgx101GazetaChannel); names.add(Lang.getString(R.string.Tgx101GazetaShelfChannels)); icons.add(R.drawable.baseline_playlist_add_check_24); colors.add(OptionColor.NORMAL);
-    }
-    ids.add(R.id.btn_edit); names.add(Lang.getString(R.string.Tgx101GazetaShelfRename)); icons.add(R.drawable.baseline_edit_24); colors.add(OptionColor.NORMAL);
+    ids.add(R.id.btn_edit); names.add(Lang.getString(R.string.Tgx101GazetaShelfEdit)); icons.add(R.drawable.baseline_edit_24); colors.add(OptionColor.NORMAL);
     ids.add(R.id.btn_delete); names.add(Lang.getString(R.string.Delete)); icons.add(R.drawable.baseline_delete_24); colors.add(OptionColor.RED);
     int[] idArr = new int[ids.size()], iconArr = new int[ids.size()], colorArr = new int[ids.size()];
     for (int i = 0; i < idArr.length; i++) { idArr[i] = ids.get(i); iconArr[i] = icons.get(i); colorArr[i] = colors.get(i); }
-    showOptions(shelf.name, idArr, names.toArray(new String[0]), colorArr, iconArr, (v, id) -> {
-      if (id == R.id.btn_tgx101GazetaChannel) {
-        if (Tgx101Gazeta.activeShelf(tdlib) == at) needShelfReload = true;
-        Tgx101GazetaShelfController c = new Tgx101GazetaShelfController(context(), tdlib);
+    showOptions(shelf.title(), idArr, names.toArray(new String[0]), colorArr, iconArr, (v, id) -> {
+      if (id == R.id.btn_edit) {
+        Tgx101GazetaShelfController c = new Tgx101GazetaShelfController(context(), tdlib).setFeed(this);
         c.setArguments(at);
         navigateTo(c);
-      } else if (id == R.id.btn_edit) {
-        askShelfName(at, name -> {
-          List<Tgx101Gazeta.Shelf> now = Tgx101Gazeta.shelves(tdlib);
-          if (at < now.size()) {
-            now.get(at).name = name;
-            Tgx101Gazeta.setShelves(tdlib, now);
-            buildShelves();
-          }
-        });
       } else if (id == R.id.btn_delete) {
         List<Tgx101Gazeta.Shelf> now = Tgx101Gazeta.shelves(tdlib);
         if (at >= now.size()) return true;

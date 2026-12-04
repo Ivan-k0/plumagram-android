@@ -78,6 +78,20 @@ public final class Tgx101Gazeta {
     public long[] chatIds = new long[0];
     /** its own colour: its bubble, and «Сортировать» on a post of its channel (user 2026-12-04) */
     public int color;
+    /**
+     * its emoji before the name (user 2026-12-04 «чтобы вместе с именем можно было смайл выставить»): a custom emoji's id,
+     * 0 — none; {@link #emoji} — the plain emoji it stands for, the text under it
+     */
+    public long emojiId;
+    public String emoji = "";
+
+    /** the bubble's text: the emoji drawn as itself, then the name */
+    public CharSequence title () {
+      if (emojiId == 0 || emoji.isEmpty()) return name;
+      return org.thunderdog.challegram.data.TD.toCharSequence(new org.drinkless.tdlib.TdApi.FormattedText(emoji + " " + name, new org.drinkless.tdlib.TdApi.TextEntity[] {
+        new org.drinkless.tdlib.TdApi.TextEntity(0, emoji.length(), new org.drinkless.tdlib.TdApi.TextEntityTypeCustomEmoji(emojiId))
+      }));
+    }
 
     public Shelf (String name, int folderId, long[] chatIds) {
       this.name = name;
@@ -135,6 +149,12 @@ public final class Tgx101Gazeta {
         shelf.color = part.length > 3 ? (int) Long.parseLong(part[3], 16) : 0;
       } catch (NumberFormatException ignored) { }
       if (shelf.color == 0) shelf.color = SHELF_COLORS[out.size() % SHELF_COLORS.length];
+      if (part.length > 5) {
+        try {
+          shelf.emojiId = Long.parseLong(part[4]);
+          shelf.emoji = part[5];
+        } catch (NumberFormatException ignored) { }
+      }
       out.add(shelf);
     }
     return out;
@@ -150,6 +170,7 @@ public final class Tgx101Gazeta {
         b.append(shelf.chatIds[i]);
       }
       b.append('\t').append(Long.toHexString(shelf.color & 0xffffffffL));
+      b.append('\t').append(shelf.emojiId).append('\t').append(shelf.emoji.replace('\n', ' ').replace('\t', ' '));
     }
     Settings.instance().pmc().putString(key(tdlib, "shelves"), b.toString());
   }

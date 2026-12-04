@@ -1371,8 +1371,12 @@ public class EmojiStatusListController extends ViewController<EmojiLayout> imple
 
   /* Preview Sticker Menu */
 
+  /** TGx101: the panel only picks an emoji (a «Газета» collection's): a hold shows it, no «set as status» */
+  public boolean tgx101PickOnly;
+
   @Override
   public void buildMenuStickerPreview (ArrayList<StickerPreviewView.MenuItem> menuItems, @NonNull TGStickerObj sticker) {
+    if (tgx101PickOnly) return;
     menuItems.add(new StickerPreviewView.MenuItem(StickerPreviewView.MenuItem.MENU_ITEM_TEXT,
       Lang.uppercase(Lang.getString(R.string.SetEmojiAsStatus)), R.id.btn_setEmojiStatus, ColorId.textNeutral));
 

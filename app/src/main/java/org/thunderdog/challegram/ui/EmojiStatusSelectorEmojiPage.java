@@ -147,6 +147,7 @@ public class EmojiStatusSelectorEmojiPage extends BottomSheetViewController.Bott
         UI.post(EmojiStatusSelectorEmojiPage.this::onSetStatusAnimationFinish, 180L);
       }
     };
+    emojiCustomListController.tgx101PickOnly = parent.tgx101Pick != null;
     emojiCustomListController.setArguments(emojiCustomListLayout);
     emojiCustomListController.initWithFakeViews(customRecyclerView = recyclerView);
     emojiCustomListController.getValue();
@@ -193,6 +194,12 @@ public class EmojiStatusSelectorEmojiPage extends BottomSheetViewController.Bott
 
   @Override
   public boolean onSetEmojiStatus (@Nullable View view, TGStickerObj sticker, TdApi.EmojiStatus emojiStatus) {
+    if (parent.tgx101Pick != null) {
+      // TGx101: picked for something of the app's own (a «Газета» collection), the status stays as it is
+      parent.hidePopupWindow(true);
+      parent.tgx101Pick.onPick(sticker);
+      return true;
+    }
     tdlib.send(new TdApi.SetEmojiStatus(emojiStatus), tdlib.typedOkHandler());
     parent.hidePopupWindow(true);
     if (view == null) return true;
@@ -444,7 +451,7 @@ public class EmojiStatusSelectorEmojiPage extends BottomSheetViewController.Bott
 
   @Override
   public CharSequence getName () {
-    return Lang.getString(inEmojiSelectMode ? R.string.FilterByEmoji : R.string.SelectEmojiStatus);
+    return Lang.getString(inEmojiSelectMode ? R.string.FilterByEmoji : parent.tgx101Pick != null ? R.string.Tgx101GazetaShelfEmoji : R.string.SelectEmojiStatus);
   }
 
   @Override
@@ -650,7 +657,37 @@ public class EmojiStatusSelectorEmojiPage extends BottomSheetViewController.Bott
 
   /* * */
 
+  /** TGx101: an emoji picked for the app's own use, not set as the status */
+  public interface Tgx101Pick {
+    void onPick (TGStickerObj sticker);
+  }
+
   public static class Wrapper extends BottomSheetViewController<Void> {
+    private @Nullable Tgx101Pick tgx101Pick;
+
+    /** TGx101 (user 2026-12-04, a «Газета» collection's emoji): the same panel, the emoji only given back */
+    public static Wrapper tgx101ForPick (Context context, Tdlib tdlib, ViewController<?> parent, Tgx101Pick pick) {
+      Wrapper w = new Wrapper(context, tdlib, parent, new AnimationsEmojiStatusSetDelegate() {
+        @Override
+        public void onAnimationStart () { }
+
+        @Override
+        public void onAnimationEnd () { }
+
+        @Override
+        public int getDestX () {
+          return 0;
+        }
+
+        @Override
+        public int getDestY () {
+          return 0;
+        }
+      });
+      w.tgx101Pick = pick;
+      return w;
+    }
+
     private final EmojiStatusSelectorEmojiPage fragment;
     private final ViewController<?> parent;
     private final FrameLayout foregroundView;
