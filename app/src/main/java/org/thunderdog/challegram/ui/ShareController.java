@@ -1055,7 +1055,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
     // TGx101 (user 2026-12-04 «отправить и добавить комментарий всегда активны, но кнопка отправить серая; при выборе чата
     // кнопка красится»): forwarding keeps the field and «Send» from the start, posts with a link too — the link is in the
     // header's buttons
-    canShareLink = canShareLink() && mode != MODE_MESSAGES;
+    // (user 2026-12-04 video «кнопки по-прежнему нет» — the sheet was opened to share not messages): every mode the same, the
+    // link and the system share stay in the header's buttons
+    canShareLink = false;
 
     headerCell = new DoubleHeaderView(context);
     headerCell.setTitle(R.string.SendTo);
@@ -2859,6 +2861,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
     return TD.isChatListMain(displayingChatList) && tgx101Ordered && !inSearchMode();
   }
 
+  private final Runnable dropAnimator = () -> {
+    if (recyclerView != null) recyclerView.setItemAnimator(null);
+  };
+
   private void tgx101AttachDrag () {
     new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.Callback() {
       private boolean moved;
@@ -2890,6 +2896,13 @@ public class ShareController extends TelegramViewController<ShareController.Args
         super.onSelectedChanged(holder, state);
         if (state == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
           moved = false;
+          // (user 2026-12-04 «перестановку сделай плавной»): while a chat is carried the others glide to their new places
+          // instead of jumping; the list has no animator otherwise
+          UI.cancel(dropAnimator);
+          androidx.recyclerview.widget.DefaultItemAnimator glide = new androidx.recyclerview.widget.DefaultItemAnimator();
+          glide.setMoveDuration(200L);
+          glide.setSupportsChangeAnimations(false);
+          recyclerView.setItemAnimator(glide);
           holder.itemView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start();
           UI.hapticVibrate(holder.itemView, false);
         }
@@ -2899,6 +2912,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       public void clearView (@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder holder) {
         super.clearView(rv, holder);
         holder.itemView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+        UI.post(dropAnimator, 260L); // the last glides end first
         if (!moved) return;
         moved = false;
         List<Long> order = new ArrayList<>();
@@ -3466,7 +3480,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private boolean tgx101KeepBottom () {
-    return mode == MODE_MESSAGES && !canShareLink;
+    return !canShareLink;
   }
 
   private void tgx101UpdateSendEnabled () {

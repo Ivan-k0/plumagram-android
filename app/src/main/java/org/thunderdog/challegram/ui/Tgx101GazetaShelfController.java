@@ -281,13 +281,13 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     };
     recyclerView.setAdapter(adapter);
     List<ListItem> items = new ArrayList<>();
-    items.add(new ListItem(ListItem.TYPE_CUSTOM));
+    items.add(new ListItem(ListItem.TYPE_CUSTOM_SINGLE));
     adapter.setItems(items, false);
     if (folderId != 0) return; // a folder's collection: its channels are the folder's
     Tgx101Gazeta.allChannels(tdlib, true, all -> {
       if (isDestroyed()) return;
       List<ListItem> list = new ArrayList<>();
-      list.add(new ListItem(ListItem.TYPE_CUSTOM));
+      list.add(new ListItem(ListItem.TYPE_CUSTOM_SINGLE));
       list.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, Lang.getString(R.string.Tgx101GazetaShelfChannels)));
       list.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
       boolean first = true;
