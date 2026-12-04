@@ -8918,7 +8918,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101ArrowDouble.getValue() != midway) {
       org.thunderdog.challegram.Tgx101Diag.mark("arrow: " + (midway ? "two steps (double chevron)" : "last step (one chevron)"));
     }
-    tgx101ArrowDouble.setValue(midway, false); // at once: the blue chevron just goes (user 2026-12-04 «никаких анимаций»)
+    // the blue chevron rises and fades, the grey one glides to the middle — at once it jumped in one frame (user 2026-12-04
+    // 11:16 recording «меняется на глазах так резко»); the blink before was the arrow going out and back, not this
+    tgx101ArrowDouble.setValue(midway, scrollToBottomVisible.getFloatValue() > 0f && isFocused());
   }
 
   public void onFirstChatScroll () {
