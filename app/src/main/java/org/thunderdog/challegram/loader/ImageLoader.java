@@ -340,7 +340,7 @@ public class ImageLoader {
           if (Log.isEnabled(Log.TAG_IMAGE_LOADER)) {
             Log.d(Log.TAG_IMAGE_LOADER, "#%s: recycling, because there will be no references", file.toString());
           }
-          bitmap.recycle();
+          org.thunderdog.challegram.U.tgx101RecycleOffMain(bitmap);
         }
       }
 

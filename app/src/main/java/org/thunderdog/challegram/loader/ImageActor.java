@@ -142,7 +142,7 @@ public class ImageActor implements ImageReader.Listener, AudioController.ApicLis
         ImageCache.instance().putBitmap(file, result);
       } else if (isCancelled) {
         Log.i(Log.TAG_IMAGE_LOADER, "#%s: recycling bitmap because associated actor is canceled and image should not be cached", file.toString());
-        result.recycle();
+        org.thunderdog.challegram.U.tgx101RecycleOffMain(result);
         return;
       }
       /*if (file.needOverlayCalcs()) {

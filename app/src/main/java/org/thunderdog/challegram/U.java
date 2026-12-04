@@ -3071,6 +3071,18 @@ public class U {
     }
   }
 
+  /**
+   * TGx101 (user's crash 2026-12-04 11:31:04, 0.3.476: SIGABRT «cannot access an invalid/free'd bitmap» drawing a
+   * sticker in the panel): the image loader's threads recycled bitmaps (a resize's source, a result nobody waited for)
+   * while the main thread could be drawing the same one — its recycled check passed, then the pixels were gone. From
+   * Android 8 a bitmap's pixels are freed with the object, so off the main thread nothing is recycled there
+   */
+  public static void tgx101RecycleOffMain (Bitmap bitmap) {
+    if (bitmap == null || bitmap.isRecycled()) return;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) return;
+    bitmap.recycle();
+  }
+
   public static boolean isValidBitmap (Bitmap bitmap) {
     return bitmap != null && !bitmap.isRecycled();
   }

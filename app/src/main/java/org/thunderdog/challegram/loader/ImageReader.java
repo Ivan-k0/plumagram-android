@@ -464,7 +464,7 @@ public class ImageReader {
       } catch (Throwable ignored) { }
 
       if (scaledBitmap != null && bitmap != scaledBitmap) {
-        bitmap.recycle();
+        U.tgx101RecycleOffMain(bitmap);
         return scaledBitmap;
       }
     }
@@ -866,7 +866,7 @@ public class ImageReader {
       resized = Bitmap.createScaledBitmap(bitmap, scaledWidth, scaledHeight, true);
       if (resized != null) {
         if (allowRecycle && !bitmap.isRecycled()) {
-          bitmap.recycle();
+          U.tgx101RecycleOffMain(bitmap);
         }
         if (pin) {
           N.pinBitmapIfNeeded(resized);
