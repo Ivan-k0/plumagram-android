@@ -961,6 +961,49 @@ public final class Tgx101Diag {
       live = livePlayers.size();
     }
     mark("player built by " + who + ", live " + live);
+    // TGx101 (user 2026-12-05 «плеер скачет»): which decoder took the video, dropped frames, and jumps of the position
+    if (player instanceof androidx.media3.exoplayer.ExoPlayer) {
+      try {
+        ((androidx.media3.exoplayer.ExoPlayer) player).addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+          @Override
+          public void onVideoDecoderInitialized (EventTime t, String name, long initializedTimestampMs, long initializationDurationMs) {
+            mark("player: video decoder " + name + " (" + initializationDurationMs + " ms)");
+          }
+
+          @Override
+          public void onAudioDecoderInitialized (EventTime t, String name, long initializedTimestampMs, long initializationDurationMs) {
+            mark("player: audio decoder " + name);
+          }
+
+          @Override
+          public void onDroppedVideoFrames (EventTime t, int droppedFrames, long elapsedMs) {
+            mark("player: dropped " + droppedFrames + " frames in " + elapsedMs + " ms at " + t.currentPlaybackPositionMs + " ms");
+          }
+
+          @Override
+          public void onPositionDiscontinuity (EventTime t, androidx.media3.common.Player.PositionInfo oldPosition, androidx.media3.common.Player.PositionInfo newPosition, int reason) {
+            mark("player: position " + oldPosition.positionMs + " → " + newPosition.positionMs + " ms, reason " + reason);
+          }
+
+          @Override
+          public void onRenderedFirstFrame (EventTime t, Object output, long renderTimeMs) {
+            mark("player: first frame drawn at " + t.currentPlaybackPositionMs + " ms");
+          }
+
+          @Override
+          public void onAudioUnderrun (EventTime t, int bufferSize, long bufferSizeMs, long elapsedSinceLastFeedMs) {
+            mark("player: sound ran dry, " + elapsedSinceLastFeedMs + " ms since last feed");
+          }
+
+          @Override
+          public void onVideoFrameProcessingOffset (EventTime t, long totalProcessingOffsetUs, int frameCount) {
+            if (frameCount > 0 && totalProcessingOffsetUs / frameCount < -5000) {
+              mark("player: frames late by " + (-totalProcessingOffsetUs / frameCount / 1000) + " ms on average (" + frameCount + " frames)");
+            }
+          }
+        });
+      } catch (Throwable ignored) { }
+    }
   }
 
   /** A player is released */

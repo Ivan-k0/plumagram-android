@@ -3128,6 +3128,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (peek != tgx101PeekItem) {
       tgx101PeekItem = peek;
       updateVideoState(!kindsDiffer); // video ↔ photo: rearranged at once, the bottom being faded out there
+      // (user 2026-12-05 recording 09:53): the album's strip went away only once the page stood, and the player, shown by then,
+      // dropped 48 dp — it now goes here too, unseen (it comes when the page stands: its items are filled from the current one)
+      if (mode == MODE_MESSAGES && thumbsAnimator != null) {
+        if (peek != null && thumbsAnimator.getValue() && !needThumbPreviews()) setNeedThumbs(false);
+        else if (peek == null) checkNeedThumbs(); // the swipe went back: the current item's strip as it was
+      }
       updateCaption(false); // at the middle it is faded out to nothing — the text is changed unseen
     }
     if (tgx101PageBottomFade != bottomFade) {
@@ -4755,10 +4761,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             updatePipState(true);
           }
         }
-        if (animated) {
+        // TGx101 (user 2026-12-05 «при переходе на видео она съезжает сверху вниз… была сразу на своём месте»): paging in a
+        // chat's media, the bottom takes the video's or the photo's layout at once — the player's bar no longer rides in
+        if (animated && mode != MODE_MESSAGES) {
           animateVideoFactor(isVisible ? 1f : 0f);
         } else {
           forceVideoFactor(isVisible ? 1f : 0f);
+          org.thunderdog.challegram.Tgx101Diag.mark("player: bottom set at once for " + (isVisible ? "a video" : "a photo"));
         }
       } else if (isVisible) {
         long timeNow, timeTotal;
@@ -6594,7 +6603,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         fillThumbItems();
         tgx101UpdateTuck(false); // a video opens with its strip already tucked
       }
-      thumbsAnimator.setValue(needThumbs, commonFactor > 0f);
+      // (user 2026-12-05 recording 09:47 «прыгает ещё»): paging from a photo to a video the strip went away in the bottom's
+      // animation and took the player 48 dp down with it — in a chat's media it comes and goes at once, as the bottom does
+      boolean paging = mode == MODE_MESSAGES && commonFactor >= 1f;
+      thumbsAnimator.setValue(needThumbs, commonFactor > 0f && !paging);
+      if (paging) org.thunderdog.challegram.Tgx101Diag.mark("viewer: thumbs strip " + (needThumbs ? "shown" : "hidden") + " at once");
     } else if (needThumbs && mode == MODE_MESSAGES && !getArgumentsStrict().forceThumbs && thumbsAdapter.items.getMediaGroupId() != stack.getCurrent().getMessage().mediaAlbumId) {
       fillThumbItems();
     }
@@ -6624,9 +6637,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       return true;
     }
     if (mode == MODE_MESSAGES) {
-      MediaItem current = stack.getCurrent();
-      MediaItem prev = stack.getPrevious();
-      MediaItem next = stack.getNext();
+      // TGx101: past the swipe's middle, the incoming item's album decides (the strip is set there with the rest of the bottom)
+      MediaItem current = tgx101BottomItem();
+      int at = current != stack.getCurrent() ? stack.getAll().indexOf(current) : -1;
+      MediaItem prev = at >= 0 ? stack.get(at - 1) : stack.getPrevious();
+      MediaItem next = at >= 0 ? stack.get(at + 1) : stack.getNext();
 
       TdApi.Message currentMessage = current.getMessage();
       TdApi.Message prevMessage = prev != null ? prev.getMessage() : null;
