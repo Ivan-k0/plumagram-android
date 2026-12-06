@@ -43,10 +43,21 @@ public class ViewPager extends androidx.viewpager.widget.ViewPager {
   // finger's own speed: the curve is 1 − (1 − t)^k with k = speed × time ÷ distance (1.5…5), same time as before;
   // a settle not started by a finger (a tab tapped) keeps the quintic
   private float tgx101SettlePower = 5f;
-  private final android.view.animation.Interpolator tgx101Settle = t -> 1f - (float) Math.pow(1f - t, tgx101SettlePower);
+  // (second video 12:04): on every release one frame stood almost still (…60, 68, 60, 16, 68, 76… px) — the settle starts
+  // from the finger's UP after that frame's move was drawn, so the frame moved only 6–18 px of ~40. A released settle
+  // takes one frame of the way at the finger's speed at once (in the UP frame itself), then eases out as before
+  private float tgx101SettleLead; // the part of the way the release frame takes at once, at the finger's speed
+  private final android.view.animation.Interpolator tgx101Settle = t ->
+    tgx101SettleLead + (1f - tgx101SettleLead) * (1f - (float) Math.pow(1f - t, tgx101SettlePower));
   private android.view.VelocityTracker tgx101Velocity;
   private float tgx101ReleaseSpeed; // px per ms, sideways, at the last finger release
   private long tgx101ReleaseAt;
+
+  private float tgx101RefreshRate () {
+    android.view.Display display = android.os.Build.VERSION.SDK_INT >= 17 ? getDisplay() : null;
+    float rate = display != null ? display.getRefreshRate() : 60f;
+    return rate >= 30f ? rate : 60f;
+  }
 
   @Override
   public boolean dispatchTouchEvent (MotionEvent ev) {
@@ -99,7 +110,9 @@ public class ViewPager extends androidx.viewpager.widget.ViewPager {
           int fast = Math.round(220 + 360 * Math.min(.5f, Math.abs(dx) / (float) width));
           int time = Math.min(duration, fast);
           boolean released = android.os.SystemClock.uptimeMillis() - tgx101ReleaseAt < 60 && tgx101ReleaseSpeed > 0f && dx != 0;
-          tgx101SettlePower = released ? Math.max(1.5f, Math.min(5f, tgx101ReleaseSpeed * time / Math.abs(dx))) : 5f;
+          float frame = 1000f / tgx101RefreshRate();
+          tgx101SettleLead = released ? Math.min(.3f, .55f * tgx101ReleaseSpeed * frame / Math.abs(dx)) : 0f;
+          tgx101SettlePower = released ? Math.max(1.5f, Math.min(5f, tgx101ReleaseSpeed * time / (Math.abs(dx) * (1f - tgx101SettleLead)))) : 5f;
           if (released) org.thunderdog.challegram.Tgx101Diag.mark("pager: settle " + dx + " px in " + time + " ms from the finger's " + Math.round(tgx101ReleaseSpeed * 8.33f) + " px/frame, curve power " + Math.round(tgx101SettlePower * 100) / 100f);
           super.startScroll(startX, startY, dx, dy, time);
         }
@@ -208,7 +221,14 @@ public class ViewPager extends androidx.viewpager.widget.ViewPager {
     if (tgx101MultiTouch) {
       return true; // the rest of this gesture is swallowed
     }
-    return pagingEnabled && super.onTouchEvent(ev);
+    if (!pagingEnabled) return false;
+    boolean handled = super.onTouchEvent(ev);
+    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+      // (third video 12:21): the frame the finger left in still drew no move — androidx starts the settle and asks for the
+      // next frame only, so the page stood a frame (…48, 36, 20, 56, 56…). Its first step is taken in this very frame
+      computeScroll();
+    }
+    return handled;
   }
 
   @CheckResult
