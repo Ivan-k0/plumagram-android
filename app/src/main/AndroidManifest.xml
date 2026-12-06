@@ -431,9 +431,12 @@
 
     <!-- TGx101: stateUnchanged, not stateHidden: returning from the launcher kept hiding the
          keyboard, and the chat jumped when it came back -->
+    <!-- TGx101 (user 2026-12-06): supportsPictureInPicture — a playing video goes on in the system's small window
+         over other apps after Home (see ui/Tgx101SystemPip); the size changes of that window come through configChanges -->
     <activity
       android:name=".MainActivity"
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|locale|layoutDirection|uiMode"
+      android:supportsPictureInPicture="true"
       android:launchMode="singleTask"
       android:windowSoftInputMode="stateUnchanged|adjustPan"
       android:exported="true">

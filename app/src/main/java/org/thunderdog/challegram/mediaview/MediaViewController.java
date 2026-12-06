@@ -200,7 +200,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   PopupLayout.TouchSectionProvider, FlingDetector.Callback, CallManager.CurrentCallListener,
   ColorPreviewView.BrushChangeListener, PaintState.UndoStateListener, MediaView.FactorChangeListener,
   EmojiToneHelper.Delegate, MessageListener, InputView.SelectionChangeListener, PopupLayout.ShowListener,
-  RootFrameLayout.InsetsChangeListener, DateChangeListener {
+  RootFrameLayout.InsetsChangeListener, DateChangeListener, org.thunderdog.challegram.ui.Tgx101SystemPip.Host {
 
   // TGx101 (user video 2026-10-21 17:00 «плавности не хватает», vs the official app): 260 ms, was 180 (90 at 0.5× animations)
   private static final long REVEAL_ANIMATION_DURATION = /*BuildConfig.DEBUG ? 1800l :*/ 260;
@@ -3220,6 +3220,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (item != tgx101SeenItem) tgx101CenterRevealed = false;
     if (hv == 0f) tgx101CenterRevealed = true;
     if (!tgx101CenterRevealed && tgx101ShowsPause()) alpha = 0f;
+    if (tgx101SysPip) alpha = 0f; // the system's small window shows the video alone
     boolean shown = alpha > 0f;
     if ((hv == 1f || hv == 0f) && hv != tgx101CenterLoggedHeader) {
       tgx101CenterLoggedHeader = hv;
@@ -3813,6 +3814,91 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         }
       }
     });
+  }
+
+  // TGx101 (user 2026-12-06, a review: «видео продолжит играть в маленьком окне поверх других приложений после
+  // сворачивания»): Android's own small window — see ui/Tgx101SystemPip
+
+  private boolean tgx101SysPip, tgx101SysPipFromMini;
+  private final java.util.ArrayList<View> tgx101SysPipHidden = new java.util.ArrayList<>();
+
+  @Override
+  public boolean tgx101SysPipWanted () {
+    if (isDestroyed() || popupView == null || popupView.isWindowHidden() || mediaView == null || tgx101Locked()) return false;
+    if (mode != MODE_MESSAGES && mode != MODE_SIMPLE) return false;
+    MediaItem item = stack != null ? stack.getCurrent() : null;
+    return isPlayingVideo && item != null && item.isVideo() && !item.isGifType();
+  }
+
+  @Override
+  public int[] tgx101SysPipSize () {
+    MediaItem item = stack != null ? stack.getCurrent() : null;
+    if (item == null || item.getWidth() <= 0 || item.getHeight() <= 0) return null;
+    return new int[] {item.getWidth(), item.getHeight()};
+  }
+
+  @Override
+  public boolean tgx101SysPipPlaying () {
+    return isPlayingVideo;
+  }
+
+  @Override
+  public void tgx101SysPipPlayPause () {
+    if (mediaView != null) mediaView.tgx101PlayPause();
+  }
+
+  @Override
+  public boolean tgx101SysPipMuted () {
+    return tgx101PipSilenced;
+  }
+
+  @Override
+  public void tgx101SysPipToggleMute () {
+    tgx101SetPipSilenced(!tgx101PipSilenced);
+  }
+
+  @Override
+  public void tgx101SysPipChanged (boolean inPip) {
+    if (tgx101SysPip == inPip || contentView == null) return;
+    tgx101SysPip = inPip;
+    if (inPip) {
+      tgx101SysPipFromMini = inPictureInPicture;
+      if (inPictureInPicture) {
+        setInPictureInPicture(false); // the in-app window grows to the whole (now small) screen
+      }
+      // only the video: the header, the bar, the buttons go
+      tgx101SysPipHidden.clear();
+      for (int i = 0; i < contentView.getChildCount(); i++) {
+        View child = contentView.getChildAt(i);
+        if (child != mediaView && child.getVisibility() == View.VISIBLE) {
+          child.setVisibility(View.INVISIBLE);
+          tgx101SysPipHidden.add(child);
+        }
+      }
+      org.thunderdog.challegram.Tgx101Diag.mark("pip: viewer shows the video alone (" + tgx101SysPipHidden.size() + " hidden" + (tgx101SysPipFromMini ? ", was the in-app window" : "") + ")");
+    } else {
+      for (View v : tgx101SysPipHidden) {
+        if (v.getVisibility() == View.INVISIBLE) v.setVisibility(View.VISIBLE);
+      }
+      tgx101SysPipHidden.clear();
+      tgx101UpdateCenterPlay();
+      org.thunderdog.challegram.Tgx101Diag.mark("pip: viewer controls back" + (tgx101SysPipFromMini ? ", to the in-app window" : ""));
+      if (tgx101SysPipFromMini) {
+        tgx101SysPipFromMini = false;
+        if (!isDestroyed() && mediaView.isStill()) setInPictureInPicture(true);
+      }
+    }
+  }
+
+  @Override
+  public void tgx101SysPipClosed () {
+    if (isPlayingVideo && mediaView != null) mediaView.tgx101PlayPause();
+    if (mediaView != null) mediaView.onMediaActivityPause(); // as any trip to the background
+  }
+
+  @Override
+  public void tgx101SysPipFailed () {
+    if (mediaView != null) mediaView.onMediaActivityPause();
   }
 
   // Picture-in-picture stuff
@@ -5774,6 +5860,14 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       org.thunderdog.challegram.Tgx101Diag.mark("player settings: in the background " + settings.tgx101PlayerBackground());
       tgx101RefreshSettings();
     });
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { // (user 2026-12-06): Android 8+ has the system's video window
+      tgx101SettingsRow(rows, R.drawable.deproko_baseline_outinline_24, Lang.getString(R.string.Tgx101VideoPip), null, settings.tgx101VideoPip() ? 1 : 0, () -> {
+        settings.setTgx101VideoPip(!settings.tgx101VideoPip());
+        org.thunderdog.challegram.Tgx101Diag.mark("player settings: video over other apps " + settings.tgx101VideoPip());
+        org.thunderdog.challegram.ui.Tgx101SystemPip.onPlayingChanged(context);
+        tgx101RefreshSettings();
+      });
+    }
         break;
       }
       case PAGE_CONTROL: {
@@ -5904,9 +5998,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       videoSliderView.setIsPlaying(isPlaying, videoFactor > 0f);
     }
     isPlayingVideo = isPlaying;
+    if (isPlaying) org.thunderdog.challegram.ui.Tgx101SystemPip.setHost(context, this); // TGx101: the system's video window
+    else org.thunderdog.challegram.ui.Tgx101SystemPip.onPlayingChanged(context);
     if (isPlaying) tgx101StateItem = stack != null ? stack.getCurrent() : null; // it plays: no more guessing (a pause in the first 0.8 s waits that out)
     // (user 2026-11-01) paused: the controls and the middle play button stay on screen until a tap elsewhere
-    if (!isPlaying && mode == MODE_MESSAGES && !headerVisible.getValue() && !tgx101Locked() && item != null && item.isVideo() && !item.isGifType() && !isDestroyed()
+    if (!isPlaying && !tgx101SysPip && mode == MODE_MESSAGES && !headerVisible.getValue() && !tgx101Locked() && item != null && item.isVideo() && !item.isGifType() && !isDestroyed()
       && popupView != null && !popupView.isWindowHidden()) { // not the pause of the closing viewer
       toggleHeaderVisibility();
     }
@@ -7853,7 +7949,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     popupView.setActivityListener(new BaseActivity.ActivityListener() {
       @Override
       public void onActivityPause () {
-        mediaView.onMediaActivityPause();
+        if (org.thunderdog.challegram.ui.Tgx101SystemPip.isOn(context)) {
+          // TGx101 (user 2026-12-06): the app goes into the system's small window — the video plays on there
+          org.thunderdog.challegram.Tgx101Diag.mark("pip: app paused for the system window — the video keeps playing");
+        } else {
+          mediaView.onMediaActivityPause();
+        }
         MediaItem item = stack.getCurrent();
         if (item != null && item.isViewOnce()) {
           item.viewContent(true);
@@ -8910,6 +9011,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public void destroy () {
+    org.thunderdog.challegram.ui.Tgx101SystemPip.clearHost(context, this); // TGx101: no video for the system window any more
     Tgx101VideoResume.clearSkippedCovers(); // a video opened from the feed keeps its cover again in its channel
     context.tgx101SetPhotoNavDark(false);
     super.destroy();
