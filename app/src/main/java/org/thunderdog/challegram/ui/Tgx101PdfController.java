@@ -83,7 +83,7 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
 
   @Override
   protected int getMenuId () {
-    return R.id.menu_text;
+    return R.id.menu_tgx101Pdf; // its own: the text viewer's header kept the ☀ (Xiaomi check 2026-12-06)
   }
 
   @Override
@@ -93,13 +93,25 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
 
   @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
-    if (id == R.id.menu_text) {
+    if (id == R.id.menu_tgx101Pdf) {
+      // TGx101 (user 2026-12-06 «тёмный режим добавь в шапку рядом с три точки, как в газете»): ☾ turns the pages dark, ☀ back
+      darkButton = header.addButton(menu, R.id.btn_tgx101PdfDark, darkIcon(), 49f, this, getHeaderIconColorId());
       header.addMoreButton(menu, this);
     }
   }
 
+  private org.thunderdog.challegram.navigation.HeaderButton darkButton;
+
+  private int darkIcon () {
+    return Tgx101FilePlace.pdfDark() ? R.drawable.tgx101_sun_24 : R.drawable.baseline_brightness_2_24;
+  }
+
   @Override
   public void onMenuItemPressed (int id, View view) {
+    if (id == R.id.btn_tgx101PdfDark) {
+      onMoreItemPressed(id);
+      return;
+    }
     if (id == R.id.menu_btn_more) {
       IntList ids = new IntList(3);
       StringList strings = new StringList(3);
@@ -123,6 +135,11 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
       Intents.openFileAsType(context, file, "application/pdf");
     } else if (id == R.id.btn_share) {
       shareFile(file);
+    } else if (id == R.id.btn_tgx101PdfDark && pdfView != null) {
+      boolean dark = !pdfView.isDark();
+      pdfView.setDark(dark);
+      Tgx101FilePlace.setPdfDark(dark);
+      if (darkButton != null) darkButton.setImageResource(darkIcon());
     } else if (id == R.id.btn_copyText && pdfView != null) {
       pdfView.loadAllText(text -> {
         if (text == null) UI.showToast(R.string.Tgx101PdfNoText, Toast.LENGTH_SHORT);
@@ -226,6 +243,9 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
     selectionBar.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     wrap.addView(selectionBar);
 
+    pdfView.setDark(Tgx101FilePlace.pdfDark()); // TGx101: the last choice; before any — as the app's theme
+    float[] place = Tgx101FilePlace.load(args.path);
+    if (place != null) pdfView.setPlace((int) place[0], place[1]);
     pdfView.open(new File(args.path));
     return wrap;
   }
@@ -266,12 +286,32 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
   }
 
   @Override
-  public boolean canSlideBackFrom (org.thunderdog.challegram.navigation.NavigationController navigationController, float x, float y) {
-    return x <= Screen.dp(24f); // the page is panned by the finger: only from the very edge
+  protected boolean swipeNavigationEnabled () {
+    // TGx101 (user 2026-12-06 «тут не должны работать свайпы назад, только системный жест»): the finger pans the page
+    return false;
+  }
+
+  /** TGx101 (user 2026-12-06 «если я был далеко — вышел — потом открыл файл и место сохранилось») */
+  private void tgx101SavePlace () {
+    float[] place = pdfView != null && !failed ? pdfView.getPlace() : null;
+    if (place != null) Tgx101FilePlace.save(getArgumentsStrict().path, place[0], place[1]);
+  }
+
+  @Override
+  public void onBlur () {
+    super.onBlur();
+    tgx101SavePlace();
+  }
+
+  @Override
+  public void onActivityPause () {
+    super.onActivityPause();
+    tgx101SavePlace();
   }
 
   @Override
   public void destroy () {
+    tgx101SavePlace();
     super.destroy();
     if (pdfView != null) pdfView.close();
   }

@@ -102,6 +102,7 @@
   <item type="id" name="more_btn_addMember" />
   <item type="id" name="more_btn_tgx101AddToFolder" />
   <item type="id" name="btn_tgx101Posts" />
+  <item type="id" name="btn_tgx101PdfDark" />
   <item type="id" name="btn_tgx101PostsArchive" />
   <item type="id" name="controller_tgx101Posts" />
   <item type="id" name="btn_pinUnpin" />
@@ -1962,6 +1963,7 @@
   <item name="btn_tgx101GazetaShelfNew" type="id"/>
   <item name="btn_tgx101GazetaSort" type="id"/>
   <item name="menu_tgx101Gazeta" type="id"/>
+  <item name="menu_tgx101Pdf" type="id"/>
   <item name="btn_tgx101GazetaOpen" type="id"/>
   <item name="btn_tgx101GazetaHideChannel" type="id"/>
   <item name="btn_tgx101GazetaFold" type="id"/>

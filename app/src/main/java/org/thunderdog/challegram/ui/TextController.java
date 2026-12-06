@@ -121,6 +121,12 @@ public class TextController extends ViewController<TextController.Arguments> imp
   }
 
   @Override
+  protected boolean swipeNavigationEnabled () {
+    // TGx101 (user 2026-12-06 screenshot «тут не должны работать свайпы назад, только системный жест»)
+    return false;
+  }
+
+  @Override
   protected int getBackButton () {
     return BackHeaderButton.TYPE_BACK;
   }
@@ -241,9 +247,38 @@ public class TextController extends ViewController<TextController.Arguments> imp
     if (isDestroyed() || tgx101SelectableView != null || rawText == null || rawText.isEmpty() || rawText.length() > Tgx101SelectTextController.INLINE_MAX_CHARS) return;
     tgx101SelectableView = Tgx101SelectTextController.createSelectableView(context, rawText);
     int first = ((androidx.recyclerview.widget.LinearLayoutManager) contentView.getLayoutManager()).findFirstVisibleItemPosition();
-    if (first > 0) Tgx101SelectTextController.scrollToLine(tgx101SelectableView, rawText, first);
+    float[] place = Tgx101FilePlace.load(filePath);
+    if (first <= 0 && place != null && place[0] > 0) {
+      Tgx101SelectTextController.scrollToOffset(tgx101SelectableView, (int) place[0]);
+    } else if (first > 0) {
+      Tgx101SelectTextController.scrollToLine(tgx101SelectableView, rawText, first);
+    }
     wrapperView.addView(tgx101SelectableView);
     contentView.setVisibility(View.GONE);
+  }
+
+  /** TGx101: where the file was left (Tgx101FilePlace) — the character at the top of the selectable text */
+  private void tgx101SavePlace () {
+    if (filePath == null || tgx101SelectableView == null) return;
+    Tgx101FilePlace.save(filePath, Tgx101SelectTextController.topOffset(tgx101SelectableView), 0);
+  }
+
+  @Override
+  public void onBlur () {
+    super.onBlur();
+    tgx101SavePlace();
+  }
+
+  @Override
+  public void onActivityPause () {
+    super.onActivityPause();
+    tgx101SavePlace();
+  }
+
+  @Override
+  public void destroy () {
+    tgx101SavePlace();
+    super.destroy();
   }
 
   /** TGx101 (user 2026-12-05 «выделение текста внутри приложения»): the whole text, free to select, from {@code line} */

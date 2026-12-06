@@ -63,6 +63,11 @@ public final class Tgx101SelectTextController extends ViewController<Tgx101Selec
   }
 
   @Override
+  protected boolean swipeNavigationEnabled () {
+    return false; // TGx101 (user 2026-12-06): a file's text — only the system's back gesture, the finger selects and scrolls
+  }
+
+  @Override
   protected int getBackButton () {
     return BackHeaderButton.TYPE_BACK;
   }
@@ -99,12 +104,12 @@ public final class Tgx101SelectTextController extends ViewController<Tgx101Selec
 
   /** the text, free to select with the system's handles and bar («Копировать» first), in its own scroll */
   public static ScrollView createSelectableView (Context context, String text) {
-    ScrollView scroll = new ScrollView(context);
+    ScrollView scroll = new ZoomScrollView(context);
     scroll.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     scroll.setFillViewport(true);
     TextView view = new TextView(context);
     view.setText(text);
-    view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+    view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSize());
     view.setTextColor(Theme.getColor(ColorId.text));
     view.setHighlightColor(me.vkryl.core.ColorUtils.alphaColor(.28f, Theme.getColor(ColorId.textLink)));
     view.setLineSpacing(Screen.dp(2f), 1f);
@@ -130,6 +135,98 @@ public final class Tgx101SelectTextController extends ViewController<Tgx101Selec
     });
     scroll.addView(view, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     return scroll;
+  }
+
+  // TGx101 (user 2026-12-06 «нужно добавить масштабирование текста»): two fingers make the text bigger or smaller,
+  // 10…40 dp; the line under the fingers stays in place, the size is kept for the next file
+  private static final float MIN_SIZE = 10f, MAX_SIZE = 40f, DEFAULT_SIZE = 15f;
+
+  private static float textSize () {
+    float size = UI.getContext().getSharedPreferences("tgx101_file_place", 0).getFloat("~text_size", DEFAULT_SIZE);
+    return Math.max(MIN_SIZE, Math.min(MAX_SIZE, size));
+  }
+
+  private static final class ZoomScrollView extends ScrollView {
+    private final android.view.ScaleGestureDetector scale;
+    private boolean scaling;
+    private float sizeDp;
+    private int anchorOffset;
+    private float anchorY;
+
+    ZoomScrollView (Context context) {
+      super(context);
+      scale = new android.view.ScaleGestureDetector(context, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        @Override
+        public boolean onScaleBegin (android.view.ScaleGestureDetector d) {
+          TextView view = (TextView) getChildAt(0);
+          Layout layout = view != null ? view.getLayout() : null;
+          if (layout == null) return false;
+          scaling = true;
+          sizeDp = view.getTextSize() / Screen.density();
+          anchorY = d.getFocusY();
+          anchorOffset = layout.getOffsetForHorizontal(layout.getLineForVertical((int) (getScrollY() + anchorY - view.getPaddingTop())), 0);
+          return true;
+        }
+
+        @Override
+        public boolean onScale (android.view.ScaleGestureDetector d) {
+          TextView view = (TextView) getChildAt(0);
+          float next = Math.max(MIN_SIZE, Math.min(MAX_SIZE, sizeDp * d.getScaleFactor()));
+          if (Math.abs(next - sizeDp) < 0.25f) return false; // keeps the factor building up
+          sizeDp = next;
+          view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp);
+          view.post(() -> {
+            Layout layout = view.getLayout();
+            if (layout == null) return;
+            int top = layout.getLineTop(layout.getLineForOffset(anchorOffset)) + view.getPaddingTop();
+            scrollTo(0, Math.max(0, (int) (top - anchorY)));
+          });
+          return true;
+        }
+
+        @Override
+        public void onScaleEnd (android.view.ScaleGestureDetector d) {
+          UI.getContext().getSharedPreferences("tgx101_file_place", 0).edit().putFloat("~text_size", sizeDp).apply();
+        }
+      });
+    }
+
+    @Override
+    public boolean dispatchTouchEvent (android.view.MotionEvent e) {
+      scale.onTouchEvent(e);
+      if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) scaling = false;
+      if (scaling || e.getPointerCount() > 1) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN) {
+          // the second finger: a scroll or a selection the first one started ends here
+          android.view.MotionEvent cancel = android.view.MotionEvent.obtain(e);
+          cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+          super.dispatchTouchEvent(cancel);
+          cancel.recycle();
+        }
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP || e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) scaling = false;
+        return true;
+      }
+      return super.dispatchTouchEvent(e);
+    }
+  }
+
+  /** the character at the top of the screen, to come back to it later */
+  public static int topOffset (ScrollView scroll) {
+    TextView view = (TextView) scroll.getChildAt(0);
+    Layout layout = view != null ? view.getLayout() : null;
+    if (layout == null || scroll.getScrollY() <= 0) return 0;
+    return layout.getOffsetForHorizontal(layout.getLineForVertical(Math.max(0, scroll.getScrollY() - view.getPaddingTop())), 0);
+  }
+
+  /** scrolls so the line with character {@code offset} is at the top */
+  public static void scrollToOffset (ScrollView scroll, int offset) {
+    TextView view = (TextView) scroll.getChildAt(0);
+    view.post(() -> {
+      Layout layout = view.getLayout();
+      if (layout == null) return;
+      int o = Math.max(0, Math.min(offset, view.length()));
+      scroll.scrollTo(0, layout.getLineTop(layout.getLineForOffset(o)) + (o > 0 ? view.getPaddingTop() : 0));
+    });
   }
 
   /** scrolls to the start of line {@code line} (0-based) */

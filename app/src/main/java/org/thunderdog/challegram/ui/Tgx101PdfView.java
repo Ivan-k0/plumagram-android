@@ -288,7 +288,34 @@ public final class Tgx101PdfView extends View {
     contentHeight = top;
     pages.evictAll(); // made for another width
     details.clear();
+    if (pendingPage >= 0 && pendingPage < pageCount) { // TGx101: where the file was left (Tgx101FilePlace)
+      scrollY = (pageTop[pendingPage] + pendingFraction * pageHeight(pendingPage)) * zoom;
+      pendingPage = -1;
+    }
     clampScroll();
+    updateCurrentPage();
+  }
+
+  private int pendingPage = -1;
+  private float pendingFraction;
+
+  /** opens at page {@code page}, {@code fraction} of it above the top of the screen */
+  public void setPlace (int page, float fraction) {
+    pendingPage = page;
+    pendingFraction = Math.max(0f, Math.min(1f, fraction));
+  }
+
+  /** {page, the part of it above the top of the screen}, or null before the pages are laid out */
+  public float[] getPlace () {
+    if (pageTop == null || pageCount == 0) return null;
+    float top = scrollY / zoom;
+    int page = 0;
+    for (int i = 0; i < pageCount; i++) {
+      if (pageTop[i] <= top) page = i;
+      else break;
+    }
+    float fraction = Math.max(0f, Math.min(1f, (top - pageTop[page]) / Math.max(1f, pageHeight(page))));
+    return new float[] {page, fraction};
   }
 
   private float pageHeight (int i) {
@@ -513,9 +540,38 @@ public final class Tgx101PdfView extends View {
     });
   }
 
+  // TGx101 (user 2026-12-06 «нужен тёмный режим для пдф»): the pages drawn with their brightness turned over — white
+  // paper goes dark grey, black text light grey, colours keep their hue; pictures turn over too, as in other readers
+  private boolean dark;
+  private static final android.graphics.ColorMatrixColorFilter DARK_FILTER;
+  static {
+    float k = (220f - 28f) / 255f; // white → 28, black → 220
+    float r = 0.299f * 2, g = 0.587f * 2, b = 0.114f * 2;
+    DARK_FILTER = new android.graphics.ColorMatrixColorFilter(new float[] {
+      (1 - r) * k, -g * k, -b * k, 0, 255 * k + 28,
+      -r * k, (1 - g) * k, -b * k, 0, 255 * k + 28,
+      -r * k, -g * k, (1 - b) * k, 0, 255 * k + 28,
+      0, 0, 0, 1, 0
+    });
+  }
+  private final Paint detailPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+  public void setDark (boolean dark) {
+    if (this.dark == dark) return;
+    this.dark = dark;
+    pagePaint.setColorFilter(dark ? DARK_FILTER : null);
+    detailPaint.setColorFilter(dark ? DARK_FILTER : null);
+    plainPaint.setColor(dark ? 0xff1c1c1c : Color.WHITE);
+    invalidate();
+  }
+
+  public boolean isDark () {
+    return dark;
+  }
+
   @Override
   protected void onDraw (@NonNull Canvas c) {
-    c.drawColor(Theme.getColor(ColorId.background));
+    c.drawColor(dark ? 0xff0e0e0e : Theme.getColor(ColorId.background)); // dark pages: the gaps between them dark too
     if (pageCount == 0) return;
     layoutPages();
     int viewH = getHeight();
@@ -539,7 +595,7 @@ public final class Tgx101PdfView extends View {
     }
     for (Detail d : details) {
       if (d.zoom != zoom) continue;
-      c.drawBitmap(d.bitmap, d.left - scrollX, d.top - scrollY, null);
+      c.drawBitmap(d.bitmap, d.left - scrollX, d.top - scrollY, detailPaint);
     }
     drawSelection(c);
   }
@@ -636,9 +692,26 @@ public final class Tgx101PdfView extends View {
         if (word && !hasText(s)) {
           // (user 2026-12-06 «если я нажимаю между строк, то он это тоже считает как картинку»): a hold in the gap between
           // lines or beside them takes the nearest word of the page; «no text» only when the page has no text at all
-          Point near = nearestText(pg, start);
-          if (near != null) {
-            s = pg.selectContent(new android.graphics.pdf.models.selection.SelectionBoundary(near), new android.graphics.pdf.models.selection.SelectionBoundary(near));
+          // (vivo video 21:50: still «no text» — the nearest point fell on a space between words, which selects nothing):
+          // the line's points are tried from the finger's x outwards until one holds a word
+          RectF line = nearestText(pg, start);
+          if (line != null) {
+            int y = Math.round(line.centerY());
+            float step = Math.max(2f, line.height() / 3f);
+            float x0 = Math.max(line.left + 1, Math.min(line.right - 1, start.x));
+            for (int i = 0; i < 40; i++) {
+              float x = x0 + (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * step;
+              if (x < line.left || x > line.right) continue;
+              Point near = new Point(Math.round(x), y);
+              android.graphics.pdf.models.selection.PageSelection t = pg.selectContent(new android.graphics.pdf.models.selection.SelectionBoundary(near), new android.graphics.pdf.models.selection.SelectionBoundary(near));
+              if (hasText(t)) {
+                s = t;
+                break;
+              }
+            }
+            Tgx101Diag.mark("pdf: hold beside the text → " + (hasText(s) ? "the nearest word" : "no word found on the nearest line"));
+          } else {
+            Tgx101Diag.mark("pdf: hold — the page has no text");
           }
         }
         postSelection(request, page, s, word ? null : start, word ? null : end, word);
@@ -657,9 +730,9 @@ public final class Tgx101PdfView extends View {
     return false;
   }
 
-  /** the point inside the text box nearest to {@code p} (page points), null when the page has no text */
+  /** the text box nearest to {@code p} (page points), null when the page has no text */
   @RequiresApi(35)
-  private static @Nullable Point nearestText (PdfRenderer.Page pg, Point p) {
+  private static @Nullable RectF nearestText (PdfRenderer.Page pg, Point p) {
     RectF best = null;
     float bestDistance = Float.MAX_VALUE;
     for (android.graphics.pdf.content.PdfPageTextContent t : pg.getTextContents()) {
@@ -674,9 +747,7 @@ public final class Tgx101PdfView extends View {
         }
       }
     }
-    if (best == null) return null;
-    int x = Math.round(Math.max(best.left + 1, Math.min(best.right - 1, p.x)));
-    return new Point(x, Math.round(best.centerY()));
+    return best;
   }
 
   @RequiresApi(35)
@@ -722,7 +793,7 @@ public final class Tgx101PdfView extends View {
   }
 
   private float handleRadius () {
-    return Screen.dp(9f);
+    return Screen.dp(11f);
   }
 
   /** the end of the selection on screen: {x, y of the line's bottom} */
@@ -760,7 +831,9 @@ public final class Tgx101PdfView extends View {
       rect.set(left + r.left * s, top + r.top * s, left + r.right * s, top + r.bottom * s);
       c.drawRect(rect, selectionPaint);
     }
-    handlePaint.setColor(Theme.isDark() ? Theme.textAccentColor() : Theme.getColor(ColorId.headerBackground));
+    // (user 2026-12-06 «ручки есть, но их не видно»): with the app's dark theme they took its text colour — near white,
+    // on a white page. They're blue now, darker on a light page and lighter on a dark one
+    handlePaint.setColor(dark ? 0xff64b5f6 : 0xff1e88e5);
     float radius = handleRadius();
     for (int i = 0; i < 2; i++) {
       float[] p = handlePoint(i == 0);
