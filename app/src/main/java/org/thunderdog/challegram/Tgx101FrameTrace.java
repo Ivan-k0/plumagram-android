@@ -59,7 +59,10 @@ public final class Tgx101FrameTrace {
     // whole window on the render thread — up to 17 ms each, 14 of them over the first 1.5 s. After «back», a swipe back or a
     // folder switch they fell right on the animation (the photo flying into its post: 7–9 frames at 60 Hz with gaps instead
     // of 15 at 120 Hz). Those blinks were settled in October; the black box stays for the notification and the return only
-    if (reason.startsWith("back") || reason.equals("system-back") || reason.equals("folders")) return;
+    // (2026-12-06, Xiaomi, keyboard up in a chat: 50–70 ms gaps in the first frames, the UI thread waiting 30–59 ms before
+    // each frame, against even ~20 ms frames in the reference): the same copies fell on the keyboard, send, edit, voice and
+    // jump animations too — only the notification, unlock and return are traced now, nothing that moves under the finger
+    if (!reason.equals("notification") && !reason.equals("unlock") && !reason.equals("resume")) return;
     long now = SystemClock.uptimeMillis();
     if (now - lastStart < 1500) return; // one trace at a time (a notification tap also resumes the activity); 3 → 1.5 s, two backs in a row are both caught (user 2026-11-03)
     lastStart = now;
