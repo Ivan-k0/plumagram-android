@@ -601,7 +601,9 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     noteField.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
     noteField.setInputType(noteField.getInputType() | android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES | android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE);
     noteField.setBackground(null); // inside the capsule
-    noteField.setPadding(Screen.dp(4f), Screen.dp(12f), Screen.dp(4f), Screen.dp(12f));
+    // without the smiley button (it is in the clip) the text keeps off the field's edge (user 2026-12-07)
+    int tgx101Start = org.thunderdog.challegram.unsorted.Settings.instance().tgx101InputEmojiHidden() ? Screen.dp(14f) : Screen.dp(4f);
+    noteField.setPadding(Lang.rtl() ? Screen.dp(4f) : tgx101Start, Screen.dp(12f), Lang.rtl() ? tgx101Start : Screen.dp(4f), Screen.dp(12f));
     noteField.setMinHeight(Screen.dp(48f)); // one line is as tall as the buttons, its text on their middle
     noteField.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
     cursor(noteField);

@@ -157,7 +157,9 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
     field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
     field.setInputType(android.view.inputmethod.EditorInfo.TYPE_CLASS_TEXT | android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES | android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE);
     field.setBackground(null);
-    field.setPadding(Screen.dp(4f), Screen.dp(12f), Screen.dp(4f), Screen.dp(12f));
+    // without the smiley button (it is in the clip) the text keeps off the field's edge (user 2026-12-07)
+    int tgx101Start = org.thunderdog.challegram.unsorted.Settings.instance().tgx101InputEmojiHidden() ? Screen.dp(14f) : Screen.dp(4f);
+    field.setPadding(Lang.rtl() ? Screen.dp(4f) : tgx101Start, Screen.dp(12f), Lang.rtl() ? tgx101Start : Screen.dp(4f), Screen.dp(12f));
     field.setMinHeight(Screen.dp(48f));
     field.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
     addView(field, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

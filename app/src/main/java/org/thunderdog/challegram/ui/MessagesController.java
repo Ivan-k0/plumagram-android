@@ -4802,6 +4802,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
       emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX; the clip may open the emoji
       org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(mediaButton);
+      tgx101UpdateInputStart();
       if (notEmpty) {
         attachButtons.setVisibility(View.INVISIBLE);
         sendButton.setVisibility(View.VISIBLE);
@@ -9267,6 +9268,22 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private CollapseListView.Item tgx101VoiceItem;
   private CollapseListView.Item tgx101TopicsItem;
   private org.thunderdog.challegram.component.chat.Tgx101TopicsSwitch tgx101TopicsSwitch;
+  // TGx101 (user 2026-12-07 «пустое место слева как исправить», chose «просто сдвинуть текст»): with the smiley button
+  // hidden the text starts at the field's own edge, not after the empty place of the button (55 dp → 16 dp)
+  private int tgx101InputStartBase = -1;
+
+  private void tgx101UpdateInputStart () {
+    if (inputView == null) return;
+    boolean rtl = Lang.rtl();
+    if (tgx101InputStartBase < 0) tgx101InputStartBase = rtl ? inputView.getPaddingRight() : inputView.getPaddingLeft();
+    int start = Settings.instance().tgx101InputEmojiHidden() ? Math.max(Screen.dp(12f), tgx101InputStartBase - Screen.dp(39f)) : tgx101InputStartBase;
+    if (rtl) {
+      if (inputView.getPaddingRight() != start) inputView.setPadding(inputView.getPaddingLeft(), inputView.getPaddingTop(), start, inputView.getPaddingBottom());
+    } else if (inputView.getPaddingLeft() != start) {
+      inputView.setPadding(start, inputView.getPaddingTop(), inputView.getPaddingRight(), inputView.getPaddingBottom());
+    }
+  }
+
   private boolean tgx101NeedTopicsUnder, tgx101FeedNow;
   /** a group with topics opened after «Send and open» (ShareController): Back goes to where the person was, so no
    * topics are put under its feed — once */
@@ -14875,6 +14892,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void displayEmojiButton () {
     emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX; the clip may open the emoji
       org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(mediaButton);
+      tgx101UpdateInputStart();
     emojiButton.setOnClickListener(this);
   }
 
