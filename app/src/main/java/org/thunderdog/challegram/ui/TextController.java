@@ -128,13 +128,32 @@ public class TextController extends ViewController<TextController.Arguments> imp
 
   @Override
   protected int getBackButton () {
-    return BackHeaderButton.TYPE_BACK;
+    return tgx101Editing ? BackHeaderButton.TYPE_CLOSE : BackHeaderButton.TYPE_BACK;
   }
+
+  // TGx101 (user 2026-12-06 «нажатие на кнопку не явное», picked «вариант А» + «кнопку стрелка, что отменяет действие
+  // назад»): ✎ in the header starts editing; while editing the header is ✕ (leave editing), ↶ (undo a step), ✓ (save a copy)
+  private org.thunderdog.challegram.navigation.HeaderButton tgx101EditButton, tgx101UndoButton, tgx101DoneButton, tgx101MoreButton;
 
   @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
     if (id == R.id.menu_text) {
-      header.addMoreButton(menu, this);
+      tgx101UndoButton = header.addButton(menu, R.id.btn_tgx101Undo, R.drawable.baseline_undo_24, 49f, this, getHeaderIconColorId());
+      tgx101EditButton = header.addButton(menu, R.id.btn_edit, R.drawable.baseline_edit_24, 49f, this, getHeaderIconColorId());
+      tgx101DoneButton = header.addButton(menu, R.id.btn_done, R.drawable.baseline_check_24, 52f, this, getHeaderIconColorId());
+      tgx101MoreButton = header.addMoreButton(menu, this);
+      tgx101UpdateHeaderButtons();
+    }
+  }
+
+  private void tgx101UpdateHeaderButtons () {
+    boolean canEdit = tgx101SelectableView != null && filePath != null;
+    if (tgx101EditButton != null) tgx101EditButton.setVisibility(canEdit && !tgx101Editing ? View.VISIBLE : View.GONE);
+    if (tgx101MoreButton != null) tgx101MoreButton.setVisibility(tgx101Editing ? View.GONE : View.VISIBLE);
+    if (tgx101DoneButton != null) tgx101DoneButton.setVisibility(tgx101Editing ? View.VISIBLE : View.GONE);
+    if (tgx101UndoButton != null) {
+      tgx101UndoButton.setVisibility(tgx101Editing ? View.VISIBLE : View.GONE);
+      tgx101UndoButton.setAlpha(tgx101Undo.isEmpty() ? .4f : 1f);
     }
   }
 
@@ -142,6 +161,13 @@ public class TextController extends ViewController<TextController.Arguments> imp
   public void onMenuItemPressed (int id, View view) {
     if (id == R.id.menu_btn_more) {
       showMore();
+    } else if (id == R.id.btn_edit) {
+      tgx101SetEditing(true);
+    } else if (id == R.id.btn_done) {
+      if (tgx101Changed() && !tgx101SaveCopy()) return;
+      tgx101SetEditing(false); // saved (or nothing changed): back to reading
+    } else if (id == R.id.btn_tgx101Undo) {
+      tgx101UndoStep();
     }
   }
 
@@ -156,18 +182,6 @@ public class TextController extends ViewController<TextController.Arguments> imp
     if (filePath != null && U.canOpenFile(new File(filePath), mimeType)) {
       ids.append(R.id.btn_openLink);
       strings.append(R.string.OpenInExternalApp);
-    }
-
-    if (tgx101SelectableView != null && filePath != null) { // TGx101 (user 2026-12-06 «лёгкий редактор»)
-      if (tgx101Editing) {
-        ids.append(R.id.btn_saveFile);
-        strings.append(R.string.Tgx101FileSaveCopy);
-        ids.append(R.id.btn_discard);
-        strings.append(R.string.Tgx101FileDiscardEdits);
-      } else {
-        ids.append(R.id.btn_edit);
-        strings.append(R.string.Tgx101FileEdit);
-      }
     }
 
     if (canCopyText()) {
@@ -273,6 +287,7 @@ public class TextController extends ViewController<TextController.Arguments> imp
     }
     wrapperView.addView(tgx101SelectableView);
     contentView.setVisibility(View.GONE);
+    tgx101UpdateHeaderButtons();
   }
 
   // TGx101 (user 2026-12-06 «лёгкий редактор»): ⋮ → «Редактировать» turns the text into a field right in place (the
@@ -300,12 +315,64 @@ public class TextController extends ViewController<TextController.Arguments> imp
     wrapperView.addView(next);
     if (top > 0) Tgx101SelectTextController.scrollToOffset(next, top);
     tgx101Editing = editing;
+    tgx101Undo.clear();
+    tgx101LastEditAt = 0;
     if (!editing) org.thunderdog.challegram.tool.Keyboard.hide(next.getChildAt(0));
+    if (editing && next.getChildAt(0) instanceof android.widget.EditText) {
+      ((android.widget.EditText) next.getChildAt(0)).addTextChangedListener(new android.text.TextWatcher() {
+        @Override
+        public void beforeTextChanged (CharSequence s, int start, int count, int after) {
+          if (tgx101Undoing) return;
+          long now = android.os.SystemClock.uptimeMillis();
+          // a run of typing is one step: a new step starts after a pause
+          if (tgx101Undo.isEmpty() || now - tgx101LastEditAt > TGX101_UNDO_PAUSE) {
+            tgx101Undo.addLast(new Object[] {s.toString(), start});
+            long chars = 0;
+            for (Object[] step : tgx101Undo) chars += ((String) step[0]).length();
+            while (tgx101Undo.size() > 1 && (tgx101Undo.size() > TGX101_UNDO_STEPS || chars > TGX101_UNDO_CHARS)) {
+              chars -= ((String) tgx101Undo.removeFirst()[0]).length();
+            }
+            tgx101UpdateHeaderButtons();
+          }
+          tgx101LastEditAt = now;
+        }
+        @Override
+        public void onTextChanged (CharSequence s, int start, int before, int count) { }
+        @Override
+        public void afterTextChanged (android.text.Editable s) { }
+      });
+    }
     if (editing) tgx101Subtitle = headerCell.getSubtitle();
     headerCell.setSubtitle(editing ? Lang.getString(R.string.Tgx101FileEditing) : tgx101Subtitle);
+    if (headerView != null) headerView.getBackButton().setButtonFactor(getBackButton());
+    tgx101UpdateHeaderButtons();
   }
 
-  private void tgx101SaveCopy () {
+  private static final long TGX101_UNDO_PAUSE = 800;
+  private static final int TGX101_UNDO_STEPS = 100;
+  private static final long TGX101_UNDO_CHARS = 4_000_000;
+  /** the text before each step: {text, cursor} */
+  private final java.util.ArrayDeque<Object[]> tgx101Undo = new java.util.ArrayDeque<>();
+  private long tgx101LastEditAt;
+  private boolean tgx101Undoing;
+
+  private void tgx101UndoStep () {
+    if (tgx101Undo.isEmpty() || tgx101SelectableView == null || !(tgx101SelectableView.getChildAt(0) instanceof android.widget.EditText)) return;
+    android.widget.EditText field = (android.widget.EditText) tgx101SelectableView.getChildAt(0);
+    Object[] step = tgx101Undo.removeLast();
+    String text = (String) step[0];
+    tgx101Undoing = true;
+    try {
+      field.setText(text);
+      field.setSelection(Math.max(0, Math.min((Integer) step[1], text.length())));
+    } finally {
+      tgx101Undoing = false;
+    }
+    tgx101LastEditAt = 0; // the next typing is a step of its own
+    tgx101UpdateHeaderButtons();
+  }
+
+  private boolean tgx101SaveCopy () {
     final String text = tgx101CurrentText();
     final String name = getArguments() != null && getArguments().title != null ? getArguments().title : new File(filePath).getName();
     String ext = name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1) : "txt";
@@ -314,18 +381,23 @@ public class TextController extends ViewController<TextController.Arguments> imp
       w.write(text);
     } catch (Throwable t) {
       UI.showToast(R.string.Error, Toast.LENGTH_SHORT);
-      return;
+      return false;
     }
     rawText = text; // saved: Back no longer asks
     Tgx101FileExport.offer(this, java.util.Collections.singletonList(out), mimeType != null ? mimeType : "text/plain");
+    return true;
   }
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    if (tgx101Editing && !tgx101Changed()) { // ✕ or Back with nothing changed: back to reading, the screen stays
+      if (commit) tgx101SetEditing(false);
+      return true;
+    }
     if (tgx101Changed()) {
       if (commit) {
         showOptions(Lang.getString(R.string.Tgx101FileKeepChanges), new int[] {R.id.btn_saveFile, R.id.btn_discard}, new String[] {Lang.getString(R.string.Tgx101FileSaveCopy), Lang.getString(R.string.Tgx101FileDiscardEdits)}, (v, id) -> {
-          if (id == R.id.btn_saveFile) tgx101SaveCopy();
+          if (id == R.id.btn_saveFile) { if (tgx101SaveCopy()) tgx101SetEditing(false); }
           else if (id == R.id.btn_discard) tgx101SetEditing(false);
           return true;
         });
