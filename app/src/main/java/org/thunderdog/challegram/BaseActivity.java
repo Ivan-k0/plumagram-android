@@ -1356,7 +1356,10 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
 
   @Override
   public void onPause () {
-    tgx101KeyboardAtPause = isKeyboardVisible;
+    // (vivo journal 2026-12-06 20:21:07, user «20.21 прыгнул чат»): a notification tap on the lock screen opened another
+    // chat and sent the old chat's keyboard away, but the lock screen paused us again 30 ms later — the keyboard was still
+    // counted as visible, the next resume brought it back into the new chat and the list rode up 1103 px a second later
+    tgx101KeyboardAtPause = isKeyboardVisible && !tgx101KeyboardRestoreBlocked;
     tgx101NotePause();
     org.thunderdog.challegram.ui.Tgx101TypingLine.Session.pause(); // TGx101: the field line's sitting time
     org.thunderdog.challegram.ui.Tgx101Proxies.onAppPaused();
