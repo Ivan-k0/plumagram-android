@@ -75,7 +75,10 @@ public class Tgx101AccountController extends RecyclerViewController<Void> implem
         } else if (id == R.id.btn_birthdate) {
           view.setData(full != null && full.birthdate != null ? Lang.getBirthdate(full.birthdate, true, true) : Lang.getString(R.string.SetBirthdate));
         } else if (id == R.id.btn_tgx101NameColor) {
-          view.setData(SettingsController.tgx101NameColorValue(me));
+          // (variant 1 of the mockup): «Цвет и узор» big, the colour's name under it, the colour and the pattern on the right
+          view.setData(Lang.getString(R.string.Tgx101NameColor));
+          view.setName(SettingsController.tgx101NameColorName(me));
+          view.setDrawModifier(new Tgx101ColorBadge(tdlib, view, me != null ? me.accentColorId : 0, me != null ? me.backgroundCustomEmojiId : 0));
         }
       }
     };
@@ -94,10 +97,10 @@ public class Tgx101AccountController extends RecyclerViewController<Void> implem
     items.add(new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_username, R.drawable.baseline_alternate_email_24, R.string.Username));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR));
     items.add(new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_birthdate, R.drawable.baseline_cake_variant_24, R.string.Birthdate));
-    if (tdlib.hasPremium()) {
-      items.add(new ListItem(ListItem.TYPE_SEPARATOR));
-      items.add(new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_tgx101NameColor, R.drawable.baseline_palette_24, R.string.Tgx101NameColor));
-    }
+    // (approved mockup «Цвет и узор», user 2026-12-05): for everyone — the 7 plain name colours need no Premium, the rest
+    // is shown locked on the screen itself
+    items.add(new ListItem(ListItem.TYPE_SEPARATOR));
+    items.add(new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_tgx101NameColor, R.drawable.baseline_palette_24, R.string.Tgx101NameColor));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
     items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_addAccount, R.drawable.baseline_add_24, R.string.AddAccount).setTextColorId(org.thunderdog.challegram.theme.ColorId.textNeutral));

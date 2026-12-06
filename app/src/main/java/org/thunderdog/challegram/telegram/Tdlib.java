@@ -9970,6 +9970,28 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private int[] availableProfileAccentColorIds;
   private final SparseArrayCompat<TdApi.ProfileAccentColor> profileAccentColors = new SparseArrayCompat<>();
 
+  /** TGx101: the name colours the server offers, in its order */
+  public @Nullable int[] tgx101AvailableAccentColorIds () {
+    synchronized (accentColors) {
+      return availableAccentColorIds;
+    }
+  }
+
+  /** TGx101: the profile colours the server offers, in its order */
+  public @Nullable int[] tgx101AvailableProfileAccentColorIds () {
+    synchronized (profileAccentColors) {
+      return availableProfileAccentColorIds;
+    }
+  }
+
+  /** TGx101: a profile's colour by its id, null if unknown */
+  public @Nullable TdApi.ProfileAccentColor tgx101ProfileAccentColor (int id) {
+    if (id < 0) return null;
+    synchronized (profileAccentColors) {
+      return profileAccentColors.get(id);
+    }
+  }
+
   @TdlibThread
   private void updateProfileAccentColors (TdApi.UpdateProfileAccentColors update) {
     boolean listChanged;

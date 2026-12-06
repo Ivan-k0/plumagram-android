@@ -65,7 +65,12 @@ public class TGMessageCall extends TGMessage {
     this.callIconId = CallItem.getSubtitleIcon(callRaw, isOutgoing());
     this.callIconColorId = CallItem.getSubtitleIconColorId(callRaw);
     boolean isFullSubtitle = useBubbles() || callRaw.duration > 0;
-    String title = Lang.getString(isFullSubtitle ? TD.getCallName(callRaw, isOutgoing(), true) : isOutgoing() ? R.string.OutgoingCall : R.string.IncomingCall);
+    int titleRes = isFullSubtitle ? TD.getCallName(callRaw, isOutgoing(), true) : isOutgoing() ? R.string.OutgoingCall : R.string.IncomingCall;
+    if (callRaw.isVideo) { // (user 2026-12-05, the reference: «Входящий видеозвонок»): a video call says so
+      if (titleRes == R.string.OutgoingCall) titleRes = R.string.Tgx101OutgoingVideoCall;
+      else if (titleRes == R.string.IncomingCall) titleRes = R.string.Tgx101IncomingVideoCall;
+    }
+    String title = Lang.getString(titleRes);
     String subtitle = CallItem.getSubtitle(msg, isFullSubtitle, 1);
     if (useBubbles()) {
       StringBuilder b = new StringBuilder();
@@ -75,13 +80,14 @@ public class TGMessageCall extends TGMessage {
         b.append(subtitle);
       }
       subtitle = b.toString();
+      maxWidth -= (int) (Screen.dp(20f) + Screen.dp(26f) * tgx101Scale() + Screen.dp(6f)); // the icon's room on the right
     } else {
       maxWidth -= Screen.dp(40f) + Screen.dp(11f);
     }
     this.needFakeTitle = Text.needFakeBold(title);
-    this.trimmedTitle = TextUtils.ellipsize(title, Paints.getMediumTextPaint(15f * tgx101Scale(), needFakeTitle), maxWidth, TextUtils.TruncateAt.END).toString();
+    this.trimmedTitle = TextUtils.ellipsize(title, tgx101TitlePaint(0), maxWidth, TextUtils.TruncateAt.END).toString();
     this.trimmedSubtitle = TextUtils.ellipsize(subtitle, tgx101SubtitlePaint(0), maxWidth - Screen.dp(20f), TextUtils.TruncateAt.END).toString();
-    this.titleWidth = U.measureText(trimmedTitle, Paints.getMediumTextPaint(15f * tgx101Scale(), needFakeTitle));
+    this.titleWidth = U.measureText(trimmedTitle, tgx101TitlePaint(0));
     this.subtitleWidth = U.measureText(trimmedSubtitle, tgx101SubtitlePaint(0));
   }
 
@@ -89,6 +95,11 @@ public class TGMessageCall extends TGMessage {
   // chat's text size, as messages do (only up, never smaller than before)
   private static float tgx101Scale () {
     return Math.max(1f, Math.min(2f, org.thunderdog.challegram.unsorted.Settings.instance().getChatFontSize() / org.thunderdog.challegram.unsorted.Settings.CHAT_FONT_SIZE_DEFAULT));
+  }
+
+  // (user 2026-12-05 «тонкие и аккуратные», the reference): in bubbles the title is of the regular weight
+  private android.text.TextPaint tgx101TitlePaint (int color) {
+    return useBubbles() ? Paints.getRegularTextPaint(15f * tgx101Scale(), color) : Paints.getMediumTextPaint(15f * tgx101Scale(), color, needFakeTitle);
   }
 
   private static android.text.TextPaint tgx101SubtitlePaint (int color) {
@@ -102,22 +113,32 @@ public class TGMessageCall extends TGMessage {
 
   @Override
   protected void drawContent (MessageView view, Canvas c, int startX, int startY, int maxWidth) {
-    Drawable phoneIcon = view.getSparseDrawable(callRaw.isVideo ? R.drawable.baseline_videocam_24 : R.drawable.baseline_phone_24, ColorId.NONE);
     Drawable callIcon = view.getSparseDrawable(callIconId, ColorId.NONE);
-    if (useBubbles()) {
-      int colorId = isOutgoingBubble() ? ColorId.bubbleOut_file : ColorId.file;
-      Drawables.draw(c, phoneIcon, startX + getContentWidth() - getContentHeight() / 2f - phoneIcon.getMinimumWidth() / 2f, startY + getContentHeight() / 2f - phoneIcon.getMinimumHeight() / 2f, PorterDuffPaint.get(colorId));
-    } else {
-      int radius = Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS);
-      c.drawCircle(startX + radius, startY + radius, radius, Paints.fillingPaint(Theme.getColor(ColorId.file)));
-      Drawables.draw(c, phoneIcon, startX + radius - phoneIcon.getMinimumWidth() / 2f, startY + radius - phoneIcon.getMinimumHeight() / 2f, Paints.whitePorterDuffPaint());
-      startX += radius * 2 + Screen.dp(11f);
-    }
-    if (useBubbles()) {
-      startY -= Screen.dp(4f);
-    }
     final float k = tgx101Scale();
-    c.drawText(trimmedTitle, startX, startY + Screen.dp(21f * k), Paints.getMediumTextPaint(15f * k, getTextColor(), needFakeTitle));
+    if (useBubbles()) {
+      // (user 2026-12-05 «тонкие и аккуратные», the reference): a thin outline icon on the right, the two lines close
+      Drawable phoneIcon = view.getSparseDrawable(callRaw.isVideo ? R.drawable.tgx101_o_videocam_24 : R.drawable.tgx101_o_phone_24, ColorId.NONE);
+      int colorId = isOutgoingBubble() ? ColorId.bubbleOut_file : ColorId.file;
+      float size = Screen.dp(26f) * k, scale = size / phoneIcon.getMinimumWidth();
+      float left = startX + getContentWidth() - Screen.dp(6f) - size, top = startY + getContentHeight() / 2f - size / 2f;
+      int saved = org.thunderdog.challegram.tool.Views.save(c);
+      c.translate(left, top);
+      c.scale(scale, scale);
+      Drawables.draw(c, phoneIcon, 0, 0, PorterDuffPaint.get(colorId));
+      org.thunderdog.challegram.tool.Views.restore(c, saved);
+      float titleY = startY + Screen.dp(15f * k), subtitleY = startY + Screen.dp(35f * k);
+      c.drawText(trimmedTitle, startX, titleY, tgx101TitlePaint(getTextColor()));
+      float iconY = subtitleY - Screen.dp(14f * k) + Screen.dp(callIconId == R.drawable.baseline_call_missed_18 ? .5f : callIconId == R.drawable.baseline_call_made_18 ? -.5f : 0f);
+      Drawables.draw(c, callIcon, startX, iconY, PorterDuffPaint.get(callIconColorId));
+      c.drawText(trimmedSubtitle, startX + Screen.dp(20f), subtitleY, tgx101SubtitlePaint(getDecentColor()));
+      return;
+    }
+    Drawable phoneIcon = view.getSparseDrawable(callRaw.isVideo ? R.drawable.baseline_videocam_24 : R.drawable.baseline_phone_24, ColorId.NONE);
+    int radius = Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS);
+    c.drawCircle(startX + radius, startY + radius, radius, Paints.fillingPaint(Theme.getColor(ColorId.file)));
+    Drawables.draw(c, phoneIcon, startX + radius - phoneIcon.getMinimumWidth() / 2f, startY + radius - phoneIcon.getMinimumHeight() / 2f, Paints.whitePorterDuffPaint());
+    startX += radius * 2 + Screen.dp(11f);
+    c.drawText(trimmedTitle, startX, startY + Screen.dp(21f * k), tgx101TitlePaint(getTextColor()));
     float iconY = startY + Screen.dp((callIconId == R.drawable.baseline_call_missed_18 ? 27.5f : callIconId == R.drawable.baseline_call_made_18 ? 26.5f : 27f) + 14f * (k - 1f));
     Drawables.draw(c, callIcon, startX, iconY, PorterDuffPaint.get(callIconColorId));
     c.drawText(trimmedSubtitle, startX + Screen.dp(20f), startY + Screen.dp(41f * k), tgx101SubtitlePaint(getDecentColor()));
@@ -185,11 +206,14 @@ public class TGMessageCall extends TGMessage {
 
   @Override
   protected int getContentWidth () {
-    return (int) Math.max(Math.max(titleWidth, subtitleWidth + Screen.dp(20f)), useBubbles() ? Screen.dp(182f) : 0) + Screen.dp(40f) + Screen.dp(11f);
+    if (useBubbles()) {
+      return (int) (Math.max(titleWidth, subtitleWidth + Screen.dp(20f)) + Screen.dp(20f) + Screen.dp(26f) * tgx101Scale() + Screen.dp(6f));
+    }
+    return (int) Math.max(titleWidth, subtitleWidth + Screen.dp(20f)) + Screen.dp(40f) + Screen.dp(11f);
   }
 
   @Override
   protected int getContentHeight () {
-    return useBubbles() ? Math.round(Screen.dp(46f) * tgx101Scale()) : Math.max(Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS) * 2, Math.round(Screen.dp(46f) * tgx101Scale()) - Screen.dp(4f));
+    return useBubbles() ? Math.round(Screen.dp(40f) * tgx101Scale()) : Math.max(Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS) * 2, Math.round(Screen.dp(46f) * tgx101Scale()) - Screen.dp(4f));
   }
 }

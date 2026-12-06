@@ -1361,7 +1361,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   @Override
   protected void clearTransformChanges () {
     if (headerView != null) {
-      headerView.getFilling().setColor(Theme.headerColor());
+      headerView.getFilling().setColor(getHeaderColor()); // TGx101: the profile's own colour comes back, if it has one
     }
   }
 
@@ -1378,17 +1378,67 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   // private static final ColorChanger changer = new ColorChanger(0xffffffff, 0xff7d858f);
 
 
+  // TGx101 (user 2026-12-05 «фон для профиля как в офф.», approved mockup): the header takes the profile's own colour
+  // (the one its owner picked) and its background emoji around the photo; white words and buttons over it
+  private int tgx101ProfileColorId () {
+    if (chat != null) return chat.profileAccentColorId;
+    if (user != null) return user.profileAccentColorId;
+    return -1;
+  }
+
+  private long tgx101ProfileEmojiId () {
+    if (chat != null) return chat.profileBackgroundCustomEmojiId;
+    if (user != null) return user.profileBackgroundCustomEmojiId;
+    return 0;
+  }
+
+  private int tgx101ProfileColor () {
+    if (isEditing()) return 0;
+    TdApi.ProfileAccentColor color = tdlib.tgx101ProfileAccentColor(tgx101ProfileColorId());
+    if (color == null) return 0;
+    TdApi.ProfileAccentColors colors = Theme.isDark() ? color.darkThemeColors : color.lightThemeColors;
+    return colors != null && colors.backgroundColors != null && colors.backgroundColors.length > 0 ? 0xff000000 | colors.backgroundColors[0] : 0;
+  }
+
+  @Override
+  protected int tgx101HeaderColor () {
+    return isTransformed() ? 0 : tgx101ProfileColor();
+  }
+
+  @Override
+  protected int tgx101HeaderTextColor () {
+    return isTransformed() || tgx101ProfileColor() == 0 ? 0 : Color.WHITE;
+  }
+
+  /** a header colour that lies over the header: white over the profile's colour, the theme's otherwise */
+  private int tgx101OnHeader (int themeColor) {
+    return tgx101ProfileColor() != 0 ? Color.WHITE : themeColor;
+  }
+
+  private void tgx101ApplyProfileColor () {
+    int color = tgx101ProfileColor();
+    if (headerCell != null) {
+      headerCell.setTgx101Pattern(color != 0 ? tgx101ProfileEmojiId() : 0);
+      headerCell.setTextColor(ColorUtils.fromToArgb(tgx101OnHeader(Theme.headerTextColor()), Theme.textAccentColor(), getTransformFactor()));
+    }
+    if (headerView != null && !isTransformed()) {
+      headerView.getFilling().setColor(getHeaderColor());
+      updateButtonsColor();
+    }
+  }
+
   @Override
   public void onThemeColorsChanged (boolean areTemp, ColorState state) {
     super.onThemeColorsChanged(areTemp, state);
     if (headerCell != null) {
-      headerCell.setTextColor(ColorUtils.fromToArgb(Theme.headerTextColor(), Theme.textAccentColor(), getTransformFactor()));
+      headerCell.setTextColor(ColorUtils.fromToArgb(tgx101OnHeader(Theme.headerTextColor()), Theme.textAccentColor(), getTransformFactor()));
     }
+    tgx101ApplyProfileColor();
   }
 
   /** the back button's colour as drawn: white over the photo, the header's, the white header's grey with the transform */
   private int tgx101BackColor () {
-    return ColorUtils.fromToArgb(ColorUtils.fromToArgb(Theme.headerBackColor(), Color.WHITE, headerCell != null ? headerCell.getAvatarExpandFactor() : 0f), Theme.getColor(ColorId.icon), getTransformFactor());
+    return ColorUtils.fromToArgb(ColorUtils.fromToArgb(tgx101OnHeader(Theme.headerBackColor()), Color.WHITE, headerCell != null ? headerCell.getAvatarExpandFactor() : 0f), Theme.getColor(ColorId.icon), getTransformFactor());
   }
 
   // TGx101 (user 2026-11-25 «полазил в профиле и иконка меню стала серой»): the shared back button is painted here; the
@@ -1412,7 +1462,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       float realFactor = distanceFactor(factor);
       updateButtonsColor();
       headerView.getFilling().setShadowAlpha(realFactor == 0f ? 1f : 0f);
-      final int textColor = ColorUtils.fromToArgb(Theme.headerTextColor(), Theme.textAccentColor(), realFactor);
+      final int textColor = ColorUtils.fromToArgb(tgx101OnHeader(Theme.headerTextColor()), Theme.textAccentColor(), realFactor);
       if (isEditing()) {
         headerView.updateTextTitleColor(getId(), textColor);
       } else {
@@ -5814,6 +5864,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       headerCell.setText(tdlib.chatTitle(chat, false), makeSubtitle(false));
       headerCell.setAllowTitleClick(chat.id);
       headerCell.setEmojiStatus(tdlib.chatUser(chat));
+      tgx101ApplyProfileColor();
       headerCell.setExpandedSubtitle(makeSubtitle(true));
     }
   }

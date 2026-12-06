@@ -52,6 +52,7 @@ import org.thunderdog.challegram.tool.Drawables;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
+import org.thunderdog.challegram.tool.Views;
 import org.thunderdog.challegram.util.text.Text;
 import org.thunderdog.challegram.util.text.TextColorSet;
 import org.thunderdog.challegram.util.text.TextColorSets;
@@ -316,6 +317,9 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     } else {
       textMediaReceiver.clear();
     }
+    if (tgx101Pattern != null) {
+      tgx101Pattern.requestMedia(textMediaReceiver, TGX101_PATTERN_KEY, 1);
+    }
   }
 
   public void requestPreview (DoubleImageReceiver receiver, ComplexReceiver textMediaReceiver) {
@@ -507,6 +511,8 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       // (user 2026-11-17 «контрастность цитаты в шапке пузыря тоже нужно увеличить»: on the dark theme's outgoing bubble the
       // 10 % wash all but vanished): 20 % in a dark theme, 14 % in a light one
       c.drawPath(tgx101WashPath, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(Theme.isDark() ? .2f : .14f, lineColor)));
+      tgx101DrawPattern(c, tgx101WashPath, rectF.left, rectF.top, rectF.right, rectF.bottom, rtl, lineColor, textMediaReceiver);
+      rectF.set(startX, startY, washRight, startY + mHeight);
     }
 
     if (cornerDrawable != null) {
@@ -581,7 +587,12 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       } else {
         rectF.set(startX, startY - over, startX + drawnLine, startY + mHeight + over);
       }
-      c.drawRoundRect(rectF, drawnLine / 2f, drawnLine / 2f, Paints.fillingPaint(lineColor));
+      int[] stripes = tgx101Washed ? tgx101LineStripes() : null;
+      if (stripes == null) {
+        c.drawRoundRect(rectF, drawnLine / 2f, drawnLine / 2f, Paints.fillingPaint(lineColor));
+      } else {
+        tgx101DrawStripes(c, rectF, stripes);
+      }
 
       return;
     }
@@ -613,6 +624,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
 
   public void set (@Nullable CharSequence forcedTitle, @NonNull TdApi.Message msg) {
     this.accentColor = tdlib.senderAccentColor(msg.senderId);
+    tgx101SetPattern(msg.senderId);
     setTitleImpl(getTitle(forcedTitle, msg));
     setMessage(msg, false, false);
   }
@@ -1223,6 +1235,128 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       }
     }
     accentColor = sender != null ? tdlib.senderAccentColor(sender) : null;
+    tgx101SetPattern(sender);
+  }
+
+  // TGx101 (user 2026-12-05 «фон для цитат как в офф.», approved mockup): the replied-to author's own background emoji
+  // (the one they picked with their name's colour) is strewn over the wash's far side, fading towards the words
+  private Text tgx101Pattern;
+  private long tgx101PatternEmojiId;
+  private int tgx101PatternColor;
+  private static final long TGX101_PATTERN_KEY = 100000;
+  // (user 2026-12-05 «реакции как в эталоне», measured off its screen): seven scattered over the far part in three
+  // rows, a big one by the edge, the rest smaller and fainter inwards, cut by the wash where they reach it —
+  // dp from the wash's far edge, dp from its top (so a tall quote keeps them up by the name), size dp, alpha
+  public static final float[][] TGX101_PATTERN = {
+    {22f, 16f, 16f, .38f}, {23f, 40f, 9f, .30f}, {51f, 25f, 12f, .30f}, {70f, 3.5f, 8f, .26f},
+    {75f, 46f, 13f, .24f}, {96f, 22f, 13f, .22f}, {128f, 9f, 13f, .16f}
+  };
+
+  private void tgx101SetPattern (@Nullable TdApi.MessageSender sender) {
+    long emojiId = 0;
+    if (sender != null) {
+      if (sender.getConstructor() == TdApi.MessageSenderUser.CONSTRUCTOR) {
+        TdApi.User user = tdlib.cache().user(((TdApi.MessageSenderUser) sender).userId);
+        emojiId = user != null ? user.backgroundCustomEmojiId : 0;
+      } else if (sender.getConstructor() == TdApi.MessageSenderChat.CONSTRUCTOR) {
+        TdApi.Chat chat = tdlib.chat(((TdApi.MessageSenderChat) sender).chatId);
+        emojiId = chat != null ? chat.backgroundCustomEmojiId : 0;
+      }
+    }
+    if (emojiId == tgx101PatternEmojiId) return;
+    tgx101PatternEmojiId = emojiId;
+    if (emojiId == 0 || !isMessageComponent()) {
+      tgx101Pattern = null;
+      return;
+    }
+    String emoji = "\u2B50";
+    TdApi.FormattedText text = new TdApi.FormattedText(emoji, new TdApi.TextEntity[] {
+      new TdApi.TextEntity(0, emoji.length(), new TdApi.TextEntityTypeCustomEmoji(emojiId))
+    });
+    TextColorSet colors = new TextColorSet() {
+      @Override
+      public int defaultTextColor () {
+        return tgx101PatternColor;
+      }
+
+      @Override
+      public long mediaTextComplexColor () {
+        return Theme.newComplexColor(false, tgx101PatternColor);
+      }
+    };
+    tgx101Pattern = new Text.Builder(text.text, Screen.dp(100f), getQuoteTextStyleProvider(), colors)
+      .singleLine()
+      .entities(TextEntity.valueOf(tdlib, text, null), (t, specificMedia) -> {
+        if (parent != null && t == tgx101Pattern) parent.invalidateReplyTextMediaReceiver(t, specificMedia);
+      })
+      .viewProvider(viewProvider)
+      .build();
+  }
+
+  private void tgx101DrawPattern (Canvas c, android.graphics.Path clip, float left, float top, float right, float bottom, boolean rtl, int color, ComplexReceiver receiver) {
+    Text pattern = tgx101Pattern;
+    if (pattern == null || receiver == null || pattern.getWidth() <= 0) return;
+    tgx101PatternColor = color;
+    int saved = Views.save(c);
+    c.clipPath(clip);
+    float own = Math.max(1, pattern.getHeight());
+    for (float[] p : TGX101_PATTERN) {
+      float size = Screen.dp(p[2]);
+      float cx = rtl ? left + Screen.dp(p[0]) : right - Screen.dp(p[0]);
+      if (rtl ? cx > right - Screen.dp(40f) : cx < left + Screen.dp(40f)) continue; // a short wash keeps its words clear
+      float cy = top + Screen.dp(p[1]);
+      float scale = size / own;
+      int one = Views.save(c);
+      c.translate(cx - pattern.getWidth() * scale / 2f, cy - own * scale / 2f);
+      c.scale(scale, scale);
+      pattern.draw(c, 0, pattern.getWidth(), 0, 0, null, p[3], receiver);
+      Views.restore(c, one);
+    }
+    Views.restore(c, saved);
+  }
+
+  /** the author's colour made of two or three paints: the line is striped with them, as theirs is */
+  // (user 2026-12-05 «делай косые линии, но так, чтобы было равномерно… вверху много цвета, а снизу обрезано»): slanted
+  // dashes of one height that fill the line exactly — with three colours it starts and ends with the first one, with two
+  // the first starts it at the top and the second ends it at the bottom
+  private static final android.graphics.Path tgx101StripePath = new android.graphics.Path(), tgx101StripePart = new android.graphics.Path();
+
+  public static void tgx101DrawStripes (Canvas c, RectF line, int[] colors) {
+    int k = colors.length;
+    float height = line.height();
+    int tail = k == 2 ? 0 : 1;
+    int m = Math.max(1, Math.round((height / Screen.dp(5f) - tail) / k));
+    int n = m * k + tail;
+    float dash = height / n;
+    float slant = line.width();
+    int saved = Views.save(c);
+    android.graphics.Path round = tgx101StripePath;
+    round.rewind();
+    round.addRoundRect(line, line.width() / 2f, line.width() / 2f, android.graphics.Path.Direction.CW);
+    c.clipPath(round);
+    android.graphics.Path part = tgx101StripePart;
+    for (int i = 0; i < n; i++) {
+      float top = line.top + dash * i, bottom = top + dash;
+      if (i == 0) top -= slant + 1;
+      if (i == n - 1) bottom += slant + 1;
+      part.rewind();
+      // a border's slant is centred on its place, so the first dash and the last are of one length, mirrored
+      part.moveTo(line.left, top + slant / 2f);
+      part.lineTo(line.right, top - slant / 2f);
+      part.lineTo(line.right, bottom - slant / 2f);
+      part.lineTo(line.left, bottom + slant / 2f);
+      part.close();
+      c.drawPath(part, Paints.fillingPaint(0xff000000 | colors[i % k]));
+    }
+    Views.restore(c, saved);
+  }
+
+  private int[] tgx101LineStripes () {
+    if (accentColor == null || !useAccentColor() || isOutBubble()) return null;
+    TdApi.AccentColor remote = accentColor.getRemoteAccentColor();
+    if (remote == null) return null;
+    int[] colors = Theme.isDark() ? remote.darkThemeColors : remote.lightThemeColors;
+    return colors != null && colors.length > 1 ? colors : null;
   }
 
   private boolean useAccentColor () {

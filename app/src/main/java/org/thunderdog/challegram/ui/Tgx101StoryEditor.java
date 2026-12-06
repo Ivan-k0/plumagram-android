@@ -334,7 +334,12 @@ public final class Tgx101StoryEditor extends Dialog {
     rail.addView(labeledIcon(context, R.drawable.baseline_brush_24, R.string.Tgx101ToolDraw, v -> openDraw()));
     rail.addView(labeledIcon(context, R.drawable.baseline_emoticon_outline_24, R.string.Tgx101ToolStickers, v -> openStickers()));
     rail.addView(labeledIcon(context, R.drawable.tgx101_photo_filter_24, R.string.Tgx101ToolFilters, v -> openFilters()));
-    rail.addView(labeledIcon(context, R.drawable.baseline_zoom_out_map_24, R.string.Tgx101ToolFit, v -> { pushUndo(); fitPhoto(); schedulePreview(); canvasView.invalidate(); }));
+    // TGx101 (user 2026-12-05, mockup «прилипание и Вписать»): a tap stands the photo straight in the middle, fitted, and the
+    // button turns to «Вернуть» — a second tap puts it back where it was; held — «Заполнить», the whole frame without margins
+    View fit = labeledIcon(context, R.drawable.baseline_zoom_out_map_24, R.string.Tgx101ToolFit, v -> fitOrReturn(false));
+    fit.setOnLongClickListener(v -> { fitOrReturn(true); return true; });
+    fitLabel = (TextView) ((ViewGroup) fit).getChildAt(1);
+    rail.addView(fit);
     rail.addView(labeledIcon(context, R.drawable.baseline_palette_24, R.string.Tgx101ToolBackground, v -> { pushUndo(); background = (background + 1) % 3; schedulePreview(); canvasView.invalidate(); toastBackground(); }));
     rail.addView(labeledIcon(context, R.drawable.baseline_visibility_24, R.string.Tgx101ToolPreview, v -> setPreview(!previewMode)));
     // TGx101 (user's photo 2026-10-12 13:50 «ничего не читается и налазит текст»): the tools sit on one dark glass
@@ -617,6 +622,73 @@ public final class Tgx101StoryEditor extends Dialog {
   }
 
   /** The photo as large as it fits whole into 9:16 (cover if it's close to 9:16) */
+  private @Nullable TextView fitLabel;
+  private @Nullable Matrix beforeFit; // where the photo was before «Вписать», for «Вернуть»
+
+  private void fitOrReturn (boolean fill) {
+    pushUndo();
+    final Matrix from = new Matrix(photoMatrix);
+    final Matrix to;
+    if (beforeFit != null && !fill) {
+      to = new Matrix(beforeFit);
+      beforeFit = null;
+      org.thunderdog.challegram.Tgx101Diag.mark("story editor: photo back where it was");
+    } else {
+      if (beforeFit == null) beforeFit = new Matrix(photoMatrix);
+      to = straightFit(fill);
+      org.thunderdog.challegram.Tgx101Diag.mark("story editor: photo " + (fill ? "fills the frame" : "fitted") + " straight in the middle");
+    }
+    if (fitLabel != null) fitLabel.setText(Lang.getString(beforeFit != null ? R.string.Tgx101ToolFitBack : R.string.Tgx101ToolFit));
+    animatePhoto(from, to);
+  }
+
+  /** The photo forgot its «before» once moved by hand: the button is «Вписать» again */
+  private void forgetFit () {
+    if (beforeFit == null) return;
+    beforeFit = null;
+    if (fitLabel != null) fitLabel.setText(Lang.getString(R.string.Tgx101ToolFit));
+  }
+
+  /** In the middle, turned to the nearest right angle, fitted whole (or filling the frame) */
+  private Matrix straightFit (boolean fill) {
+    float[] v = new float[9];
+    photoMatrix.getValues(v);
+    float angle = (float) Math.toDegrees(Math.atan2(v[Matrix.MSKEW_Y], v[Matrix.MSCALE_X]));
+    float straight = Math.round(angle / 90f) * 90f;
+    boolean sideways = Math.abs(Math.round(straight / 90f)) % 2 == 1;
+    float pw = photo.getWidth(), ph = photo.getHeight();
+    float bw = sideways ? ph : pw, bh = sideways ? pw : ph;
+    float fitScale = Math.min(W / bw, H / bh), cover = Math.max(W / bw, H / bh);
+    float scale = fill ? cover : fitScale;
+    Matrix m = new Matrix();
+    m.postTranslate(-pw / 2f, -ph / 2f);
+    m.postRotate(straight);
+    m.postScale(scale, scale);
+    m.postTranslate(W / 2f, H / 2f);
+    return m;
+  }
+
+  private @Nullable android.animation.ValueAnimator photoAnimator;
+
+  private void animatePhoto (Matrix from, Matrix to) {
+    if (photoAnimator != null) photoAnimator.cancel();
+    final float[] a = new float[9], b = new float[9], m = new float[9];
+    from.getValues(a);
+    to.getValues(b);
+    photoAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    photoAnimator.setDuration(260);
+    photoAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(2f));
+    photoAnimator.addUpdateListener(an -> {
+      float f = (Float) an.getAnimatedValue();
+      for (int i = 0; i < 9; i++) m[i] = a[i] + (b[i] - a[i]) * f;
+      photoMatrix.setValues(m);
+      photoGesture = f < 1f; // unfiltered while it moves, as under the fingers
+      if (f >= 1f) schedulePreview();
+      canvasView.invalidate();
+    });
+    photoAnimator.start();
+  }
+
   private void fitPhoto () {
     float pw = photo.getWidth(), ph = photo.getHeight();
     float fit = Math.min(W / pw, H / ph), cover = Math.max(W / pw, H / ph);
@@ -646,6 +718,9 @@ public final class Tgx101StoryEditor extends Dialog {
   private @Nullable Bitmap filteredPreview; // the filtered photo + background at a third of the size
   private int previewGeneration;
   private boolean photoGesture;
+  // TGx101 (user 2026-12-05 «нет возможности по удержанию показать как было и как стало»): a finger held still on the photo
+  // shows it without the filter and the adjustments; let go — the filter is back
+  private boolean comparing;
   private static final int PREVIEW_DIV = 3;
 
   private boolean filtered () {
@@ -683,8 +758,39 @@ public final class Tgx101StoryEditor extends Dialog {
         if (generation != previewGeneration) { base.recycle(); return; }
         filteredPreview = base;
         canvasView.invalidate();
+        // TGx101 (user 2026-12-05 «во время редактирования фильтрами качество в превью сильно падает (на выходе ок)»): the third-size
+        // preview follows the slider at once; once it rests a moment the same picture is made at full size
+        UI.post(() -> { if (generation == previewGeneration) refinePreview(generation); }, 250);
       });
     }, "story-filter").start();
+  }
+
+  private void refinePreview (int generation) {
+    if (!filtered() || photoGesture) return;
+    final Bitmap full;
+    try {
+      full = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+    } catch (Throwable t) {
+      return;
+    }
+    drawBase(new Canvas(full));
+    final int f = filter;
+    final float st = strength;
+    final int[] adj = adjust.clone();
+    final int[] duo = duoColors();
+    new Thread(() -> {
+      try {
+        Tgx101StoryFilters.apply(full, f, st, adj, duo);
+      } catch (Throwable t) {
+        full.recycle();
+        return;
+      }
+      UI.post(() -> {
+        if (generation != previewGeneration) { full.recycle(); return; }
+        filteredPreview = full;
+        canvasView.invalidate();
+      });
+    }, "story-filter-full").start();
   }
 
   /** Background + photo: what filters apply to (text and stickers stay clean) */
@@ -719,13 +825,13 @@ public final class Tgx101StoryEditor extends Dialog {
       Tgx101StoryFilters.apply(base, filter, strength, adjust, duoColors());
       c.drawBitmap(base, 0, 0, null);
       base.recycle();
-    } else if (!exporting && filtered() && filteredPreview != null && !photoGesture) {
+    } else if (!exporting && filtered() && filteredPreview != null && !photoGesture && !comparing) {
       rect.set(0, 0, W, H);
       c.drawBitmap(filteredPreview, null, rect, bitmapPaint);
     } else {
       drawBase(c);
     }
-    if (filter == Tgx101StoryFilters.VHS && strength > .3f) drawVhsLabels(c);
+    if (filter == Tgx101StoryFilters.VHS && strength > .3f && (exporting || !comparing)) drawVhsLabels(c);
     drawStrokes(c);
     for (TextLayer t : texts) {
       if (t == editing) continue;
@@ -993,6 +1099,34 @@ public final class Tgx101StoryEditor extends Dialog {
   }
 
   /** Corners of the layer on the story in story coordinates — for hit tests and the zone warning */
+  /** The layer's box around its own middle, before its scale and turn */
+  private RectF localBoxOf (TextLayer t) {
+    if (t.reaction != null) {
+      float half = REACTION_SIZE / 2f;
+      return new RectF(-half, -half, half, half * 1.25f);
+    }
+    if (t.weatherEmoji != null) {
+      float w = weatherWidth(t.weatherEmoji, t.temperature, WEATHER_HEIGHT) / 2f, h = WEATHER_HEIGHT / 2f;
+      return new RectF(-w, -h, w, h);
+    }
+    RectF box = new RectF();
+    boxOf(t, layoutOf(t), box);
+    return box;
+  }
+
+  /** Where the turn handle of a layer stands, in story coordinates: off its lower right corner, turning with it */
+  private float[] handleOf (TextLayer t) {
+    RectF box = localBoxOf(t);
+    Matrix m = new Matrix();
+    m.postScale(t.scale, t.scale);
+    m.postRotate(t.rotation);
+    m.postTranslate(t.cx, t.cy);
+    float pad = 26f / Math.max(.25f, t.scale);
+    float[] pt = {box.right + pad, box.bottom + pad};
+    m.mapPoints(pt);
+    return pt;
+  }
+
   private RectF storyBoundsOf (TextLayer t) {
     if (t.reaction != null) {
       float half = REACTION_SIZE * t.scale / 2f;
@@ -1882,6 +2016,15 @@ public final class Tgx101StoryEditor extends Dialog {
     private final RectF frame = new RectF();
     private final Paint dash = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint guide = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint selFrame = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint selArrow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    {
+      selFrame.setStyle(Paint.Style.STROKE);
+      selFrame.setColor(0xccffffff);
+      selArrow.setStyle(Paint.Style.STROKE);
+      selArrow.setStrokeCap(Paint.Cap.ROUND);
+      selArrow.setColor(0xff1d2733);
+    }
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clip = new Path();
     private float scale = 1f;
@@ -1940,8 +2083,68 @@ public final class Tgx101StoryEditor extends Dialog {
         label.clearShadowLayer();
         c.restoreToCount(layer);
       }
-      if (snapX) c.drawLine(frame.centerX(), frame.top, frame.centerX(), frame.bottom, guide);
-      if (snapY) c.drawLine(frame.left, frame.centerY(), frame.right, frame.centerY(), guide);
+      if (snapX || (photoGesture && photoSnapX)) c.drawLine(frame.centerX(), frame.top, frame.centerX(), frame.bottom, guide);
+      if (snapY || (photoGesture && photoSnapY)) c.drawLine(frame.left, frame.centerY(), frame.right, frame.centerY(), guide);
+      if (photoGesture && photoSnapAngle && photo != null) {
+        // the photo's own horizon through its middle, at the angle it caught
+        float[] mid = {photo.getWidth() / 2f, photo.getHeight() / 2f};
+        photoMatrix.mapPoints(mid);
+        float mx = frame.left + mid[0] * scale, my = frame.top + mid[1] * scale, len = frame.height();
+        double r = Math.toRadians(photoAngle);
+        float ex = (float) Math.cos(r) * len, ey = (float) Math.sin(r) * len;
+        int save2 = c.save();
+        c.clipPath(clip);
+        c.drawLine(mx - ex, my - ey, mx + ex, my + ey, guide);
+        c.restoreToCount(save2);
+      }
+      TextLayer sel = selected;
+      if (sel != null && texts.contains(sel) && !previewMode && drawPanel == null && sel != editing && !draggingText) {
+        // the chosen layer: a thin frame turning with it, and the turn handle off its corner
+        RectF box = localBoxOf(sel);
+        int save3 = c.save();
+        c.translate(frame.left, frame.top);
+        c.scale(scale, scale);
+        c.translate(sel.cx, sel.cy);
+        c.rotate(sel.rotation);
+        c.scale(sel.scale, sel.scale);
+        float pad = 10f / Math.max(.25f, sel.scale);
+        rect.set(box.left - pad, box.top - pad, box.right + pad, box.bottom + pad);
+        selFrame.setStrokeWidth(Screen.dp(1.2f) / (scale * sel.scale));
+        float dashLen = Screen.dp(5f) / (scale * sel.scale);
+        selFrame.setPathEffect(new android.graphics.DashPathEffect(new float[] {dashLen, dashLen}, 0));
+        c.drawRect(rect, selFrame);
+        c.restoreToCount(save3);
+        float[] h = handleOf(sel);
+        float hx = frame.left + h[0] * scale, hy = frame.top + h[1] * scale, hr = Screen.dp(13f);
+        fill.setShader(null);
+        fill.setColor(0xffffffff);
+        c.drawCircle(hx, hy, hr, fill);
+        // a turning arrow: three quarters of a circle with a head
+        selArrow.setStrokeWidth(Screen.dp(1.8f));
+        float ar = Screen.dp(6f);
+        rect.set(hx - ar, hy - ar, hx + ar, hy + ar);
+        c.drawArc(rect, -60, 270, false, selArrow);
+        double end = Math.toRadians(210);
+        float ex = hx + (float) Math.cos(end) * ar, ey = hy + (float) Math.sin(end) * ar;
+        c.drawLine(ex, ey, ex - Screen.dp(3.5f), ey - Screen.dp(.5f), selArrow);
+        c.drawLine(ex, ey, ex + Screen.dp(.5f), ey - Screen.dp(3.5f), selArrow);
+      }
+      boolean textTurning = sel != null && (handleDrag || (pointers > 1 && target == sel));
+      if ((photoGesture && pointers > 1) || textTurning) {
+        // the angle while turning, on a dark pill at the top of the frame
+        float shownAngle = textTurning ? ((sel.rotation % 360f + 540f) % 360f) - 180f : photoAngle;
+        boolean straightNow = textTurning ? textSnapAngle : photoSnapAngle;
+        String text = Math.round(shownAngle) + "°" + (straightNow ? " · " + Lang.getString(R.string.Tgx101StoryStraight) : "");
+        label.setTextAlign(Paint.Align.CENTER);
+        label.setTextSize(Screen.dp(12f));
+        float tw = label.measureText(text), cx = frame.centerX(), cy = frame.top + Screen.dp(22f);
+        fill.setShader(null);
+        fill.setColor(0x99000000);
+        rect.set(cx - tw / 2f - Screen.dp(10f), cy - Screen.dp(12f), cx + tw / 2f + Screen.dp(10f), cy + Screen.dp(10f));
+        c.drawRoundRect(rect, Screen.dp(11f), Screen.dp(11f), fill);
+        c.drawText(text, cx, cy + Screen.dp(4f), label);
+        label.setTextSize(Screen.dp(10f));
+      }
       if (draggingText) {
         float cx = frame.centerX(), cy = frame.bottom - Screen.dp(60f), r = Screen.dp(overBin ? 30f : 24f);
         fill.setShader(null);
@@ -1985,6 +2188,92 @@ public final class Tgx101StoryEditor extends Dialog {
       label.setTextSize(Screen.dp(10f));
     }
 
+    // TGx101 (user 2026-12-05, mockup «прилипание», lines «А — при прилипании»): the fingers move a raw copy; the photo shown
+    // is that copy snapped — its middle to the frame's middle (each way on its own) and its angle to 0 / ±45 / ±90 / ±135 / 180°,
+    // with a light click as it catches and a line showing what it caught
+    private final Matrix rawPhoto = new Matrix();
+    private boolean photoSnapX, photoSnapY, photoSnapAngle;
+    private float photoAngle;
+
+    private void snapPhoto () {
+      forgetFit();
+      photoMatrix.set(rawPhoto);
+      float[] v = new float[9];
+      rawPhoto.getValues(v);
+      float angle = (float) Math.toDegrees(Math.atan2(v[Matrix.MSKEW_Y], v[Matrix.MSCALE_X]));
+      float[] mid = {photo.getWidth() / 2f, photo.getHeight() / 2f};
+      photoMatrix.mapPoints(mid);
+      boolean wasX = photoSnapX, wasY = photoSnapY, wasA = photoSnapAngle;
+      // (user video 2026-12-05 20:20 «сильно прыгает картинка»): turning, the pinch's middle carried the photo's middle in and out
+      // of the catch, and it leapt to and fro — the middle catches only while one finger moves it, the angle only while two turn
+      // it; once caught, each lets go a little further out than it caught (no flicker on the edge)
+      boolean turning = pointers > 1;
+      float straight = Math.round(angle / 45f) * 45f;
+      photoSnapAngle = turning ? Math.abs(angle - straight) < (wasA ? 6f : 3f) : wasA && Math.abs(angle) < .01f;
+      if (!turning) photoSnapAngle = false;
+      if (photoSnapAngle) {
+        photoMatrix.postRotate(straight - angle, mid[0], mid[1]);
+        angle = straight;
+      }
+      photoAngle = angle == -180f ? 180f : angle;
+      float catchDistance = W * .025f, letGo = W * .05f;
+      photoSnapX = !turning && Math.abs(mid[0] - W / 2f) < (wasX ? letGo : catchDistance);
+      photoSnapY = !turning && Math.abs(mid[1] - H / 2f) < (wasY ? letGo : catchDistance);
+      photoMatrix.postTranslate(photoSnapX ? W / 2f - mid[0] : 0f, photoSnapY ? H / 2f - mid[1] : 0f);
+      if ((photoSnapX && !wasX) || (photoSnapY && !wasY) || (photoSnapAngle && !wasA)) {
+        org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
+      }
+    }
+
+    private final Runnable compareStart = () -> {
+      if (CanvasView.this.moved || CanvasView.this.pointers > 1 || !filtered()) return;
+      comparing = true;
+      org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
+      org.thunderdog.challegram.Tgx101Diag.mark("story editor: held — the photo without the filter");
+      invalidate();
+    };
+
+    private void stopCompare () {
+      removeCallbacks(compareStart);
+      if (comparing) {
+        comparing = false;
+        invalidate();
+      }
+    }
+
+    // TGx101 (user 2026-12-05 «с текстом то же самое… нужна доп кнопка для поворота… текст застревает из-за прилипания»):
+    // the last layer touched shows a frame and a round handle off its corner — one finger on the handle turns and sizes it
+    // round its middle. The finger moves a raw place and turn; what's shown is that snapped (middle lines, every 45°), letting
+    // go a little further out than it caught — before, each move was added to the snapped place and could not get out
+    private @Nullable TextLayer selected;
+    private boolean handleDrag, textSnapAngle;
+    private float handleAngle0, handleDist0, rot0, scale0, rawCx, rawCy, rawRot;
+
+    private float snapTurn (float raw) {
+      float straight = Math.round(raw / 45f) * 45f;
+      boolean was = textSnapAngle;
+      textSnapAngle = Math.abs(raw - straight) < (was ? 6f : 3f);
+      if (textSnapAngle && !was) org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
+      return textSnapAngle ? straight : raw;
+    }
+
+    private void placeText (TextLayer t) {
+      boolean wasX = snapX, wasY = snapY;
+      snapX = Math.abs(rawCx - W / 2f) < (wasX ? 28f : 14f);
+      snapY = Math.abs(rawCy - H / 2f) < (wasY ? 28f : 14f);
+      t.cx = snapX ? W / 2f : rawCx;
+      t.cy = snapY ? H / 2f : rawCy;
+      if ((snapX && !wasX) || (snapY && !wasY)) org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
+    }
+
+    private boolean onHandle (float x, float y) {
+      TextLayer t = selected;
+      if (t == null || !texts.contains(t)) return false;
+      float[] h = handleOf(t);
+      float hx = frame.left + h[0] * scale, hy = frame.top + h[1] * scale;
+      return Math.hypot(x - hx, y - hy) < Screen.dp(26f);
+    }
+
     // gestures
     private @Nullable TextLayer target;
     private float lastX, lastY, lastDist, lastAngle, downX, downY;
@@ -2008,7 +2297,25 @@ public final class Tgx101StoryEditor extends Dialog {
       }
       switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
+          if (onHandle(e.getX(), e.getY())) {
+            TextLayer t = selected;
+            pushUndo();
+            handleDrag = true;
+            float sx = toStoryX(e.getX()) - t.cx, sy = toStoryY(e.getY()) - t.cy;
+            handleAngle0 = (float) Math.toDegrees(Math.atan2(sy, sx));
+            handleDist0 = Math.max(1f, (float) Math.hypot(sx, sy));
+            rot0 = t.rotation;
+            scale0 = t.scale;
+            textSnapAngle = false;
+            moved = false;
+            pointers = 1;
+            target = null;
+            return true;
+          }
+          handleDrag = false;
           target = layerAt(toStoryX(e.getX()), toStoryY(e.getY()));
+          selected = target;
+          if (target != null) { rawCx = target.cx; rawCy = target.cy; }
           lastX = downX = e.getX();
           lastY = downY = e.getY();
           downTime = SystemClock.uptimeMillis();
@@ -2016,31 +2323,49 @@ public final class Tgx101StoryEditor extends Dialog {
           pointers = 1;
           pushUndo();
           if (target != null) { texts.remove(target); texts.add(target); } // to the top
+          if (target == null && filtered()) postDelayed(compareStart, 280);
+          if (photoAnimator != null) photoAnimator.cancel();
+          rawPhoto.set(photoMatrix);
           return true;
         case MotionEvent.ACTION_POINTER_DOWN:
+          stopCompare();
           pointers = e.getPointerCount();
           if (pointers == 2) {
             lastDist = dist(e);
             lastAngle = angle(e);
+            textSnapAngle = false;
             if (target == null) {
               TextLayer second = layerAt(toStoryX(e.getX(1)), toStoryY(e.getY(1)));
-              if (second != null) target = second;
+              if (second != null) { target = second; selected = second; }
             }
+            if (target != null) rawRot = target.rotation;
           }
           return true;
         case MotionEvent.ACTION_MOVE:
+          if (handleDrag) {
+            TextLayer t = selected;
+            if (t == null) return true;
+            float sx = toStoryX(e.getX()) - t.cx, sy = toStoryY(e.getY()) - t.cy;
+            float a = (float) Math.toDegrees(Math.atan2(sy, sx));
+            t.rotation = snapTurn(rot0 + (a - handleAngle0));
+            t.scale = Math.max(.25f, Math.min(6f, scale0 * (float) Math.hypot(sx, sy) / handleDist0));
+            moved = true;
+            invalidate();
+            return true;
+          }
           if (e.getPointerCount() >= 2) {
             float d = dist(e), a = angle(e);
             float ds = lastDist > 0 ? d / lastDist : 1f, da = a - lastAngle;
             float mx = toStoryX((e.getX(0) + e.getX(1)) / 2f), my = toStoryY((e.getY(0) + e.getY(1)) / 2f);
             if (target != null) {
               target.scale = Math.max(.25f, Math.min(6f, target.scale * ds));
-              target.rotation += da;
-              if (Math.abs(target.rotation % 90) < 3) target.rotation -= target.rotation % 90; // snap to straight
+              rawRot += da;
+              target.rotation = snapTurn(rawRot);
             } else {
               photoGesture = true; // live and unfiltered while the fingers move it, the filter comes back on release
-              photoMatrix.postScale(ds, ds, mx, my);
-              photoMatrix.postRotate(da, mx, my);
+              rawPhoto.postScale(ds, ds, mx, my);
+              rawPhoto.postRotate(da, mx, my);
+              snapPhoto();
             }
             lastDist = d;
             lastAngle = a;
@@ -2051,31 +2376,52 @@ public final class Tgx101StoryEditor extends Dialog {
           if (pointers > 1) return true; // a finger was lifted after a pinch — wait for all up
           float dx = (e.getX() - lastX) / scale, dy = (e.getY() - lastY) / scale;
           if (!moved && Math.hypot(e.getX() - downX, e.getY() - downY) < Screen.getTouchSlop()) return true;
+          if (comparing) return true; // held to compare: the photo stays where it is
+          stopCompare();
           moved = true;
           lastX = e.getX();
           lastY = e.getY();
           if (target != null) {
             draggingText = true;
-            target.cx += dx;
-            target.cy += dy;
-            snapX = Math.abs(target.cx - W / 2f) < 14f;
-            snapY = Math.abs(target.cy - H / 2f) < 14f;
-            if (snapX) target.cx = W / 2f;
-            if (snapY) target.cy = H / 2f;
+            rawCx += dx;
+            rawCy += dy;
+            placeText(target);
             overBin = Math.hypot(e.getX() - frame.centerX(), e.getY() - (frame.bottom - Screen.dp(60f))) < Screen.dp(40f);
           } else {
             photoGesture = true;
-            photoMatrix.postTranslate(dx, dy);
+            rawPhoto.postTranslate(dx, dy);
+            snapPhoto();
           }
           invalidate();
           return true;
-        case MotionEvent.ACTION_POINTER_UP:
+        case MotionEvent.ACTION_POINTER_UP: {
           pointers = e.getPointerCount() - 1;
+          // (user video 2026-12-05 «картинка резко сносит в край»): the finger left on the photo went on from where the touch began,
+          // not from where it is — the photo leapt by the whole way the pinch had gone
+          int left = e.getActionIndex() == 0 ? 1 : 0;
+          lastX = e.getX(left);
+          lastY = e.getY(left);
+          if (pointers == 1) {
+            rawPhoto.set(photoMatrix); // what's shown is where one finger goes on from
+            photoSnapAngle = false;
+          }
           return true;
+        }
         case MotionEvent.ACTION_UP:
         case MotionEvent.ACTION_CANCEL: {
-          boolean tap = !moved && SystemClock.uptimeMillis() - downTime < 350 && e.getActionMasked() == MotionEvent.ACTION_UP;
+          if (handleDrag) {
+            handleDrag = false;
+            textSnapAngle = false;
+            if (!moved && !undo.isEmpty()) undo.remove(undo.size() - 1);
+            updateUndoButtons();
+            invalidate();
+            return true;
+          }
+          boolean wasComparing = comparing;
+          stopCompare();
+          boolean tap = !wasComparing && !moved && SystemClock.uptimeMillis() - downTime < 350 && e.getActionMasked() == MotionEvent.ACTION_UP;
           if (target != null && overBin) {
+            if (selected == target) selected = null;
             popOut(target);
             org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
           }
@@ -2103,6 +2449,7 @@ public final class Tgx101StoryEditor extends Dialog {
             }
           }
           draggingText = overBin = snapX = snapY = false;
+          photoSnapX = photoSnapY = photoSnapAngle = textSnapAngle = false;
           if (photoGesture) { photoGesture = false; schedulePreview(); }
           target = null;
           updateUndoButtons();
@@ -2434,6 +2781,24 @@ public final class Tgx101StoryEditor extends Dialog {
     R.string.Tgx101AdjShadows, R.string.Tgx101AdjHighlights, R.string.Tgx101AdjVignette, R.string.Tgx101AdjGrain};
   private static final String[] ADJUST_ICONS = {"☀", "◐", "🎨", "🌡", "▼", "▲", "◎", "✦"};
 
+  /** A sign (an emoji or a symbol) drawn to fill a square of {@code size} px, whatever its own glyph size */
+  private static android.graphics.drawable.Drawable signIcon (Context context, String sign, int size) {
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    p.setColor(0xffe9eef4);
+    p.setTextSize(size * 2f);
+    android.graphics.Rect b = new android.graphics.Rect();
+    p.getTextBounds(sign, 0, sign.length(), b);
+    Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+    Canvas c = new Canvas(bitmap);
+    float fit = b.width() > 0 && b.height() > 0 ? size * .9f / Math.max(b.width(), b.height()) : 1f;
+    c.translate(size / 2f, size / 2f);
+    c.scale(fit, fit);
+    c.drawText(sign, -b.exactCenterX(), -b.exactCenterY(), p);
+    android.graphics.drawable.BitmapDrawable d = new android.graphics.drawable.BitmapDrawable(context.getResources(), bitmap);
+    d.setBounds(0, 0, size, size);
+    return d;
+  }
+
   private @Nullable View filtersPanel;
   private int adjustSelected = Tgx101StoryFilters.ADJ_CONTRAST;
 
@@ -2635,10 +3000,21 @@ public final class Tgx101StoryEditor extends Dialog {
     for (int i = 0; i < Tgx101StoryFilters.ADJ_COUNT; i++) {
       final int index = i;
       TextView t = new TextView(context);
-      t.setText(ADJUST_ICONS[i] + "\n" + Lang.getString(ADJUST_NAMES[i]));
-      t.setGravity(Gravity.CENTER);
+      // (user 2026-12-05 screenshot «иконки норм, правильно расположи внутри пузыря»): the signs were a text line of their own
+      // size (the ◐ and ◎ tiny, the emoji big) stuck to the top of the name — each is now drawn to one 20 dp square, the sign
+      // and the name together in the tile's middle
+      t.setText(Lang.getString(ADJUST_NAMES[i]));
+      t.setSingleLine(true);
+      t.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
       t.setTextColor(0xffe9eef4);
-      t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f);
+      t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+      t.setIncludeFontPadding(false);
+      android.graphics.drawable.Drawable sign = signIcon(context, ADJUST_ICONS[i], Screen.dp(20f));
+      t.setCompoundDrawables(null, sign, null, null);
+      t.setCompoundDrawablePadding(Screen.dp(6f));
+      int textHeight = Math.round(t.getPaint().getFontMetrics().descent - t.getPaint().getFontMetrics().ascent);
+      int top = Math.max(0, (Screen.dp(56f) - Screen.dp(20f) - Screen.dp(6f) - textHeight) / 2);
+      t.setPadding(Screen.dp(4f), top, Screen.dp(4f), 0);
       t.setOnClickListener(v -> { adjustSelected = index; refresh.run(); });
       tiles[i] = t;
       android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
@@ -3092,22 +3468,10 @@ public final class Tgx101StoryEditor extends Dialog {
     LinearLayout row = new LinearLayout(context);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(Screen.dp(16f), Screen.dp(8f), Screen.dp(8f), Screen.dp(8f));
-    View radio = new View(context);
-    GradientDrawable r = new GradientDrawable();
-    r.setShape(GradientDrawable.OVAL);
-    if (privacy == value) { r.setColor(0xff3d8fd8); r.setStroke(Screen.dp(5f), 0xff1d2733); } else r.setStroke(Screen.dp(2f), 0x66ffffff);
-    radio.setBackground(r);
-    if (privacy == value) {
-      FrameLayout ring = new FrameLayout(context);
-      GradientDrawable outer = new GradientDrawable();
-      outer.setShape(GradientDrawable.OVAL);
-      outer.setStroke(Screen.dp(2f), 0xff3d8fd8);
-      ring.setBackground(outer);
-      ring.addView(radio, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-      row.addView(ring, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
-    } else {
-      row.addView(radio, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
-    }
+    // (user 2026-12-05 «выбор галочки переделай под наш стиль»): the chosen audience — a filled round tick, as in the people list
+    Tick radio = new Tick(context, true);
+    radio.setChecked(privacy == value, false);
+    row.addView(radio, new LinearLayout.LayoutParams(Screen.dp(22f), Screen.dp(22f)));
     LinearLayout texts = new LinearLayout(context);
     texts.setOrientation(LinearLayout.VERTICAL);
     texts.setPadding(Screen.dp(14f), 0, Screen.dp(8f), 0);
@@ -3131,6 +3495,9 @@ public final class Tgx101StoryEditor extends Dialog {
     if (value == 0) edit.setVisibility(View.INVISIBLE);
     row.addView(edit, new LinearLayout.LayoutParams(Screen.dp(40f), Screen.dp(40f)));
     row.setOnClickListener(v -> {
+      // (user 2026-12-05 «повторное нажатие на кнопки … открывает меню той кнопки, а не только стрелка»): a tap on the chosen one
+      // opens its list, as its arrow does
+      if (privacy == value && value != 0) { editAudience(value); return; }
       if ((value == 3 && selectedUsers.isEmpty()) || (value == 2 && closeFriendsCount == 0) || (value == 4 && exceptEveryone.isEmpty())) { editAudience(value); return; }
       privacy = value;
       saveProfile();
@@ -3169,12 +3536,73 @@ public final class Tgx101StoryEditor extends Dialog {
 
   private interface IdsCallback { void onIds (List<Long> ids); }
 
+  /** Our round tick: a thin ring; chosen — filled with the accent and a white check mark that draws itself in */
+  private static final class Tick extends View {
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Path path = new android.graphics.Path();
+    private final boolean round;
+    private float factor;
+    private @Nullable android.animation.ValueAnimator animator;
+
+    Tick (Context context, boolean round) {
+      super(context);
+      this.round = round;
+    }
+
+    void setChecked (boolean checked, boolean animated) {
+      float to = checked ? 1f : 0f;
+      if (animator != null) animator.cancel();
+      if (!animated || factor == to) { factor = to; invalidate(); return; }
+      animator = android.animation.ValueAnimator.ofFloat(factor, to);
+      animator.setDuration(180);
+      animator.addUpdateListener(a -> { factor = (Float) a.getAnimatedValue(); invalidate(); });
+      animator.start();
+    }
+
+    @Override
+    protected void onDraw (Canvas c) {
+      float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - Screen.dp(1f);
+      paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeWidth(Screen.dp(1.6f));
+      paint.setColor(0x66ffffff);
+      if (factor < 1f) c.drawCircle(cx, cy, r, paint);
+      if (factor <= 0f) return;
+      paint.setStyle(Paint.Style.FILL);
+      paint.setColor(0xff3d8fd8);
+      c.drawCircle(cx, cy, r * (.5f + .5f * factor), paint);
+      // the check mark: down to the corner, then up — drawn as far as the factor
+      float x1 = cx - r * .42f, y1 = cy + r * .02f, x2 = cx - r * .1f, y2 = cy + r * .32f, x3 = cx + r * .44f, y3 = cy - r * .3f;
+      float first = (float) Math.hypot(x2 - x1, y2 - y1), second = (float) Math.hypot(x3 - x2, y3 - y2), done = (first + second) * factor;
+      path.reset();
+      path.moveTo(x1, y1);
+      if (done <= first) path.lineTo(x1 + (x2 - x1) * done / first, y1 + (y2 - y1) * done / first);
+      else {
+        path.lineTo(x2, y2);
+        float k = (done - first) / second;
+        path.lineTo(x2 + (x3 - x2) * k, y2 + (y3 - y2) * k);
+      }
+      paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeWidth(Screen.dp(2f));
+      paint.setStrokeCap(Paint.Cap.ROUND);
+      paint.setStrokeJoin(Paint.Join.ROUND);
+      paint.setColor(0xffffffff);
+      c.drawPath(path, paint);
+    }
+  }
+
   /** A card with the contacts to tick, a search field on top (by name) — the same picker for every list */
   private void pickUsers (String titleText, List<Long> initial, IdsCallback done) {
     tdlib.send(new TdApi.GetContacts(), (users, error) -> UI.post(() -> {
       ArrayList<Long> ids = new ArrayList<>();
       if (users != null) for (long id : users.userIds) ids.add(id);
       for (long id : initial) if (!ids.contains(id)) ids.add(0, id); // ticked non-contacts stay on the list
+      // TGx101 (user 2026-12-05 «выбранные контакты должны отображаться вверху списка (сейчас по алфавиту)»): the ones ticked
+      // before come first, the rest after them in the contacts' order; ticking while the list is open moves nothing
+      ArrayList<Long> ticked = new ArrayList<>(), rest = new ArrayList<>();
+      for (long id : ids) (initial.contains(id) ? ticked : rest).add(id);
+      ids.clear();
+      ids.addAll(ticked);
+      ids.addAll(rest);
       if (ids.isEmpty()) { UI.showToast(R.string.Tgx101StoryNoContacts, Toast.LENGTH_SHORT); return; }
       Context context = getContext();
       FrameLayout dim = new FrameLayout(context);
@@ -3222,13 +3650,12 @@ public final class Tgx101StoryEditor extends Dialog {
         name.setTextColor(0xffe9eef4);
         name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
         row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        android.widget.CheckBox box = new android.widget.CheckBox(context);
-        box.setChecked(chosen.contains(userId));
-        box.setClickable(false);
-        row.addView(box);
+        Tick box = new Tick(context, false);
+        box.setChecked(chosen.contains(userId), false);
+        row.addView(box, new LinearLayout.LayoutParams(Screen.dp(22f), Screen.dp(22f)));
         row.setOnClickListener(v -> {
           if (chosen.contains(userId)) chosen.remove(userId); else chosen.add(userId);
-          box.setChecked(chosen.contains(userId));
+          box.setChecked(chosen.contains(userId), true);
         });
         list.addView(row);
         rows.add(row);

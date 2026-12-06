@@ -75,6 +75,7 @@ public class StickerSmallView extends View implements FactorAnimator.Target, Sti
     super(context);
     this.imageReceiver = new ImageReceiver(this, 0);
     this.gifReceiver = new GifReceiver(this);
+    org.thunderdog.challegram.loader.gif.Tgx101FrameGate.attach(gifReceiver, this); // TGx101: the panel's stickers share one beat
     this.animator = new FactorAnimator(0, this, OVERSHOOT_INTERPOLATOR, 230l);
     this.padding = padding;
   }

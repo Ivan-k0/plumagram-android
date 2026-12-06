@@ -1900,6 +1900,7 @@
   <item name="btn_tgx101Summary" type="id"/>
   <item name="btn_tgx101AiAll" type="id"/>
   <item name="controller_tgx101Account" type="id"/>
+  <item name="controller_tgx101Appearance" type="id"/>
   <item name="controller_tgx101MyProfile" type="id"/>
   <item name="btn_tgx101EditName" type="id"/>
   <item name="btn_tgx101AiCompose" type="id"/>

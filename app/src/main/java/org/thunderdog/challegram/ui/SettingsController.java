@@ -1690,29 +1690,18 @@ public class SettingsController extends ViewController<Void> implements
     return id >= 0 && id < TGX101_COLOR_NAMES.length ? TGX101_COLOR_EMOJI[id] + " " + Lang.getString(TGX101_COLOR_NAMES[id]) : Lang.getString(R.string.Tgx101NameColorOther);
   }
 
-  static void tgx101PickNameColor (ViewController<?> c, Runnable after) {
-    Tdlib tdlib = c.tdlib();
-    TdApi.User me = tdlib.myUser();
-    int current = me != null ? me.accentColorId : -1;
-    int[] ids = new int[TGX101_COLOR_NAMES.length];
-    String[] names = new String[ids.length];
-    for (int i = 0; i < ids.length; i++) {
-      ids[i] = i + 1;
-      names[i] = TGX101_COLOR_EMOJI[i] + "  " + Lang.getString(TGX101_COLOR_NAMES[i]) + (i == current ? "  ✓" : "");
-    }
-    c.showOptions(Lang.getString(R.string.Tgx101NameColorHint), ids, names, null, null, (itemView, optionId) -> {
-      int colorId = optionId - 1;
-      long emoji = me != null ? me.backgroundCustomEmojiId : 0;
-      tdlib.send(new TdApi.SetAccentColor(colorId, emoji), (ok, error) -> c.runOnUiThreadOptional(() -> {
-        if (error != null) {
-          UI.showError(error);
-        } else {
-          after.run();
-        }
-      }));
-      return true;
-    });
+  static String tgx101NameColorName (@Nullable TdApi.User me) {
+    int id = me != null ? me.accentColorId : -1;
+    return id >= 0 && id < TGX101_COLOR_NAMES.length ? Lang.getString(TGX101_COLOR_NAMES[id]) : Lang.getString(R.string.Tgx101NameColorOther);
   }
+
+  /** TGx101 (approved mockup «Цвет и узор», user 2026-12-05): the name's and the profile's colour and pattern */
+  static void tgx101PickNameColor (ViewController<?> c, Runnable after) {
+    Tgx101AppearanceController screen = new Tgx101AppearanceController(c.context(), c.tdlib());
+    screen.setArguments(after);
+    c.navigateTo(screen);
+  }
+
 
   @Override
   public void onClick (View v) {

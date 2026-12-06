@@ -63,6 +63,9 @@ public class Tgx101StoryViewer extends Dialog {
   private final TextView nameView, timeView, captionView, incognitoView;
   private final EditText replyView;
   private final TextView heartView;
+  // TGx101 (user 2026-12-05 screenshot of an own story «не показывает просмотры»): on one's own story the views (and the
+  // reactions among them) stand where the reply field is; a tap lists who viewed it
+  private final TextView viewsView;
 
   private @Nullable TdApi.Story story;
   private final android.widget.ProgressBar spinner;
@@ -317,6 +320,29 @@ public class Tgx101StoryViewer extends Dialog {
       return false;
     });
     bottom.addView(replyView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    viewsView = text(context, 15f, Color.WHITE);
+    viewsView.setGravity(Gravity.CENTER_VERTICAL);
+    viewsView.setPadding(Screen.dp(14f), Screen.dp(10f), Screen.dp(16f), Screen.dp(10f));
+    viewsView.setCompoundDrawablePadding(Screen.dp(8f));
+    android.graphics.drawable.Drawable eye = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.baseline_visibility_24);
+    if (eye != null) {
+      eye = eye.mutate();
+      eye.setBounds(0, 0, Screen.dp(20f), Screen.dp(20f));
+      eye.setColorFilter(new android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN));
+      viewsView.setCompoundDrawables(eye, null, null, null);
+    }
+    GradientDrawable viewsBg = new GradientDrawable();
+    viewsBg.setCornerRadius(Screen.dp(22f));
+    viewsBg.setColor(0x55000000);
+    viewsView.setBackground(viewsBg);
+    viewsView.setVisibility(View.GONE);
+    viewsView.setOnClickListener(v -> showViewers());
+    LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    bottom.addView(viewsView, vp);
+    View viewsSpace = new View(context);
+    viewsSpace.setVisibility(View.GONE);
+    this.viewsSpace = viewsSpace;
+    bottom.addView(viewsSpace, new LinearLayout.LayoutParams(0, 1, 1f));
     // TGx101 (user 2026-10-12): a button of a fixed size — the reply field no longer moves when the reaction changes;
     // the empty one is a proper outlined heart, not a thin «♡» glyph
     heartButton = new FrameLayout(context);
@@ -530,7 +556,12 @@ public class Tgx101StoryViewer extends Dialog {
     tdlib.send(new TdApi.OpenStory(story.posterChatId, story.id), (ok, error) -> { });
     timeView.setText(Lang.getRelativeTimestamp(story.date, java.util.concurrent.TimeUnit.SECONDS));
     tgx101SetCaption(story.caption != null ? story.caption.text : "");
-    replyView.setVisibility(story.canBeReplied ? View.VISIBLE : View.INVISIBLE);
+    boolean own = isOwn(story);
+    replyView.setVisibility(own ? View.GONE : story.canBeReplied ? View.VISIBLE : View.INVISIBLE);
+    heartButton.setVisibility(own ? View.GONE : View.VISIBLE);
+    viewsView.setVisibility(own ? View.VISIBLE : View.GONE);
+    viewsSpace.setVisibility(own ? View.VISIBLE : View.GONE);
+    if (own) showViewCount(story);
     showChosenReaction(story.chosenReactionType);
     areasView.setStory(story);
     updateIncognito();
@@ -1045,11 +1076,127 @@ public class Tgx101StoryViewer extends Dialog {
     setPaused(false);
   }
 
+  @Override
+  public void onBackPressed () {
+    if (hideViewers()) return;
+    super.onBackPressed();
+  }
+
+  // One's own story: who viewed it
+
+  private View viewsSpace;
+  private @Nullable View viewersSheet;
+
+  private boolean isOwn (TdApi.Story story) {
+    return story.canGetInteractions || tdlib.isSelfChat(story.posterChatId);
+  }
+
+  private void showViewCount (TdApi.Story story) {
+    TdApi.StoryInteractionInfo info = story.interactionInfo;
+    int views = info != null ? info.viewCount : 0, reactions = info != null ? info.reactionCount : 0;
+    String text = views == 0 ? Lang.getString(R.string.Tgx101StoryNoViews) : Lang.plural(R.string.xViews, views);
+    if (reactions > 0) text += "   ❤️ " + reactions;
+    viewsView.setText(text);
+    Tgx101Diag.mark("story: own, views " + views + ", reactions " + reactions + ", list " + story.canGetInteractions);
+  }
+
+  private void showViewers () {
+    TdApi.Story story = this.story;
+    if (story == null || viewersSheet != null) return;
+    if (!story.canGetInteractions) {
+      UI.showToast(R.string.Tgx101StoryViewersHidden, android.widget.Toast.LENGTH_SHORT);
+      return;
+    }
+    setPaused(true);
+    tdlib.send(new TdApi.GetStoryInteractions(story.id, "", false, false, true, "", 100), (result, error) -> UI.post(() -> {
+      if (this.story != story || !isShowing()) return;
+      if (error != null || result == null) {
+        Tgx101Diag.mark("story: viewers unavailable — " + (error != null ? error.message : "null"));
+        UI.showToast(R.string.Tgx101StoryViewersHidden, android.widget.Toast.LENGTH_SHORT);
+        setPaused(false);
+        return;
+      }
+      Context context = getContext();
+      FrameLayout dim = new FrameLayout(context);
+      dim.setBackgroundColor(0x66000000);
+      dim.setOnClickListener(v -> hideViewers());
+      LinearLayout card = new LinearLayout(context);
+      card.setOrientation(LinearLayout.VERTICAL);
+      card.setClickable(true);
+      GradientDrawable bg = new GradientDrawable();
+      bg.setColor(0xf21d2733);
+      float r = Screen.dp(18f);
+      bg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+      card.setBackground(bg);
+      card.setPadding(0, Screen.dp(14f), 0, Screen.dp(10f));
+      TextView title = text(context, 16f, Color.WHITE);
+      title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+      title.setText(result.totalCount == 0 ? Lang.getString(R.string.Tgx101StoryNoViews) : Lang.plural(R.string.xViews, result.totalCount));
+      title.setPadding(Screen.dp(18f), 0, Screen.dp(18f), Screen.dp(8f));
+      card.addView(title);
+      android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+      LinearLayout list = new LinearLayout(context);
+      list.setOrientation(LinearLayout.VERTICAL);
+      for (TdApi.StoryInteraction interaction : result.interactions) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Screen.dp(16f), Screen.dp(7f), Screen.dp(16f), Screen.dp(7f));
+        AvatarView a = new AvatarView(context);
+        a.setMessageSender(tdlib, interaction.actorId);
+        row.addView(a, new LinearLayout.LayoutParams(Screen.dp(38f), Screen.dp(38f)));
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(Screen.dp(12f), 0, Screen.dp(8f), 0);
+        TextView name = text(context, 15f, 0xffe9eef4);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setText(tdlib.senderName(interaction.actorId));
+        texts.addView(name);
+        TextView when = text(context, 12.5f, 0xff8a9bb0);
+        when.setText(Lang.getRelativeTimestamp(interaction.interactionDate, java.util.concurrent.TimeUnit.SECONDS));
+        texts.addView(when);
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (interaction.type instanceof TdApi.StoryInteractionTypeView && ((TdApi.StoryInteractionTypeView) interaction.type).chosenReactionType != null) {
+          TextView reaction = text(context, 20f, Color.WHITE);
+          reaction.setText(reactionText(((TdApi.StoryInteractionTypeView) interaction.type).chosenReactionType));
+          row.addView(reaction);
+        }
+        list.addView(row);
+      }
+      if (result.interactions.length == 0) {
+        TextView empty = text(context, 14f, 0xff8a9bb0);
+        empty.setText(Lang.getString(R.string.Tgx101StoryNoViews));
+        empty.setPadding(Screen.dp(18f), Screen.dp(12f), Screen.dp(18f), Screen.dp(20f));
+        list.addView(empty);
+      }
+      scroll.addView(list);
+      int rowsHeight = Screen.dp(52f) * Math.max(1, result.interactions.length);
+      card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(rowsHeight, Math.round(root.getHeight() * .5f))));
+      dim.addView(card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+      root.addView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      viewersSheet = dim;
+      Tgx101Diag.mark("story: viewers shown, " + result.interactions.length + " of " + result.totalCount);
+      card.setTranslationY(Screen.dp(240f));
+      dim.setAlpha(0f);
+      dim.animate().alpha(1f).setDuration(160).start();
+      card.animate().translationY(0f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+    }));
+  }
+
+  private boolean hideViewers () {
+    View sheet = viewersSheet;
+    if (sheet == null) return false;
+    viewersSheet = null;
+    sheet.animate().alpha(0f).setDuration(160).withEndAction(() -> root.removeView(sheet)).start();
+    setPaused(false);
+    return true;
+  }
+
   // Premium incognito: Telegram hides your views for the last 5 and the next 25 minutes
 
   private void updateIncognito () {
     boolean premium = tdlib.hasPremium();
-    incognitoView.setVisibility(premium ? View.VISIBLE : View.GONE);
+    incognitoView.setVisibility(premium && (story == null || !isOwn(story)) ? View.VISIBLE : View.GONE); // nothing to hide on one's own
     // highlighted top right while incognito is on (user 2026-10-05)
     boolean on = premium && tdlib.tgx101StoryStealthActive();
     android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();

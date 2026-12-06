@@ -135,6 +135,8 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
     this.receiver = new AvatarReceiver(this);
     this.receiver.setDisplayFullSizeOnlyInFullScreen(true);
     this.emojiStatusHelper = new EmojiStatusHelper(tdlib, this, null);
+    this.tgx101Tdlib = tdlib;
+    this.tgx101PatternReceiver = new org.thunderdog.challegram.loader.ComplexReceiver(this);
     setCustomControllerProvider(this);
     TGLegacyManager.instance().addEmojiListener(this);
     setOnEmojiStatusClickListener(null);
@@ -169,12 +171,14 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
   protected void onAttachedToWindow () {
     super.onAttachedToWindow();
     emojiStatusHelper.attach();
+    tgx101PatternReceiver.attach();
   }
 
   @Override
   protected void onDetachedFromWindow () {
     super.onDetachedFromWindow();
     emojiStatusHelper.detach();
+    tgx101PatternReceiver.detach();
   }
 
   protected final boolean hasSubtitle () {
@@ -339,6 +343,7 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
   @Override
   public void performDestroy () {
     pause();
+    tgx101PatternReceiver.performDestroy();
     TGLegacyManager.instance().removeEmojiListener(this);
   }
 
@@ -574,6 +579,69 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
       return 1f;
     }
     return (float) currentHeight / (float) startY;
+  }
+
+  // TGx101 (user 2026-12-05 «фон для профиля как в офф.», approved mockup): the profile's background emoji in rings
+  // around the photo — brighter near it, fading outwards; it follows the photo as the header folds and fades with it
+  private final Tdlib tgx101Tdlib;
+  private final org.thunderdog.challegram.loader.ComplexReceiver tgx101PatternReceiver;
+  private Text tgx101Pattern;
+  private long tgx101PatternEmojiId;
+  // ring radius in photo radii, count, size dp, alpha, angle offset
+  private static final float[][] TGX101_RINGS = {
+    {1.5f, 6, 17f, .42f, 0f}, {2.25f, 8, 15f, .26f, 22.5f}, {3.05f, 10, 13f, .14f, 9f}
+  };
+
+  public void setTgx101Pattern (long emojiId) {
+    if (tgx101PatternEmojiId == emojiId) return;
+    tgx101PatternEmojiId = emojiId;
+    if (emojiId == 0) {
+      tgx101Pattern = null;
+      tgx101PatternReceiver.clear();
+      invalidate();
+      return;
+    }
+    String emoji = "\u2B50";
+    TdApi.FormattedText text = new TdApi.FormattedText(emoji, new TdApi.TextEntity[] {
+      new TdApi.TextEntity(0, emoji.length(), new TdApi.TextEntityTypeCustomEmoji(emojiId))
+    });
+    TextColorSet colors = () -> Color.WHITE;
+    tgx101Pattern = new Text.Builder(text.text, Screen.dp(100f), org.thunderdog.challegram.tool.Paints.robotoStyleProvider(16f), colors)
+      .singleLine()
+      .entities(TextEntity.valueOf(tgx101Tdlib, text, null), (t, specificMedia) -> {
+        if (t == tgx101Pattern && !t.invalidateMediaContent(tgx101PatternReceiver, specificMedia)) {
+          t.requestMedia(tgx101PatternReceiver);
+        }
+        invalidate();
+      })
+      .build();
+    tgx101Pattern.requestMedia(tgx101PatternReceiver);
+    invalidate();
+  }
+
+  private void tgx101DrawPattern (Canvas c, float scaleFactor, float expandFactor) {
+    Text pattern = tgx101Pattern;
+    if (pattern == null || pattern.getWidth() <= 0 || expandFactor >= 1f) return;
+    float fade = (1f - expandFactor) * (.35f + .65f * scaleFactor);
+    if (fade <= 0f) return;
+    float cx = receiver.centerX(), cy = receiver.centerY();
+    float r = (receiver.getRight() - receiver.getLeft()) / 2f;
+    float own = Math.max(1, pattern.getHeight());
+    for (float[] ring : TGX101_RINGS) {
+      int count = (int) ring[1];
+      float size = Screen.dp(ring[2]) * (.7f + .3f * scaleFactor);
+      float scale = size / own;
+      for (int i = 0; i < count; i++) {
+        double a = Math.toRadians(ring[4] + 360f * i / count);
+        float x = cx + (float) Math.cos(a) * r * ring[0];
+        float y = cy + (float) Math.sin(a) * r * ring[0];
+        int one = Views.save(c);
+        c.translate(x - pattern.getWidth() * scale / 2f, y - own * scale / 2f);
+        c.scale(scale, scale);
+        pattern.draw(c, 0, pattern.getWidth(), 0, 0, null, ring[3] * fade, tgx101PatternReceiver);
+        Views.restore(c, one);
+      }
+    }
   }
 
   private void layoutReceiver () {
@@ -1042,6 +1110,7 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
       final float textScaleFactor = MathUtils.fromTo(1f + scaleFactor * .1f, avatarTextScale, avatarExpandFactor);
 
       layoutReceiver();
+      tgx101DrawPattern(c, scaleFactor, avatarExpandFactor);
       // TGx101 «Не подглядывай!» inside the chat (user 2026-11-12): the chat's photo and name in its header blurred too
       final int peekAvatar = tgx101PeekChatId != 0 ? org.thunderdog.challegram.data.Tgx101Peek.strengthInside(tgx101PeekChatId, org.thunderdog.challegram.data.Tgx101Peek.PART_AVATAR) : 0;
       final int peekTitle = tgx101PeekChatId != 0 ? org.thunderdog.challegram.data.Tgx101Peek.strengthInside(tgx101PeekChatId, org.thunderdog.challegram.data.Tgx101Peek.PART_TITLE) : 0;

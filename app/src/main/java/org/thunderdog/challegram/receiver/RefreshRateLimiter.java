@@ -109,14 +109,11 @@ public class RefreshRateLimiter implements ComplexReceiverUpdateListener, Receiv
     }
     long now = SystemClock.uptimeMillis();
     long minDelay = minRefreshDelay();
-    long timeElapsedSinceLastInvalidate = now - lastInvalidateTime;
-    if (lastInvalidateTime == 0 || timeElapsedSinceLastInvalidate >= minDelay) {
-      // It's been a while since last invalidate, it's OK to perform it immediately
-      onPerformInvalidate();
-    } else {
-      isScheduled = true;
-      handler.sendEmptyMessageDelayed(WHAT, minDelay - timeElapsedSinceLastInvalidate);
-    }
+    // TGx101 (measure 2026-12-05: with the sticker panel open the chat's animated messages still redrew ~60 times a second
+    // — each message's own 30-a-second limiter on its own phase, between the panel's frames): the redraw waits for the
+    // next beat on the clock, the same beat the panel's stickers use, so all of them land in one frame
+    isScheduled = true;
+    handler.sendEmptyMessageAtTime(WHAT, org.thunderdog.challegram.loader.gif.Tgx101FrameGate.nextBeat(now, minDelay));
   }
 
   @Override

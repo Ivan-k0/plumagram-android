@@ -50,6 +50,7 @@ public class StickerSectionView extends View implements Destroyable, FactorAnima
     super(context);
     receiver = new ImageReceiver(this, 0);
     gifReceiver = new GifReceiver(this);
+    org.thunderdog.challegram.loader.gif.Tgx101FrameGate.attach(gifReceiver, this); // TGx101: the panel's stickers share one beat
   }
 
   public void attach () {

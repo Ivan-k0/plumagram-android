@@ -124,6 +124,8 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       return c;
     }).icon(R.drawable.baseline_extension_24));
     list.add(new Screen_(settings + " → " + Lang.getString(R.string.ChatFolders), SettingsFoldersController::new).icon(R.drawable.baseline_folder_24));
+    // (user 2026-12-05 «по поиску цвет и узор не показывает ничего»): the account's screen — name, bio, «Colour and pattern»
+    list.add(new Screen_(settings + " → " + Lang.getString(R.string.Tgx101Account), Tgx101AccountController::new).icon(R.drawable.baseline_person_24));
     // MagiX's own first screen: its sections and «Settings backup» (user 2026-10-16 «в поиске это не ищется»)
     list.add(new Screen_(Lang.getString(R.string.Settings) + " → " + magix, (ctx, tdlib) -> {
       SettingsDataController c = new SettingsDataController(ctx, tdlib);

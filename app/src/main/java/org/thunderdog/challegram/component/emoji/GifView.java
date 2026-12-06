@@ -35,6 +35,7 @@ public class GifView extends BaseView {
     super(context, null);
     receiver = new GifReceiver(this);
     preview = new ImageReceiver(this, 0);
+    org.thunderdog.challegram.loader.gif.Tgx101FrameGate.attach(receiver, this); // TGx101: the panel's GIFs on the shared beat, still when out of sight
   }
 
   private ClickHelper helper;

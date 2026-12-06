@@ -1,0 +1,104 @@
+diff --git a/tgcalls/v2/ContentNegotiation.cpp b/tgcalls/v2/ContentNegotiation.cpp
+index bb2259a..ee6183a 100644
+--- a/tgcalls/v2/ContentNegotiation.cpp
++++ b/tgcalls/v2/ContentNegotiation.cpp
+@@ -4,6 +4,7 @@
+ #include "media/base/media_engine.h"
+ 
+ #include <sstream>
++#include "rtc_base/time_utils.h"
+ 
+ namespace tgcalls {
+ 
+@@ -286,6 +287,9 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
+     if (_pendingOutgoingOffer) {
+         return nullptr;
+     }
++    if (isHoldingOfferForRemote()) {
++        return nullptr; // asked again when the callee's offer comes, or by the caller's timer
++    }
+ 
+     _needNegotiation = false;
+ 
+@@ -377,8 +381,12 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
+     if (_pendingOutgoingOffer) {
+         if (remoteNegotiationContent->exchangeId == _pendingOutgoingOffer->exchangeId) {
+             setAnswer(std::move(remoteNegotiationContent));
++            if (_firstAnswerAt == 0) {
++                _firstAnswerAt = rtc::TimeMillis();
++            }
+             return nullptr;
+         } else {
++            _remoteOfferSeen = true;
+             // race condition detected — call initiator wins
+             if (!_isOutgoing) {
+                 _pendingOutgoingOffer.reset();
+@@ -388,10 +396,21 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
+             }
+         }
+     } else {
++        _remoteOfferSeen = true;
+         return getAnswer(std::move(remoteNegotiationContent));
+     }
+ }
+ 
++// TGx101 (user 2026-12-05 «когда звоню человеку сразу по видео… не слышим друг друга», the log of 22:53): the caller's
++// first offer goes with the audio only, the camera comes a moment later and asks for a second offer — which left the
++// moment the first one was answered, just as the callee sent its own first offer. Both offers crossed, the caller's
++// won, the callee dropped its own and never offered it again: the caller had no incoming audio or video for the whole
++// call, while the callee heard and saw it. So the caller's second offer waits until the callee's first one is answered
++// (it always comes right after the callee answers), at most kRemoteOfferWaitMs.
++bool ContentNegotiationContext::isHoldingOfferForRemote() const {
++    return _isOutgoing && _firstAnswerAt != 0 && !_remoteOfferSeen && rtc::TimeMillis() - _firstAnswerAt < kRemoteOfferWaitMs;
++}
++
+ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiationContext::getAnswer(std::unique_ptr<ContentNegotiationContext::NegotiationContents> &&offer) {
+     auto currentSessionDescription = currentSessionDescriptionFromCoordinatedState();
+ 
+diff --git a/tgcalls/v2/ContentNegotiation.h b/tgcalls/v2/ContentNegotiation.h
+index e1ddb42..8342851 100644
+--- a/tgcalls/v2/ContentNegotiation.h
++++ b/tgcalls/v2/ContentNegotiation.h
+@@ -63,6 +63,10 @@ public:
+     
+     std::unique_ptr<CoordinatedState> coordinatedState() const;
+     absl::optional<uint32_t> outgoingChannelSsrc(std::string const &id) const;
++
++    // TGx101: the caller's next offer waits for the callee's first one, see getPendingOffer
++    bool isHoldingOfferForRemote() const;
++    static constexpr int64_t kRemoteOfferWaitMs = 2000;
+     
+ private:
+     std::string takeNextOutgoingChannelId();
+@@ -85,6 +89,8 @@ private:
+     
+     std::vector<PendingOutgoingChannel> _outgoingChannelDescriptions;
+     bool _needNegotiation = false;
++    bool _remoteOfferSeen = false;
++    int64_t _firstAnswerAt = 0;
+     
+     std::vector<OutgoingChannel> _outgoingChannels;
+     std::vector<signaling::MediaContent> _incomingChannels;
+diff --git a/tgcalls/v2/InstanceV2Impl.cpp b/tgcalls/v2/InstanceV2Impl.cpp
+index 1bcd7c4..e9e7a95 100644
+--- a/tgcalls/v2/InstanceV2Impl.cpp
++++ b/tgcalls/v2/InstanceV2Impl.cpp
+@@ -1618,6 +1618,18 @@ public:
+     }
+ 
+     void sendOfferIfNeeded() {
++        if (_contentNegotiationContext->isHoldingOfferForRemote()) {
++            // TGx101: waits for the callee's first offer (ContentNegotiation.cpp); asked again in case it never comes
++            const auto weak = std::weak_ptr<InstanceV2ImplInternal>(shared_from_this());
++            _threads->getMediaThread()->PostDelayedTask([weak]() {
++                auto strong = weak.lock();
++                if (!strong) {
++                    return;
++                }
++                strong->sendOfferIfNeeded();
++            }, webrtc::TimeDelta::Millis(ContentNegotiationContext::kRemoteOfferWaitMs + 50));
++            return;
++        }
+         if (const auto offer = _contentNegotiationContext->getPendingOffer()) {
+             signaling::NegotiateChannelsMessage data;
+ 
