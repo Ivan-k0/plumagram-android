@@ -63,6 +63,14 @@ final class Tgx101FileExport {
   /** asks: to Downloads or send */
   static void offer (ViewController<?> c, List<File> files, String mimeType) {
     if (c == null || c.isDestroyed() || files.isEmpty()) return;
+    // asked from another choice (Back → «Сохранить копию»): that popup is still closing and would take this one with it,
+    // so this one opens a moment later
+    UI.post(() -> {
+      if (!c.isDestroyed()) showOffer(c, files, mimeType);
+    }, 250);
+  }
+
+  private static void showOffer (ViewController<?> c, List<File> files, String mimeType) {
     c.showOptions(null, new int[] {R.id.btn_saveFile, R.id.btn_share}, new String[] {Lang.getString(R.string.SaveToDownloads), Lang.getString(R.string.Share)}, (v, id) -> {
       if (id == R.id.btn_saveFile) {
         for (File f : files) TD.saveToDownloads(f, mimeType);

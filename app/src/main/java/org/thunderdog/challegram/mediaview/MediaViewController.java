@@ -7949,7 +7949,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     popupView.setActivityListener(new BaseActivity.ActivityListener() {
       @Override
       public void onActivityPause () {
-        if (org.thunderdog.challegram.ui.Tgx101SystemPip.isOn(context)) {
+        if (org.thunderdog.challegram.ui.Tgx101SystemPip.isOn(context())) {
           // TGx101 (user 2026-12-06): the app goes into the system's small window — the video plays on there
           org.thunderdog.challegram.Tgx101Diag.mark("pip: app paused for the system window — the video keeps playing");
         } else {

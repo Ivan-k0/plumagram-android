@@ -63,6 +63,8 @@ public final class Tgx101SystemPip {
 
   private Tgx101SystemPip () { }
 
+  private static boolean autoArmed;
+
   public static void setHost (BaseActivity activity, Host h) {
     Host cur = host != null ? host.get() : null;
     if (cur != h) host = new WeakReference<>(h);
@@ -82,7 +84,10 @@ public final class Tgx101SystemPip {
 
   /** the viewer keeps the video playing through this pause: the app goes (or went) into the small window */
   public static boolean isOn (@Nullable BaseActivity activity) {
-    if (entering || active) return true;
+    // (Xiaomi check 2026-12-06 22:24: on Android 12 the window opened by itself with no leave hint before the pause, and the
+    // viewer paused the video on the way — it opened over a stopped frame): an armed auto-enter counts as entering; if the
+    // window doesn't come after all, onStop pauses the video as usual
+    if (entering || active || autoArmed) return true;
     return Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity != null && activity.isInPictureInPictureMode();
   }
 
@@ -111,6 +116,7 @@ public final class Tgx101SystemPip {
     if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !supported(activity)) return;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || active) {
       boolean auto = !active && wanted(activity) && SystemClock.uptimeMillis() - ownLaunchAt > 1500;
+      autoArmed = auto && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
       PictureInPictureParams params = buildParams(activity, auto);
       if (params != null) {
         try {
@@ -125,6 +131,9 @@ public final class Tgx101SystemPip {
   /** a share sheet, a link, the camera from our own screens is not «leaving»: no window for it */
   public static void onOwnLaunch (BaseActivity activity) {
     ownLaunchAt = SystemClock.uptimeMillis();
+    autoArmed = false;
+    // the window is allowed again once the own launch is over (it was only re-checked when the video started or stopped)
+    activity.getWindow().getDecorView().postDelayed(() -> update(activity), 1600);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supported(activity) && !active) {
       PictureInPictureParams params = buildParams(activity, false);
       if (params != null) {
@@ -136,8 +145,15 @@ public final class Tgx101SystemPip {
   }
 
   public static void onUserLeaveHint (BaseActivity activity) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || active || SystemClock.uptimeMillis() - ownLaunchAt < 1500) return;
-    if (!wanted(activity)) return;
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || active || SystemClock.uptimeMillis() - ownLaunchAt < 1500) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Tgx101Diag.mark("pip: leaving — no window (active " + active + ", own launch " + (SystemClock.uptimeMillis() - ownLaunchAt) + " ms ago)");
+      return;
+    }
+    if (!wanted(activity)) {
+      Host h = host();
+      Tgx101Diag.mark("pip: leaving — no window (video " + (h != null) + ", supported " + supported(activity) + ", setting " + Settings.instance().tgx101VideoPip() + ", call " + Tgx101CallBubble.hasCall() + ", playing " + (h != null && h.tgx101SysPipWanted()) + ")");
+      return;
+    }
     entering = true;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       Tgx101Diag.mark("pip: leaving the app — the system window opens by itself");
@@ -189,7 +205,7 @@ public final class Tgx101SystemPip {
     boolean inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInPictureInPictureMode();
     if (inPip || leftNotResumed) {
       closed(activity);
-    } else if (entering) {
+    } else if (entering || autoArmed) { // (the screen locked or Recents: no window came — the video stops as before)
       entering = false;
       Tgx101Diag.mark("pip: the system window didn't open — the video pauses as usual");
       Host h = host();
