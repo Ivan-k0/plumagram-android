@@ -76,6 +76,10 @@ public class CircleCounterBadgeView extends FrameLayout implements FactorAnimato
     circleButton.init(icon, size, padding, backgroundColorId, iconColorId);
   }
 
+  public CircleButton getCircleButton () {
+    return circleButton;
+  }
+
   public void setInProgress (boolean inProgress) {
     circleButton.setInProgress(inProgress);
   }

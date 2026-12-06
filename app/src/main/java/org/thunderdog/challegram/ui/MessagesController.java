@@ -2501,6 +2501,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     contentView.addView(scrollToBottomButtonWrap);
     contentView.addView(goToNextFoundMessageButtonBadge);
     contentView.addView(goToPrevFoundMessageButtonBadge);
+    // TGx101 (user video 2026-12-06 14:15): a scroll that starts on a round button goes on in the list
+    org.thunderdog.challegram.widget.Tgx101DragThrough.install(goToNextFoundMessageButtonBadge.getCircleButton(), messagesView);
+    org.thunderdog.challegram.widget.Tgx101DragThrough.install(goToPrevFoundMessageButtonBadge.getCircleButton(), messagesView);
+    org.thunderdog.challegram.widget.Tgx101DragThrough.install(scrollToBottomButton, messagesView);
+    org.thunderdog.challegram.widget.Tgx101DragThrough.install(mentionButton, messagesView);
+    org.thunderdog.challegram.widget.Tgx101DragThrough.install(reactionsButton, messagesView);
 
     if (previewMode == PREVIEW_MODE_NONE) {
       contentView.addView(emojiButton);
