@@ -3907,6 +3907,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
   public void moveToNextResult (boolean next) {
     searchManager.moveToNext(next);
+    org.thunderdog.challegram.v.MessagesRecyclerView list = controller.getMessagesView();
+    // (user 2026-12-06 08:42 «перехожу по найденным словам по стрелочке — вверху после каждого нажатия ненадолго пузырь
+    // даты»): as for the pinned messages — once the chat has got there
+    if (list != null) list.postDelayed(() -> { if (controller.getMessagesView() == list) list.tgx101FlashDate(); }, 350);
   }
 
   // Delegate

@@ -15984,6 +15984,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public void tgx101OnMediaFocused (int index, MediaItem item) {
     if (!needTabs() || pagerScrollPosition == MediaTabsAdapter.POSITION_MESSAGES) {
       int i = manager.getAdapter().findMessageByMediaItem(item);
+      tgx101ViewerFarEnd = i == -1 && item != null && item.getSourceChatId() == getChatId() ? item : null;
       if (i != -1) {
         manager.tgx101KeepMessageInView(i);
         TGMessage msg = manager.getAdapter().getMessage(i);
@@ -16009,6 +16010,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         UI.cancel(tgx101ViewerClosed);
         if (!isVisible && tgx101ViewerStartMessageId == 0) {
           tgx101ViewerStartMessageId = msg.getSmallestId();
+          tgx101ViewerFarEnd = null;
         } else if (isVisible) {
           UI.post(tgx101ViewerClosed, 600);
         }
@@ -16022,6 +16024,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
         tgx101MediaHiddenIn.setMediaVisible(item, true);
         tgx101MediaHiddenIn = null;
       }
+      if (isVisible && tgx101ViewerFarEnd != null) { // the viewer closes, paged to a photo the chat hasn't loaded
+        MediaItem end = tgx101ViewerFarEnd;
+        tgx101ViewerFarEnd = null;
+        tgx101JumpToViewerEnd(end);
+      }
     } else if (isVisible && tgx101MediaHiddenIn != null) {
       tgx101MediaHiddenIn.setMediaVisible(item, true);
       tgx101MediaHiddenIn = null;
@@ -16029,6 +16036,23 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private @Nullable TGMessage tgx101MediaHiddenIn;
+  private @Nullable MediaItem tgx101ViewerFarEnd; // the viewer stands on a photo whose message isn't loaded
+
+  /**
+   * TGx101 (user 2026-12-05 23:31 «пролистываю медиа влево или вправо, выхожу — должно возвращать к этому сообщению…
+   * стрелочка первым делом — туда, откуда я начал»): the viewer was closed on a photo whose message isn't in the part of
+   * the chat that is loaded (in groups the media lie far apart, in channels close) — the chat behind couldn't follow and
+   * stayed where it began. It goes to that message now, and the arrow's first press brings back the one it began on
+   */
+  private void tgx101JumpToViewerEnd (MediaItem item) {
+    long start = tgx101ViewerStartMessageId;
+    long end = item != null ? item.getSourceMessageId() : 0;
+    if (item == null || item.getSourceChatId() != getChatId() || end == 0 || start == 0 || end == start || isDestroyed()) return;
+    UI.cancel(tgx101ViewerClosed);
+    tgx101ViewerStartMessageId = 0;
+    org.thunderdog.challegram.Tgx101Diag.mark("viewer: closed on message " + (end >> 20) + ", not loaded — the chat goes there, the arrow returns to " + (start >> 20) + " first");
+    highlightMessage(new MessageId(getChatId(), end), new long[] {start});
+  }
 
   // Updates (new)
 

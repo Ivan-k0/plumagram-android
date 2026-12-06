@@ -56,6 +56,11 @@ public final class Tgx101VoiceCutSheet {
   private static final int RED = 0xffe5533f, YELLOW = 0xfff2c14e;
 
   public static void show (ViewController<?> c, Tgx101VoiceEdit edit, Runnable onClose) {
+    // user 2026-12-06 08:44 photo «при нажатии на редактирование клавиатура не уехала»: the chat's keyboard stayed over
+    // the editor
+    c.hideSoftwareKeyboard();
+    android.view.View focus = c.context().getCurrentFocus();
+    if (focus != null) org.thunderdog.challegram.tool.Keyboard.hide(focus);
     final Object snapshot = edit.editorState();
     final boolean[] done = {false};
     final Context context = c.context();
@@ -373,7 +378,9 @@ public final class Tgx101VoiceCutSheet {
       int w = getMeasuredWidth();
       float waveTop = Screen.dp(WAVE_TOP), waveBottom = waveTop + Screen.dp(WAVE_H);
       int accent = Theme.getColor(ColorId.waveformActive);
-      int inactive = Theme.getColor(ColorId.waveformInactive);
+      // user 2026-12-06 08:44 video «не видно волны»: waveformInactive nearly matched the box — only the part already
+      // heard (left of the slider) showed. What is not yet heard is the accent, faded: the whole wave is always seen
+      int inactive = ColorUtils.alphaColor(.4f, accent);
       int text = Theme.textAccentColor();
 
       // the wave's box

@@ -919,14 +919,17 @@ public class RecordAudioVideoController implements
       // TGx101 (user 2026-10-07 19:14, mockup «Запись-голосового» 1): with the floating field the bar is the same capsule —
       // side gaps and bubble corners — instead of a full-width strip over the bottom
       boolean floating = ((MessagesController) c).tgx101FloatingLook();
-      int side = floating ? Screen.dp(10f) : 0;
+      // user 2026-12-06 08:56 «внутри поля есть ещё поле что рисует волну, смотри левую часть»: the bar stood 10 dp in
+      // from the sides while the field's capsule stands 8 dp in — the field's edge showed around the wave on the left.
+      // The bar now takes the field's own place
+      int side = floating ? Math.max(0, Views.getLocationInWindow(view)[0] - Views.getLocationInWindow(rootLayout)[0]) : 0;
       if (tgx101OverlayFloating != floating) {
         tgx101OverlayFloating = floating;
         tgx101UpdateOverlayBackground();
       }
       // user 2026-10-08 10:3x «во время записи время слишком смещено влево поля ввода — смести правее»: inside the capsule
       ViewGroup.LayoutParams dlp = durationView != null ? durationView.getLayoutParams() : null;
-      int durationLeft = floating ? side + Screen.dp(10f) : 0;
+      int durationLeft = floating ? Screen.dp(20f) : 0; // where it stood with the 10 dp bar
       if (dlp instanceof ViewGroup.MarginLayoutParams && ((ViewGroup.MarginLayoutParams) dlp).leftMargin != durationLeft) {
         ((ViewGroup.MarginLayoutParams) dlp).leftMargin = durationLeft;
         durationView.setLayoutParams(dlp);
@@ -936,7 +939,7 @@ public class RecordAudioVideoController implements
       // the red dot under the hint's line. Both now take the bar's height; the button stands over the capsule's mic.
       for (View v : new View[] {voiceVideoButtonView, durationView}) {
         ViewGroup.MarginLayoutParams vlp = v != null && v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams ? (ViewGroup.MarginLayoutParams) v.getLayoutParams() : null;
-        int right = v == voiceVideoButtonView ? side : vlp != null ? vlp.rightMargin : 0;
+        int right = v == voiceVideoButtonView ? (floating ? Screen.dp(10f) : 0) : vlp != null ? vlp.rightMargin : 0;
         if (vlp != null && (vlp.height != want || vlp.rightMargin != right)) {
           vlp.height = want;
           vlp.rightMargin = right;

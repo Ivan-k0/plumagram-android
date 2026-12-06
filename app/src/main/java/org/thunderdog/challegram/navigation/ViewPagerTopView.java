@@ -934,9 +934,12 @@ public class ViewPagerTopView extends FrameLayoutFix implements RtlCheckListener
         this.selectionLeft = selectionLeft;
         this.selectionWidth = selectionWidth;
       }
-      callListener = (fromIndex == -1 && toIndex == -1) || (fromIndex != -1 && toIndex != -1 && Math.abs(toIndex - fromIndex) == 1 && !selectionChangeListener.hasPendingUserInteraction());
+      // TGx101 (user video 2026-12-05 23:17 «шапка с папками дёргается, если не свайпать, а нажимать через несколько
+      // папок»): a tap two or more folders away played its own quick scroll of the row (~0.15 s, a hard stop) while the
+      // pages took longer — the row now follows the pager step by step for a jump too, as for a swipe
+      callListener = (fromIndex == -1 && toIndex == -1) || (fromIndex != -1 && toIndex != -1 && !selectionChangeListener.hasPendingUserInteraction());
     } else {
-      callListener = fromIndex != -1 && toIndex != -1 && (Math.abs(toIndex - fromIndex) > 1 || selectionChangeListener.hasPendingUserInteraction());
+      callListener = fromIndex != -1 && toIndex != -1 && selectionChangeListener.hasPendingUserInteraction();
     }
     float totalFactor = items.size() > 1 ? selectionFactor / (float) (items.size() - 1) : 0;
     if (!callListener && selectionChangeListener != null && org.thunderdog.challegram.BuildConfig.TGX101_DIAG && fromIndex != -1 && toIndex != -1) {
