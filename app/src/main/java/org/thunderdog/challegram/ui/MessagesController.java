@@ -8308,7 +8308,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
         Tgx101FiltersController.addRule(this, org.thunderdog.challegram.data.Tgx101MessageFilters.suggestion(selectedMessage.getMessage()), selectedMessage.getChatId(), tdlib.chatTitle(selectedMessage.getChatId()));
         return true;
       } else if (id == R.id.btn_messageReplyWithDice) {
-        sendDice(itemView, ((TdApi.MessageDice) selectedMessage.getMessage().content).emoji);
+        // TGx101 (user 2026-12-06 15:31 «екстераграм форум… куда ушло?»): from a forum's whole feed the dice went to General —
+        // it goes to the topic of the dice it answers, as from inside that topic
+        TdApi.MessageTopic diceTopic = selectedMessage.getMessage().topicId instanceof TdApi.MessageTopicForum ? selectedMessage.getMessage().topicId : null;
+        sendDice(itemView, ((TdApi.MessageDice) selectedMessage.getMessage().content).emoji, diceTopic);
         return true;
       } else if (id == R.id.btn_copyTranslation || id == R.id.btn_messageCopy) {
         if (!selectedMessage.canBeSaved()) {
@@ -14377,12 +14380,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private boolean sendContent (View view, @RightId int rightId, int defaultRes, int specificRes, int specificUntilRes, Future<ReplyInfo> replyToFuture, TdApi.MessageSendOptions initialSendOptions, Future<TdApi.InputMessageContent> content) {
+    return sendContent(view, rightId, defaultRes, specificRes, specificUntilRes, replyToFuture, initialSendOptions, content, null);
+  }
+
+  /** {@code inTopic}: the forum topic to send to instead of the one on screen (TGx101: the topic of the message acted on) */
+  private boolean sendContent (View view, @RightId int rightId, int defaultRes, int specificRes, int specificUntilRes, Future<ReplyInfo> replyToFuture, TdApi.MessageSendOptions initialSendOptions, Future<TdApi.InputMessageContent> content, @Nullable TdApi.MessageTopic inTopic) {
     if (showSlowModeRestriction(view, initialSendOptions) || showRestriction(view, rightId, defaultRes, specificRes, specificUntilRes))
       return false;
     pickDateOrProceed(initialSendOptions, (modifiedSendOptions, disableMarkdown) -> {
       ReplyInfo replyInfo = replyToFuture != null ? replyToFuture.getValue() : null;
       TdApi.InputMessageReplyTo replyTo = replyInfo != null ? replyInfo.toInputMessageReply() : null;
-      TdApi.MessageTopic topicId = getMessageTopicId(replyInfo);
+      TdApi.MessageTopic topicId = inTopic != null ? inTopic : getMessageTopicId(replyInfo);
       TdApi.MessageSendOptions sendOptions = Td.newSendOptions(
         modifiedSendOptions,
         getInputSuggestedPostInfo(replyInfo),
@@ -14432,6 +14440,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private void sendDice (View view, String emoji) {
+    sendDice(view, emoji, null);
+  }
+
+  private void sendDice (View view, String emoji, @Nullable TdApi.MessageTopic inTopic) {
     int disabledRes, restrictedRes, restrictedUntilRes;
     if (ContentPreview.EMOJI_DART.textRepresentation.equals(emoji)) {
       disabledRes = R.string.ChatDisabledDart;
@@ -14446,7 +14458,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       restrictedRes = R.string.ChatRestrictedStickers;
       restrictedUntilRes = R.string.ChatRestrictedStickersUntil;
     }
-    sendContent(view, RightId.SEND_OTHER_MESSAGES, disabledRes, restrictedRes, restrictedUntilRes, null, Td.newSendOptions(), () -> new TdApi.InputMessageDice(emoji, false));
+    sendContent(view, RightId.SEND_OTHER_MESSAGES, disabledRes, restrictedRes, restrictedUntilRes, (Future<ReplyInfo>) null, Td.newSendOptions(), () -> new TdApi.InputMessageDice(emoji, false), inTopic);
   }
 
   // Event log
