@@ -110,10 +110,15 @@ public class ViewPager extends androidx.viewpager.widget.ViewPager {
           int fast = Math.round(220 + 360 * Math.min(.5f, Math.abs(dx) / (float) width));
           int time = Math.min(duration, fast);
           boolean released = android.os.SystemClock.uptimeMillis() - tgx101ReleaseAt < 60 && tgx101ReleaseSpeed > 0f && dx != 0;
-          float frame = 1000f / tgx101RefreshRate();
-          tgx101SettleLead = released ? Math.min(.3f, .55f * tgx101ReleaseSpeed * frame / Math.abs(dx)) : 0f;
-          tgx101SettlePower = released ? Math.max(1.5f, Math.min(5f, tgx101ReleaseSpeed * time / (Math.abs(dx) * (1f - tgx101SettleLead)))) : 5f;
-          if (released) org.thunderdog.challegram.Tgx101Diag.mark("pager: settle " + dx + " px in " + time + " ms from the finger's " + Math.round(tgx101ReleaseSpeed * 8.33f) + " px/frame, curve power " + Math.round(tgx101SettlePower * 100) / 100f);
+          // (user video 2026-12-06 12:49, the reference and us side by side, «сам свайп медленный»): after release the
+          // reference throws the page — ~1150 px in ~130 ms of visible motion, starting at 160–215 px a frame (4× the
+          // finger) and falling ~13% a frame, a quintic of ~240 ms. Ours eased out from the finger's speed in 400 ms
+          tgx101SettleLead = 0f;
+          tgx101SettlePower = 5f;
+          if (released) {
+            time = Math.min(duration, Math.round(140 + 120 * Math.min(1f, Math.abs(dx) / (float) width)));
+            org.thunderdog.challegram.Tgx101Diag.mark("pager: settle " + dx + " px in " + time + " ms (finger " + Math.round(tgx101ReleaseSpeed * 8.33f) + " px/frame)");
+          }
           super.startScroll(startX, startY, dx, dy, time);
         }
       });
