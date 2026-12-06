@@ -29,6 +29,14 @@ public final class Tgx101DragThrough implements View.OnTouchListener {
   private float downRawX, downRawY;
   private long downTime;
   private boolean passing;
+  /** the press reached the button (its highlight is on) */
+  private boolean pressed;
+  private MotionEvent heldDown;
+  private View heldView;
+  // (user 2026-12-06 21:41, screenshot «эти стрелки при свайпе не должны быть активны, сейчас подсвечиваются»): the button
+  // lit up the moment the finger landed, before it was clear the finger would swipe. Like a list in Android, the press
+  // reaches the button only after the tap timeout (~100 ms) without a move — a swipe never lights it
+  private final Runnable pressLater = () -> deliverDown();
 
   private Tgx101DragThrough (View button, View target) {
     this.target = target;
@@ -42,27 +50,66 @@ public final class Tgx101DragThrough implements View.OnTouchListener {
     }
   }
 
+  private void deliverDown () {
+    if (heldDown == null || heldView == null) return;
+    heldView.removeCallbacks(pressLater);
+    pressed = true;
+    heldView.onTouchEvent(heldDown);
+    heldDown.recycle();
+    heldDown = null;
+  }
+
+  private void dropHeld () {
+    if (heldView != null) heldView.removeCallbacks(pressLater);
+    if (heldDown != null) {
+      heldDown.recycle();
+      heldDown = null;
+    }
+  }
+
   @Override
   public boolean onTouch (View v, MotionEvent e) {
-    if (e.getPointerCount() > 1 && !passing) return false;
+    if (e.getPointerCount() > 1 && !passing) {
+      if (!pressed) deliverDown();
+      return false;
+    }
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN: {
+        // a hidden or disabled button lets the touch through to what is under it, as CircleButton itself does
+        if (!v.isEnabled() || v.getAlpha() == 0f || !v.isShown() || (v.getParent() instanceof View && ((View) v.getParent()).getAlpha() == 0f)) {
+          passing = false;
+          pressed = false;
+          dropHeld();
+          return false;
+        }
         passing = false;
+        pressed = false;
+        dropHeld();
         downRawX = e.getRawX();
         downRawY = e.getRawY();
         downTime = e.getDownTime();
-        return false; // the button takes the press as usual
+        heldView = v;
+        heldDown = MotionEvent.obtain(e);
+        v.postDelayed(pressLater, ViewConfiguration.getTapTimeout());
+        return true; // the button gets the press a moment later, if the finger stays
       }
       case MotionEvent.ACTION_MOVE: {
         if (!passing) {
           float dx = e.getRawX() - downRawX, dy = e.getRawY() - downRawY;
-          if (dx * dx + dy * dy <= slop * slop || !target.isShown()) return false;
+          if (dx * dx + dy * dy <= slop * slop || !target.isShown()) {
+            if (pressed) v.onTouchEvent(e);
+            return true;
+          }
           passing = true;
-          MotionEvent cancel = MotionEvent.obtain(e);
-          cancel.setAction(MotionEvent.ACTION_CANCEL);
-          v.onTouchEvent(cancel); // the press and its ripple end, no click
-          cancel.recycle();
-          v.cancelLongPress();
+          dropHeld();
+          if (pressed) {
+            pressed = false;
+            MotionEvent cancel = MotionEvent.obtain(e);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            v.onTouchEvent(cancel); // the press and its ripple end, no click
+            cancel.recycle();
+            v.cancelLongPress();
+          }
           forward(MotionEvent.ACTION_DOWN, downTime, downRawX, downRawY, e);
         }
         forward(MotionEvent.ACTION_MOVE, e.getEventTime(), e.getRawX(), e.getRawY(), e);
@@ -70,13 +117,25 @@ public final class Tgx101DragThrough implements View.OnTouchListener {
       }
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL: {
-        if (!passing) return false;
-        passing = false;
-        forward(e.getActionMasked(), e.getEventTime(), e.getRawX(), e.getRawY(), e);
+        if (passing) {
+          passing = false;
+          forward(e.getActionMasked(), e.getEventTime(), e.getRawX(), e.getRawY(), e);
+          return true;
+        }
+        if (!pressed) {
+          if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            dropHeld();
+            return true;
+          }
+          deliverDown(); // a quick tap: the press and the click come now
+        }
+        pressed = false;
+        v.onTouchEvent(e);
         return true;
       }
     }
-    return passing;
+    if (pressed) v.onTouchEvent(e);
+    return true;
   }
 
   private final int[] location = new int[2];
