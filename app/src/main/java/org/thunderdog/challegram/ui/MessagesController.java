@@ -13087,6 +13087,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
     boolean following = now - tgx101LastPaddingChange < 150;
     tgx101LastPaddingChange = now;
     if (tgx101ImeMoving()) return; // the keyboard animation moves the list itself
+    // (user 2026-12-06 09:51 «чат съехал вниз, когда он и так был внизу, тем более так резко»): this screen is reused — a
+    // chat opened right after one left with the keyboard up got that keyboard's room (1347 instead of 244); put right 10 ms
+    // later, the room glided 1103 px down in 0.1 s while the chat slid in. A chat not on screen yet takes its room at once
+    if (!isFocused()) {
+      if (tgx101GlideAnimator != null) tgx101GlideAnimator.cancel();
+      if (tgx101PaddingShift != 0f) {
+        tgx101PaddingShift = 0f;
+        messagesView.setTranslationY(tgx101ListBaseY);
+      }
+      return;
+    }
     // the field animates its own height (a new line): the padding already follows it frame by frame — a glide on every
     // step made it jerky (Vivo 00:02:58, six steps in 40 ms)
     if (following) return;
