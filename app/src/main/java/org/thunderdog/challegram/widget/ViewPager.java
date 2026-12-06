@@ -38,10 +38,33 @@ public class ViewPager extends androidx.viewpager.widget.ViewPager {
   // TGx101 (user 2026-10-08 22:38 «в exteraGram свайп между папками плавнее и быстрее»): frame-by-frame the release took
   // ~550 ms here and ~370 ms there — androidx ViewPager settles slowly (up to 600 ms). The settle now takes 120–260 ms by
   // the distance left, with the same quintic ease-out
-  private static final android.view.animation.Interpolator TGX101_SETTLE = t -> {
-    t -= 1.0f;
-    return t * t * t * t * t + 1.0f;
-  };
+  // (user video 2026-12-06 11:41 «свайпы какие-то рывками»): the page followed the finger at ~52 px a frame and on release
+  // leapt to ~121 — the quintic starts at 5× its average speed whatever the finger did. Now a released page starts at the
+  // finger's own speed: the curve is 1 − (1 − t)^k with k = speed × time ÷ distance (1.5…5), same time as before;
+  // a settle not started by a finger (a tab tapped) keeps the quintic
+  private float tgx101SettlePower = 5f;
+  private final android.view.animation.Interpolator tgx101Settle = t -> 1f - (float) Math.pow(1f - t, tgx101SettlePower);
+  private android.view.VelocityTracker tgx101Velocity;
+  private float tgx101ReleaseSpeed; // px per ms, sideways, at the last finger release
+  private long tgx101ReleaseAt;
+
+  @Override
+  public boolean dispatchTouchEvent (MotionEvent ev) {
+    int action = ev.getActionMasked();
+    if (action == MotionEvent.ACTION_DOWN) {
+      if (tgx101Velocity == null) tgx101Velocity = android.view.VelocityTracker.obtain();
+      else tgx101Velocity.clear();
+    }
+    if (tgx101Velocity != null) {
+      tgx101Velocity.addMovement(ev);
+      if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+        tgx101Velocity.computeCurrentVelocity(1);
+        tgx101ReleaseSpeed = Math.abs(tgx101Velocity.getXVelocity());
+        tgx101ReleaseAt = android.os.SystemClock.uptimeMillis();
+      }
+    }
+    return super.dispatchTouchEvent(ev);
+  }
 
   private static java.lang.reflect.Method tgx101CompleteScroll;
 
@@ -63,7 +86,7 @@ public class ViewPager extends androidx.viewpager.widget.ViewPager {
     try {
       java.lang.reflect.Field field = androidx.viewpager.widget.ViewPager.class.getDeclaredField("mScroller");
       field.setAccessible(true);
-      field.set(this, new android.widget.Scroller(context, TGX101_SETTLE) {
+      field.set(this, new android.widget.Scroller(context, tgx101Settle) {
         @Override
         public void startScroll (int startX, int startY, int dx, int dy, int duration) {
           int width = Math.max(1, getWidth());
@@ -74,7 +97,11 @@ public class ViewPager extends androidx.viewpager.widget.ViewPager {
           // reference settles ~0.9 of the width in a ~400 ms quintic (starts ~100 px/frame, halves every ~65 ms); here the
           // same distance took ~540 ms (starts ~66). So the long settles are capped at the half-width 400 ms
           int fast = Math.round(220 + 360 * Math.min(.5f, Math.abs(dx) / (float) width));
-          super.startScroll(startX, startY, dx, dy, Math.min(duration, fast));
+          int time = Math.min(duration, fast);
+          boolean released = android.os.SystemClock.uptimeMillis() - tgx101ReleaseAt < 60 && tgx101ReleaseSpeed > 0f && dx != 0;
+          tgx101SettlePower = released ? Math.max(1.5f, Math.min(5f, tgx101ReleaseSpeed * time / Math.abs(dx))) : 5f;
+          if (released) org.thunderdog.challegram.Tgx101Diag.mark("pager: settle " + dx + " px in " + time + " ms from the finger's " + Math.round(tgx101ReleaseSpeed * 8.33f) + " px/frame, curve power " + Math.round(tgx101SettlePower * 100) / 100f);
+          super.startScroll(startX, startY, dx, dy, time);
         }
       });
     } catch (Throwable t) {
