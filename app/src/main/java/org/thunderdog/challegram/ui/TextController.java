@@ -153,6 +153,8 @@ public class TextController extends ViewController<TextController.Arguments> imp
     }
 
     if (canCopyText()) {
+      ids.append(R.id.btn_messageSelectText); // TGx101: select any piece (Tgx101SelectTextController)
+      strings.append(R.string.SelectText);
       ids.append(R.id.btn_copyText);
       strings.append(R.string.CopyText);
 
@@ -174,6 +176,8 @@ public class TextController extends ViewController<TextController.Arguments> imp
       Intents.shareText(rawText);
     } else if (id == R.id.btn_copyText) {
       copyText();
+    } else if (id == R.id.btn_messageSelectText) {
+      tgx101SelectText(0);
     } else if (id == R.id.btn_search) {
       openSearchMode();
     }
@@ -224,6 +228,15 @@ public class TextController extends ViewController<TextController.Arguments> imp
     contentView.invalidateScrollbarFactor();
     contentView.layoutSectionStuff();
     adapter.prepareTexts();
+  }
+
+  /** TGx101 (user 2026-12-05 «выделение текста внутри приложения»): the whole text, free to select, from {@code line} */
+  void tgx101SelectText (int line) {
+    if (rawText == null) {
+      UI.showToast(R.string.TextNotLoadedHint, Toast.LENGTH_SHORT);
+      return;
+    }
+    Tgx101SelectTextController.open(this, getArguments() != null ? getArguments().title : null, rawText, line);
   }
 
   private boolean canCopyText () {
@@ -653,6 +666,11 @@ public class TextController extends ViewController<TextController.Arguments> imp
 
       view = new LineView(context);
       view.setOnClickListener(this);
+      view.setOnLongClickListener(v -> { // TGx101: hold a line — select freely from it
+        LineCell cell = ((LineView) v).getCell();
+        controller.tgx101SelectText(cell != null ? cell.id : 0);
+        return true;
+      });
       Views.setClickable(view);
       RippleSupport.setTransparentSelector(view);
       view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

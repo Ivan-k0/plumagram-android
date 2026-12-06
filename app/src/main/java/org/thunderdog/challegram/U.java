@@ -1381,6 +1381,14 @@ public class U {
       return;
     }
 
+    // TGx101 (user 2026-12-06 «делай выделение текста и пдф»): a PDF is read right in the app (Tgx101PdfController)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && org.thunderdog.challegram.ui.Tgx101PdfController.canOpen(extension, mimeType) && file.exists()) {
+      org.thunderdog.challegram.ui.Tgx101PdfController c = new org.thunderdog.challegram.ui.Tgx101PdfController(context.context(), context.tdlib());
+      c.setArguments(new org.thunderdog.challegram.ui.Tgx101PdfController.Args(displayName, file.getPath(), mimeType));
+      UI.navigateTo(c);
+      return;
+    }
+
     // TGx101: RAW photos (DNG) — galleries show a black screen for a DNG passed by another app, so a JPEG preview is opened instead
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && "dng".equalsIgnoreCase(extension)) {
       tgx101OpenRawPreview(context, file);

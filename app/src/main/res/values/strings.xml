@@ -6289,6 +6289,12 @@
   <string name="Tgx101BirdResumeVideo">Finish watching · %1$s</string>
   <string name="Tgx101CallRemoteMuted">Their microphone is off</string>
   <string name="Tgx101PinnedHeader">Pinned bar in the header colour</string>
+  <string name="Tgx101PdfPageOf">Page %1$d of %2$d</string>
+  <string name="Tgx101PdfCantOpen">Can\'t open it here — opening in another app</string>
+  <string name="Tgx101PdfNoText">No text here — it\'s a picture</string>
+  <string name="Tgx101PdfSelectNeedsNewAndroid">Selecting text in a PDF needs Android 15 or newer</string>
+  <string name="Tgx101PdfCopyAll">Copy all text</string>
+  <string name="Tgx101TextSelectHint">Hold a word to select, drag the handles</string>
   <string name="Tgx101ChatMenuSectionMore">In «More» — shown in place of the neighbours</string>
   <string name="Tgx101PlayerChapters">Chapters</string>
   <string name="Tgx101BackgroundSet">%1$s set a new chat wallpaper</string>

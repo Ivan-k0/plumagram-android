@@ -637,6 +637,12 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101BirdResumeVideo, "Досмотреть · %1$s");
     RU.put(R.string.Tgx101CallRemoteMuted, "Микрофон собеседника выключен");
     RU.put(R.string.Tgx101PinnedHeader, "Закреп в цвет шапки");
+    RU.put(R.string.Tgx101PdfPageOf, "Стр. %1$d из %2$d");
+    RU.put(R.string.Tgx101PdfCantOpen, "Здесь не открывается — открываю в другом приложении");
+    RU.put(R.string.Tgx101PdfNoText, "Здесь нет текста — это картинка");
+    RU.put(R.string.Tgx101PdfSelectNeedsNewAndroid, "Выделять текст в PDF можно с Android 15");
+    RU.put(R.string.Tgx101PdfCopyAll, "Скопировать весь текст");
+    RU.put(R.string.Tgx101TextSelectHint, "Удерживайте слово, чтобы выделить, тяните ручки");
     RU.put(R.string.Tgx101ChatMenuSectionMore, "В «Ещё» — появляются на месте соседних");
     RU.put(R.string.Tgx101PlayerChapters, "Главы");
     RU.put(R.string.Tgx101BackgroundSet, "%1$s установил(а) новый фон чата");

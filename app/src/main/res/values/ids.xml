@@ -2029,6 +2029,8 @@
   <item name="controller_tgx101OwnAi" type="id"/>
   <item name="controller_tgx101OwnAiModels" type="id"/>
   <item name="controller_tgx101Confirm" type="id"/>
+  <item name="controller_tgx101Pdf" type="id"/>
+  <item name="controller_tgx101SelectText" type="id"/>
   <item name="btn_tgx101ConfirmVoice" type="id"/>
   <item name="btn_tgx101ConfirmSticker" type="id"/>
   <item name="btn_tgx101ConfirmMedia" type="id"/>
