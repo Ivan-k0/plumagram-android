@@ -353,6 +353,10 @@ public class Tgx101MagixPreview extends View {
     for (String i : icons) {
       rx -= emoji.measureText(i);
       c.drawText(i, rx, cy, emoji);
+      if ("📎".equals(i) && s.tgx101EmojiOnAttachHold()) { // the clip with a smiley in its corner (a hold opens the emoji)
+        TextPaint small = Paints.getRegularTextPaint(9f, Theme.getColor(ColorId.icon));
+        c.drawText("😊", rx + emoji.measureText(i) * .6f, cy + Screen.dp(3f), small);
+      }
       rx -= Screen.dp(10f);
     }
     if (!s.tgx101HideInputCommands()) {

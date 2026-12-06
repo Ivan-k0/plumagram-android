@@ -611,6 +611,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     bar.addView(noteField, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     ImageView attach = new ImageView(context);
     attach.setImageResource(R.drawable.deproko_baseline_attach_26);
+    org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(attach); // TGx101: the clip with a smiley (a hold opens the emoji)
     attach.setColorFilter(Theme.iconColor());
     attach.setScaleType(ImageView.ScaleType.CENTER);
     attach.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));

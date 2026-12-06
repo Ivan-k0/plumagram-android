@@ -164,6 +164,7 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
 
     ImageView attach = new ImageView(context);
     attach.setImageResource(R.drawable.deproko_baseline_attach_26);
+    org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(attach); // TGx101: the clip with a smiley (a hold opens the emoji)
     attach.setColorFilter(Theme.iconColor());
     attach.setScaleType(ImageView.ScaleType.CENTER);
     attach.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));

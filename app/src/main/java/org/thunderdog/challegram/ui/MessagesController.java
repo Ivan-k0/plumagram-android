@@ -1980,6 +1980,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     mediaButton.setId(R.id.msg_attach);
     mediaButton.setScaleType(ImageView.ScaleType.CENTER);
     mediaButton.setImageResource(R.drawable.deproko_baseline_attach_26);
+    org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(mediaButton); // TGx101: the clip with a smiley (a hold opens the emoji)
     mediaButton.setColorFilter(Theme.iconColor());
     addThemeFilterListener(mediaButton, ColorId.icon);
     mediaButton.setOnClickListener(this);
@@ -4800,6 +4801,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         replyBarView.setVisibility(View.VISIBLE);
       }
       emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX; the clip may open the emoji
+      org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(mediaButton);
       if (notEmpty) {
         attachButtons.setVisibility(View.INVISIBLE);
         sendButton.setVisibility(View.VISIBLE);
@@ -14872,6 +14874,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void displayEmojiButton () {
     emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX; the clip may open the emoji
+      org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(mediaButton);
     emojiButton.setOnClickListener(this);
   }
 
