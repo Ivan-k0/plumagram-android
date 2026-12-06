@@ -1856,6 +1856,11 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101PlayerSeekStep, "Шаг перемотки");
     RU.put(R.string.Tgx101PlayerLoop, "Повтор видео");
     RU.put(R.string.Tgx101PlayerBackground, "Играть в фоне");
+    RU.put(R.string.Tgx101VideoPip, "Видео поверх других приложений");
+    RU.put(R.string.Tgx101PipPlay, "Продолжить");
+    RU.put(R.string.Tgx101PipPause, "Пауза");
+    RU.put(R.string.Tgx101PipSoundOn, "Включить звук");
+    RU.put(R.string.Tgx101PipSoundOff, "Выключить звук");
     RU.put(R.string.Tgx101StopAtEnd, "Остановить после этого трека");
     RU.put(R.string.Tgx101ModeInOrder, "По порядку");
     RU.put(R.string.Tgx101ModeInOrderInfo, "Треки идут друг за другом");

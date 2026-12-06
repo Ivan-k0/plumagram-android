@@ -6936,6 +6936,11 @@
   <string name="Tgx101PlayerSeekStep">Seek step</string>
   <string name="Tgx101PlayerLoop">Repeat video</string>
   <string name="Tgx101PlayerBackground">Play in the background</string>
+  <string name="Tgx101VideoPip">Video over other apps</string>
+  <string name="Tgx101PipPlay">Play</string>
+  <string name="Tgx101PipPause">Pause</string>
+  <string name="Tgx101PipSoundOn">Sound on</string>
+  <string name="Tgx101PipSoundOff">Sound off</string>
   <string name="Tgx101StopAtEnd">Stop after this track</string>
   <string name="Tgx101ModeInOrder">In order</string>
   <string name="Tgx101ModeInOrderInfo">Tracks play one after another</string>

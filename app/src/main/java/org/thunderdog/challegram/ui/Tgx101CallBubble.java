@@ -73,7 +73,7 @@ public final class Tgx101CallBubble {
     }
   }
 
-  private static boolean hasCall () {
+  static boolean hasCall () { // also Tgx101SystemPip: no video window during a call
     TGCallService service = TGCallService.currentInstance();
     if (service != null && service.tgx101ActiveCall() != null) return true;
     Tgx101GroupCall group = Tgx101GroupCall.current();

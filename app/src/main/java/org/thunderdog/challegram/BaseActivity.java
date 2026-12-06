@@ -1501,6 +1501,28 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     tgx101BackAfterNotification();
     tgx101Visible = false;
     org.thunderdog.challegram.ui.Tgx101CallBubble.onAppHidden(this); // TGx101: a call goes on — the floating button over other apps
+    org.thunderdog.challegram.ui.Tgx101SystemPip.onStop(this); // TGx101: the video window was closed (or never opened)
+  }
+
+  // TGx101 (user 2026-12-06, a review: «видео продолжит играть в маленьком окне поверх других приложений»): a playing
+  // video goes into Android's small window when the app is left with Home / the home swipe
+
+  @Override
+  protected void onUserLeaveHint () {
+    super.onUserLeaveHint();
+    org.thunderdog.challegram.ui.Tgx101SystemPip.onUserLeaveHint(this);
+  }
+
+  @Override
+  public void onPictureInPictureModeChanged (boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+    org.thunderdog.challegram.ui.Tgx101SystemPip.onModeChanged(this, isInPictureInPictureMode);
+  }
+
+  @Override
+  public void startActivityForResult (@NonNull Intent intent, int requestCode, @Nullable Bundle options) {
+    org.thunderdog.challegram.ui.Tgx101SystemPip.onOwnLaunch(this); // a share sheet or a link from our screens isn't «leaving»
+    super.startActivityForResult(intent, requestCode, options);
   }
 
   /** The window is on screen (started), even if paused for a moment by a notification tap */
@@ -1691,6 +1713,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   public void onResume () {
     tgx101CheckHideNavigation(); // TGx101: never come back stuck without the status bar
+    org.thunderdog.challegram.ui.Tgx101SystemPip.onResume(this); // TGx101: back from the video window (or it never opened)
     org.thunderdog.challegram.ui.Tgx101TypingLine.Session.resume(); // TGx101: the field line's sitting time
     if (!tgx101RedrawWatchOn) { tgx101RedrawWatchOn = true; Tgx101RedrawWatch.install(getWindow().getDecorView()); } // TGx101: diag — who keeps redrawing
     org.thunderdog.challegram.ui.Tgx101Proxies.onAppResumed(); // TGx101: back to the direct connection when it works

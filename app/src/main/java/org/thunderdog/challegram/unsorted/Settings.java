@@ -5090,6 +5090,15 @@ public class Settings {
     pmc.putBoolean("tgx101_player_background", value);
   }
 
+  /** TGx101 (user 2026-12-06): a playing video goes on in the system's small window over other apps after Home */
+  public boolean tgx101VideoPip () {
+    return pmc.getBoolean("tgx101_video_pip", true);
+  }
+
+  public void setTgx101VideoPip (boolean value) {
+    pmc.putBoolean("tgx101_video_pip", value);
+  }
+
   public boolean tgx101PlayerLoop () {
     return pmc.getBoolean(KEY_TGX101_PLAYER_LOOP, false);
   }
