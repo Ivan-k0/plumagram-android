@@ -4395,7 +4395,26 @@ public class ShareController extends TelegramViewController<ShareController.Args
     } else if ((args.needOpenChat || forceGoToChat) && selectedChats.size() == 1) {
       ViewController<?> c = context().navigation().getCurrentStackItem();
       if (!(c instanceof MessagesController && ((MessagesController) c).compareChat(selectedChats.valueAt(0).getAnyId(), (TdApi.MessageTopic) null))) {
-        UI.post(() -> tdlib.ui().openChat(ShareController.this, selectedChats.valueAt(0).getAnyId(), null), 250);
+        // TGx101 (user 2026-12-07 «делюсь файлом… открывается чат куда ушло сообщение… свайп назад или жест возвращает к
+        // предыдущему месту где я был»): the chat opens over where the person was — before, the stack was replaced by
+        // «chat list → that chat» and Back went to the list
+        // A group with topics opens as its feed (where the message is seen), not as its list of topics over the chat
+        UI.post(() -> {
+          org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters open = new org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters().keepStack();
+          open.tgx101IgnoreTopics = true;
+          MessagesController.tgx101NoTopicsUnderChatId = selectedChats.valueAt(0).getAnyId();
+          // at the newest messages — the one just sent — not where the chat was last read (Xiaomi check 2026-12-07)
+          open.highlightMessage(org.thunderdog.challegram.component.chat.MessagesManager.HIGHLIGHT_MODE_NONE, null);
+          final long openedChatId = selectedChats.valueAt(0).getAnyId();
+          tdlib.ui().openChat(ShareController.this, openedChatId, open);
+          // the sent message comes into the chat a moment after it opened: the chat goes down to it
+          UI.post(() -> {
+            ViewController<?> top = context().navigation().getCurrentStackItem();
+            if (top instanceof MessagesController && ((MessagesController) top).getChatId() == openedChatId) {
+              ((MessagesController) top).getManager().scrollToStart(true);
+            }
+          }, 700);
+        }, 250);
       }
     } else {
       UI.showToast(R.string.Done, Toast.LENGTH_SHORT);

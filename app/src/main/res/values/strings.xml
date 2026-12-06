@@ -6810,6 +6810,7 @@
   <string name="Tgx101CapsuleScrollHide">Hide the bottom menu while scrolling</string>
   <string name="Tgx101AppliesAfterRestart">Restart the app to apply</string>
   <string name="Tgx101HideInputEmoji">Hide the emoji / stickers button</string>
+  <string name="Tgx101EmojiOnAttachHold">Emoji by holding the paper clip</string>
   <string name="Tgx101CompactBubbles">Compact bubbles</string>
   <string name="Tgx101KeepHighRate">Keep the high refresh rate</string>
   <string name="Tgx101IdleCut">Disconnect in the background</string>

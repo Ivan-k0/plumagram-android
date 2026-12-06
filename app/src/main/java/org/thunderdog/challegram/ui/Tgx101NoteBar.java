@@ -108,6 +108,7 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
       else openEmoji();
     });
     addView(emojiButton, new LayoutParams(Screen.dp(44f), Screen.dp(48f)));
+    if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101InputEmojiHidden()) emojiButton.setVisibility(GONE);
 
     field = new org.thunderdog.challegram.component.chat.InputView(context, tdlib, controller);
     field.setInputListener(new org.thunderdog.challegram.component.chat.InputView.InputListener() {
@@ -169,6 +170,13 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
     Views.setClickable(attach);
     org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(attach, Screen.dp(22f), controller);
     attach.setOnClickListener(v -> openAttach());
+    attach.setOnLongClickListener(v -> { // (user's voice note 2026-12-06 23:21) a hold on the clip opens the emoji
+      if (!org.thunderdog.challegram.unsorted.Settings.instance().tgx101EmojiOnAttachHold()) return false;
+      v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+      if (emojiShown) closeEmoji(true);
+      else openEmoji();
+      return true;
+    });
     addView(attach, new LayoutParams(Screen.dp(44f), Screen.dp(48f)));
 
 

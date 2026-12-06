@@ -104,6 +104,7 @@
   <item type="id" name="btn_tgx101Posts" />
   <item type="id" name="btn_tgx101PdfDark" />
   <item type="id" name="btn_tgx101Undo" />
+  <item type="id" name="btn_tgx101EmojiOnAttachHold" />
   <item type="id" name="btn_tgx101PdfImages" />
   <item type="id" name="btn_tgx101PdfText" />
   <item type="id" name="btn_tgx101PostsArchive" />

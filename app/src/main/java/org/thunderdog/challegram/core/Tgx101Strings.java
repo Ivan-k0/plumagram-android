@@ -1696,6 +1696,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101CapsuleScrollHide, "Прятать нижнее меню при прокрутке");
     RU.put(R.string.Tgx101AppliesAfterRestart, "Применится после перезапуска приложения");
     RU.put(R.string.Tgx101HideInputEmoji, "Скрыть кнопку смайлов и стикеров");
+    RU.put(R.string.Tgx101EmojiOnAttachHold, "Смайлы — удержанием скрепки");
     RU.put(R.string.Tgx101CompactBubbles, "Компактные пузыри");
     RU.put(R.string.Tgx101KeepHighRate, "Не снижать частоту экрана");
     RU.put(R.string.Tgx101IdleCut, "Отключаться в фоне");

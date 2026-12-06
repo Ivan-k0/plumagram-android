@@ -1983,6 +1983,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
     mediaButton.setColorFilter(Theme.iconColor());
     addThemeFilterListener(mediaButton, ColorId.icon);
     mediaButton.setOnClickListener(this);
+    // TGx101 (user's voice note 2026-12-06 23:21): a hold on the clip opens the emoji panel (Settings → the input field)
+    mediaButton.setOnLongClickListener(v -> {
+      if (!Settings.instance().tgx101EmojiOnAttachHold() || isEditingMessage()) return false;
+      v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+      toggleEmojiKeyboard();
+      return true;
+    });
     mediaButton.setLayoutParams(lp);
 
 
@@ -4151,7 +4158,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101TopicsSwitch.setFeed(true, false);
       topBar.setItemVisible(tgx101TopicsItem, false, false); // (user 2026-11-08 23:13): the strip isn't needed in the feed at all, not even folding away
       if (feed) Tgx101TopicsController.prefetch(tdlib, chat.id); // «Topics» then opens at once
-      tgx101NeedTopicsUnder = feed;
+      tgx101NeedTopicsUnder = feed && chat.id != tgx101NoTopicsUnderChatId;
+      if (chat != null && chat.id == tgx101NoTopicsUnderChatId) tgx101NoTopicsUnderChatId = 0;
       tgx101FeedNow = feed;
       if (tgx101TopicsButton != null) tgx101TopicsButton.setVisibility(View.GONE);
       headerCell.setInnerMargins(Screen.dp(56f), Screen.dp(feed ? 97f : 49f)); // (user's screenshot 2026-11-08 22:30): the name ran under «Topics»
@@ -4791,7 +4799,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (replyBarView != null) {
         replyBarView.setVisibility(View.VISIBLE);
       }
-      emojiButton.setVisibility(Settings.instance().tgx101HideInputEmoji() ? View.GONE : View.VISIBLE); // TGx101: MagiX
+      emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX; the clip may open the emoji
       if (notEmpty) {
         attachButtons.setVisibility(View.INVISIBLE);
         sendButton.setVisibility(View.VISIBLE);
@@ -9258,6 +9266,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private CollapseListView.Item tgx101TopicsItem;
   private org.thunderdog.challegram.component.chat.Tgx101TopicsSwitch tgx101TopicsSwitch;
   private boolean tgx101NeedTopicsUnder, tgx101FeedNow;
+  /** a group with topics opened after «Send and open» (ShareController): Back goes to where the person was, so no
+   * topics are put under its feed — once */
+  public static long tgx101NoTopicsUnderChatId;
   private @Nullable HeaderButton tgx101TopicsButton;
 
   public @Nullable ReplyInfo getCurrentReplyId () {
@@ -14860,7 +14871,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private void displayEmojiButton () {
-    emojiButton.setVisibility(Settings.instance().tgx101HideInputEmoji() ? View.GONE : View.VISIBLE); // TGx101: MagiX
+    emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX; the clip may open the emoji
     emojiButton.setOnClickListener(this);
   }
 

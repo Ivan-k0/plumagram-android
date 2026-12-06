@@ -339,7 +339,7 @@ public class Tgx101MagixPreview extends View {
     TextPaint emoji = Paints.getRegularTextPaint(15f, Theme.getColor(ColorId.icon));
     TextPaint ph = Paints.getRegularTextPaint(14f, Theme.textDecentColor());
     float x = fl + Screen.dp(12f);
-    if (!s.tgx101HideInputEmoji()) {
+    if (!s.tgx101InputEmojiHidden()) {
       c.drawText("😊", x, cy, emoji);
       x += Screen.dp(28f);
     }

@@ -556,6 +556,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     // (user's voice note 2026-10-19 «проверить центровку всех иконок в поле ввода хранилища»): every button stands on the
     // send button's 48 dp line — the 44 dp ones sat 2 dp low against it (the bar keeps them at its bottom)
     bar.addView(emojiButton, new LinearLayout.LayoutParams(Screen.dp(44f), Screen.dp(48f)));
+    if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101InputEmojiHidden()) emojiButton.setVisibility(View.GONE);
     noteField = new org.thunderdog.challegram.component.chat.InputView(context, tdlib, this);
     noteField.setInputListener(new org.thunderdog.challegram.component.chat.InputView.InputListener() {
       @Override
@@ -616,6 +617,13 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     Views.setClickable(attach);
     org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(attach, Screen.dp(22f), this);
     attach.setOnClickListener(v -> openAttach());
+    attach.setOnLongClickListener(v -> { // (user's voice note 2026-12-06 23:21) a hold on the clip opens the emoji
+      if (!org.thunderdog.challegram.unsorted.Settings.instance().tgx101EmojiOnAttachHold()) return false;
+      v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+      if (emojiShown) closeEmoji(true);
+      else openEmoji();
+      return true;
+    });
     bar.addView(attach, new LinearLayout.LayoutParams(Screen.dp(44f), Screen.dp(48f)));
     ImageView send = new ImageView(context);
     sendButton = send;

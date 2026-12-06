@@ -3934,6 +3934,7 @@ public class Settings {
   private static final String KEY_TGX101_HIDE_INPUT_CAMERA = "tgx101_hide_input_camera";
   private static final String KEY_TGX101_HIDE_INPUT_COMMANDS = "tgx101_hide_input_commands";
   private static final String KEY_TGX101_HIDE_INPUT_EMOJI = "tgx101_hide_input_emoji";
+  private static final String KEY_TGX101_EMOJI_ON_ATTACH_HOLD = "tgx101_emoji_on_attach_hold";
   private static final String KEY_TGX101_HIDE_COMPOSE = "tgx101_hide_compose";
   public boolean tgx101HideCompose () { return pmc.getBoolean(KEY_TGX101_HIDE_COMPOSE, true); } // new installs: hidden (see tgx101PinOldDefaults)
   public void setTgx101HideCompose (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_COMPOSE, v); }
@@ -4007,6 +4008,11 @@ public class Settings {
   public boolean tgx101HideInputCommands () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_COMMANDS, false); }
   public void setTgx101HideInputCommands (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_INPUT_COMMANDS, v); }
   public boolean tgx101HideInputEmoji () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_EMOJI, false); }
+  /** TGx101 (user's voice note 2026-12-06 23:21 «по долгому удержанию на скрепку должны открываться смайлы… смайлы слева в
+   * поле ввода убираются… на всех полях ввода»): a hold on the paper clip opens the emoji panel, the smiley button goes */
+  public boolean tgx101EmojiOnAttachHold () { return pmc.getBoolean(KEY_TGX101_EMOJI_ON_ATTACH_HOLD, false); }
+  /** the smiley button left of a field is hidden: by its own switch or because the paper clip opens the emoji */
+  public boolean tgx101InputEmojiHidden () { return tgx101HideInputEmoji() || tgx101EmojiOnAttachHold(); }
 
   // TGx101 (user 2026-11-08 «сделай отключаемой три точки у медиа, 3 режима»): ⋮ on photos, videos and file cards — shown;
   // not drawn but its corner still opens the message menu; off entirely (the corner is the media's again)
@@ -4077,6 +4083,7 @@ public class Settings {
   }
   public void setTgx101CompactBubbles (boolean v) { pmc.putBoolean(KEY_TGX101_COMPACT_BUBBLES, v); tgx101CompactBubbles = v ? 1 : 0; }
   public void setTgx101HideInputEmoji (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_INPUT_EMOJI, v); }
+  public void setTgx101EmojiOnAttachHold (boolean v) { pmc.putBoolean(KEY_TGX101_EMOJI_ON_ATTACH_HOLD, v); }
 
   // TGx101 (user 2026-10-21 «ИИ-вещи нужно дать возможность отключать одним махом»): one switch for everything AI —
   // the assistant on «Send», «✨ Short», «What I missed», the storage's AI sort and AI tags
