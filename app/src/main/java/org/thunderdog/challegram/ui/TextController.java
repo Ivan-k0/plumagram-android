@@ -153,8 +153,10 @@ public class TextController extends ViewController<TextController.Arguments> imp
     }
 
     if (canCopyText()) {
-      ids.append(R.id.btn_messageSelectText); // TGx101: select any piece (Tgx101SelectTextController)
-      strings.append(R.string.SelectText);
+      if (tgx101SelectableView == null) { // TGx101: select any piece (Tgx101SelectTextController); a selectable text needs none
+        ids.append(R.id.btn_messageSelectText);
+        strings.append(R.string.SelectText);
+      }
       ids.append(R.id.btn_copyText);
       strings.append(R.string.CopyText);
 
@@ -186,6 +188,9 @@ public class TextController extends ViewController<TextController.Arguments> imp
   private int views;
 
   private SectionedRecyclerView contentView;
+  private FrameLayoutFix wrapperView;
+  /** TGx101: the loaded text as one selectable view (Tgx101SelectTextController.INLINE_MAX_CHARS), null — the line list */
+  private android.widget.ScrollView tgx101SelectableView;
   private Handler handler;
   private DoubleHeaderView headerCell;
 
@@ -205,7 +210,7 @@ public class TextController extends ViewController<TextController.Arguments> imp
 
     loadText();
 
-    FrameLayoutFix wrapperView = new FrameLayoutFix(context);
+    wrapperView = new FrameLayoutFix(context);
     ViewSupport.setThemedBackground(wrapperView, ColorId.filling, this);
     wrapperView.addView(contentView);
 
@@ -228,6 +233,17 @@ public class TextController extends ViewController<TextController.Arguments> imp
     contentView.invalidateScrollbarFactor();
     contentView.layoutSectionStuff();
     adapter.prepareTexts();
+  }
+
+  /** TGx101 (user 2026-12-06 «почему при нажатии мне открывается доп экран а не выделяет текст сразу?»): a text that is
+   * not huge is shown selectable right here — a hold selects a word at once, the handles take it further */
+  private void tgx101ShowSelectable () {
+    if (isDestroyed() || tgx101SelectableView != null || rawText == null || rawText.isEmpty() || rawText.length() > Tgx101SelectTextController.INLINE_MAX_CHARS) return;
+    tgx101SelectableView = Tgx101SelectTextController.createSelectableView(context, rawText);
+    int first = ((androidx.recyclerview.widget.LinearLayoutManager) contentView.getLayoutManager()).findFirstVisibleItemPosition();
+    if (first > 0) Tgx101SelectTextController.scrollToLine(tgx101SelectableView, rawText, first);
+    wrapperView.addView(tgx101SelectableView);
+    contentView.setVisibility(View.GONE);
   }
 
   /** TGx101 (user 2026-12-05 «выделение текста внутри приложения»): the whole text, free to select, from {@code line} */
@@ -350,6 +366,7 @@ public class TextController extends ViewController<TextController.Arguments> imp
       case READ_COMPLETE: {
         displayProgress(msg.arg1, false);
         displayLines((ArrayList<LineCell>) msg.obj, msg.arg1);
+        tgx101ShowSelectable();
         return true;
       }
       case POST_INVALIDATE: {

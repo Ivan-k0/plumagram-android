@@ -633,11 +633,50 @@ public final class Tgx101PdfView extends View {
       try (PdfRenderer.Page pg = renderer.openPage(page)) {
         android.graphics.pdf.models.selection.PageSelection s = pg.selectContent(
           new android.graphics.pdf.models.selection.SelectionBoundary(start), new android.graphics.pdf.models.selection.SelectionBoundary(end));
+        if (word && !hasText(s)) {
+          // (user 2026-12-06 «если я нажимаю между строк, то он это тоже считает как картинку»): a hold in the gap between
+          // lines or beside them takes the nearest word of the page; «no text» only when the page has no text at all
+          Point near = nearestText(pg, start);
+          if (near != null) {
+            s = pg.selectContent(new android.graphics.pdf.models.selection.SelectionBoundary(near), new android.graphics.pdf.models.selection.SelectionBoundary(near));
+          }
+        }
         postSelection(request, page, s, word ? null : start, word ? null : end, word);
       } catch (Throwable t) {
         Tgx101Diag.mark("pdf: selection failed — " + t.getClass().getSimpleName() + ": " + t.getMessage());
       }
     });
+  }
+
+  @RequiresApi(35)
+  private static boolean hasText (@Nullable android.graphics.pdf.models.selection.PageSelection s) {
+    if (s == null) return false;
+    for (android.graphics.pdf.content.PdfPageTextContent t : s.getSelectedTextContents()) {
+      if (!t.getText().trim().isEmpty() && !t.getBounds().isEmpty()) return true;
+    }
+    return false;
+  }
+
+  /** the point inside the text box nearest to {@code p} (page points), null when the page has no text */
+  @RequiresApi(35)
+  private static @Nullable Point nearestText (PdfRenderer.Page pg, Point p) {
+    RectF best = null;
+    float bestDistance = Float.MAX_VALUE;
+    for (android.graphics.pdf.content.PdfPageTextContent t : pg.getTextContents()) {
+      for (RectF r : t.getBounds()) {
+        if (r.width() <= 0 || r.height() <= 0) continue;
+        float dx = p.x < r.left ? r.left - p.x : p.x > r.right ? p.x - r.right : 0;
+        float dy = p.y < r.top ? r.top - p.y : p.y > r.bottom ? p.y - r.bottom : 0;
+        float d = dx * dx + dy * dy * 4f; // a line above or below counts farther than a word beside
+        if (d < bestDistance) {
+          bestDistance = d;
+          best = r;
+        }
+      }
+    }
+    if (best == null) return null;
+    int x = Math.round(Math.max(best.left + 1, Math.min(best.right - 1, p.x)));
+    return new Point(x, Math.round(best.centerY()));
   }
 
   @RequiresApi(35)

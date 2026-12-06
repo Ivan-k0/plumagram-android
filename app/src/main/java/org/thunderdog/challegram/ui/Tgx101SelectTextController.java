@@ -84,6 +84,21 @@ public final class Tgx101SelectTextController extends ViewController<Tgx101Selec
     headerCell.setSubtitle(Lang.getString(R.string.Tgx101TextSelectHint));
 
     String text = args.text.length() > MAX_CHARS ? args.text.substring(0, MAX_CHARS) + "\n…" : args.text;
+    ScrollView scroll = createSelectableView(context, text);
+    if (args.line > 0) scrollToLine(scroll, text, args.line);
+
+    FrameLayoutFix wrap = new FrameLayoutFix(context);
+    org.thunderdog.challegram.support.ViewSupport.setThemedBackground(wrap, ColorId.filling, this);
+    wrap.addView(scroll);
+    return wrap;
+  }
+
+  /** (user 2026-12-06 «почему при нажатии мне открывается доп экран а не выделяет текст сразу?»): the text viewer shows
+   * a text up to this long as this selectable view itself — a hold selects a word right away; longer ones keep the line list */
+  public static final int INLINE_MAX_CHARS = 100_000;
+
+  /** the text, free to select with the system's handles and bar («Копировать» first), in its own scroll */
+  public static ScrollView createSelectableView (Context context, String text) {
     ScrollView scroll = new ScrollView(context);
     scroll.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     scroll.setFillViewport(true);
@@ -114,25 +129,22 @@ public final class Tgx101SelectTextController extends ViewController<Tgx101Selec
       @Override public void onDestroyActionMode (android.view.ActionMode mode) { }
     });
     scroll.addView(view, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    return scroll;
+  }
 
-    if (args.line > 0) {
-      // start where the held line is
-      view.post(() -> {
-        Layout layout = view.getLayout();
-        if (layout == null) return;
-        int offset = 0;
-        for (int i = 0; i < args.line && offset >= 0 && offset < text.length(); i++) {
-          int next = text.indexOf('\n', offset);
-          offset = next < 0 ? -1 : next + 1;
-        }
-        if (offset >= 0) scroll.scrollTo(0, layout.getLineTop(layout.getLineForOffset(offset)));
-      });
-    }
-
-    FrameLayoutFix wrap = new FrameLayoutFix(context);
-    org.thunderdog.challegram.support.ViewSupport.setThemedBackground(wrap, ColorId.filling, this);
-    wrap.addView(scroll);
-    return wrap;
+  /** scrolls to the start of line {@code line} (0-based) */
+  public static void scrollToLine (ScrollView scroll, String text, int line) {
+    TextView view = (TextView) scroll.getChildAt(0);
+    view.post(() -> {
+      Layout layout = view.getLayout();
+      if (layout == null) return;
+      int offset = 0;
+      for (int i = 0; i < line && offset >= 0 && offset < text.length(); i++) {
+        int next = text.indexOf('\n', offset);
+        offset = next < 0 ? -1 : next + 1;
+      }
+      if (offset >= 0) scroll.scrollTo(0, layout.getLineTop(layout.getLineForOffset(offset)));
+    });
   }
 
   public static void open (ViewController<?> c, String title, String text, int line) {
