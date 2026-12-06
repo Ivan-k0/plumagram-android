@@ -199,6 +199,11 @@ public class DoubleHeaderView extends FrameLayoutFix implements RtlCheckListener
     subtitleView.setText(subtitle);
   }
 
+  /** TGx101: what the subtitle says now (the text editor puts it back after «Правка») */
+  public CharSequence getSubtitle () {
+    return subtitleView.getText();
+  }
+
 
 
   // Progress stuff

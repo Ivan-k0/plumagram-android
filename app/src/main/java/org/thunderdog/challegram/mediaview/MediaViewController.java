@@ -4019,11 +4019,18 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
 
     FrameLayoutFix.LayoutParams params = (FrameLayoutFix.LayoutParams) pipControlsWrap.getLayoutParams();
-    if (params.width != currentWidth || params.height != currentHeight) {
+    // TGx101 (user 2026-12-06 22:11–22:14 vivo screenshots «после смены размера видео — тёмные полосы по всему периметру»):
+    // set during a layout pass, the new size stayed in the params with no new layout — the controls' layer kept its old,
+    // smaller size, and its shadow lay as a dark frame over the video. Now a layer of another size is always laid out again
+    // (only a shown layer: a hidden one has no size, asking again would loop layouts)
+    boolean sizeDiffers = pipControlsWrap.getVisibility() == View.VISIBLE && androidx.core.view.ViewCompat.isLaidOut(pipControlsWrap) && (pipControlsWrap.getWidth() != currentWidth || pipControlsWrap.getHeight() != currentHeight);
+    if (params.width != currentWidth || params.height != currentHeight || sizeDiffers) {
       params.width = currentWidth;
       params.height = currentHeight;
       if (!byLayout) {
         pipControlsWrap.setLayoutParams(params);
+      } else if (sizeDiffers) {
+        pipControlsWrap.post(pipControlsWrap::requestLayout);
       }
     }
   }
@@ -8482,6 +8489,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             @Override
             public void getOutline (View view, android.graphics.Outline outline) {
               outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), Screen.dp(TGX101_PIP_RADIUS));
+              // (user 2026-12-06 22:11 vivo screenshot «после смены размера видео появляются полосы внутри… по всему периметру»):
+              // the controls' layer is see-through and raised 10 dp — its own shadow showed through it over the video as
+              // light bands along the edges. The outline only rounds the corners now and casts no shadow (the video's has one)
+              outline.setAlpha(0f);
             }
           });
           pipControlsWrap.setClipToOutline(true);

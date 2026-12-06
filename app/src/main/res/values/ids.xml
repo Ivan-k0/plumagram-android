@@ -103,6 +103,8 @@
   <item type="id" name="more_btn_tgx101AddToFolder" />
   <item type="id" name="btn_tgx101Posts" />
   <item type="id" name="btn_tgx101PdfDark" />
+  <item type="id" name="btn_tgx101PdfImages" />
+  <item type="id" name="btn_tgx101PdfText" />
   <item type="id" name="btn_tgx101PostsArchive" />
   <item type="id" name="controller_tgx101Posts" />
   <item type="id" name="btn_pinUnpin" />

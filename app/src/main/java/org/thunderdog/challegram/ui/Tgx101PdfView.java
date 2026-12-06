@@ -281,9 +281,9 @@ public final class Tgx101PdfView extends View {
     pageTop = new float[pageCount];
     pageScale = new float[pageCount];
     for (int i = 0; i < pageCount; i++) {
-      pageScale[i] = pageWidth / pageW[i];
+      pageScale[i] = pageWidth / effW(i);
       pageTop[i] = top;
-      top += pageH[i] * pageScale[i] + gap;
+      if (!isGone(i)) top += effH(i) * pageScale[i] + gap;
     }
     contentHeight = top;
     pages.evictAll(); // made for another width
@@ -319,7 +319,172 @@ public final class Tgx101PdfView extends View {
   }
 
   private float pageHeight (int i) {
-    return pageH[i] * pageScale[i];
+    return isGone(i) ? 0 : effH(i) * pageScale[i];
+  }
+
+  // TGx101 (user 2026-12-06 «лёгкий PDF»): pages turned by 90° steps or taken out, shown so right away; saved as a new
+  // PDF of pictures (Tgx101PdfController). A turned page has no selection or links — its text points no longer match
+  private int[] rotation; // quarter turns clockwise
+  private boolean[] gone;
+
+  private boolean isGone (int i) {
+    return gone != null && gone[i];
+  }
+
+  private int turns (int i) {
+    return rotation != null ? rotation[i] & 3 : 0;
+  }
+
+  private float effW (int i) {
+    return turns(i) % 2 == 1 ? pageH[i] : pageW[i];
+  }
+
+  private float effH (int i) {
+    return turns(i) % 2 == 1 ? pageW[i] : pageH[i];
+  }
+
+  private void relayout () {
+    clearSelection();
+    laidOutWidth = 0;
+    pages.evictAll();
+    details.clear();
+    requestLayout();
+    invalidate();
+  }
+
+  public int getCurrentPage () {
+    return Math.max(0, currentPage);
+  }
+
+  public void rotatePage (int i) {
+    if (i < 0 || i >= pageCount) return;
+    if (rotation == null) rotation = new int[pageCount];
+    rotation[i] = (rotation[i] + 1) & 3;
+    relayout();
+  }
+
+  /** false: it's the last page left */
+  public boolean removePage (int i) {
+    if (i < 0 || i >= pageCount) return true;
+    if (gone == null) gone = new boolean[pageCount];
+    int left = 0;
+    for (int k = 0; k < pageCount; k++) if (!gone[k]) left++;
+    if (left <= 1) return false;
+    gone[i] = true;
+    relayout();
+    return true;
+  }
+
+  public boolean hasPageEdits () {
+    for (int i = 0; i < pageCount; i++) if (turns(i) != 0 || isGone(i)) return true;
+    return false;
+  }
+
+  public void resetPageEdits () {
+    rotation = null;
+    gone = null;
+    relayout();
+  }
+
+  public interface FilesCallback {
+    void onFiles (@Nullable List<File> files);
+  }
+
+  /** draws page {@code i} turned as shown, {@code k} px per point, on white */
+  private Bitmap renderTurned (int i, float k) {
+    int w = Math.max(1, Math.round(pageW[i] * k)), h = Math.max(1, Math.round(pageH[i] * k));
+    Bitmap natural = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+    natural.eraseColor(Color.WHITE);
+    try (PdfRenderer.Page page = renderer.openPage(i)) {
+      page.render(natural, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
+    }
+    int t = turns(i);
+    if (t == 0) return natural;
+    Bitmap out = Bitmap.createBitmap(t % 2 == 1 ? h : w, t % 2 == 1 ? w : h, Bitmap.Config.ARGB_8888);
+    Canvas c = new Canvas(out);
+    c.drawBitmap(natural, turnMatrix(t, w, h, 1f), new Paint(Paint.FILTER_BITMAP_FLAG));
+    natural.recycle();
+    return out;
+  }
+
+  /** a w×h picture scaled by {@code s}, turned {@code t} quarters clockwise, its top-left at 0,0 */
+  private static Matrix turnMatrix (int t, float w, float h, float s) {
+    Matrix m = new Matrix();
+    m.setScale(s, s);
+    m.postRotate(t * 90f);
+    if (t == 1) m.postTranslate(h * s, 0);
+    else if (t == 2) m.postTranslate(w * s, h * s);
+    else if (t == 3) m.postTranslate(0, w * s);
+    return m;
+  }
+
+  private static float exportScale (float w, float h) {
+    return Math.min(2.5f, 2480f / Math.max(w, h)); // ~180 dpi, at most 2480 px on the long side
+  }
+
+  /** every page left, as shown, to JPEG files «base - N.jpg» */
+  public void exportImages (File dir, String base, FilesCallback callback) {
+    worker.post(() -> {
+      List<File> files = new ArrayList<>();
+      try {
+        int n = 0;
+        for (int i = 0; renderer != null && i < pageCount; i++) {
+          if (isGone(i)) continue;
+          Bitmap b = renderTurned(i, exportScale(pageW[i], pageH[i]));
+          File f = new File(dir, base + " - " + (++n) + ".jpg");
+          try (java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+            b.compress(Bitmap.CompressFormat.JPEG, 90, out);
+          }
+          b.recycle();
+          files.add(f);
+        }
+        Tgx101Diag.mark("pdf: " + files.size() + " page(s) saved as pictures");
+      } catch (Throwable t) {
+        Tgx101Diag.mark("pdf: pictures failed — " + t.getClass().getSimpleName());
+        files = null;
+      }
+      final List<File> result = files;
+      UI.post(() -> {
+        if (!closed) callback.onFiles(result);
+      });
+    });
+  }
+
+  /** a new PDF of the pages left, turned as shown — each page a picture */
+  public void exportPdf (File file, FilesCallback callback) {
+    worker.post(() -> {
+      boolean ok = false;
+      android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
+      try {
+        int n = 0;
+        for (int i = 0; renderer != null && i < pageCount; i++) {
+          if (isGone(i)) continue;
+          float k = exportScale(pageW[i], pageH[i]);
+          Bitmap b = renderTurned(i, k);
+          int t = turns(i);
+          int w = t % 2 == 1 ? pageH[i] : pageW[i], h = t % 2 == 1 ? pageW[i] : pageH[i];
+          android.graphics.pdf.PdfDocument.Page page = doc.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, ++n).create());
+          Canvas c = page.getCanvas();
+          c.scale(1f / k, 1f / k);
+          c.drawBitmap(b, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+          doc.finishPage(page);
+          b.recycle();
+        }
+        try (java.io.OutputStream out = new java.io.FileOutputStream(file)) {
+          doc.writeTo(out);
+        }
+        ok = true;
+        Tgx101Diag.mark("pdf: saved with changes, " + n + " page(s), " + file.length() / 1024 + " KB");
+      } catch (Throwable t) {
+        Tgx101Diag.mark("pdf: saving with changes failed — " + t.getClass().getSimpleName());
+      } finally {
+        doc.close();
+      }
+      final boolean done = ok;
+      UI.post(() -> {
+        if (!closed) callback.onFiles(done ? java.util.Collections.singletonList(file) : null);
+      });
+    });
   }
 
   private float maxScrollX () {
@@ -475,8 +640,8 @@ public final class Tgx101PdfView extends View {
   private void requestPage (int i) {
     if (pending.contains(i) || closed) return;
     pending.add(i);
-    final int width = Math.max(1, Math.round(pageWidth));
-    final int height = Math.max(1, Math.round(pageHeight(i)));
+    final int width = Math.max(1, Math.round(pageW[i] * pageScale[i])); // the page upright; drawn turned (onDraw)
+    final int height = Math.max(1, Math.round(pageH[i] * pageScale[i]));
     final int generation = laidOutWidth;
     worker.post(() -> {
       Bitmap bitmap = null;
@@ -506,6 +671,7 @@ public final class Tgx101PdfView extends View {
     if (renderer == null) return;
     List<Detail> made = new ArrayList<>();
     for (int i = 0; i < pageCount; i++) {
+      if (isGone(i) || turns(i) != 0) continue; // a turned page stays at its plain picture
       float left = side() * z - sx, top = pageTop[i] * z - sy;
       float right = left + pageWidth * z, bottom = top + pageHeight(i) * z;
       if (bottom <= 0 || top >= viewH) continue;
@@ -578,6 +744,7 @@ public final class Tgx101PdfView extends View {
     float left = pageLeft();
     for (int i = 0; i < pageCount; i++) {
       float top = pageTopOnScreen(i), h = pageHeight(i) * zoom, w = pageWidth * zoom;
+      if (isGone(i)) continue;
       if (top + h < -viewH || top > viewH * 2) continue; // a screen ahead and behind are made in advance
       boolean seen = top + h > 0 && top < viewH;
       Bitmap bitmap = pages.get(i);
@@ -586,7 +753,12 @@ public final class Tgx101PdfView extends View {
       rect.set(left - 1, top - 1, left + w + 1, top + h + 2);
       c.drawRect(rect, shadowPaint);
       rect.set(left, top, left + w, top + h);
-      if (bitmap != null) {
+      if (bitmap != null && turns(i) != 0) {
+        int t = turns(i);
+        Matrix m = turnMatrix(t, bitmap.getWidth(), bitmap.getHeight(), w / (t % 2 == 1 ? bitmap.getHeight() : bitmap.getWidth()));
+        m.postTranslate(left, top);
+        c.drawBitmap(bitmap, m, pagePaint);
+      } else if (bitmap != null) {
         src.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
         c.drawBitmap(bitmap, src, rect, pagePaint);
       } else {
@@ -605,7 +777,7 @@ public final class Tgx101PdfView extends View {
   private void tapLink (float x, float y) {
     if (Build.VERSION.SDK_INT < 35) return;
     int page = pageAt(x, y);
-    if (page < 0) return;
+    if (page < 0 || turns(page) != 0) return;
     Point p = toPage(page, x, y);
     worker.post(() -> {
       if (renderer == null) return;
@@ -653,7 +825,7 @@ public final class Tgx101PdfView extends View {
 
   private void selectWordAt (float x, float y) {
     int page = pageAt(x, y);
-    if (page < 0) return;
+    if (page < 0 || turns(page) != 0) return;
     if (Build.VERSION.SDK_INT < 35) {
       listener.onNoTextHere();
       return;

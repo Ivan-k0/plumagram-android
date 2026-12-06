@@ -158,6 +158,18 @@ public class TextController extends ViewController<TextController.Arguments> imp
       strings.append(R.string.OpenInExternalApp);
     }
 
+    if (tgx101SelectableView != null && filePath != null) { // TGx101 (user 2026-12-06 «лёгкий редактор»)
+      if (tgx101Editing) {
+        ids.append(R.id.btn_saveFile);
+        strings.append(R.string.Tgx101FileSaveCopy);
+        ids.append(R.id.btn_discard);
+        strings.append(R.string.Tgx101FileDiscardEdits);
+      } else {
+        ids.append(R.id.btn_edit);
+        strings.append(R.string.Tgx101FileEdit);
+      }
+    }
+
     if (canCopyText()) {
       if (tgx101SelectableView == null) { // TGx101: select any piece (Tgx101SelectTextController); a selectable text needs none
         ids.append(R.id.btn_messageSelectText);
@@ -186,6 +198,12 @@ public class TextController extends ViewController<TextController.Arguments> imp
       copyText();
     } else if (id == R.id.btn_messageSelectText) {
       tgx101SelectText(0);
+    } else if (id == R.id.btn_edit) {
+      tgx101SetEditing(true);
+    } else if (id == R.id.btn_saveFile) {
+      tgx101SaveCopy();
+    } else if (id == R.id.btn_discard) {
+      tgx101SetEditing(false);
     } else if (id == R.id.btn_search) {
       openSearchMode();
     }
@@ -255,6 +273,66 @@ public class TextController extends ViewController<TextController.Arguments> imp
     }
     wrapperView.addView(tgx101SelectableView);
     contentView.setVisibility(View.GONE);
+  }
+
+  // TGx101 (user 2026-12-06 «лёгкий редактор»): ⋮ → «Редактировать» turns the text into a field right in place (the
+  // place and size kept); «Сохранить копию» writes it next to the original's name and asks — Downloads or send.
+  // The original file stays as it was; Back with changes asks whether to keep them
+  private boolean tgx101Editing;
+  private CharSequence tgx101Subtitle;
+
+  private String tgx101CurrentText () {
+    if (tgx101SelectableView == null) return rawText;
+    android.widget.TextView view = (android.widget.TextView) tgx101SelectableView.getChildAt(0);
+    return view != null ? view.getText().toString() : rawText;
+  }
+
+  private boolean tgx101Changed () {
+    return tgx101Editing && rawText != null && !rawText.equals(tgx101CurrentText());
+  }
+
+  private void tgx101SetEditing (boolean editing) {
+    if (tgx101SelectableView == null || editing == tgx101Editing) return;
+    int top = Tgx101SelectTextController.topOffset(tgx101SelectableView);
+    android.widget.ScrollView next = Tgx101SelectTextController.createSelectableView(context, rawText, editing);
+    wrapperView.removeView(tgx101SelectableView);
+    tgx101SelectableView = next;
+    wrapperView.addView(next);
+    if (top > 0) Tgx101SelectTextController.scrollToOffset(next, top);
+    tgx101Editing = editing;
+    if (!editing) org.thunderdog.challegram.tool.Keyboard.hide(next.getChildAt(0));
+    if (editing) tgx101Subtitle = headerCell.getSubtitle();
+    headerCell.setSubtitle(editing ? Lang.getString(R.string.Tgx101FileEditing) : tgx101Subtitle);
+  }
+
+  private void tgx101SaveCopy () {
+    final String text = tgx101CurrentText();
+    final String name = getArguments() != null && getArguments().title != null ? getArguments().title : new File(filePath).getName();
+    String ext = name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1) : "txt";
+    final File out = new File(Tgx101FileExport.freshFolder(), Tgx101FileExport.withSuffix(name, Lang.getString(R.string.Tgx101FileEditedSuffix), ext));
+    try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(out), java.nio.charset.StandardCharsets.UTF_8)) {
+      w.write(text);
+    } catch (Throwable t) {
+      UI.showToast(R.string.Error, Toast.LENGTH_SHORT);
+      return;
+    }
+    rawText = text; // saved: Back no longer asks
+    Tgx101FileExport.offer(this, java.util.Collections.singletonList(out), mimeType != null ? mimeType : "text/plain");
+  }
+
+  @Override
+  public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    if (tgx101Changed()) {
+      if (commit) {
+        showOptions(Lang.getString(R.string.Tgx101FileKeepChanges), new int[] {R.id.btn_saveFile, R.id.btn_discard}, new String[] {Lang.getString(R.string.Tgx101FileSaveCopy), Lang.getString(R.string.Tgx101FileDiscardEdits)}, (v, id) -> {
+          if (id == R.id.btn_saveFile) tgx101SaveCopy();
+          else if (id == R.id.btn_discard) tgx101SetEditing(false);
+          return true;
+        });
+      }
+      return true;
+    }
+    return super.performOnBackPressed(fromTop, commit);
   }
 
   /** TGx101: where the file was left (Tgx101FilePlace) — the character at the top of the selectable text */

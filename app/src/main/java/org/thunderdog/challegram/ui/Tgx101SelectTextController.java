@@ -104,10 +104,26 @@ public final class Tgx101SelectTextController extends ViewController<Tgx101Selec
 
   /** the text, free to select with the system's handles and bar («Копировать» first), in its own scroll */
   public static ScrollView createSelectableView (Context context, String text) {
+    return createSelectableView(context, text, false);
+  }
+
+  /** {@code editable}: the text can be changed right here (user 2026-12-06 «лёгкий редактор») */
+  public static ScrollView createSelectableView (Context context, String text, boolean editable) {
     ScrollView scroll = new ZoomScrollView(context);
     scroll.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     scroll.setFillViewport(true);
-    TextView view = new TextView(context);
+    TextView view;
+    if (editable) {
+      android.widget.EditText edit = new android.widget.EditText(context);
+      edit.setBackground(null);
+      edit.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+      edit.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+      edit.setHorizontallyScrolling(false);
+      edit.setMaxLines(Integer.MAX_VALUE);
+      view = edit;
+    } else {
+      view = new TextView(context);
+    }
     view.setText(text);
     view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSize());
     view.setTextColor(Theme.getColor(ColorId.text));
@@ -115,7 +131,7 @@ public final class Tgx101SelectTextController extends ViewController<Tgx101Selec
     view.setLineSpacing(Screen.dp(2f), 1f);
     int pad = Screen.dp(16f);
     view.setPadding(pad, pad, pad, pad);
-    view.setTextIsSelectable(true);
+    if (!editable) view.setTextIsSelectable(true);
     // (Xiaomi check 2026-12-06): MIUI fills the selection bar with «Google» and a search first and «Копировать» ended in ⋮.
     // Copy goes first; the assistant's guess goes (its search stays further on)
     view.setCustomSelectionActionModeCallback(new android.view.ActionMode.Callback() {

@@ -123,6 +123,24 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
         ids.append(R.id.btn_copyText);
         strings.append(R.string.Tgx101PdfCopyAll);
       }
+      if (pdfView != null && pdfView.getPageCount() > 0) { // TGx101 (user 2026-12-06 «лёгкий PDF»)
+        ids.append(R.id.btn_rotate);
+        strings.append(R.string.Tgx101PdfRotatePage);
+        ids.append(R.id.btn_delete);
+        strings.append(R.string.Tgx101PdfDeletePage);
+        if (pdfView.hasPageEdits()) {
+          ids.append(R.id.btn_saveFile);
+          strings.append(R.string.Tgx101PdfSaveEdited);
+          ids.append(R.id.btn_discard);
+          strings.append(R.string.Tgx101PdfUndoPages);
+        }
+        ids.append(R.id.btn_tgx101PdfImages);
+        strings.append(R.string.Tgx101PdfSaveImages);
+        if (Build.VERSION.SDK_INT >= 35) {
+          ids.append(R.id.btn_tgx101PdfText);
+          strings.append(R.string.Tgx101PdfSaveText);
+        }
+      }
       showMore(ids.get(), strings.get(), 0);
     }
   }
@@ -140,6 +158,35 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
       pdfView.setDark(dark);
       Tgx101FilePlace.setPdfDark(dark);
       if (darkButton != null) darkButton.setImageResource(darkIcon());
+    } else if (id == R.id.btn_rotate && pdfView != null) {
+      pdfView.rotatePage(pdfView.getCurrentPage());
+    } else if (id == R.id.btn_delete && pdfView != null) {
+      if (!pdfView.removePage(pdfView.getCurrentPage())) UI.showToast(R.string.Tgx101PdfLastPage, Toast.LENGTH_SHORT);
+    } else if (id == R.id.btn_discard && pdfView != null) {
+      pdfView.resetPageEdits();
+    } else if (id == R.id.btn_saveFile && pdfView != null) {
+      tgx101SaveEdited();
+    } else if (id == R.id.btn_tgx101PdfImages && pdfView != null) {
+      UI.showToast(R.string.Tgx101FileWorking, Toast.LENGTH_SHORT);
+      pdfView.exportImages(Tgx101FileExport.freshFolder(), Tgx101FileExport.baseName(tgx101Name()), files -> {
+        if (files == null || files.isEmpty()) UI.showToast(R.string.Error, Toast.LENGTH_SHORT);
+        else Tgx101FileExport.offer(this, files, "image/jpeg");
+      });
+    } else if (id == R.id.btn_tgx101PdfText && pdfView != null) {
+      pdfView.loadAllText(text -> {
+        if (text == null || text.trim().isEmpty()) {
+          UI.showToast(R.string.Tgx101PdfNoText, Toast.LENGTH_SHORT);
+          return;
+        }
+        File out = new File(Tgx101FileExport.freshFolder(), Tgx101FileExport.withSuffix(tgx101Name(), Lang.getString(R.string.Tgx101FileTextSuffix), "txt"));
+        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(out), java.nio.charset.StandardCharsets.UTF_8)) {
+          w.write(text);
+        } catch (Throwable t) {
+          UI.showToast(R.string.Error, Toast.LENGTH_SHORT);
+          return;
+        }
+        Tgx101FileExport.offer(this, java.util.Collections.singletonList(out), "text/plain");
+      });
     } else if (id == R.id.btn_copyText && pdfView != null) {
       pdfView.loadAllText(text -> {
         if (text == null) UI.showToast(R.string.Tgx101PdfNoText, Toast.LENGTH_SHORT);
@@ -282,6 +329,16 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
       if (commit) pdfView.clearSelection();
       return true;
     }
+    if (pdfView != null && pdfView.hasPageEdits()) { // pages turned or taken out: keep them?
+      if (commit) {
+        showOptions(Lang.getString(R.string.Tgx101FileKeepChanges), new int[] {R.id.btn_saveFile, R.id.btn_discard}, new String[] {Lang.getString(R.string.Tgx101PdfSaveEdited), Lang.getString(R.string.Tgx101PdfUndoPages)}, (v, id) -> {
+          if (id == R.id.btn_saveFile) tgx101SaveEdited();
+          else if (id == R.id.btn_discard) pdfView.resetPageEdits();
+          return true;
+        });
+      }
+      return true;
+    }
     return super.performOnBackPressed(fromTop, commit);
   }
 
@@ -289,6 +346,24 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
   protected boolean swipeNavigationEnabled () {
     // TGx101 (user 2026-12-06 «тут не должны работать свайпы назад, только системный жест»): the finger pans the page
     return false;
+  }
+
+  private String tgx101Name () {
+    Args args = getArgumentsStrict();
+    return args.title != null ? args.title : new File(args.path).getName();
+  }
+
+  private void tgx101SaveEdited () {
+    UI.showToast(R.string.Tgx101PdfPicturesNote, Toast.LENGTH_LONG);
+    File out = new File(Tgx101FileExport.freshFolder(), Tgx101FileExport.withSuffix(tgx101Name(), Lang.getString(R.string.Tgx101FileEditedSuffix), "pdf"));
+    pdfView.exportPdf(out, files -> {
+      if (files == null) {
+        UI.showToast(R.string.Error, Toast.LENGTH_SHORT);
+        return;
+      }
+      pdfView.resetPageEdits(); // saved: the original shows again, Back no longer asks
+      Tgx101FileExport.offer(this, files, "application/pdf");
+    });
   }
 
   /** TGx101 (user 2026-12-06 «если я был далеко — вышел — потом открыл файл и место сохранилось») */
