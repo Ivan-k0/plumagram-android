@@ -1331,7 +1331,43 @@ public class TdlibListeners {
 
   // updateForumTopic
 
+  // TGx101 (Xiaomi journal 2026-12-06 16:45, a 3-member forum: «ForumTopic×540» every 10 s, CPU 46 % of a core with the
+  // app in the background): TDLib answers every GetForumTopic with an updateForumTopic even when nothing changed, and the
+  // open topic (its counters) and the topic list (its row) asked GetForumTopic again on every such update — a loop of
+  // ~50 a second. An update equal to the last one of its topic now reaches nobody
+  private final java.util.Map<String, TdApi.UpdateForumTopic> tgx101LastForumTopic = new java.util.HashMap<>();
+
+  private boolean tgx101SameForumTopic (TdApi.UpdateForumTopic u) {
+    String key = uniqueForumTopicKey(u.chatId, u.forumTopicId);
+    synchronized (tgx101LastForumTopic) {
+      TdApi.UpdateForumTopic last = tgx101LastForumTopic.put(key, u);
+      if (last == null) return false;
+      return last.isPinned == u.isPinned &&
+        last.lastReadInboxMessageId == u.lastReadInboxMessageId &&
+        last.lastReadOutboxMessageId == u.lastReadOutboxMessageId &&
+        last.unreadMentionCount == u.unreadMentionCount &&
+        last.unreadReactionCount == u.unreadReactionCount &&
+        last.unreadPollVoteCount == u.unreadPollVoteCount &&
+        sameNotificationSettings(last.notificationSettings, u.notificationSettings) &&
+        tgx.td.Td.equalsTo(last.draftMessage, u.draftMessage, false);
+    }
+  }
+
+  private static boolean sameNotificationSettings (TdApi.ChatNotificationSettings a, TdApi.ChatNotificationSettings b) {
+    if (a == b) return true;
+    if (a == null || b == null) return false;
+    return a.useDefaultMuteFor == b.useDefaultMuteFor && a.muteFor == b.muteFor &&
+      a.useDefaultSound == b.useDefaultSound && a.soundId == b.soundId &&
+      a.useDefaultShowPreview == b.useDefaultShowPreview && a.showPreview == b.showPreview &&
+      a.useDefaultMuteStories == b.useDefaultMuteStories && a.muteStories == b.muteStories &&
+      a.useDefaultStorySound == b.useDefaultStorySound && a.storySoundId == b.storySoundId &&
+      a.useDefaultShowStoryPoster == b.useDefaultShowStoryPoster && a.showStoryPoster == b.showStoryPoster &&
+      a.useDefaultDisablePinnedMessageNotifications == b.useDefaultDisablePinnedMessageNotifications && a.disablePinnedMessageNotifications == b.disablePinnedMessageNotifications &&
+      a.useDefaultDisableMentionNotifications == b.useDefaultDisableMentionNotifications && a.disableMentionNotifications == b.disableMentionNotifications;
+  }
+
   void updateForumTopic (TdApi.UpdateForumTopic update) {
+    if (tgx101SameForumTopic(update)) return;
     runForumUpdate(update.chatId, update.forumTopicId, listener ->
       listener.onForumTopicUpdated(update.chatId, update.forumTopicId, update.isPinned, update.lastReadInboxMessageId, update.lastReadOutboxMessageId, update.notificationSettings)
     );
