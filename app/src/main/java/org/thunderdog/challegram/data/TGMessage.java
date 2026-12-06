@@ -796,7 +796,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     boolean isChannel = isChannel();
 
     TdApi.Message topMessage = top.getMessage();
-    if (top.headerDisabled() || top.isSponsoredMessage() != isSponsoredMessage() || (flags & FLAG_SHOW_BADGE) != 0 || !tdlib.isSameSender(topMessage, msg) || !TD.isSameSource(topMessage, msg, forceForwardOrImportInfo()) || topMessage.viaBotUserId != msg.viaBotUserId || !StringUtils.equalsOrBothEmpty(topMessage.authorSignature, msg.authorSignature) || mergeDisabled() || (useBubbles ? top.isOutgoingBubble() != isOutgoingBubble() : top.getMessage().mediaAlbumId != msg.mediaAlbumId || msg.mediaAlbumId != 0)) {
+    if (top.headerDisabled() || top.isSponsoredMessage() != isSponsoredMessage() || (flags & FLAG_SHOW_BADGE) != 0 || !tdlib.isSameSender(topMessage, msg) || !TD.isSameSource(topMessage, msg, forceForwardOrImportInfo()) || topMessage.viaBotUserId != msg.viaBotUserId || !StringUtils.equalsOrBothEmpty(topMessage.authorSignature, msg.authorSignature) || mergeDisabled() || tgx101OtherTopic(topMessage) || (useBubbles ? top.isOutgoingBubble() != isOutgoingBubble() : top.getMessage().mediaAlbumId != msg.mediaAlbumId || msg.mediaAlbumId != 0)) {
       setHeaderEnabled(!headerDisabled());
       top.setIsBottom(true);
       return false;
@@ -1802,7 +1802,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
           return !isOutgoing();
         }
         case TdApi.ChatTypeSupergroup.CONSTRUCTOR: {
-          return !isOutgoing() && !((TdApi.ChatTypeSupergroup) chat.type).isChannel;
+          return (!isOutgoing() || tgx101OwnInForumFeed()) && !((TdApi.ChatTypeSupergroup) chat.type).isChannel;
         }
       }
     }
@@ -3866,11 +3866,37 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   private static final boolean APPLY_ACCENT_TO_FORWARDS = true;
 
+  /** TGx101 (user 2026-12-06 «неправильно отображаются отправленные сообщения в супер-группу»): in a forum's one feed
+   * the own messages had no name line, so nothing said which topic each went to — they get a line with the topic alone */
+  private boolean tgx101OwnInForumFeed () {
+    if (msg == null || !isOutgoing() || !(msg.topicId instanceof TdApi.MessageTopicForum)) return false;
+    org.thunderdog.challegram.ui.MessagesController c = messagesController();
+    return c != null && c.getMessageTopicId() == null && tdlib.isForum(msg.chatId);
+  }
+
+  /** TGx101: in a forum's one feed two messages of different topics are never one group — each group's name line tells its topic */
+  private boolean tgx101OtherTopic (TdApi.Message top) {
+    if (msg == null || top == null || !(msg.topicId instanceof TdApi.MessageTopicForum || top.topicId instanceof TdApi.MessageTopicForum)) return false;
+    org.thunderdog.challegram.ui.MessagesController c = messagesController();
+    if (c == null || c.getMessageTopicId() != null || !tdlib.isForum(msg.chatId)) return false;
+    return !Td.equalsTo(top.topicId, msg.topicId);
+  }
+
   /** TGx101 (approved mockup «Группы с темами», Б): in a group's one feed each message's name line carries its topic */
   private String tgx101WithTopic (String authorName) {
     if (StringUtils.isEmpty(authorName) || msg == null || !(msg.topicId instanceof TdApi.MessageTopicForum)) return authorName;
     org.thunderdog.challegram.ui.MessagesController c = messagesController();
     if (c == null || c.getMessageTopicId() != null || !tdlib.isForum(msg.chatId)) return authorName;
+    if (isOutgoing()) {
+      String own = org.thunderdog.challegram.ui.Tgx101TopicsController.topicName(tdlib, msg.chatId, msg.topicId, () -> {
+        if (!isDestroyed()) {
+          rebuildLayout();
+          requestLayout();
+          invalidate();
+        }
+      });
+      return own != null ? own : authorName;
+    }
     String topic = org.thunderdog.challegram.ui.Tgx101TopicsController.topicName(tdlib, msg.chatId, msg.topicId, () -> {
       if (!isDestroyed()) {
         rebuildLayout();
