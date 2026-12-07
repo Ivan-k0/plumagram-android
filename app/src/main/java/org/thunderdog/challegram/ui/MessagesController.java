@@ -11074,8 +11074,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void updateButtonsY () {
     // TGx101: the buttons go with the field while it rides / glides (0.1.571 08:28: the field moved, they stayed)
-    // (user 2026-12-07) the field is 45 dp, the buttons stay 49: their middle on the field's last line's middle
-    float y = bottomWrap.getTop() + (inputView != null ? inputView.getBottom() : Screen.dp(TGX101_FIELD_HEIGHT)) - Screen.dp(TGX101_FIELD_HEIGHT) - (Screen.dp(49f) - Screen.dp(TGX101_FIELD_HEIGHT)) / 2f - getKeyboardOffset() + tgx101FieldShift();
+    // (user 2026-12-07) the field is 45 dp, the buttons stay 49: their middle on the field's last line's middle.
+    // (user 2026-12-08 «смайл в поле ввода не по центру?»): one line is taller than 45 dp with a larger text (48 dp on vivo,
+    // 49.5 on Xiaomi) — counted as 45, every button sat 6 px under the field's middle; now the line's real height
+    float line = Screen.dp(TGX101_FIELD_HEIGHT);
+    if (inputView != null) {
+      line = Math.max(line, inputView.getPaddingTop() + inputView.getPaddingBottom() + inputView.getLineHeight());
+      if (inputView.getLineCount() <= 1 && inputView.getHeight() > 0) line = inputView.getHeight();
+    }
+    float y = bottomWrap.getTop() + (inputView != null ? inputView.getBottom() : Screen.dp(TGX101_FIELD_HEIGHT)) - line / 2f - Screen.dp(49f) / 2f - getKeyboardOffset() + tgx101FieldShift();
 
     sendButton.setTranslationY(y);
     emojiButton.setTranslationY(y);
