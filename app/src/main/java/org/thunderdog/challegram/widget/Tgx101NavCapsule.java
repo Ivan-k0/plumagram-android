@@ -737,6 +737,23 @@ public class Tgx101NavCapsule extends View {
     c.restoreToCount(save);
   }
 
+  private final Paint glassShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final android.graphics.Path glassShadowPath = new android.graphics.Path();
+
+  private void drawGlassShadow (Canvas c, android.graphics.RectF rect, float cr, boolean dark) {
+    if (Build.VERSION.SDK_INT < 26) return;
+    float a = (dark ? .45f : .2f) * (1f - collapseFactor);
+    if (a <= 0f) return;
+    glassShadow.setColor(0xff000000);
+    glassShadow.setShadowLayer(Screen.dp(12f), 0, Screen.dp(3f), ColorUtils.alphaColor(a, 0xff000000));
+    glassShadowPath.reset();
+    glassShadowPath.addRoundRect(rect, cr, cr, android.graphics.Path.Direction.CW);
+    int save = c.save();
+    c.clipOutPath(glassShadowPath);
+    c.drawPath(glassShadowPath, glassShadow);
+    c.restoreToCount(save);
+  }
+
   private void drawCapsule (Canvas c) {
     float top = capsuleTop();
     float h = Screen.dp(HEIGHT_DP);
@@ -758,7 +775,10 @@ public class Tgx101NavCapsule extends View {
     if (tgx101IconsOnly) {
       // a snapshot for the menu → field transition: the morph overlay draws the capsule itself
     } else if (collapseFactor < 1f && !solid && drawBlurBehind(c, rect, cr)) {
-      blurFill.setColor(ColorUtils.fromToArgb(ColorUtils.alphaColor(.65f, filling), shadowPaint.getColor(), collapseFactor));
+      // user 2026-12-08 «белое меню на белом выглядит конечно неприметно», mockup 3 «а прозрачность… чуть сильнее… но слегка»,
+      // «и в тёмной теме тоже»: a soft shadow around it (only outside — the see-through glass does not show it) and 55 %
+      drawGlassShadow(c, rect, cr, dark);
+      blurFill.setColor(ColorUtils.fromToArgb(ColorUtils.alphaColor(.55f, filling), shadowPaint.getColor(), collapseFactor));
       c.drawRoundRect(rect, cr, cr, blurFill);
       float half = Math.max(1, Screen.dp(.5f)) / 2f;
       hairRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half);
