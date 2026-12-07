@@ -1987,7 +1987,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // TGx101 (user's voice note 2026-12-06 23:21): a hold on the clip opens the emoji panel (Settings → the input field)
     mediaButton.setOnLongClickListener(v -> {
       if (!Settings.instance().tgx101EmojiOnAttachHold() || isEditingMessage()) return false;
-      v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
       toggleEmojiKeyboard();
       return true;
     });

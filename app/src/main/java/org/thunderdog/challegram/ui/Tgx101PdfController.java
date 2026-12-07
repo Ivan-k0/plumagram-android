@@ -92,6 +92,11 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
   }
 
   @Override
+  protected boolean allowMenuReuse () {
+    return false; // TGx101: the header buttons are this screen's own (kept in fields, clicks to this instance) — a reopened screen would get the closed one's
+  }
+
+  @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
     if (id == R.id.menu_tgx101Pdf) {
       // TGx101 (user 2026-12-06 «тёмный режим добавь в шапку рядом с три точки, как в газете»): ☾ turns the pages dark, ☀ back

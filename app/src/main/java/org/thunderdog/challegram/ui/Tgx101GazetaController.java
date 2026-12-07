@@ -94,6 +94,11 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   }
 
   @Override
+  protected boolean allowMenuReuse () {
+    return false; // TGx101: the header buttons are this screen's own (kept in fields, clicks to this instance) — a reopened screen would get the closed one's
+  }
+
+  @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
     if (id == R.id.menu_tgx101GazetaSelect) {
       header.addButton(menu, R.id.menu_btn_copy, R.drawable.baseline_content_copy_24, getSelectHeaderIconColorId(), this, Screen.dp(52f)).tgx101SetForcedColor(Tgx101Gazeta.palette()[2]);

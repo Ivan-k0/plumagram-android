@@ -136,6 +136,11 @@ public class TextController extends ViewController<TextController.Arguments> imp
   private org.thunderdog.challegram.navigation.HeaderButton tgx101EditButton, tgx101UndoButton, tgx101DoneButton, tgx101MoreButton;
 
   @Override
+  protected boolean allowMenuReuse () {
+    return false; // TGx101: the header buttons are this screen's own (kept in fields, clicks to this instance) — a reopened screen would get the closed one's
+  }
+
+  @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
     if (id == R.id.menu_text) {
       tgx101UndoButton = header.addButton(menu, R.id.btn_tgx101Undo, R.drawable.baseline_undo_24, 49f, this, getHeaderIconColorId());

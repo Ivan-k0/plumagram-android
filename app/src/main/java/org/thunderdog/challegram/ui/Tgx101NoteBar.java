@@ -175,7 +175,6 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
     attach.setOnClickListener(v -> openAttach());
     attach.setOnLongClickListener(v -> { // (user's voice note 2026-12-06 23:21) a hold on the clip opens the emoji
       if (!org.thunderdog.challegram.unsorted.Settings.instance().tgx101EmojiOnAttachHold()) return false;
-      v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
       if (emojiShown) closeEmoji(true);
       else openEmoji();
       return true;
