@@ -10613,7 +10613,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private void updateCommandButton (int resource) {
-    if (Settings.instance().tgx101HideInputCommands()) resource = 0; // TGx101: MagiX → hide the «/» button
+    // TGx101: MagiX → hide the «/» button — the «/» only: the same button opens and closes a bot's keyboard (▦ ˅ ⌨), and
+    // with it gone the keyboard could not be brought back (user 2026-12-07 «если мы уберём кнопку бота в магикс…»)
+    if (Settings.instance().tgx101HideInputCommands() && resource == R.drawable.deproko_baseline_bots_command_26) resource = 0;
     if (resource == 0) {
       if (commandButton.setVisible(false)) {
         attachButtons.updatePivot();
@@ -10679,15 +10681,38 @@ public class MessagesController extends ViewController<MessagesController.Argume
     closeCommandsKeyboardImpl(false, byUserEvent);
   }
 
+  // TGx101 (user 2026-12-07 «клавиатура просто появляется без анимаций»): like the emoji panel — the bot's keyboard stays
+  // until the system keyboard is up (closeCommandsKeyboardImpl(…, true) from onKeyboardStateChanged), so nothing gapes
+  // under the field and the keyboard slides in on its own; a fallback in case no keyboard comes
+  private long tgx101CommandsClosedAt;
+  private int tgx101CommandsClosedHeight;
+  private final Runnable tgx101CloseCommandsFallback = () -> closeCommandsKeyboardImpl(false, true, true);
+
   private void closeCommandsKeyboardImpl (boolean destroy, boolean byUserEvent) {
+    closeCommandsKeyboardImpl(destroy, byUserEvent, false);
+  }
+
+  private void closeCommandsKeyboardImpl (boolean destroy, boolean byUserEvent, boolean byKeyboardOpen) {
+    if (commandsShown && !destroy && !byKeyboardOpen && commandsState && isFocused() && keyboardLayout != null) {
+      if (floatingInput) inputView.tgx101FreezeLocation(700); // the keyboard takes the panel's place: the field doesn't move
+      keyboardLayout.showKeyboard(inputView);
+      UI.removePendingRunnable(tgx101CloseCommandsFallback);
+      UI.post(tgx101CloseCommandsFallback, 500);
+      return;
+    }
+    UI.removePendingRunnable(tgx101CloseCommandsFallback);
     if (commandsShown) {
+      if (byKeyboardOpen && keyboardWrapper != null && keyboardWrapper.getVisibility() == View.VISIBLE) {
+        tgx101CommandsClosedAt = android.os.SystemClock.uptimeMillis();
+        tgx101CommandsClosedHeight = keyboardWrapper.getHeight(); // from the screen bottom, as the inset (ime | bars)
+      }
       if (keyboardWrapper != null) {
         keyboardWrapper.setVisibility(View.GONE);
       }
 
       // updateButtonsY();
 
-      if (commandsState && isFocused()) {
+      if (commandsState && isFocused() && !byKeyboardOpen) {
         keyboardLayout.showKeyboard(inputView);
       }
 
@@ -12628,7 +12653,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
           closeEmojiKeyboard(true);
         }
         if (commandsShown) {
-          closeCommandsKeyboard(true);
+          if (keyboardLayout != null) keyboardLayout.onKeyboardStateChanged(true);
+          closeCommandsKeyboardImpl(false, true, true);
         }
       }
       boolean result = super.onKeyboardStateChanged(visible);
@@ -12799,6 +12825,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // user video 2026-10-08 20:16 «прыжки»: keyboard ↔ emoji panel — the panel takes the keyboard's place in the layout, so
     // the field stays where it is; riding the keyboard as well threw it to the top of the screen for a frame
     if (emojiShown || android.os.SystemClock.uptimeMillis() - tgx101EmojiToggledAt < 450) shift = 0f;
+    // (user 2026-12-07 «клавиатура просто появляется без анимаций», recording 10:5x): a bot's keyboard → the system one. That
+    // panel is lower than the keyboard: it went as the keyboard started and the field dropped to the keyboard's rising edge
+    // (below where the panel was) and rode up from there. It stays at the panel's top until the keyboard gets there
+    if (tgx101ImeRiding && android.os.SystemClock.uptimeMillis() - tgx101CommandsClosedAt < 450) {
+      float atPanel = tgx101ImeEnd - tgx101CommandsClosedHeight;
+      if (atPanel >= 0 && shift > atPanel) shift = atPanel;
+    }
     if (tgx101ImeShift == shift) return;
     tgx101ImeShift = shift;
     tgx101ApplyFieldShift();

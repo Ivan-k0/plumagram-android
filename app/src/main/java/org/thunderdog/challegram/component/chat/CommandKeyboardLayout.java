@@ -76,7 +76,8 @@ public class CommandKeyboardLayout extends ViewGroup implements ViewTreeObserver
     oneTime = keyboard.oneTime;
     fillLayout(keyboard.rows);
     resizeKeyboard(keyboard.resizeKeyboard);
-    layoutChildren(Screen.currentWidth(), false, 0);
+    layoutChildren(getWidth() > 0 ? getWidth() : Screen.currentWidth(), false, 0);
+    tgx101LaidWidth = getWidth();
     requestLayout();
     if (getParent() != null) {
       ((ScrollView) getParent()).scrollTo(0, 0);
@@ -226,6 +227,7 @@ public class CommandKeyboardLayout extends ViewGroup implements ViewTreeObserver
   }
 
   int wasChanged;
+  private int tgx101LaidWidth;
 
   @Override
   protected void onLayout (boolean changed, int l, int t, int r, int b) {
@@ -244,7 +246,10 @@ public class CommandKeyboardLayout extends ViewGroup implements ViewTreeObserver
       wasChanged = 0;
     }
 
-    if (changed) {
+    // TGx101: always by its own width — setKeyboard() laid the buttons for the whole screen, and in the island panel (narrower)
+    // a new keyboard of the same size came with no «changed»: the right buttons ran past its edge (user 2026-12-07 screenshot)
+    if (changed || width != tgx101LaidWidth) {
+      tgx101LaidWidth = width;
       layoutChildren(width, true, t);
     } else {
       for (int i = 0; i < getChildCount(); i++) {
@@ -340,7 +345,9 @@ public class CommandKeyboardLayout extends ViewGroup implements ViewTreeObserver
 
   public void onKeyboardStateChanged (boolean visible) {
     if (keyboardState == 1 && visible) {
-      framesDropped = 35;
+      // TGx101: the keyboard is up — draw again at once (5 more held frames held the keyboard's own slide: it popped in)
+      keyboardState = 0;
+      framesDropped = 0;
     } else if (keyboardState == 2 && !visible) {
       keyboardState = 0;
     }
@@ -351,12 +358,9 @@ public class CommandKeyboardLayout extends ViewGroup implements ViewTreeObserver
   @Override
   public boolean onPreDraw () {
     if (keyboardState == 1) {
-      if (++framesDropped >= 40) {
-        framesDropped = 0;
-        keyboardState = 0;
-        return true;
-      }
-      return false;
+      // TGx101: no frozen frames while the keyboard comes — the panel now stays under the field until it is up
+      // (MessagesController.closeCommandsKeyboardImpl), so there is no gap to hide, and freezing hid the slide
+      return true;
     }
 
     if (keyboardState == 2) {
