@@ -368,6 +368,13 @@ public class RecordAudioVideoController implements
       this.tgx101Birds.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
       this.rootLayout.addView(tgx101Birds);
       this.rootLayout.addView(durationView);
+      // the timer's place follows the hint and the arrow: counted again whenever any of them is laid out anew
+      View.OnLayoutChangeListener tgx101Recount = (v, l, t, r, b, ol, ot, or, ob) -> {
+        if (isOpen() && (l != ol || r != or || t != ot || b != ob)) updateTranslations();
+      };
+      this.durationView.addOnLayoutChangeListener(tgx101Recount);
+      this.slideHintView.addOnLayoutChangeListener(tgx101Recount);
+      this.cornerView.addOnLayoutChangeListener(tgx101Recount);
 
       this.recordBackground = new RecordButton(context);
       this.recordBackground.setOnClickListener(v -> {
@@ -732,7 +739,10 @@ public class RecordAudioVideoController implements
 
     // TGx101: air between the red dot and «‹». The finger's way left doesn't push the timer (2026-11-21: the way is 110 dp
     // now — the timer stays put)
-    durationView.setTranslationX(Math.min(0, cornerX - (tgx101WaveLook ? actualX : 0f) - durationView.getMeasuredWidth() - Screen.dp(8f)));
+    // (user 2026-12-07 «секунды не идут… через раз»): counted while the hint was not laid out yet the timer went past the
+    // left edge and stayed there while the finger held still — it never goes off the bar now, and a re-layout counts again
+    float durationX = Math.min(0, cornerX - (tgx101WaveLook ? actualX : 0f) - durationView.getMeasuredWidth() - Screen.dp(8f));
+    durationView.setTranslationX(Math.max(durationX, -durationView.getLeft()));
 
     updateVideoY();
     updateDuration();
