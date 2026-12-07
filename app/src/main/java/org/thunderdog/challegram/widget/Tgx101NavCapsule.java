@@ -305,8 +305,13 @@ public class Tgx101NavCapsule extends View {
     this.callback = callback;
   }
 
+  // (user 2026-12-07 «нижнее меню сделаем аккуратнее… высоту как меню выбора сообщений… сделай его короче как у эталона»):
+  // icons only, the capsule no longer runs from edge to edge — it is as wide as its tabs (76 dp each), in the middle
+  private static final float TAB_DP = 76f;
+
   private float padding () {
-    return Screen.dp(MARGIN_DP);
+    float content = Screen.dp(TAB_DP) * Math.max(1, tabs.length) + Screen.dp(12f);
+    return Math.max(Screen.dp(MARGIN_DP), (getMeasuredWidth() - content) / 2f);
   }
 
   private float tabWidth () {

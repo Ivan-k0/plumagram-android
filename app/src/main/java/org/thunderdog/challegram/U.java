@@ -1359,6 +1359,10 @@ public class U {
     }
 
     if ((!StringUtils.isEmpty(extension) && TGMimeType.isPlainTextExtension(extension)) || (!StringUtils.isEmpty(mimeType) && TGMimeType.isPlainTextMimeType(mimeType))) {
+      // TGx101 (user 2026-12-07 15:01): a remembered «open with» app takes the file before the built-in viewer
+      if (org.thunderdog.challegram.ui.Tgx101OpenWith.openRemembered(context.context(), file, org.thunderdog.challegram.ui.Tgx101OpenWith.KIND_TEXT, StringUtils.isEmpty(mimeType) ? "text/plain" : mimeType)) {
+        return;
+      }
       TextController c;
       c = new TextController(context.context(), context.tdlib());
       c.setArguments(TextController.Arguments.fromFile(displayName, file.getPath(), mimeType).setViews(viewCount));
@@ -1368,6 +1372,9 @@ public class U {
 
     // TGx101 (user 2026-12-06 «делай выделение текста и пдф»): a PDF is read right in the app (Tgx101PdfController)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && org.thunderdog.challegram.ui.Tgx101PdfController.canOpen(extension, mimeType) && file.exists()) {
+      if (org.thunderdog.challegram.ui.Tgx101OpenWith.openRemembered(context.context(), file, org.thunderdog.challegram.ui.Tgx101OpenWith.KIND_PDF, "application/pdf")) {
+        return;
+      }
       org.thunderdog.challegram.ui.Tgx101PdfController c = new org.thunderdog.challegram.ui.Tgx101PdfController(context.context(), context.tdlib());
       c.setArguments(new org.thunderdog.challegram.ui.Tgx101PdfController.Args(displayName, file.getPath(), mimeType));
       UI.navigateTo(c);

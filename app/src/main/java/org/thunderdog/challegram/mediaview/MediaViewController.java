@@ -3085,7 +3085,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       } else {
         context().addHideNavigationView(this);
       }
-      if (TGX101_KEEP_STATUS_BAR && mode != MODE_SECRET && !tgx101LandscapeWindow() && Config.CUTOUT_ENABLED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      // (user 2026-12-07 15:04 «при просмотре видео не исчезает строка состояния»; log: a video opened upright and turned
+      // sideways — the window never went fullscreen and the sideways look was left out here) — sideways too
+      org.thunderdog.challegram.Tgx101Diag.mark("viewer: controls " + (isVisible ? "shown" : "hidden") + ", status bar with them" + (tgx101LandscapeWindow() ? " (landscape)" : ""));
+      if (TGX101_KEEP_STATUS_BAR && mode != MODE_SECRET && Config.CUTOUT_ENABLED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
         // (user 2026-11-27 «строка состояния должна оставаться только во время превью; когда превью нет — и строки нет»):
         // the status bar is there with the header and the caption, and goes with them on a tap — whole, not dimmed
         tgx101SetStatusBarShown(isVisible);
@@ -5814,13 +5817,6 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       if (settings.tgx101PlayerGesture(g)) gesturesOn++;
     }
     String off = Lang.getString(R.string.Tgx101Off);
-    // (user 2026-12-03 «делай»): a video's bottom row is the player — «share» from its buttons comes here
-    if (tgx101Bar != null && tgx101BarCanDo(Tgx101ViewerBar.ACTION_SHARE)) {
-      tgx101SettingsRow(rows, R.drawable.tgx101_share_links_24, Lang.getString(R.string.Share), "", -1, () -> {
-        tgx101CloseSettings();
-        tgx101OnBarAction(Tgx101ViewerBar.ACTION_SHARE);
-      });
-    }
     tgx101SettingsRow(rows, R.drawable.baseline_fast_forward_24, Lang.getString(R.string.Tgx101PlayerSpeed), speedText, -1, () -> tgx101OpenSettingsPage(PAGE_SPEED));
     // (user 2026-11-27 22:16 «слишком большая простыня»): the rest in four pages of their own
     tgx101SettingsRow(rows, R.drawable.baseline_repeat_24, Lang.getString(R.string.Tgx101PlayerPagePlayback), "", -1, () -> tgx101OpenSettingsPage(PAGE_PLAYBACK));
@@ -5828,6 +5824,60 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     tgx101SettingsRow(rows, R.drawable.baseline_image_24, Lang.getString(R.string.Tgx101PlayerPagePicture), "", -1, () -> tgx101OpenSettingsPage(PAGE_PICTURE));
     tgx101SettingsRow(rows, R.drawable.baseline_file_caption_24, Lang.getString(R.string.Tgx101Subtitles), Lang.getString(settings.tgx101Subtitles() ? R.string.Tgx101On : R.string.Tgx101Off), -1, () -> tgx101OpenSettingsPage(PAGE_SUBTITLES));
     tgx101SettingsRow(rows, R.drawable.baseline_timer_16, Lang.getString(R.string.Tgx101PlayerSleep), tgx101SleepAt > 0 ? Lang.getString(R.string.Tgx101Minutes, (int) Math.max(1, (tgx101SleepAt - android.os.SystemClock.uptimeMillis() + 59999) / 60000)) : off, -1, () -> tgx101OpenSettingsPage(PAGE_SLEEP));
+    // (user 2026-12-07 15:57 «в меню видео нет "Ответить"… "Поделиться" и "Ответить" вниз и выделить»): a video's bottom row is
+    // the player — its «share» and «reply» stand at the menu's foot as two tinted buttons, apart from the settings above
+    boolean canShare = mode != MODE_SECRET && tgx101BarCanDo(Tgx101ViewerBar.ACTION_SHARE);
+    boolean canReply = mode == MODE_MESSAGES && tgx101BarCanDo(Tgx101ViewerBar.ACTION_REPLY);
+    if (canShare || canReply) {
+      View line = new View(context);
+      line.setBackgroundColor(0x1fffffff);
+      LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Screen.dp(.5f)));
+      lineParams.topMargin = Screen.dp(4f);
+      rows.addView(line, lineParams);
+      LinearLayout actions = new LinearLayout(context);
+      actions.setOrientation(LinearLayout.HORIZONTAL);
+      actions.setPadding(Screen.dp(10f), Screen.dp(8f), Screen.dp(10f), Screen.dp(6f));
+      if (canShare) tgx101SettingsAction(actions, R.drawable.tgx101_share_links_24, Lang.getString(R.string.Share), Tgx101ViewerBar.ACTION_SHARE);
+      if (canReply) tgx101SettingsAction(actions, R.drawable.baseline_reply_24, Lang.getString(R.string.Reply), Tgx101ViewerBar.ACTION_REPLY);
+      rows.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+  }
+
+  private void tgx101SettingsAction (LinearLayout actions, int icon, String name, int action) {
+    LinearLayout b = new LinearLayout(context);
+    b.setOrientation(LinearLayout.HORIZONTAL);
+    b.setGravity(Gravity.CENTER);
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+    bg.setColor(0x405b87b0);
+    bg.setCornerRadius(Screen.dp(12f));
+    android.graphics.drawable.GradientDrawable down = new android.graphics.drawable.GradientDrawable();
+    down.setColor(0x665b87b0);
+    down.setCornerRadius(Screen.dp(12f));
+    android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+    states.addState(new int[] {android.R.attr.state_pressed}, down);
+    states.addState(new int[0], bg);
+    b.setBackground(states);
+    b.setOnClickListener(v -> {
+      tgx101CloseSettings();
+      org.thunderdog.challegram.Tgx101Diag.mark("player menu: " + (action == Tgx101ViewerBar.ACTION_REPLY ? "reply" : "share"));
+      tgx101OnBarAction(action);
+    });
+    android.widget.ImageView iconView = new android.widget.ImageView(context);
+    iconView.setImageResource(icon);
+    iconView.setColorFilter(0xffa9c9ec);
+    iconView.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+    b.addView(iconView, new LinearLayout.LayoutParams(Screen.dp(22f), Screen.dp(22f)));
+    android.widget.TextView text = new android.widget.TextView(context);
+    text.setText(name);
+    text.setTextColor(0xffd6e6f7);
+    text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+    text.setSingleLine(true);
+    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    tp.leftMargin = Screen.dp(8f);
+    b.addView(text, tp);
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, Screen.dp(44f), 1f);
+    bp.leftMargin = bp.rightMargin = Screen.dp(4f);
+    actions.addView(b, bp);
   }
 
   /** TGx101: the pages the main list was split into */

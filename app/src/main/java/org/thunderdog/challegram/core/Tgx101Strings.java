@@ -661,6 +661,9 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101PdfLightPages, "Светлые страницы");
     RU.put(R.string.Tgx101PdfSelectNeedsNewAndroid, "Выделять текст в PDF можно с Android 15");
     RU.put(R.string.Tgx101PdfCopyAll, "Скопировать весь текст");
+    RU.put(R.string.Tgx101OpenWith, "Открыть с помощью");
+    RU.put(R.string.Tgx101OpenBuiltIn, "Просмотр в PlumaGram");
+    RU.put(R.string.Tgx101OpenRemember, "Запомнить выбор");
     RU.put(R.string.Tgx101TextSelectHint, "Удерживайте слово, чтобы выделить, тяните ручки");
     RU.put(R.string.Tgx101ChatMenuSectionMore, "В «Ещё» — появляются на месте соседних");
     RU.put(R.string.Tgx101PlayerChapters, "Главы");

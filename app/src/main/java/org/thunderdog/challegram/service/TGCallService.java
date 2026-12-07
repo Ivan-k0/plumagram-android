@@ -1980,8 +1980,25 @@ public class TGCallService extends Service implements
       return;
     }
     long sent = now.bytesSentWifi + now.bytesSentMobile, received = now.bytesRecvdWifi + now.bytesRecvdMobile;
-    org.thunderdog.challegram.Tgx101Diag.mark("[call] traffic 5 s: sent " + (sent - lastSent) + " B, received " + (received - lastReceived) + " B");
-    UI.post(() -> tgx101LogTraffic(step + 1, sent, received), 5000);
+    // (user 2026-12-07 20:19, log: «sent 0 B, received 0 B» all call long while both heard each other): the newer call
+    // engines don't fill these counters — then the app's own traffic stands in (in a call it is almost all the call's)
+    String source = "call";
+    if (sent == 0 && received == 0) {
+      int uid = android.os.Process.myUid();
+      long tx = android.net.TrafficStats.getUidTxBytes(uid), rx = android.net.TrafficStats.getUidRxBytes(uid);
+      if (tx != android.net.TrafficStats.UNSUPPORTED && rx != android.net.TrafficStats.UNSUPPORTED) {
+        sent = -tx - 1; received = -rx - 1; // negative: the app's counters (kept apart from the call's)
+        source = "app";
+      }
+    }
+    if (step == 0 || (lastSent < 0) != (sent < 0)) {
+      lastSent = sent; lastReceived = received; // the first step only takes the start
+    } else {
+      long ds = sent < 0 ? lastSent - sent : sent - lastSent, dr = received < 0 ? lastReceived - received : received - lastReceived;
+      org.thunderdog.challegram.Tgx101Diag.mark("[call] traffic 5 s (" + source + "): sent " + ds + " B, received " + dr + " B");
+    }
+    final long fs = sent, fr = received;
+    UI.post(() -> tgx101LogTraffic(step + 1, fs, fr), 5000);
   }
 
   private long tgx101NetChangeAt;

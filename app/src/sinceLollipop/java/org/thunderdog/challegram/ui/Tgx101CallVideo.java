@@ -98,7 +98,24 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     this.hideWhenRemoteVideo = hideWhenRemoteVideo;
 
     remoteView = new SurfaceViewRenderer(controller.context());
-    remoteView.init(Tgx101Video.eglContext(), null);
+    // (user 2026-12-07 20:19 «видео собеседника включилось не сразу»): the log had the stream's state and its frames, not the
+    // moment the first one was drawn on screen
+    final long tgx101CreatedAt = android.os.SystemClock.elapsedRealtime();
+    remoteView.init(Tgx101Video.eglContext(), new org.webrtc.RendererCommon.RendererEvents() {
+      private boolean logged;
+
+      @Override
+      public void onFirstFrameRendered () {
+        if (logged) return;
+        logged = true;
+        org.thunderdog.challegram.Tgx101Diag.mark("video: first remote frame on screen, +" + (android.os.SystemClock.elapsedRealtime() - tgx101CreatedAt) + " ms after the call screen's video");
+      }
+
+      @Override
+      public void onFrameResolutionChanged (int videoWidth, int videoHeight, int rotation) {
+        org.thunderdog.challegram.Tgx101Diag.mark("video: remote frame size " + videoWidth + "x" + videoHeight + ", rotation " + rotation);
+      }
+    });
     remoteView.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL);
     // TGx101 (user 2026-10-07 «мигает периодически экран», logcat 14:40:17/34/52): with the hardware scaler the surface was
     // resized to every new incoming resolution (176x320 → 240x480 → 352x640 as the quality ramps up) and the screen blinked

@@ -1186,6 +1186,12 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
           default: {
             if (allMessages.length == 1 && msg.getMessage().content.getConstructor() == TdApi.MessageDocument.CONSTRUCTOR) {
               TdApi.Document document = ((TdApi.MessageDocument) msg.getMessage().content).document;
+              // TGx101 (user 2026-12-07 15:01): a PDF or a text file — the choice of app (and the way back to the built-in viewer)
+              if (org.thunderdog.challegram.ui.Tgx101OpenWith.kindOf(document.fileName, document.mimeType) != null) {
+                ids.append(R.id.btn_openIn);
+                strings.append(R.string.Tgx101OpenWith);
+                icons.append(R.drawable.baseline_open_in_browser_24);
+              }
               if (TdlibUi.canInstallLanguage(document)) {
                 ids.append(R.id.btn_messageApplyLocalization);
                 strings.append(R.string.LanguageInstall);

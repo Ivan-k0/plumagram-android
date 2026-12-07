@@ -4222,7 +4222,10 @@ public class Settings {
   public static final int TGX101_FOLDER_ICONS_STANDARD = 0, TGX101_FOLDER_ICONS_OUTLINE = 1, TGX101_FOLDER_ICONS_BOLD = 2;
   private int tgx101FolderIconPack = -1;
   public int tgx101FolderIconPack () {
-    if (tgx101FolderIconPack == -1) tgx101FolderIconPack = pmc.getInt("tgx101_folder_icon_pack", TGX101_FOLDER_ICONS_STANDARD);
+    if (tgx101FolderIconPack == -1) {
+      tgx101FolderIconPack = pmc.getInt("tgx101_folder_icon_pack", TGX101_FOLDER_ICONS_STANDARD);
+      if (tgx101FolderIconPack == TGX101_FOLDER_ICONS_OUTLINE) tgx101FolderIconPack = TGX101_FOLDER_ICONS_STANDARD; // the thin pack was removed (user 2026-12-07)
+    }
     return tgx101FolderIconPack;
   }
   public void setTgx101FolderIconPack (int pack) {

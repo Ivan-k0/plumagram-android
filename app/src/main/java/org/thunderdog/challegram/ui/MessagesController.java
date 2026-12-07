@@ -2827,6 +2827,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     UI.post(() -> tgx101CheckTranslateBar(true)); // the translation button hides while messages are selected
     tgx101SyncBirdBottom();
+    // (Xiaomi 21:09, the bot's keyboard open): the bar takes the field's place, the panel under the field goes — with it
+    // the bar stood at the panel's bottom, under it, and the field stayed in sight
+    if (commandsShown && tgx101UsesSelectBar()) {
+      forceCloseCommandsKeyboard();
+      org.thunderdog.challegram.Tgx101Diag.mark("select bar: the bot's keyboard closed for it");
+    }
     tgx101ShowSelectBar(true);
     updateForcedSubtitle();
   }
@@ -7622,6 +7628,29 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** The bar stands where the field is (its bottom on the field's): it starts as the field's own shape and grows up into
    *  the bar (and back), the field's content fading under it, the buttons coming up once there is room */
+  private boolean tgx101SelectBarClassic;
+
+  /** the classic panel under the bar: its filling, its hairline on top */
+  private android.graphics.drawable.Drawable tgx101ClassicSelectBack () {
+    return new android.graphics.drawable.Drawable() {
+      @Override
+      public void draw (@NonNull Canvas c) {
+        android.graphics.Rect b = getBounds();
+        c.drawRect(b, Paints.fillingPaint(Theme.fillingColor()));
+        c.drawRect(b.left, b.top, b.right, b.top + Math.max(1, Screen.dp(.5f)), Paints.fillingPaint(Theme.separatorColor()));
+      }
+
+      @Override
+      public void getOutline (@NonNull android.graphics.Outline outline) {
+        outline.setRect(getBounds());
+      }
+
+      @Override public void setAlpha (int alpha) { }
+      @Override public void setColorFilter (@Nullable android.graphics.ColorFilter filter) { }
+      @Override public int getOpacity () { return android.graphics.PixelFormat.OPAQUE; }
+    };
+  }
+
   private void tgx101PlaceSelectBar () {
     if (tgx101SelectBar == null || bottomWrap == null || contentView == null) return;
     float f = tgx101SelectBarShown.getFloatValue();
@@ -7638,15 +7667,32 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (bottomWrap.getVisibility() == View.VISIBLE && bottomWrap.getHeight() > 0) {
       fieldBottom = bottomWrap.getBottom() + bottomWrap.getTranslationY() - bottomWrap.getPaddingBottom();
       fieldHeight = bottomWrap.getHeight() - bottomWrap.getPaddingBottom();
-      if (!floatingLook) {
-        fieldBottom -= Screen.dp(FLOATING_INPUT_BOTTOM); // the classic field: the bar floats over its well
-        fieldHeight = Screen.dp(TGX101_FIELD_HEIGHT);
-      }
+      // the classic field: the bar stands on the panel's own bottom, as tall as the panel (user 2026-12-07 21:03 screenshot
+      // «в классике меню налазит на пузырь» — lifted by 8 dp and 58 dp tall it covered the newest message)
     } else {
       fieldBottom = contentView.getHeight() - Screen.dp(FLOATING_INPUT_BOTTOM);
       fieldHeight = Screen.dp(TGX101_FIELD_HEIGHT);
     }
     float barHeight = Screen.dp(Tgx101SelectBar.HEIGHT);
+    // (user 2026-12-07 «у классики я бы переделал меню»): with the classic field the bar is the classic panel itself — the
+    // full width, flat, the panel's colour with its hairline on top, exactly the field's height in the field's place; only
+    // the field's content and the buttons trade places
+    boolean classic = !floatingLook;
+    int wantHeight = classic ? Math.max(Screen.dp(TGX101_FIELD_HEIGHT), Math.round(fieldHeight)) : Screen.dp(Tgx101SelectBar.HEIGHT);
+    ViewGroup.MarginLayoutParams barParams = (ViewGroup.MarginLayoutParams) tgx101SelectBar.getLayoutParams();
+    int wantSide = classic ? 0 : Screen.dp(FLOATING_INPUT_SIDE);
+    if (tgx101SelectBarClassic != classic || barParams.height != wantHeight || barParams.leftMargin != wantSide) {
+      tgx101SelectBarClassic = classic;
+      barParams.height = wantHeight;
+      barParams.leftMargin = barParams.rightMargin = wantSide;
+      tgx101SelectBar.setLayoutParams(barParams);
+      tgx101SelectBar.setGlass(classic ? tgx101ClassicSelectBack() : tgx101RecordBarBackground(tgx101SelectBar, false));
+      org.thunderdog.challegram.Tgx101Diag.mark("select bar: " + (classic ? "classic panel, " + wantHeight + " px" : "floating"));
+    }
+    if (classic) {
+      barHeight = wantHeight;
+      fieldHeight = wantHeight;
+    }
     float y = fieldBottom - contentView.getHeight();
     if (tgx101SelectBar.getTranslationY() != y) tgx101SelectBar.setTranslationY(y);
     float height = fieldHeight + (barHeight - fieldHeight) * f;
@@ -8586,7 +8632,21 @@ public class MessagesController extends ViewController<MessagesController.Argume
       } else if (id == R.id.btn_openIn) {
         if (selectedMessageTag != null) {
           TdApi.Document document = ((TdApi.MessageDocument) selectedMessage.getMessage().content).document;
-          U.openFile(this, U.getFileName(document.document.local.path), new File(document.document.local.path), document.mimeType, 0);
+          String kind = Tgx101OpenWith.kindOf(document.fileName, document.mimeType);
+          File file = new File(document.document.local.path);
+          if (kind != null && file.exists()) {
+            String name = U.getFileName(document.document.local.path);
+            Tgx101OpenWith.choose(this, file, kind, Tgx101OpenWith.mimeOf(kind, document.mimeType), () -> {
+              Tgx101OpenWith.skipRememberedOnce();
+              U.openFile(this, name, file, document.mimeType, 0);
+            });
+          } else if (kind != null) {
+            TdApi.File f = document.document;
+            tdlib.files().downloadFile(f); // not on the phone yet: it downloads, the choice comes on the next tap
+            UI.showToast(R.string.Tgx101FileWorking, android.widget.Toast.LENGTH_SHORT);
+          } else {
+            U.openFile(this, U.getFileName(document.document.local.path), file, document.mimeType, 0);
+          }
         }
         return true;
       } else if (id == R.id.btn_addToPlaylist) {

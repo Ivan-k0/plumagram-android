@@ -6294,6 +6294,9 @@
   <string name="Tgx101PdfNoText">No text here — it\'s a picture</string>
   <string name="Tgx101PdfSelectNeedsNewAndroid">Selecting text in a PDF needs Android 15 or newer</string>
   <string name="Tgx101PdfCopyAll">Copy all text</string>
+  <string name="Tgx101OpenWith">Open with</string>
+  <string name="Tgx101OpenBuiltIn">View in PlumaGram</string>
+  <string name="Tgx101OpenRemember">Remember the choice</string>
   <string name="Tgx101FileEdit">Edit</string>
   <string name="Tgx101FileSaveCopy">Save a copy</string>
   <string name="Tgx101FileDiscardEdits">Discard changes</string>

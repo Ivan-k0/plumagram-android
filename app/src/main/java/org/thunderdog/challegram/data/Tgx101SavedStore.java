@@ -401,7 +401,7 @@ public final class Tgx101SavedStore implements GlobalMessageListener {
   /** (group 2026-11-05) where the music player's ♥ saves: 0 — not chosen yet, the folder named after the default */
   public long playerFolderId;
 
-  public int sheetMode = SHEET_ALWAYS;
+  public int sheetMode = SHEET_NEVER; // (user 2026-12-07 «плашка папка метка… отключена для новых пользователей по умолчанию»): who has a store keeps its «sheet»
   // TGx101 (user 2026-11-20, the Storage's defaults for a new install): Saved Messages first, no «Inbox» tile, the
   // buttons' names on; who has the app keeps what is saved (the loader below keeps the old defaults for missing keys)
   public int openMode = OPEN_FEED;
@@ -1128,7 +1128,7 @@ public final class Tgx101SavedStore implements GlobalMessageListener {
       lastTag = o.optString("lastTag", null);
       JSONArray home = o.optJSONArray("homeTags");
       if (home != null) for (int i = 0; i < home.length(); i++) homeTags.add(home.getString(i));
-      sheetMode = o.optInt("sheet", SHEET_ALWAYS);
+      sheetMode = o.optInt("sheet", SHEET_NEVER);
       openMode = o.optInt("open", OPEN_HOME);
       inboxTile = o.optBoolean("inbox", true);
       showPinned = o.optBoolean("pinned", true);

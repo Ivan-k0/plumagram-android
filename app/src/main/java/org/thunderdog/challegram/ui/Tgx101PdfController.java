@@ -121,7 +121,7 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
       IntList ids = new IntList(3);
       StringList strings = new StringList(3);
       ids.append(R.id.btn_openLink);
-      strings.append(R.string.OpenInExternalApp);
+      strings.append(R.string.Tgx101OpenWith);
       ids.append(R.id.btn_share);
       strings.append(R.string.Share);
       if (Build.VERSION.SDK_INT >= 35) {
@@ -155,7 +155,7 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
     Args args = getArgumentsStrict();
     File file = new File(args.path);
     if (id == R.id.btn_openLink) {
-      Intents.openFileAsType(context, file, "application/pdf");
+      Tgx101OpenWith.choose(this, file, Tgx101OpenWith.KIND_PDF, "application/pdf", () -> { }); // the built-in: stay here
     } else if (id == R.id.btn_share) {
       shareFile(file);
     } else if (id == R.id.btn_tgx101PdfDark && pdfView != null) {

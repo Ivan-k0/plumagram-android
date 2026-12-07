@@ -186,7 +186,7 @@ public class TextController extends ViewController<TextController.Arguments> imp
 
     if (filePath != null && U.canOpenFile(new File(filePath), mimeType)) {
       ids.append(R.id.btn_openLink);
-      strings.append(R.string.OpenInExternalApp);
+      strings.append(R.string.Tgx101OpenWith);
     }
 
     if (canCopyText()) {
@@ -210,7 +210,7 @@ public class TextController extends ViewController<TextController.Arguments> imp
   public void onMoreItemPressed (int id) {
     if (id == R.id.btn_openLink) {
       File file = new File(filePath);
-      Intents.openFile(context, file, mimeType);
+      Tgx101OpenWith.choose(this, file, Tgx101OpenWith.KIND_TEXT, StringUtils.isEmpty(mimeType) ? "text/plain" : mimeType, () -> { }); // the built-in: stay here
     } else if (id == R.id.btn_share) {
       Intents.shareText(rawText);
     } else if (id == R.id.btn_copyText) {
