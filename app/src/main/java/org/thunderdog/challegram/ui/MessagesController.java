@@ -5630,8 +5630,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public void onFocus () {
     tgx101ResetMotion("focus");
     super.onFocus();
-    // the classic field's panel goes down to the edge: the system buttons' bar in its colour (user 2026-12-07 22:00)
-    context().tgx101SetNavPanelColor(!floatingLook && previewMode == PREVIEW_MODE_NONE ? Theme.fillingColor() : 0);
     if (tgx101NeedTopicsUnder && chat != null) {
       tgx101NeedTopicsUnder = false;
       Tgx101TopicsController.ensureTopicsUnder(this, chat); // back from the group's feed — to its topics
@@ -6009,7 +6007,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onBlur () {
     tgx101Leaving = true;
-    context().tgx101SetNavPanelColor(0);
     tgx101UpdateMicExclusion(false);
     if (tgx101StorageSwitch != null) tgx101StorageSwitch.setKeyboardShown(false); // TGx101: a keyboard closed elsewhere would leave it hidden
     // (user video 2026-10-22 12:32 «прыжок на 20-й секунде»: back pressed while the keyboard went down — the field was put

@@ -4037,6 +4037,18 @@ public class Settings {
   }
   public void setTgx101MediaDots (int v) { pmc.putInt(KEY_TGX101_MEDIA_DOTS, v); tgx101MediaDots = v; }
 
+  // TGx101 (user 2026-12-07 «нужно людям давать выбор: в цвет поля ввода, стандарт или полностью прозрачная (как в эталоне)»):
+  // the system buttons' bar — the background's colour (as always), the field's colour, or clear with the screen under it
+  public static final int TGX101_NAVBAR_STANDARD = 0, TGX101_NAVBAR_FIELD = 1, TGX101_NAVBAR_CLEAR = 2;
+  private static final String KEY_TGX101_NAVBAR_COLOR = "tgx101_navbar_color";
+  private static volatile int tgx101NavBarColor = -1;
+  public int tgx101NavBarColor () {
+    int v = tgx101NavBarColor;
+    if (v == -1) tgx101NavBarColor = v = pmc.getInt(KEY_TGX101_NAVBAR_COLOR, TGX101_NAVBAR_STANDARD);
+    return v;
+  }
+  public void setTgx101NavBarColor (int v) { pmc.putInt(KEY_TGX101_NAVBAR_COLOR, v); tgx101NavBarColor = v; }
+
   // TGx101 (user 2026-11-07 14:02 «у оф. тг больше информации вмещается, пузыри тоньше», approved 2026-11-08): a text bubble's
   // fields above and below as in Telegram (7 dp, was 12), so the time stands on its last line; consecutive bubbles closer.
   // On for new installs (tgx101PinOldDefaults), read on every layout — kept in memory

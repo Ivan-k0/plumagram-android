@@ -6295,6 +6295,11 @@
   <string name="Tgx101PdfSelectNeedsNewAndroid">Selecting text in a PDF needs Android 15 or newer</string>
   <string name="Tgx101PdfCopyAll">Copy all text</string>
   <string name="Tgx101OpenWith">Open with</string>
+  <string name="Tgx101NavBarColor">System buttons bar</string>
+  <string name="Tgx101NavBarStandard">Standard</string>
+  <string name="Tgx101NavBarField">Field colour</string>
+  <string name="Tgx101NavBarClear">Clear</string>
+  <string name="Tgx101NavBarColorHint">The bar with the system buttons at the bottom of the screen. Standard — the background colour. Field colour — the colour of the message field and the chat list. Clear — no colour of its own, the screen shows through it. With gesture navigation the bar is always clear.</string>
   <string name="Tgx101OpenBuiltIn">View in PlumaGram</string>
   <string name="Tgx101OpenRemember">Remember the choice</string>
   <string name="Tgx101FileEdit">Edit</string>

@@ -662,6 +662,11 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101PdfSelectNeedsNewAndroid, "Выделять текст в PDF можно с Android 15");
     RU.put(R.string.Tgx101PdfCopyAll, "Скопировать весь текст");
     RU.put(R.string.Tgx101OpenWith, "Открыть с помощью");
+    RU.put(R.string.Tgx101NavBarColor, "Полоса системных кнопок");
+    RU.put(R.string.Tgx101NavBarStandard, "Стандарт");
+    RU.put(R.string.Tgx101NavBarField, "Цвет поля");
+    RU.put(R.string.Tgx101NavBarClear, "Прозрачная");
+    RU.put(R.string.Tgx101NavBarColorHint, "Полоса с системными кнопками внизу экрана. Стандарт — в цвет фона. Цвет поля — в цвет поля ввода и списка чатов. Прозрачная — без своего цвета, сквозь неё видно экран. При навигации жестами полоса всегда прозрачная.");
     RU.put(R.string.Tgx101OpenBuiltIn, "Просмотр в PlumaGram");
     RU.put(R.string.Tgx101OpenRemember, "Запомнить выбор");
     RU.put(R.string.Tgx101TextSelectHint, "Удерживайте слово, чтобы выделить, тяните ручки");

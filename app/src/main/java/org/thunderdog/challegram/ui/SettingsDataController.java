@@ -731,6 +731,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SolidControls, 0, R.string.Tgx101SolidControls),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_CUSTOM - TGX101_PILLS, R.id.btn_tgx101NavBarColor, 0, R.string.Tgx101NavBarColor),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101DrawerOrder, 0, R.string.Tgx101DrawerOrder),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         // (user 2026-10-16) the storage's settings stay reachable while the storage itself is off
@@ -1208,6 +1210,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   /** TGx101: what holding a setting explains — the explanation lives here, not in the title (user 2026-11-08) */
   private static int tgx101HoldHint (int id) {
     if (id == R.id.btn_tgx101MediaDots) return R.string.Tgx101MediaDotsHint;
+    if (id == R.id.btn_tgx101NavBarColor) return R.string.Tgx101NavBarColorHint;
     if (id == R.id.btn_tgx101SaveFolder) return R.string.Tgx101SaveFolderHint;
     if (id == R.id.btn_tgx101CompactBubbles) return R.string.Tgx101CompactBubblesHint;
     if (id == R.id.btn_tgx101KeepHighRate) return R.string.Tgx101KeepHighRateHint;
@@ -1228,6 +1231,15 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           if (tgx101Preview != null) tgx101Preview.invalidate();
           // user 2026-11-10: chats already made keep the old field — the restart is offered, as with fonts
           if (changed) tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
+        });
+    } else if (id == R.id.btn_tgx101NavBarColor) {
+      pills.bind(Lang.getString(R.string.Tgx101NavBarColor),
+        new String[] {Lang.getString(R.string.Tgx101NavBarStandard), Lang.getString(R.string.Tgx101NavBarField), Lang.getString(R.string.Tgx101NavBarClear)},
+        Settings.instance().tgx101NavBarColor(), index -> {
+          Settings.instance().setTgx101NavBarColor(index);
+          adapter.updateItemById(R.id.btn_tgx101NavBarColor);
+          context.tgx101RefreshNavBar();
+          org.thunderdog.challegram.Tgx101Diag.mark("navigation bar colour: " + index);
         });
     } else if (id == R.id.btn_tgx101MediaDots) {
       pills.bind(Lang.getString(R.string.Tgx101MediaDots),
@@ -1511,7 +1523,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     // things together; filters with the messages; quick calls with the calls
     if (id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101ContactsMenu
       || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101CapsuleScrollHide
-      || id == R.id.btn_tgx101Bird || id == R.id.btn_tgx101BirdRing || id == R.id.btn_tgx101SwipeToStorage || id == R.id.btn_tgx101SolidControls) return TGX101_SECTION_NAV;
+      || id == R.id.btn_tgx101Bird || id == R.id.btn_tgx101BirdRing || id == R.id.btn_tgx101SwipeToStorage || id == R.id.btn_tgx101SolidControls || id == R.id.btn_tgx101NavBarColor) return TGX101_SECTION_NAV;
     if (id == R.id.btn_tgx101FloatingInput || id == R.id.btn_tgx101BottomGap || id == R.id.btn_tgx101SwipeKeyboard || id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar
       || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101SwapClipEmoji || id == R.id.btn_tgx101FieldLine || id == R.id.btn_tgx101VoiceAnim || id == R.id.btn_tgx101FormatMenu || id == R.id.btn_tgx101TextEditor) return TGX101_SECTION_INPUT;
     if (id == R.id.btn_tgx101QuickCalls) return 7;

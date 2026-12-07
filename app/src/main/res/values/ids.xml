@@ -1660,6 +1660,7 @@
   <item name="btn_tgx101IdleCut" type="id"/>
   <item name="btn_tgx101SaveFolder" type="id"/>
   <item name="btn_tgx101MediaDots" type="id"/>
+  <item name="btn_tgx101NavBarColor" type="id"/>
   <item name="btn_tgx101NavCapsule" type="id"/>
   <item name="btn_tgx101CapsuleMenu" type="id"/>
   <item name="btn_tgx101CapsuleTabs" type="id"/>

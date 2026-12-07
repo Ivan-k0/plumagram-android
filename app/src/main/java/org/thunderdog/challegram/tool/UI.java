@@ -596,6 +596,14 @@ public class UI {
   }
 
   @SuppressWarnings("deprecation")
+  /** TGx101: the system buttons' bar as set (MagiX → Menu and navigation) — the window's first colour and every later one
+   *  agree, else BaseActivity's «same colour, skip» kept the start's grey (Xiaomi 22:30: «Field colour» stayed grey after a restart) */
+  public static int tgx101NavBarColor () {
+    int mode = Settings.instance().tgx101NavBarColor();
+    return mode == Settings.TGX101_NAVBAR_FIELD ? Theme.fillingColor() :
+      mode == Settings.TGX101_NAVBAR_CLEAR ? Color.TRANSPARENT : Theme.backgroundColor();
+  }
+
   public static void setNavigationBarColor (Window w, int color, boolean isGestureNavigationEnabled) {
     if (Config.USE_CUSTOM_NAVIGATION_COLOR) {
       if (Settings.instance().useEdgeToEdge()) {
@@ -630,7 +638,7 @@ public class UI {
       w.setBackgroundDrawableResource(R.drawable.transparent);
     } else {
       if (Config.USE_CUSTOM_NAVIGATION_COLOR) {
-        setNavigationBarColor(w, Theme.backgroundColor(), Screen.isGesturalNavigationEnabled(getResources()));
+        setNavigationBarColor(w, tgx101NavBarColor(), Screen.isGesturalNavigationEnabled(getResources()));
       } else {
         w.setNavigationBarColor(NAVIGATION_BAR_COLOR);
       }
