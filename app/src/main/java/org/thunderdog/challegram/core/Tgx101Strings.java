@@ -1011,6 +1011,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101HideAllReactions, "Скрывать реакции во всех чатах");
     RU.put(R.string.Tgx101HideInputCamera, "Скрыть кнопку камеры (переедет в окно вложений)");
     RU.put(R.string.Tgx101HideInputCommands, "Скрыть кнопку команд ботов «/»");
+    RU.put(R.string.Tgx101InputSenderAvatar, "Аватарка «от кого» в поле ввода");
     RU.put(R.string.Tgx101ContactsMenu, "Меню удержания «Контактов»");
     RU.put(R.string.Tgx101QuickCalls, "Быстрые звонки (удержание «Звонков»)");
     RU.put(R.string.Tgx101QuickCallsHint, "До 5 человек в меню удержания «Звонков». Пока не выбрали — показываются те, кому вы звоните чаще всего.");

@@ -18,6 +18,7 @@ import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Drawables;
 import org.thunderdog.challegram.tool.Paints;
+import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.ui.MessagesController;
@@ -94,7 +95,7 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
   protected void onDraw (Canvas c) {
     float cx = getButtonCenterX();
     float cy = getButtonCenterY();
-    float alpha = Math.min((1f - sendFactor), quickSelected.getFloatValue());
+    float alpha = Math.min((1f - (tgx101Left ? 0f : sendFactor)), quickSelected.getFloatValue());
     float r = (int) (Screen.dp(33) * alpha);
 
     c.drawCircle(cx, cy, r, Paints.fillingPaint(ColorUtils.alphaColor(0.05f * alpha, Theme.getColor(ColorId.text))));
@@ -175,9 +176,25 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
   private float sendFactor = 0;
   private float defaultTranslationX = 0;
 
+  // TGx101 (user 2026-12-07, the official app's screenshot: «слева, как в эталоне»): the avatar at the field's left edge,
+  // before the smiley; it stays there while typing (no move to the send button's corner)
+  private boolean tgx101Left;
+
   public void checkPosition () {
-    defaultTranslationX = Screen.dp(ATTACH_BUTTONS_WIDTH) - controller.getHorizontalInputPadding();
+    tgx101Left = controller.tgx101SenderOnLeft();
+    if (tgx101Left) {
+      int left = controller.tgx101SenderLeftX();
+      defaultTranslationX = Lang.rtl() ? -left : left - (getMeasuredWidth() - Screen.dp(ATTACH_BUTTONS_WIDTH));
+    } else {
+      defaultTranslationX = Screen.dp(ATTACH_BUTTONS_WIDTH) - controller.getHorizontalInputPadding();
+    }
     checkPositionAndSize();
+  }
+
+  @Override
+  protected void onSizeChanged (int w, int h, int oldw, int oldh) {
+    super.onSizeChanged(w, h, oldw, oldh);
+    if (w != oldw) checkPosition();
   }
 
   public void setSendFactor (float factor) {
@@ -187,6 +204,7 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
   }
 
   public void checkPositionAndSize () {
+    float sendFactor = tgx101Left ? 0f : this.sendFactor;
     currentButtonView.setSendModeFactor(sendFactor);
     oldButtonView.setSendModeFactor(sendFactor);
 
@@ -255,7 +273,7 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
   }
 
   private void checkAlpha () {
-    setAlpha(alphaAnimator.getFloatValue() * (inSlowMode ? (1f - sendFactor) : 1f));
+    setAlpha(alphaAnimator.getFloatValue() * (inSlowMode && !tgx101Left ? (1f - sendFactor) : 1f));
   }
 
   @Override

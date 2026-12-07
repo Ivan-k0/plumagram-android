@@ -4005,6 +4005,10 @@ public class Settings {
   // screen unless one turns it back on
   public boolean tgx101HideInputCamera () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_CAMERA, true); }
   public void setTgx101HideInputCamera (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_INPUT_CAMERA, v); }
+  /** TGx101 (user 2026-12-07 «в поле ввода должна быть аватарка справа когда есть возможность выбрать от кого отправлять»):
+   *  where a chat lets one choose who sends, that avatar stays in the field on its own — never folded into «⋯» */
+  public boolean tgx101InputSenderAvatar () { return pmc.getBoolean("tgx101_input_sender_avatar", true); }
+  public void setTgx101InputSenderAvatar (boolean v) { pmc.putBoolean("tgx101_input_sender_avatar", v); }
   public boolean tgx101HideInputCommands () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_COMMANDS, false); }
   public void setTgx101HideInputCommands (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_INPUT_COMMANDS, v); }
   public boolean tgx101HideInputEmoji () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_EMOJI, false); }

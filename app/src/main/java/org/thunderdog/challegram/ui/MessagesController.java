@@ -4805,7 +4805,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (notEmpty) {
         attachButtons.setVisibility(View.INVISIBLE);
         sendButton.setVisibility(View.VISIBLE);
-        messageSenderButton.setVisibility(View.INVISIBLE);
+        messageSenderButton.setVisibility(tgx101SenderOnLeft() ? View.VISIBLE : View.INVISIBLE);
       } else {
         attachButtons.setVisibility(View.VISIBLE);
         sendButton.setVisibility(View.INVISIBLE);
@@ -9271,11 +9271,27 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // hidden the text starts at the field's own edge, not after the empty place of the button (55 dp → 16 dp)
   private int tgx101InputStartBase = -1;
 
+  /** TGx101 (user 2026-12-07 «слева, как в эталоне»): who sends — the avatar at the field's left edge, before the smiley */
+  public boolean tgx101SenderOnLeft () {
+    return Settings.instance().tgx101InputSenderAvatar() && messageSenderButton != null && canSelectSender();
+  }
+
+  public int tgx101SenderLeftX () {
+    return (floatingLook ? Screen.dp(FLOATING_INPUT_SIDE) : 0) + Screen.dp(4f);
+  }
+
+  private static final float TGX101_SENDER_ROOM = 42f;
+
   private void tgx101UpdateInputStart () {
     if (inputView == null) return;
     boolean rtl = Lang.rtl();
     if (tgx101InputStartBase < 0) tgx101InputStartBase = rtl ? inputView.getPaddingRight() : inputView.getPaddingLeft();
     int start = Settings.instance().tgx101InputEmojiHidden() ? Math.max(Screen.dp(12f), tgx101InputStartBase - Screen.dp(39f)) : tgx101InputStartBase;
+    boolean senderLeft = tgx101SenderOnLeft();
+    int room = senderLeft ? Screen.dp(TGX101_SENDER_ROOM) : 0;
+    start += room;
+    if (emojiButton != null) emojiButton.setTranslationX(rtl ? -room : room);
+    if (messageSenderButton != null) messageSenderButton.checkPosition();
     if (rtl) {
       if (inputView.getPaddingRight() != start) inputView.setPadding(inputView.getPaddingLeft(), inputView.getPaddingTop(), start, inputView.getPaddingBottom());
     } else if (inputView.getPaddingLeft() != start) {
@@ -11079,7 +11095,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // Silent mode
 
   public int getHorizontalInputPadding () {
-    return attachButtons.getVisibleChildrenWidth() + (canSelectSender() && !tgx101InputCollapsed ? Screen.dp(47) : 0);
+    return attachButtons.getVisibleChildrenWidth() + (canSelectSender() && !tgx101InputCollapsed && !Settings.instance().tgx101InputSenderAvatar() ? Screen.dp(47) : 0);
   }
 
   // TGx101 (user 2026-10-11, approved mockup «Поле-ввода-кнопки», variant А): when more than one button besides the
@@ -11095,6 +11111,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (!tgx101InputApplying) {
       tgx101InputWanted.put(view, wanted);
     }
+    if (view == messageSenderButton && Settings.instance().tgx101InputSenderAvatar()) return wanted; // stays in the field
     return tgx101InputCollapsed ? View.GONE : wanted;
   }
 
@@ -11113,8 +11130,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       return;
     }
     int count = 0;
-    for (Integer wanted : tgx101InputWanted.values()) {
-      if (wanted == View.VISIBLE) count++;
+    boolean senderOwn = Settings.instance().tgx101InputSenderAvatar(); // the sender's avatar stays apart, not in «⋯»
+    for (java.util.Map.Entry<View, Integer> entry : tgx101InputWanted.entrySet()) {
+      if (entry.getValue() == View.VISIBLE && !(senderOwn && entry.getKey() == messageSenderButton)) count++;
     }
     boolean collapse = count >= 2;
     if (collapse == tgx101InputCollapsed) {
@@ -11137,7 +11155,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private List<HapticMenuHelper.MenuItem> tgx101InputMoreItems () {
     List<HapticMenuHelper.MenuItem> items = new ArrayList<>();
-    if (tgx101InputWants(messageSenderButton) && canSelectSender()) {
+    if (tgx101InputWants(messageSenderButton) && canSelectSender() && !Settings.instance().tgx101InputSenderAvatar()) {
       items.add(new HapticMenuHelper.MenuItem(R.id.btn_tgx101InputSendAs, Lang.getString(R.string.Tgx101InputSendAs), R.drawable.baseline_account_circle_24));
     }
     if (tgx101InputWants(commandButton)) {
@@ -14918,7 +14936,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void hideAttachButtons () {
     attachButtons.setVisibility(View.INVISIBLE);
-    messageSenderButton.setVisibility(View.INVISIBLE);
+    if (!tgx101SenderOnLeft()) messageSenderButton.setVisibility(View.INVISIBLE); // on the left it stays while typing
   }
 
   private void displayEmojiButton () {
@@ -17480,10 +17498,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
       cameraButton.setVisibility(cameraVisible ? View.VISIBLE : View.GONE);  //.setVisible(cameraVisible);
     }
 
-    messageSenderButton.setVisibility((canSetSender && attachButtons.getVisibility() == View.VISIBLE) ? View.VISIBLE : View.GONE);
+    messageSenderButton.setVisibility((canSetSender && (attachButtons.getVisibility() == View.VISIBLE || (tgx101SenderOnLeft() && bottomWrap.getVisibility() == View.VISIBLE))) ? View.VISIBLE : View.GONE);
     if (canSetSender) {
       messageSenderButton.update(getChatMessageSender(), animated);
     }
+    tgx101UpdateInputStart(); // the avatar on the left makes room before the smiley
   }
 
 
