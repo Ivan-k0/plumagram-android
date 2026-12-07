@@ -4588,6 +4588,17 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
   }
 
+  // TGx101 (user 2026-12-07 22:00 Xiaomi «почему полоса кнопок не в цвет полосы ввода?»): a chat with the classic field — its
+  // panel runs down to the screen's edge, the system buttons' bar takes the panel's colour, not the background's grey
+  private int tgx101NavPanelColor;
+
+  public void tgx101SetNavPanelColor (int color) {
+    if (tgx101NavPanelColor != color) {
+      tgx101NavPanelColor = color;
+      updateNavigationBarColor();
+    }
+  }
+
   @SuppressWarnings("deprecation")
   private void updateNavigationBarColor () {
     if (Config.USE_CUSTOM_NAVIGATION_COLOR) {
@@ -4597,7 +4608,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
         color = UI.NAVIGATION_BAR_COLOR;
         isLight = false;
       } else {
-        color = Theme.backgroundColor();
+        color = tgx101NavPanelColor != 0 ? tgx101NavPanelColor : Theme.backgroundColor();
         isLight = !Theme.isDark();
       }
       if (desiredIntensityFactor != 0f) {

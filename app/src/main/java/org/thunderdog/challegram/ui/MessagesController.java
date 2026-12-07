@@ -5630,6 +5630,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public void onFocus () {
     tgx101ResetMotion("focus");
     super.onFocus();
+    // the classic field's panel goes down to the edge: the system buttons' bar in its colour (user 2026-12-07 22:00)
+    context().tgx101SetNavPanelColor(!floatingLook && previewMode == PREVIEW_MODE_NONE ? Theme.fillingColor() : 0);
     if (tgx101NeedTopicsUnder && chat != null) {
       tgx101NeedTopicsUnder = false;
       Tgx101TopicsController.ensureTopicsUnder(this, chat); // back from the group's feed — to its topics
@@ -6007,6 +6009,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onBlur () {
     tgx101Leaving = true;
+    context().tgx101SetNavPanelColor(0);
     tgx101UpdateMicExclusion(false);
     if (tgx101StorageSwitch != null) tgx101StorageSwitch.setKeyboardShown(false); // TGx101: a keyboard closed elsewhere would leave it hidden
     // (user video 2026-10-22 12:32 «прыжок на 20-й секунде»: back pressed while the keyboard went down — the field was put
@@ -7653,6 +7656,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void tgx101PlaceSelectBar () {
     if (tgx101SelectBar == null || bottomWrap == null || contentView == null) return;
+    // (user 2026-12-07 21:55 vivo «меню выбора не скрылось и теперь висит во всех чатах»): the selection ended without
+    // onLeaveSelectMode (the chat came back after 28 min with the screen off, log 21:41) and the one chat screen kept its bar
+    // for every chat. No selection — no bar, whatever way it ended
+    if (tgx101SelectBarShown.getValue() && !inSelectMode()) {
+      org.thunderdog.challegram.Tgx101Diag.mark("select bar: no selection any more — hidden");
+      tgx101SelectBarShown.setValue(false, false);
+    }
     float f = tgx101SelectBarShown.getFloatValue();
     if (f <= 0f) {
       if (tgx101SelectBar.getVisibility() != View.GONE) {
@@ -8095,6 +8105,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     if (position == -2) {
       leaveTransformMode();
+      if (tgx101SelectBar != null && tgx101SelectBarShown.getValue()) {
+        tgx101SelectBarShown.setValue(false, false); // this way out has no onLeaveSelectMode (vivo 21:41: the bar stayed)
+        org.thunderdog.challegram.Tgx101Diag.mark("select bar: hide (the chat reset)");
+      }
     }
   }
 
