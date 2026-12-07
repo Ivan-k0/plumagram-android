@@ -835,7 +835,31 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  // TGx101 (user 2026-12-07, mockup А: «шапка полностью пустая… оставить название… цифру немножечко выделить»): selecting
+  // keeps the chat's header — its photo and name stay, ← turns into ✕, ⋮ into ✎ — and only the line under the name says
+  // how many are selected, the number in bold
+  private boolean tgx101SelectKeepsChat () {
+    return headerCell != null && !inPreviewMode && !isInForceTouchMode() && previewMode == PREVIEW_MODE_NONE;
+  }
+
+  @Override
+  public boolean disableHeaderTransformation () {
+    return inSelectMode() && !inSearchMode() && tgx101SelectKeepsChat();
+  }
+
+  @Override
+  protected void onSelectedCountChanged (int count) {
+    super.onSelectedCountChanged(count);
+    if (inSelectMode()) updateForcedSubtitle();
+  }
+
   private void updateForcedSubtitle () {
+    if (inSelectMode() && !inSearchMode() && tgx101SelectKeepsChat()) {
+      int count = selectedMessageIds != null && pagerScrollPosition == 0 ? selectedMessageIds.size() : getSelectedCount();
+      headerCell.setForcedSubtitle(Lang.getStringBold(R.string.Tgx101SelectedX, String.valueOf(Math.max(count, 1))));
+      org.thunderdog.challegram.Tgx101Diag.mark("select header: «selected " + count + "» under the name (counter " + getSelectedCount() + ")");
+      return;
+    }
     if (messageThread != null) {
       updateMessageThreadSubtitle();
     } else if (areScheduled) {
@@ -1368,6 +1392,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         tgx101PaddingChanged = false;
         updateFloatingListPadding();
         syncFloatingReplyBar();
+        tgx101PlaceSelectBar();
         tgx101UpdateKeyboardFiller();
         return true;
       };
@@ -2802,6 +2827,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     UI.post(() -> tgx101CheckTranslateBar(true)); // the translation button hides while messages are selected
     tgx101SyncBirdBottom();
+    tgx101ShowSelectBar(true);
+    updateForcedSubtitle();
   }
 
   @Override
@@ -2812,6 +2839,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     UI.post(() -> tgx101CheckTranslateBar(true));
     tgx101SyncBirdBottom();
+    tgx101ShowSelectBar(false);
+    updateForcedSubtitle();
     if (exitOnTransformFinish)
       tdlib.ui().post(this::navigateBack);
   }
@@ -5094,7 +5123,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         .setVisibility((value = canViewSelectedMessages()) ? View.VISIBLE : View.GONE);
       if (value) totalButtonsCount++;
       header.addReplyButton(menu, this, iconColorId)
-        .setVisibility((value = canReplyToSelectedMessages()) ? View.VISIBLE : View.GONE);
+        .setVisibility((value = !tgx101UsesSelectBar() && canReplyToSelectedMessages()) ? View.VISIBLE : View.GONE);
       if (value) totalButtonsCount++;
       header.addEditButton(menu, this, iconColorId)
         .setVisibility((value = canEditSelectedMessages()) ? View.VISIBLE : View.GONE);
@@ -5110,26 +5139,39 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (value) totalButtonsCount++;
       // TGx101 (user 2026-10-22): «Copy» before «Delete»
       header.addCopyButton(menu, this, iconColorId)
-        .setVisibility((value = canCopySelectedMessages()) ? View.VISIBLE : View.GONE);
+        .setVisibility((value = !tgx101UsesSelectBar() && canCopySelectedMessages()) ? View.VISIBLE : View.GONE);
       if (value) totalButtonsCount++;
       header.addDeleteButton(menu, this, iconColorId)
-        .setVisibility((value = canDeleteSelectedMessages()) ? View.VISIBLE : View.GONE);
+        .setVisibility((value = !tgx101UsesSelectBar() && canDeleteSelectedMessages()) ? View.VISIBLE : View.GONE);
       if (value) totalButtonsCount++;
 
       HeaderButton reportButton = header.addButton(menu, R.id.menu_btn_report, R.drawable.baseline_report_24, iconColorId, this, Screen.dp(52f));
 
       // TGx101 (user 2026-10-17): the selected Saved messages go to a folder / get tags at once
       header.addButton(menu, R.id.menu_btn_tgx101SaveFiles, R.drawable.baseline_file_download_24, iconColorId, this, Screen.dp(52f))
-        .setVisibility((value = !tgx101SelectedSavable().isEmpty()) ? View.VISIBLE : View.GONE);
+        .setVisibility((value = !tgx101BarSaves() && !tgx101SelectedSavable().isEmpty()) ? View.VISIBLE : View.GONE);
       if (value) totalButtonsCount++;
-      header.addButton(menu, R.id.menu_btn_tgx101ToStorage, R.drawable.tgx101_storage_tiles_24, iconColorId, this, Screen.dp(52f))
+      header.addButton(menu, R.id.menu_btn_tgx101ToStorage, R.drawable.tgx101_storage_put_24, iconColorId, this, Screen.dp(52f))
         .setVisibility((value = canTgx101StoreSelected()) ? View.VISIBLE : View.GONE);
       if (value) totalButtonsCount++;
       header.addForwardButton(menu, this, iconColorId)
-        .setVisibility((value = canShareSelectedMessages()) ? View.VISIBLE : View.GONE);
+        .setVisibility((value = !tgx101UsesSelectBar() && canShareSelectedMessages()) ? View.VISIBLE : View.GONE);
       if (value) totalButtonsCount++;
 
       reportButton.setVisibility(canReportSelectedMessages(totalButtonsCount) ? View.VISIBLE : View.GONE);
+      // (user 2026-12-07 «резко исчезает, появляется… должны заменять друг дружку плавно»): the selection's buttons
+      // (✎ with one message, «in between» with two, …) turn into each other as the back arrow does, the rest glide aside
+      android.animation.LayoutTransition swap = new android.animation.LayoutTransition();
+      for (int type : new int[] {android.animation.LayoutTransition.APPEARING, android.animation.LayoutTransition.DISAPPEARING,
+        android.animation.LayoutTransition.CHANGE_APPEARING, android.animation.LayoutTransition.CHANGE_DISAPPEARING}) {
+        swap.setStartDelay(type, 0);
+        swap.setDuration(type, 180);
+      }
+      swap.setAnimator(android.animation.LayoutTransition.APPEARING, android.animation.ObjectAnimator.ofPropertyValuesHolder((Object) null,
+        android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0f, 1f), android.animation.PropertyValuesHolder.ofFloat(View.ROTATION, -90f, 0f)));
+      swap.setAnimator(android.animation.LayoutTransition.DISAPPEARING, android.animation.ObjectAnimator.ofPropertyValuesHolder((Object) null,
+        android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0f), android.animation.PropertyValuesHolder.ofFloat(View.ROTATION, 0f, 90f)));
+      menu.setLayoutTransition(swap);
       // (user screenshot 2026-10-22 20:00: «стрелка «ответить» наехала на цифру»): with five buttons or more they sit closer
       // (46 dp, the icons stay 24 dp) so the number of selected messages keeps its room
       tgx101FitSelectionButtons(menu);
@@ -5420,7 +5462,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (pagerScrollPosition != 0 && pagerContentAdapter != null) {
         SharedBaseController<?> c = pagerContentAdapter.cachedItems.get(pagerScrollPosition);
         if (c != null) {
-          c.deleteMessages(findTgx101HeaderButton(R.id.menu_btn_delete));
+          c.deleteMessages(tgx101DeleteAnchor(view));
         }
         return;
       }
@@ -5435,7 +5477,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           messages[i] = new MessageWithProperties(message, properties);
         }
         // TGx101: confirmation drops down under the delete button instead of a bottom sheet
-        tdlib.ui().showDeleteDropdown(this, messages, findTgx101HeaderButton(R.id.menu_btn_delete), () -> finishSelectMode(-1));
+        tdlib.ui().showDeleteDropdown(this, messages, tgx101DeleteAnchor(view), () -> finishSelectMode(-1));
       }
     } else if (id == R.id.menu_btn_retry) {
       if (selectedMessageIds != null && selectedMessageIds.size() > 0) {
@@ -7475,26 +7517,32 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   public final void updateSelectButtons () {
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+      MessageWithProperties single = getSingleSelectedMessage();
+      org.thunderdog.challegram.Tgx101Diag.mark("select buttons: " + (selectedMessageIds != null ? selectedMessageIds.size() : -1) + " selected, edit " + canEditSelectedMessages()
+        + (single != null ? " (canBeEdited " + single.properties.canBeEdited + ", text " + TD.canEditText(single.message.content) + ", " + single.message.content.getClass().getSimpleName() + ")" : "")
+        + ", in between " + canSelectInBetween() + ", header menu " + (headerView != null && headerView.findViewById(R.id.menu_btn_edit) != null));
+    }
     if (headerView != null) {
       int totalButtonsCount = 0;
       boolean value;
       headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_selectInBetween, (value = canSelectInBetween()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
-      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_reply, (value = canReplyToSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
+      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_reply, (value = !tgx101UsesSelectBar() && canReplyToSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
-      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_forward, (value = canShareSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
+      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_forward, (value = !tgx101UsesSelectBar() && canShareSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
       headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_edit, (value = canEditSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
-      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_copy, (value = canCopySelectedMessages()) ? View.VISIBLE : View.GONE, 0);
+      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_copy, (value = !tgx101UsesSelectBar() && canCopySelectedMessages()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
       headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_tgx101ToStorage, (value = canTgx101StoreSelected()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
-      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_tgx101SaveFiles, (value = !tgx101SelectedSavable().isEmpty()) ? View.VISIBLE : View.GONE, 0);
+      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_tgx101SaveFiles, (value = !tgx101BarSaves() && !tgx101SelectedSavable().isEmpty()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
       headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_retry, (value = canResendSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
-      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_delete, (value = canDeleteSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
+      headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_delete, (value = !tgx101UsesSelectBar() && canDeleteSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
       headerView.updateButton(R.id.menu_messageActions, R.id.menu_btn_view, (value = canViewSelectedMessages()) ? View.VISIBLE : View.GONE, 0);
       if (value) totalButtonsCount++;
@@ -7508,7 +7556,106 @@ public class MessagesController extends ViewController<MessagesController.Argume
       View copy = headerView.findViewById(R.id.menu_btn_copy);
       if (copy != null && copy.getParent() instanceof LinearLayout) tgx101FitSelectionButtons((LinearLayout) copy.getParent());
     }
+    tgx101UpdateSelectBar(true);
   }
+
+  // TGx101 (user 2026-12-07, mockup Б, «2б — бледнеет»): while messages are selected the field gives its place to a bar
+  // drawn as the floating field (its glass, corners and hairline, in the classic look too) — Delete · Reply · Copy ·
+  // Forward; what the selection can't do goes pale in its place. The header keeps the rest (edit, in between, …)
+  private Tgx101SelectBar tgx101SelectBar;
+  // (user 2026-12-07 «плавно выезжало из поля ввода… и потом также плавно в него возвращалось», as the photo viewer's caption):
+  // the field itself grows into the bar — its glass rises from the field's top to the bar's, the buttons come up inside
+  private final BoolAnimator tgx101SelectBarShown = new BoolAnimator(0, (id, factor, fraction, callee) -> tgx101PlaceSelectBar(), AnimatorUtils.DECELERATE_INTERPOLATOR, 260l);
+
+  /** The selection bar's «Delete» when it was pressed there (the confirmation rises over it), else the header's */
+  private @Nullable View tgx101DeleteAnchor (@Nullable View pressed) {
+    return pressed != null && tgx101SelectBar != null && pressed.getParent() == tgx101SelectBar ? pressed : findTgx101HeaderButton(R.id.menu_btn_delete);
+  }
+
+  /** Several messages with media among them: the bar's Reply place is Save (and the header has none) */
+  private boolean tgx101BarSaves () {
+    return tgx101UsesSelectBar() && selectedMessageIds != null && selectedMessageIds.size() > 1 && !tgx101SelectedSavable().isEmpty();
+  }
+
+  private boolean tgx101UsesSelectBar () {
+    return floatingInput && !inPreviewMode && contentView != null && bottomWrap != null;
+  }
+
+  private void tgx101ShowSelectBar (boolean show) {
+    if (show && tgx101UsesSelectBar() && tgx101SelectBar == null) {
+      tgx101SelectBar = new Tgx101SelectBar(context(), (id, cell) -> onMenuItemPressed(id, cell));
+      RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(Tgx101SelectBar.HEIGHT));
+      params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+      params.leftMargin = params.rightMargin = Screen.dp(FLOATING_INPUT_SIDE);
+      tgx101SelectBar.setLayoutParams(params);
+      tgx101SelectBar.setGlass(tgx101RecordBarBackground(tgx101SelectBar, false));
+      tgx101SelectBar.setVisibility(View.GONE);
+      addThemeInvalidateListener(tgx101SelectBar);
+      for (int i = 0; i < tgx101SelectBar.getChildCount(); i++) addThemeInvalidateListener(tgx101SelectBar.getChildAt(i));
+      contentView.addView(tgx101SelectBar);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        messagesView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+          @Override
+          public void onScrolled (@NonNull RecyclerView recyclerView, int dx, int dy) {
+            if (tgx101SelectBar != null && tgx101SelectBar.getVisibility() == View.VISIBLE) tgx101SelectBar.invalidate(); // its glass follows the list
+          }
+        });
+      }
+    }
+    if (tgx101SelectBar == null) return;
+    if (show) tgx101UpdateSelectBar(false);
+    org.thunderdog.challegram.Tgx101Diag.mark("select bar: " + (show ? "show" : "hide"));
+    tgx101SelectBarShown.setValue(show, isFocused());
+    tgx101PlaceSelectBar();
+  }
+
+  private void tgx101UpdateSelectBar (boolean animated) {
+    if (tgx101SelectBar == null || !inSelectMode()) return;
+    tgx101SelectBar.setAvailable(R.id.menu_btn_delete, canDeleteSelectedMessages(), animated);
+    boolean save = tgx101BarSaves();
+    tgx101SelectBar.setReplySave(save, animated);
+    tgx101SelectBar.setAvailable(R.id.menu_btn_reply, canReplyToSelectedMessages(), animated);
+    tgx101SelectBar.setAvailable(R.id.menu_btn_tgx101SaveFiles, save, animated);
+    tgx101SelectBar.setAvailable(R.id.menu_btn_copy, canCopySelectedMessages(), animated);
+    tgx101SelectBar.setAvailable(R.id.menu_btn_forward, canShareSelectedMessages(), animated);
+  }
+
+  /** The bar stands where the field is (its bottom on the field's): it starts as the field's own shape and grows up into
+   *  the bar (and back), the field's content fading under it, the buttons coming up once there is room */
+  private void tgx101PlaceSelectBar () {
+    if (tgx101SelectBar == null || bottomWrap == null || contentView == null) return;
+    float f = tgx101SelectBarShown.getFloatValue();
+    if (f <= 0f) {
+      if (tgx101SelectBar.getVisibility() != View.GONE) {
+        tgx101SelectBar.setVisibility(View.GONE);
+        bottomWrap.setAlpha(1f);
+        if (replyBarView != null) syncFloatingReplyBar();
+      }
+      return;
+    }
+    if (tgx101SelectBar.getVisibility() != View.VISIBLE) tgx101SelectBar.setVisibility(View.VISIBLE);
+    float fieldBottom, fieldHeight;
+    if (bottomWrap.getVisibility() == View.VISIBLE && bottomWrap.getHeight() > 0) {
+      fieldBottom = bottomWrap.getBottom() + bottomWrap.getTranslationY() - bottomWrap.getPaddingBottom();
+      fieldHeight = bottomWrap.getHeight() - bottomWrap.getPaddingBottom();
+      if (!floatingLook) {
+        fieldBottom -= Screen.dp(FLOATING_INPUT_BOTTOM); // the classic field: the bar floats over its well
+        fieldHeight = Screen.dp(TGX101_FIELD_HEIGHT);
+      }
+    } else {
+      fieldBottom = contentView.getHeight() - Screen.dp(FLOATING_INPUT_BOTTOM);
+      fieldHeight = Screen.dp(TGX101_FIELD_HEIGHT);
+    }
+    float barHeight = Screen.dp(Tgx101SelectBar.HEIGHT);
+    float y = fieldBottom - contentView.getHeight();
+    if (tgx101SelectBar.getTranslationY() != y) tgx101SelectBar.setTranslationY(y);
+    float height = fieldHeight + (barHeight - fieldHeight) * f;
+    float content = MathUtils.clamp((f - .35f) / .65f);
+    tgx101SelectBar.setReveal(barHeight - height, content);
+    float fieldAlpha = 1f - MathUtils.clamp(f / .4f);
+    if (bottomWrap.getAlpha() != fieldAlpha) bottomWrap.setAlpha(fieldAlpha);
+  }
+
 
   private void copySelectedMessages () {
     if (selectedMessageIds == null || selectedMessageIds.size() == 0) {
@@ -13593,7 +13740,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         replyBarView.invalidateOutline();
       }
     }
-    float alpha = floatingReplyFactor();
+    float alpha = floatingReplyFactor() * (1f - tgx101SelectBarShown.getFloatValue()); // the selection bar grows over it: the quote steps aside
     if (replyBarView.getAlpha() != alpha) {
       org.thunderdog.challegram.Tgx101Diag.mark("floating input: reply bar alpha " + replyBarView.getAlpha() + " → " + alpha);
       tgx101TraceMotion("bar");
@@ -13798,6 +13945,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** TGx101 (user 2026-12-07): the voice recording bar over the floating field, drawn as the field — the glass behind,
    *  the same density and hairline, its top corners square while a quote or files sit on top */
   public android.graphics.drawable.Drawable tgx101RecordBarBackground (View view) {
+    return tgx101RecordBarBackground(view, true);
+  }
+
+  /** {@code join} false: always rounded all around (the selection bar — the quote steps aside for it) */
+  private android.graphics.drawable.Drawable tgx101RecordBarBackground (View view, boolean join) {
     final FloatingBlur blur = new FloatingBlur();
     return new android.graphics.drawable.Drawable() {
       private final android.graphics.RectF rect = new android.graphics.RectF();
@@ -13813,7 +13965,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         android.graphics.Rect bounds = getBounds();
         rect.set(bounds);
         if (rect.height() <= 0) return;
-        float radius = radius(rect.height()), top = radius * (1f - floatingJoinFactor());
+        float radius = radius(rect.height()), top = radius * (1f - (join ? floatingJoinFactor() : 0f));
         radii[0] = radii[1] = radii[2] = radii[3] = top;
         radii[4] = radii[5] = radii[6] = radii[7] = radius;
         path.reset();
@@ -13832,7 +13984,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       public void getOutline (@NonNull android.graphics.Outline outline) {
         android.graphics.Rect b = getBounds();
         int r = (int) radius(b.height());
-        if (floatingJoinFactor() > .5f) {
+        if (join && floatingJoinFactor() > .5f) {
           outline.setRoundRect(b.left, b.top - r, b.right, b.bottom, r); // the top corners out of bounds: square
         } else {
           outline.setRoundRect(b, r);
@@ -13886,7 +14038,22 @@ public class MessagesController extends ViewController<MessagesController.Argume
         if (tgx101NoFieldShape && !replyBar) return; // menu → field transition snapshot: the overlay draws the capsule
         boolean blurred = drawBlurBehind(c);
         c.drawPath(path, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(tgx101FieldAlpha(blurred, c), Theme.fillingColor())));
-        if (replyBar) return; // no hairline across the join with the field
+        if (replyBar) {
+          // (user 2026-12-07 «поле ввода и цитата не стыкуются»): the field's hairline goes on around the quote — its sides
+          // and top — so the two make one outline; none across the join with the field
+          float half = Math.max(1, Screen.dp(.5f)) / 2f;
+          float l = rect.left + half, t = rect.top + half, r = rect.right - half, b = rect.bottom;
+          float rr = Math.max(0, radius - half);
+          path.reset();
+          path.moveTo(l, b);
+          path.lineTo(l, t + rr);
+          path.arcTo(new android.graphics.RectF(l, t, l + rr * 2, t + rr * 2), 180, 90, false);
+          path.lineTo(r - rr, t);
+          path.arcTo(new android.graphics.RectF(r - rr * 2, t, r, t + rr * 2), 270, 90, false);
+          path.lineTo(r, b);
+          c.drawPath(path, Paints.strokeSeparatorPaint(Theme.separatorColor()));
+          return;
+        }
         // No elevation (it would lift the capsule above the input buttons and the recording overlay): a hairline instead
         float half = Math.max(1, Screen.dp(.5f)) / 2f;
         rect.inset(half, half);

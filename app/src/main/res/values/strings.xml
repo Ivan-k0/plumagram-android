@@ -8291,4 +8291,10 @@
   <string name="Tgx101ChatAutoDeleteHint">New messages in this chat will disappear for everyone after the chosen time. Old ones stay.</string>
   <string name="Tgx101ChoiceSave">Save</string>
   <string name="Tgx101TimerX">Timer: %1$s</string>
+  <string name="Tgx101SelDelete">Delete</string>
+  <string name="Tgx101SelReply">Reply</string>
+  <string name="Tgx101SelCopy">Copy</string>
+  <string name="Tgx101SelForward">Forward</string>
+  <string name="Tgx101SelSave">Save</string>
+  <string name="Tgx101SelectedX">Selected: %1$s</string>
 </resources>

@@ -56,13 +56,33 @@ public class ChatHeaderView extends ComplexHeaderView {
 
   public void setForcedSubtitle (CharSequence subtitle) {
     if (!StringUtils.equalsOrBothEmpty(forcedSubtitle, subtitle)) {
+      boolean hadForced = !StringUtils.isEmpty(forcedSubtitle);
       this.forcedSubtitle = subtitle;
       setNoStatus(!StringUtils.isEmpty(subtitle));
       if (hasSubtitle()) {
+        if (StringUtils.isEmpty(subtitle) && hadForced && tgx101Chat != null && tdlib != null) {
+          // TGx101: the forced line goes — the chat's own status comes back at once («3 участника» after selecting)
+          setSubtitle(tgx101Thread != null ? tgx101Thread.chatHeaderSubtitle() : tdlib.status().chatStatus(tgx101Chat));
+        } else {
+          setSubtitle(subtitle);
+        }
+      } else if (!StringUtils.isEmpty(subtitle)) {
+        // TGx101 (user 2026-12-07 «в избранном… пусть отображаются под словом «Избранное»»): a chat without a status line
+        // (Saved Messages) gets one for the forced text, and loses it again after
         setSubtitle(subtitle);
+        tgx101AddedSubtitle = true;
+      }
+      if (tgx101AddedSubtitle && StringUtils.isEmpty(subtitle) && hadForced) {
+        tgx101AddedSubtitle = false;
+        CharSequence own = tgx101Chat != null && tdlib != null ? (tgx101Thread != null ? tgx101Thread.chatHeaderSubtitle() : tdlib.status().chatStatus(tgx101Chat)) : null;
+        setSubtitle(StringUtils.isEmpty(own) ? null : own);
       }
     }
   }
+
+  private TdApi.Chat tgx101Chat;
+  private ThreadInfo tgx101Thread;
+  private boolean tgx101AddedSubtitle;
 
   public void setCallback (Callback callback) {
     this.callback = callback;
@@ -92,6 +112,8 @@ public class ChatHeaderView extends ComplexHeaderView {
 
   public void setChat (Tdlib tdlib, TdApi.Chat chat, @Nullable ThreadInfo messageThread) {
     this.tdlib = tdlib;
+    this.tgx101Chat = chat;
+    this.tgx101Thread = messageThread;
 
     if (chat == null) {
       setText("Debug controller", "nobody should find this view");

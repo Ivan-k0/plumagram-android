@@ -505,7 +505,18 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     return -1;
   }
 
-  public void updateButtonsTransform (int menuId, ViewController<?> c, float factor) {
+  private static @Nullable View tgx101EndButton (@Nullable ViewGroup menu) {
+    if (menu == null) return null;
+    boolean rtl = Lang.rtl();
+    int count = menu.getChildCount();
+    for (int k = 0; k < count; k++) {
+      View child = menu.getChildAt(rtl ? k : count - 1 - k);
+      if (child != null && child.getVisibility() == View.VISIBLE) return child;
+    }
+    return null;
+  }
+
+    public void updateButtonsTransform (int menuId, ViewController<?> c, float factor) {
     if (menu.getId() == menuId) {
       c.applyHeaderMenuTransform(menu, factor);
     }
@@ -1853,6 +1864,15 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       }
     }
 
+    if (useMenuSwitch && (translationMode == MODE_FADE || translationMode == MODE_NONE) && useMenu && useMenuPreview) {
+      // TGx101 (user 2026-12-07 «как сделана смена крестика и стрелочки слева… пусть будет здесь тоже перевертыш»): entering
+      // and leaving a mode (selection: ⋮ → ✎), the end button turns into the other one, as the back arrow turns into ✕
+      View from = tgx101EndButton(menu), to = tgx101EndButton(menuPreview);
+      if (from != null && to != null && from != to) {
+        from.setRotation(raptor >= 1f ? 0f : 90f * raptor);
+        to.setRotation(-90f * (1f - raptor));
+      }
+    }
     if (useMenuSwitch) {
       if (useMenu) {
         menu.setAlpha(1f - raptor);

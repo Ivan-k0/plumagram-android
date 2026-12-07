@@ -1696,6 +1696,12 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101AppliesAfterRestart, "Применится после перезапуска приложения");
     RU.put(R.string.Tgx101HideInputEmoji, "Скрыть кнопку смайлов и стикеров");
     RU.put(R.string.Tgx101SwapClipEmoji, "Скрепка слева, смайлы справа");
+    RU.put(R.string.Tgx101SelDelete, "Удалить");
+    RU.put(R.string.Tgx101SelReply, "Ответить");
+    RU.put(R.string.Tgx101SelCopy, "Копировать");
+    RU.put(R.string.Tgx101SelForward, "Переслать");
+    RU.put(R.string.Tgx101SelSave, "Сохранить");
+    RU.put(R.string.Tgx101SelectedX, "Выбрано: %1$s");
     RU.put(R.string.Tgx101CompactBubbles, "Компактные пузыри");
     RU.put(R.string.Tgx101KeepHighRate, "Не снижать частоту экрана");
     RU.put(R.string.Tgx101IdleCut, "Отключаться в фоне");

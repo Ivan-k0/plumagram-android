@@ -357,6 +357,12 @@ public final class Tgx101M3Sheets {
 
   /** A card under the header at the end side: an optional check row (e.g. «Delete for everyone»), then the buttons */
   public static PopupLayout showHeaderMenu (ViewController<?> controller, @Nullable CharSequence checkLabel, boolean checked, CharSequence[] labels, int[] icons, boolean[] red, HeaderMenuCallback callback) {
+    return showHeaderMenu(controller, null, checkLabel, checked, labels, icons, red, callback);
+  }
+
+  /** {@code anchor} in the lower half of the window (the selection bar's «Delete», user 2026-12-07 «нажал удалить, а меню
+   *  осталось наверху»): the card rises over it from its side, by the finger; anywhere else — under the header as before */
+  public static PopupLayout showHeaderMenu (ViewController<?> controller, @Nullable View anchor, @Nullable CharSequence checkLabel, boolean checked, CharSequence[] labels, int[] icons, boolean[] red, HeaderMenuCallback callback) {
     Context context = controller.context();
     final PopupLayout popup = new PopupLayout(context);
     popup.setTag(controller);
@@ -417,11 +423,31 @@ public final class Tgx101M3Sheets {
     }
 
     // under the header, with a gap — it no longer runs into the header
-    FrameLayoutFix.LayoutParams params = FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | (Lang.rtl() ? Gravity.LEFT : Gravity.RIGHT));
+    final int[] anchorLoc = new int[2];
+    boolean below = false, anchorLeft = false;
+    if (anchor != null && anchor.getWindowToken() != null) {
+      anchor.getLocationInWindow(anchorLoc);
+      int windowHeight = anchor.getRootView().getHeight();
+      below = windowHeight > 0 && anchorLoc[1] > windowHeight / 2;
+      anchorLeft = anchorLoc[0] + anchor.getWidth() / 2 < anchor.getRootView().getWidth() / 2;
+    }
+    final boolean fromBelow = below;
+    final boolean startSide = fromBelow ? anchorLeft : Lang.rtl();
+    FrameLayoutFix.LayoutParams params = FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | (startSide ? Gravity.LEFT : Gravity.RIGHT));
     params.topMargin = HeaderView.getTopOffset() + HeaderView.getSize(false) + Screen.dp(6f);
     params.leftMargin = params.rightMargin = Screen.dp(8f);
     card.setMinimumWidth(Screen.dp(220f));
     root.addView(card, params);
+    if (fromBelow) {
+      // over the anchor with the same gap; the popup is full screen, so window and root coordinates are the same
+      final int anchorTop = anchorLoc[1];
+      card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+        int[] rootLoc = new int[2];
+        root.getLocationInWindow(rootLoc);
+        float y = anchorTop - rootLoc[1] - Screen.dp(6f) - v.getHeight();
+        if (v.getY() != y) v.setY(y);
+      });
+    }
 
     popup.showAnimatedPopupView(root, new PopupLayout.AnimatedPopupProvider() {
       private android.animation.ValueAnimator animator;
@@ -430,8 +456,8 @@ public final class Tgx101M3Sheets {
       private void apply (float f) {
         factor = f;
         card.setAlpha(Math.min(1f, f * 1.6f));
-        card.setPivotX(Lang.rtl() ? 0 : card.getWidth());
-        card.setPivotY(0);
+        card.setPivotX(startSide ? 0 : card.getWidth());
+        card.setPivotY(fromBelow ? card.getHeight() : 0);
         float scale = .92f + .08f * f;
         card.setScaleX(scale);
         card.setScaleY(scale);

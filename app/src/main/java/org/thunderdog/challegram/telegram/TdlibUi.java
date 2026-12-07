@@ -711,7 +711,7 @@ public class TdlibUi extends Handler {
     // TGx101 (user 2026-11-01): the confirmation stays at the top, by the header button, as a card in the new look,
     // below the header; «for everyone» is a check box over one red «Delete» instead of two red buttons
     if (deleteSuperGroupMessages(context, messages, after, true)) {
-      org.thunderdog.challegram.navigation.Tgx101M3Sheets.showHeaderMenu(context, null, false,
+      org.thunderdog.challegram.navigation.Tgx101M3Sheets.showHeaderMenu(context, anchor, null, false,
         new CharSequence[] {Lang.plural(R.string.DeleteXMessages, messages.length), Lang.getString(R.string.Tgx101DeleteMore)},
         new int[] {R.drawable.baseline_delete_24, R.drawable.baseline_more_horiz_24},
         new boolean[] {true, false},
@@ -757,7 +757,7 @@ public class TdlibUi extends Handler {
       }
       // (user 2026-11-18 «галочка удалить для всех должна быть по умолчанию всегда активна», then «пусть будет
       // запоминающейся»): «for everyone» is ticked as it was left at the last deletion — ticked the first time
-      org.thunderdog.challegram.navigation.Tgx101M3Sheets.showHeaderMenu(context, revokeFor, tgx101RevokeRemembered(),
+      org.thunderdog.challegram.navigation.Tgx101M3Sheets.showHeaderMenu(context, anchor, revokeFor, tgx101RevokeRemembered(),
         new CharSequence[] {Lang.getString(R.string.Delete)},
         new int[] {R.drawable.baseline_delete_24},
         new boolean[] {true},
@@ -773,7 +773,7 @@ public class TdlibUi extends Handler {
     if (!allScheduled && needsRevokeLabel) {
       title = ChatId.isUserChat(chatId) ? Lang.getString(R.string.DeleteForMeAndX, tdlib.cache().userFirstName(tdlib.chatUserId(chatId))) : Lang.getString(R.string.DeleteForEveryone);
     }
-    org.thunderdog.challegram.navigation.Tgx101M3Sheets.showHeaderMenu(context, null, false,
+    org.thunderdog.challegram.navigation.Tgx101M3Sheets.showHeaderMenu(context, anchor, null, false,
       new CharSequence[] {title},
       new int[] {R.drawable.baseline_delete_24},
       new boolean[] {true},
