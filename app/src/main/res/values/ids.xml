@@ -104,7 +104,7 @@
   <item type="id" name="btn_tgx101Posts" />
   <item type="id" name="btn_tgx101PdfDark" />
   <item type="id" name="btn_tgx101Undo" />
-  <item type="id" name="btn_tgx101EmojiOnAttachHold" />
+  <item type="id" name="btn_tgx101SwapClipEmoji" />
   <item type="id" name="btn_tgx101PdfImages" />
   <item type="id" name="btn_tgx101PdfText" />
   <item type="id" name="btn_tgx101PostsArchive" />
@@ -2044,8 +2044,7 @@
   <item name="btn_tgx101ConfirmGif" type="id"/>
   <item name="btn_tgx101ConfirmCalls" type="id"/>
   <item name="btn_tgx101SectionConfirm" type="id"/>
-  <item name="btn_tgx101TypingLine" type="id"/>
-  <item name="btn_tgx101MorseLine" type="id"/>
+  <item name="btn_tgx101FieldLine" type="id"/>
   <item name="btn_tgx101VoiceAnim" type="id"/>
   <item name="btn_tgx101OwnAiModelPick" type="id"/>
   <item name="btn_tgx101OwnAiModelManual" type="id"/>

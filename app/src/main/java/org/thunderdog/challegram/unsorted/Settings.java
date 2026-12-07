@@ -2467,6 +2467,13 @@ public class Settings {
       }
       pmc.putBoolean(markerNav, true);
     }
+    // (user 2026-12-07 «стекло по умолчанию… у тех, кто впервые скачивает»): the default turned to the glass; who had
+    // the app since 2026-11-20 without touching the switch had no glass and keeps it so
+    final String markerGlass = "tgx101_defaults_2026_12_07_glass";
+    if (!pmc.getBoolean(markerGlass, false)) {
+      if (!freshInstall && !pmc.contains("tgx101_solid_controls")) pmc.putBoolean("tgx101_solid_controls", true);
+      pmc.putBoolean(markerGlass, true);
+    }
     // (user 2026-11-20, the chat list's defaults for a new install: pull down — stories, ads hidden, «Join» shown, Telegram
     // contacts in the phone book): who had the app keeps what they had
     final String markerChats = "tgx101_defaults_2026_11_20_chats";
@@ -3934,7 +3941,7 @@ public class Settings {
   private static final String KEY_TGX101_HIDE_INPUT_CAMERA = "tgx101_hide_input_camera";
   private static final String KEY_TGX101_HIDE_INPUT_COMMANDS = "tgx101_hide_input_commands";
   private static final String KEY_TGX101_HIDE_INPUT_EMOJI = "tgx101_hide_input_emoji";
-  private static final String KEY_TGX101_EMOJI_ON_ATTACH_HOLD = "tgx101_emoji_on_attach_hold";
+  private static final String KEY_TGX101_SWAP_CLIP_EMOJI = "tgx101_swap_clip_emoji";
   private static final String KEY_TGX101_HIDE_COMPOSE = "tgx101_hide_compose";
   public boolean tgx101HideCompose () { return pmc.getBoolean(KEY_TGX101_HIDE_COMPOSE, true); } // new installs: hidden (see tgx101PinOldDefaults)
   public void setTgx101HideCompose (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_COMPOSE, v); }
@@ -4012,11 +4019,11 @@ public class Settings {
   public boolean tgx101HideInputCommands () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_COMMANDS, false); }
   public void setTgx101HideInputCommands (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_INPUT_COMMANDS, v); }
   public boolean tgx101HideInputEmoji () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_EMOJI, false); }
-  /** TGx101 (user's voice note 2026-12-06 23:21 «по долгому удержанию на скрепку должны открываться смайлы… смайлы слева в
-   * поле ввода убираются… на всех полях ввода»): a hold on the paper clip opens the emoji panel, the smiley button goes */
-  public boolean tgx101EmojiOnAttachHold () { return pmc.getBoolean(KEY_TGX101_EMOJI_ON_ATTACH_HOLD, false); }
-  /** the smiley button left of a field is hidden: by its own switch or because the paper clip opens the emoji */
-  public boolean tgx101InputEmojiHidden () { return tgx101HideInputEmoji() || tgx101EmojiOnAttachHold(); }
+  /** TGx101 (user 2026-12-07 «вместо этого… возможность менять местами скрепку со смайлом… слева в любом случае что-то
+   * должно быть, чтобы текст не растягивался»): the paper clip stands at the field's left, the smiley in the clip's place */
+  public boolean tgx101SwapClipEmoji () { return pmc.getBoolean(KEY_TGX101_SWAP_CLIP_EMOJI, false); }
+  /** the smiley button is hidden by its own switch */
+  public boolean tgx101InputEmojiHidden () { return tgx101HideInputEmoji(); }
 
   // TGx101 (user 2026-11-08 «сделай отключаемой три точки у медиа, 3 режима»): ⋮ on photos, videos and file cards — shown;
   // not drawn but its corner still opens the message menu; off entirely (the corner is the media's again)
@@ -4087,7 +4094,7 @@ public class Settings {
   }
   public void setTgx101CompactBubbles (boolean v) { pmc.putBoolean(KEY_TGX101_COMPACT_BUBBLES, v); tgx101CompactBubbles = v ? 1 : 0; }
   public void setTgx101HideInputEmoji (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_INPUT_EMOJI, v); }
-  public void setTgx101EmojiOnAttachHold (boolean v) { pmc.putBoolean(KEY_TGX101_EMOJI_ON_ATTACH_HOLD, v); }
+  public void setTgx101SwapClipEmoji (boolean v) { pmc.putBoolean(KEY_TGX101_SWAP_CLIP_EMOJI, v); }
 
   // TGx101 (user 2026-10-21 «ИИ-вещи нужно дать возможность отключать одним махом»): one switch for everything AI —
   // the assistant on «Send», «✨ Short», «What I missed», the storage's AI sort and AI tags
@@ -4404,7 +4411,10 @@ public class Settings {
   /** TGx101 (4PDA 23.10 «можно ли отключать прозрачность — кнопка вниз, меню навигации»): the chat's round buttons
    *  (down, mentions, reactions) and the bottom menu drawn solid, without the see-through filling and the blur */
   public boolean tgx101SolidControls () {
-    return pmc.getBoolean("tgx101_solid_controls", true); // a new install: no glass (user 2026-11-20)
+    // a new install: the glass on — the floating field, its bars, the round buttons (user 2026-12-07 «по умолчанию стекло
+    // должно быть включено… у тех, кто впервые скачивает»; 2026-11-20 it was off); who has the app keeps theirs (the
+    // 2026-11-20 marker wrote the key for them), the pinned bar stays in the header's colour (its own switch)
+    return pmc.getBoolean("tgx101_solid_controls", false);
   }
 
   public void setTgx101SolidControls (boolean v) {
@@ -5051,22 +5061,15 @@ public class Settings {
     pmc.putInt("tgx101_voice_anim", anim);
   }
 
-  /** TGx101 (user 2026-11-14): PLUMA FREEDOM in Morse on the field's line — its own switch, off by default */
-  public boolean tgx101MorseLine () {
-    return pmc.getBoolean("tgx101_morse_line", false);
+  /** TGx101 (user 2026-12-07 «единственное, что должно остаться — серая полосочка, когда включен классический вид поля
+   *  ввода… дать возможность включать или отключать»): a plain grey line under the classic field. The interactive line
+   *  (the sound wave, Morse, the time in the app) is gone; who had it on keeps the line */
+  public boolean tgx101FieldLine () {
+    return pmc.getBoolean("tgx101_field_line", pmc.getBoolean("tgx101_morse_line", false));
   }
 
-  public void setTgx101MorseLine (boolean on) {
-    pmc.putBoolean("tgx101_morse_line", on);
-  }
-
-  /** TGx101 «Полоска и пульс» (user 2026-11-13): the live line under the classic field — MagiX → Input field */
-  public boolean tgx101TypingLine () {
-    return pmc.getBoolean("tgx101_typing_line", true);
-  }
-
-  public void setTgx101TypingLine (boolean on) {
-    pmc.putBoolean("tgx101_typing_line", on);
+  public void setTgx101FieldLine (boolean on) {
+    pmc.putBoolean("tgx101_field_line", on);
   }
 
   /** TGx101 «Плеер в поле ввода» (user 2026-11-13): «плеер пока убираем полностью, но код сохрани» — off, no switch */

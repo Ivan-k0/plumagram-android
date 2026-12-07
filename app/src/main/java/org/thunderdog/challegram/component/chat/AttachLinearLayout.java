@@ -51,7 +51,7 @@ public class AttachLinearLayout extends LinearLayout {
     for (int i = getChildCount() - 1; i >= 0; i--) {
       View v = getChildAt(i);
       if (v.getVisibility() == View.GONE) continue;
-      if (v.getVisibility() == View.VISIBLE) {
+      if (v.getVisibility() == View.VISIBLE || v == tgx101KeepPlace) {
         if (v.getTranslationX() != shift) v.setTranslationX(shift);
       } else {
         shift += v.getLayoutParams().width;
@@ -63,6 +63,16 @@ public class AttachLinearLayout extends LinearLayout {
   protected void onLayout (boolean changed, int l, int t, int r, int b) {
     super.onLayout(changed, l, t, r, b);
     packVisible();
+  }
+
+  // TGx101 (user 2026-12-07, MagiX «the clip on the left»): the hidden clip's place is held — the smiley stands there
+  private View tgx101KeepPlace;
+
+  public void setTgx101KeepPlace (View view) {
+    if (tgx101KeepPlace != view) {
+      tgx101KeepPlace = view;
+      packVisible();
+    }
   }
 
   private Runnable onButtonsChanged;

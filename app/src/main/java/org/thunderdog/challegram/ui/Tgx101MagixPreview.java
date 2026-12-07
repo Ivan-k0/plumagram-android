@@ -339,24 +339,23 @@ public class Tgx101MagixPreview extends View {
     TextPaint emoji = Paints.getRegularTextPaint(15f, Theme.getColor(ColorId.icon));
     TextPaint ph = Paints.getRegularTextPaint(14f, Theme.textDecentColor());
     float x = fl + Screen.dp(12f);
-    if (!s.tgx101InputEmojiHidden()) {
-      c.drawText("😊", x, cy, emoji);
+    boolean swapped = s.tgx101SwapClipEmoji(); // MagiX: the clip on the left, the smiley in its place
+    if (swapped || !s.tgx101InputEmojiHidden()) {
+      c.drawText(swapped ? "📎" : "😊", x, cy, emoji);
       x += Screen.dp(28f);
     }
-    // the input line as the field has it: a thin whole line when «Interactive input line» is on
+    // the classic field's grey line under it, when switched on
     c.drawText(Lang.getString(R.string.Message), x, cy, ph);
-    if (style != 0 && s.tgx101MorseLine() && s.needBottomGap()) {
-      Tgx101TypingLine.drawDemo(c, demoPaint, fl, fr, fb - Screen.dp(2f));
+    if (style != 0 && s.tgx101FieldLine()) {
+      c.drawRect(fl, fb - Screen.dp(2f), fr, fb - Screen.dp(2f) + Math.max(1, Screen.dp(.5f)), Paints.fillingPaint(Theme.separatorColor()));
     }
     float rx = fr - Screen.dp(12f);
-    String[] icons = s.tgx101HideInputCamera() ? new String[] {"🎤", "📎"} : new String[] {"🎤", "📷", "📎"};
+    String second = swapped ? (s.tgx101InputEmojiHidden() ? null : "😊") : "📎";
+    String[] icons = s.tgx101HideInputCamera() ? new String[] {"🎤", second} : new String[] {"🎤", second, "📷"};
     for (String i : icons) {
+      if (i == null) continue;
       rx -= emoji.measureText(i);
       c.drawText(i, rx, cy, emoji);
-      if ("📎".equals(i) && s.tgx101EmojiOnAttachHold()) { // the clip with a smiley in its corner (a hold opens the emoji)
-        TextPaint small = Paints.getRegularTextPaint(9f, Theme.getColor(ColorId.icon));
-        c.drawText("😊", rx + emoji.measureText(i) * .6f, cy + Screen.dp(3f), small);
-      }
       rx -= Screen.dp(10f);
     }
     if (!s.tgx101HideInputCommands()) {

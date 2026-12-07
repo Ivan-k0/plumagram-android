@@ -243,7 +243,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     setMaxLines(8);
     // (user 2026-11-04, video 17:53): at its full height the field's text jumped a line in one frame on Enter — TextView glides with a scroller
     setScroller(new android.widget.Scroller(context, new android.view.animation.DecelerateInterpolator(1.6f)));
-    setMinimumHeight(Screen.dp(49f));
+    setMinimumHeight(Screen.dp(org.thunderdog.challegram.ui.MessagesController.TGX101_FIELD_HEIGHT)); // TGx101: 45 dp (was 49; user 2026-12-07 «высоту немножечко сместить», the official app is 43)
     setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     Views.clearCursorDrawable(this);
     org.thunderdog.challegram.widget.Tgx101CursorDrawable.apply(this); // the app's one cursor on Android 10+ (user 2026-10-23)

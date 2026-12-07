@@ -1535,12 +1535,10 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101OwnAiModelPrice, "$%1$s за вход / $%2$s за ответ на млн токенов");
     RU.put(R.string.Tgx101OwnAiModelFree, "бесплатная");
     RU.put(R.string.Tgx101OwnAiModelCurrent, "выбрана");
-    RU.put(R.string.Tgx101TypingLine, "Полоска и пульс при наборе");
-    RU.put(R.string.Tgx101MorseLine, "Интерактивная полоса ввода");
+    RU.put(R.string.Tgx101FieldLine, "Серая полоска под классическим полем");
     RU.put(R.string.Tgx101VoiceAnim, "Анимация записи голосового");
     RU.put(R.string.Tgx101VoiceAnimWave, "Волна и стая");
     RU.put(R.string.Tgx101VoiceAnimStandard, "Стандартная");
-    RU.put(R.string.Tgx101TypingLineDemo, "Уже еду, буду минут через десять!");
     RU.put(R.string.Tgx101InPlayerSave, "В Избранное");
     RU.put(R.string.Tgx101InPlayerUnsave, "Убрать из Избранного");
     RU.put(R.string.Tgx101InPlayerSaved, "Сохранено в Избранное");
@@ -1697,7 +1695,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101CapsuleScrollHide, "Прятать нижнее меню при прокрутке");
     RU.put(R.string.Tgx101AppliesAfterRestart, "Применится после перезапуска приложения");
     RU.put(R.string.Tgx101HideInputEmoji, "Скрыть кнопку смайлов и стикеров");
-    RU.put(R.string.Tgx101EmojiOnAttachHold, "Смайлы — удержанием скрепки");
+    RU.put(R.string.Tgx101SwapClipEmoji, "Скрепка слева, смайлы справа");
     RU.put(R.string.Tgx101CompactBubbles, "Компактные пузыри");
     RU.put(R.string.Tgx101KeepHighRate, "Не снижать частоту экрана");
     RU.put(R.string.Tgx101IdleCut, "Отключаться в фоне");

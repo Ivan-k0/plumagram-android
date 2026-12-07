@@ -108,7 +108,6 @@ public class RecordAudioVideoController implements
   private final Tgx101RecordWave tgx101Wave = new Tgx101RecordWave();
   private Tgx101RecordBirds tgx101Birds;
   private float tgx101CloseFactor;
-  private boolean tgx101WaveOverPanel;
   private VoiceVideoButtonView voiceVideoButtonView;
   private RecordLockView lockView;
   private CameraControlButton switchCameraButton;
@@ -291,9 +290,6 @@ public class RecordAudioVideoController implements
         protected void dispatchDraw (android.graphics.Canvas c) {
           tgx101Wave.draw(c, this, getWidth(), getHeight()); // behind the timer's hint and «Cancel»
           super.dispatchDraw(c);
-          if (tgx101WaveOverPanel && !tgx101OverlayFloating && !recordingVideo && !org.thunderdog.challegram.ui.Tgx101TypingLine.Sound.keyboardUp(this)) {
-            org.thunderdog.challegram.ui.Tgx101TypingLine.Sound.drawOverPanel(c, this, getHeight(), getWidth());
-          }
         }
       };
       this.inputOverlayView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(49f), Gravity.BOTTOM));
@@ -913,7 +909,6 @@ public class RecordAudioVideoController implements
       // bar takes the row only, the panel stays seen under it as in the reference
       int panels = ((MessagesController) c).tgx101PanelsUnderInput();
       int rowHeight = view.getHeight() - view.getPaddingBottom() - panels;
-      tgx101WaveOverPanel = panels == 0 && view.getPaddingBottom() < Screen.dp(10f);
       ViewGroup.LayoutParams lp = inputOverlayView.getLayoutParams();
       int want = Math.max(Screen.dp(49f), rowHeight);
       // TGx101 (user 2026-10-07 19:14, mockup «Запись-голосового» 1): with the floating field the bar is the same capsule —
@@ -1879,9 +1874,6 @@ public class RecordAudioVideoController implements
   public void onAmplitude (float amplitude) {
     if (isOpen() && currentRecording != RECORD_MODE_NONE) {
       if (startTime != 0) {
-        if (!recordingVideo && !tgx101OverlayFloating) { // TGx101: the docked field's line follows the voice; the floating field stays as it was
-          org.thunderdog.challegram.ui.Tgx101TypingLine.Sound.pushRecording(Math.min(1f, amplitude / 150f));
-        }
         // (user 2026-11-17 «анимацию кнопки во время записи — одинаковой везде, с волной «морзе» и без; за стандарт — без»):
         // the two-layer drop always, whether the field line's wave is on or not
         // 2026-11-21: the haze with «Wave and flock», Telegram X's pale circle with the standard look

@@ -157,8 +157,8 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
     field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
     field.setInputType(android.view.inputmethod.EditorInfo.TYPE_CLASS_TEXT | android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES | android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE);
     field.setBackground(null);
-    // without the smiley button (it is in the clip) the text keeps off the field's edge (user 2026-12-07)
-    int tgx101Start = org.thunderdog.challegram.unsorted.Settings.instance().tgx101InputEmojiHidden() ? Screen.dp(14f) : Screen.dp(4f);
+    // without a button on the left (the smiley hidden, the clip not moved there) the text keeps off the field's edge (user 2026-12-07)
+    int tgx101Start = org.thunderdog.challegram.unsorted.Settings.instance().tgx101InputEmojiHidden() && !org.thunderdog.challegram.unsorted.Settings.instance().tgx101SwapClipEmoji() ? Screen.dp(14f) : Screen.dp(4f);
     field.setPadding(Lang.rtl() ? Screen.dp(4f) : tgx101Start, Screen.dp(12f), Lang.rtl() ? tgx101Start : Screen.dp(4f), Screen.dp(12f));
     field.setMinHeight(Screen.dp(48f));
     field.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -166,20 +166,14 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
 
     ImageView attach = new ImageView(context);
     attach.setImageResource(R.drawable.deproko_baseline_attach_26);
-    org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(attach); // TGx101: the clip with a smiley (a hold opens the emoji)
     attach.setColorFilter(Theme.iconColor());
     attach.setScaleType(ImageView.ScaleType.CENTER);
     attach.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));
     Views.setClickable(attach);
     org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(attach, Screen.dp(22f), controller);
     attach.setOnClickListener(v -> openAttach());
-    attach.setOnLongClickListener(v -> { // (user's voice note 2026-12-06 23:21) a hold on the clip opens the emoji
-      if (!org.thunderdog.challegram.unsorted.Settings.instance().tgx101EmojiOnAttachHold()) return false;
-      if (emojiShown) closeEmoji(true);
-      else openEmoji();
-      return true;
-    });
     addView(attach, new LayoutParams(Screen.dp(44f), Screen.dp(48f)));
+    if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101SwapClipEmoji()) Tgx101NoteBar.swapChildren(this, emojiButton, attach); // MagiX: the clip on the left
 
 
     send = new ImageView(context);
@@ -468,5 +462,17 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
     field.setVisibility(View.VISIBLE);
     send.setColorFilter(Tgx101SavedHomeController.accent());
     updateSendIcon();
+  }
+
+  /** TGx101 (user 2026-12-07): the paper clip and the smiley change places in a row of a field */
+  static void swapChildren (ViewGroup parent, View a, View b) {
+    int ia = parent.indexOfChild(a), ib = parent.indexOfChild(b);
+    if (ia < 0 || ib < 0 || ia == ib) return;
+    ViewGroup.LayoutParams pa = a.getLayoutParams(), pb = b.getLayoutParams();
+    if (ia > ib) { int t = ia; ia = ib; ib = t; View tv = a; a = b; b = tv; ViewGroup.LayoutParams tp = pa; pa = pb; pb = tp; }
+    parent.removeViewAt(ib);
+    parent.removeViewAt(ia);
+    parent.addView(b, ia, pb);
+    parent.addView(a, ib, pa);
   }
 }

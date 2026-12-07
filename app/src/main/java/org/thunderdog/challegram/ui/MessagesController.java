@@ -1296,40 +1296,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
         return super.onInterceptTouchEvent(ev);
       }
 
-      // TGx101 (user 2026-11-14): holding the field's line (its bottom edge and the room under it) taps the Morse word out
-      private final Runnable tgx101MorseHold = () -> {
-        if (Settings.instance().tgx101MorseLine()) Tgx101TypingLine.Morse.vibrate(getContext());
-      };
-      private float tgx101HoldX, tgx101HoldY;
-      private boolean tgx101Holding; // this touch began on the line: only then its moves and its end are taken
-
       @Override
       public boolean onTouchEvent (MotionEvent ev) {
         if (tgx101InputPlayer != null && tgx101InputPlayer.onFieldTouch(ev)) return true;
-        if (Tgx101TypingLine.Morse.ENABLED && Settings.instance().tgx101MorseLine() && !floatingLook) {
-          switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-              if (ev.getY() >= getHeight() - getPaddingBottom() - Screen.dp(10f)) {
-                tgx101HoldX = ev.getX();
-                tgx101HoldY = ev.getY();
-                tgx101Holding = true;
-                postDelayed(tgx101MorseHold, android.view.ViewConfiguration.getLongPressTimeout());
-                return true;
-              }
-              tgx101Holding = false;
-              break;
-            case MotionEvent.ACTION_MOVE:
-              if (!tgx101Holding) break;
-              if (Math.abs(ev.getX() - tgx101HoldX) > Screen.getTouchSlop() || Math.abs(ev.getY() - tgx101HoldY) > Screen.getTouchSlop()) removeCallbacks(tgx101MorseHold);
-              return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-              if (!tgx101Holding) break;
-              tgx101Holding = false;
-              removeCallbacks(tgx101MorseHold);
-              return true;
-          }
-        }
         return super.onTouchEvent(ev);
       }
 
@@ -1426,7 +1395,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       });
     }
     bottomWrap.setOrientation(LinearLayout.VERTICAL);
-    bottomWrap.setMinimumHeight(Screen.dp(49f));
+    bottomWrap.setMinimumHeight(Screen.dp(TGX101_FIELD_HEIGHT));
     bottomWrap.setLayoutParams(params);
 
     if (previewMode == PREVIEW_MODE_NONE && !isInForceTouchMode()) {
@@ -1922,6 +1891,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
     emojiButton.setOnClickListener(this);
     emojiButton.setLayoutParams(params);
 
+    // TGx101 (user 2026-12-07): MagiX «the clip on the left» — the clip stands in the smiley's place, the smiley in the clip's
+    tgx101LeftClip = new ImageView(context);
+    tgx101LeftClip.setScaleType(ImageView.ScaleType.CENTER);
+    tgx101LeftClip.setImageResource(R.drawable.deproko_baseline_attach_26);
+    tgx101LeftClip.setColorFilter(Theme.iconColor());
+    addThemeFilterListener(tgx101LeftClip, ColorId.icon);
+    tgx101LeftClip.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));
+    tgx101LeftClip.setOnClickListener(v -> onClick(mediaButton));
+    tgx101LeftClip.setLayoutParams(new RelativeLayout.LayoutParams(params));
+    tgx101LeftClip.setVisibility(View.GONE);
+
     params = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(49f));
     params.addRule(RelativeLayout.ALIGN_PARENT_TOP);
     if (Lang.rtl()) {
@@ -1980,16 +1960,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     mediaButton.setId(R.id.msg_attach);
     mediaButton.setScaleType(ImageView.ScaleType.CENTER);
     mediaButton.setImageResource(R.drawable.deproko_baseline_attach_26);
-    org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(mediaButton); // TGx101: the clip with a smiley (a hold opens the emoji)
     mediaButton.setColorFilter(Theme.iconColor());
     addThemeFilterListener(mediaButton, ColorId.icon);
     mediaButton.setOnClickListener(this);
-    // TGx101 (user's voice note 2026-12-06 23:21): a hold on the clip opens the emoji panel (Settings → the input field)
-    mediaButton.setOnLongClickListener(v -> {
-      if (!Settings.instance().tgx101EmojiOnAttachHold() || isEditingMessage()) return false;
-      toggleEmojiKeyboard();
-      return true;
-    });
     mediaButton.setLayoutParams(lp);
 
 
@@ -2517,6 +2490,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
     if (previewMode == PREVIEW_MODE_NONE) {
       contentView.addView(emojiButton);
+      contentView.addView(tgx101LeftClip);
       contentView.addView(attachButtons);
       contentView.addView(sendButton);
       contentView.addView(messageSenderButton);
@@ -4799,8 +4773,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (replyBarView != null) {
         replyBarView.setVisibility(View.VISIBLE);
       }
-      emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX; the clip may open the emoji
-      org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(mediaButton);
+      emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX
       tgx101UpdateInputStart();
       if (notEmpty) {
         attachButtons.setVisibility(View.INVISIBLE);
@@ -4822,6 +4795,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
       bottomShadowView.setVisibility(View.GONE);
       emojiButton.setVisibility(View.GONE);
+      if (tgx101LeftClip != null) tgx101LeftClip.setVisibility(View.GONE);
       attachButtons.setVisibility(View.GONE);
       sendButton.setVisibility(View.GONE);
       messageSenderButton.setVisibility(View.GONE);
@@ -4965,7 +4939,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (inputView != null && inputView.getVisibility() == View.VISIBLE) {
       int inputY = Views.getLocationInWindow(inputView)[1] - baseY;
       if (y >= inputY && y < inputY + inputView.getMeasuredHeight()) {
-        return x < emojiButton.getMeasuredWidth() || inputView.isEmpty();
+        return x < Screen.dp(55f) || inputView.isEmpty(); // the left button (smiley or, swapped, the clip)
       }
     }
 
@@ -9285,19 +9259,68 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void tgx101UpdateInputStart () {
     if (inputView == null) return;
     boolean rtl = Lang.rtl();
-    if (tgx101InputStartBase < 0) tgx101InputStartBase = rtl ? inputView.getPaddingRight() : inputView.getPaddingLeft();
-    int start = Settings.instance().tgx101InputEmojiHidden() ? Math.max(Screen.dp(12f), tgx101InputStartBase - Screen.dp(39f)) : tgx101InputStartBase;
+    if (tgx101InputStartBase < 0) {
+      tgx101InputStartBase = rtl ? inputView.getPaddingRight() : inputView.getPaddingLeft();
+      tgx101InputEndBase = rtl ? inputView.getPaddingLeft() : inputView.getPaddingRight();
+    }
+    boolean swapped = tgx101ClipSwapped();
+    tgx101ApplyClipSwap(swapped);
+    int start = Settings.instance().tgx101InputEmojiHidden() && !swapped ? Math.max(Screen.dp(12f), tgx101InputStartBase - Screen.dp(39f)) : tgx101InputStartBase;
+    int end = tgx101InputEndBase + (swapped ? Screen.dp(TGX101_SWAP_SMILEY_WIDTH) : 0);
     boolean senderLeft = tgx101SenderOnLeft();
     int room = senderLeft ? Screen.dp(TGX101_SENDER_ROOM) : 0;
     start += room;
-    if (emojiButton != null) emojiButton.setTranslationX(rtl ? -room : room);
+    if (emojiButton != null) emojiButton.setTranslationX(swapped ? 0 : rtl ? -room : room);
+    if (tgx101LeftClip != null) tgx101LeftClip.setTranslationX(rtl ? -room : room);
     if (messageSenderButton != null) messageSenderButton.checkPosition();
-    if (rtl) {
-      if (inputView.getPaddingRight() != start) inputView.setPadding(inputView.getPaddingLeft(), inputView.getPaddingTop(), start, inputView.getPaddingBottom());
-    } else if (inputView.getPaddingLeft() != start) {
-      inputView.setPadding(start, inputView.getPaddingTop(), inputView.getPaddingRight(), inputView.getPaddingBottom());
+    int left = rtl ? end : start, right = rtl ? start : end;
+    if (inputView.getPaddingLeft() != left || inputView.getPaddingRight() != right) {
+      inputView.setPadding(left, inputView.getPaddingTop(), right, inputView.getPaddingBottom());
     }
   }
+
+  // TGx101 (user 2026-12-07 «вместо этого… возможность менять местами скрепку со смайлом»): MagiX «the clip on the left»
+  private static final float TGX101_SWAP_SMILEY_WIDTH = 47f;
+  /** TGx101 (user 2026-12-07 «высоту немножечко сместить», no other rounding): the message field's one-line height */
+  public static final float TGX101_FIELD_HEIGHT = 45f;
+  private ImageView tgx101LeftClip;
+  private boolean tgx101AttachEditHidden, tgx101SwapApplied;
+  private int tgx101InputEndBase = -1;
+
+  private boolean tgx101ClipSwapped () {
+    return tgx101LeftClip != null && previewMode == PREVIEW_MODE_NONE && Settings.instance().tgx101SwapClipEmoji();
+  }
+
+  /** the smiley goes to the clip's place on the right (left of the microphone / send, where it stays while typing),
+   * the clip to the smiley's place on the left */
+  private void tgx101ApplyClipSwap (boolean swapped) {
+    if (tgx101LeftClip == null || emojiButton == null) return;
+    boolean rtl = Lang.rtl();
+    if (swapped != tgx101SwapApplied) {
+      tgx101SwapApplied = swapped;
+      RelativeLayout.LayoutParams p = (RelativeLayout.LayoutParams) emojiButton.getLayoutParams();
+      int side = floatingLook ? Screen.dp(FLOATING_INPUT_SIDE) : 0;
+      p.addRule(RelativeLayout.ALIGN_PARENT_LEFT, 0);
+      p.addRule(RelativeLayout.ALIGN_PARENT_RIGHT, 0);
+      if (swapped) {
+        p.width = Screen.dp(TGX101_SWAP_SMILEY_WIDTH);
+        p.addRule(rtl ? RelativeLayout.ALIGN_PARENT_LEFT : RelativeLayout.ALIGN_PARENT_RIGHT);
+        // the microphone's (and the send button's) place is the last 47 dp of the row
+        p.leftMargin = p.rightMargin = side + Screen.dp(47f);
+      } else {
+        p.width = Screen.dp(55f);
+        p.addRule(rtl ? RelativeLayout.ALIGN_PARENT_RIGHT : RelativeLayout.ALIGN_PARENT_LEFT);
+        p.leftMargin = p.rightMargin = side;
+      }
+      emojiButton.setLayoutParams(p);
+      // swapped, the clip's place stays held (invisible) for the smiley — the bot keyboard ▦ and the rest keep theirs
+      if (mediaButton != null) mediaButton.setVisibility(swapped ? View.INVISIBLE : tgx101AttachEditHidden ? View.GONE : View.VISIBLE);
+      if (attachButtons != null) attachButtons.setTgx101KeepPlace(swapped ? mediaButton : null);
+    }
+    boolean show = swapped && !tgx101AttachEditHidden && !actionShowing && bottomWrap != null && bottomWrap.getVisibility() == View.VISIBLE;
+    tgx101LeftClip.setVisibility(show ? View.VISIBLE : View.GONE);
+  }
+
 
   private boolean tgx101NeedTopicsUnder, tgx101FeedNow;
   /** a group with topics opened after «Send and open» (ShareController): Back goes to where the person was, so no
@@ -10374,7 +10397,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void tgx101UpdateAttachForEdit () {
     if (mediaButton == null) return;
     boolean hide = isEditingMessage() && editContext != null && !tgx101CanReplaceMedia(editContext.message);
-    mediaButton.setVisibility(hide ? View.GONE : View.VISIBLE);
+    tgx101AttachEditHidden = hide;
+    mediaButton.setVisibility(tgx101ClipSwapped() ? View.INVISIBLE : hide ? View.GONE : View.VISIBLE); // swapped: its place is the smiley's
+    tgx101UpdateInputStart();
   }
 
   private void editMessage (@NonNull MessageWithProperties m) {
@@ -10826,10 +10851,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void updateButtonsY () {
     // TGx101: the buttons go with the field while it rides / glides (0.1.571 08:28: the field moved, they stayed)
-    float y = bottomWrap.getTop() + (inputView != null ? inputView.getBottom() : Screen.dp(49f)) - Screen.dp(49f) - getKeyboardOffset() + tgx101FieldShift();
+    // (user 2026-12-07) the field is 45 dp, the buttons stay 49: their middle on the field's last line's middle
+    float y = bottomWrap.getTop() + (inputView != null ? inputView.getBottom() : Screen.dp(TGX101_FIELD_HEIGHT)) - Screen.dp(TGX101_FIELD_HEIGHT) - (Screen.dp(49f) - Screen.dp(TGX101_FIELD_HEIGHT)) / 2f - getKeyboardOffset() + tgx101FieldShift();
 
     sendButton.setTranslationY(y);
     emojiButton.setTranslationY(y);
+    if (tgx101LeftClip != null) tgx101LeftClip.setTranslationY(y);
     attachButtons.setTranslationY(y);
     messageSenderButton.setTranslationY(y);
 
@@ -11095,7 +11122,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // Silent mode
 
   public int getHorizontalInputPadding () {
-    return attachButtons.getVisibleChildrenWidth() + (canSelectSender() && !tgx101InputCollapsed && !Settings.instance().tgx101InputSenderAvatar() ? Screen.dp(47) : 0);
+    return attachButtons.getVisibleChildrenWidth() + (tgx101ClipSwapped() ? Screen.dp(TGX101_SWAP_SMILEY_WIDTH) : 0) + (canSelectSender() && !tgx101InputCollapsed && !Settings.instance().tgx101InputSenderAvatar() ? Screen.dp(47) : 0);
   }
 
   // TGx101 (user 2026-10-11, approved mockup «Поле-ввода-кнопки», variant А): when more than one button besides the
@@ -13123,9 +13150,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101Quote > 0f) {
       c.drawRect(0, top, w, top + Math.max(1, Screen.dp(.5f)), Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(tgx101Quote, Theme.separatorColor())));
     }
-    // the field's bottom edge, live — made with the first drawing, not the first letter (user 2026-11-13 «полоски нема»)
-    if (tgx101TypingLine == null && inputView != null && bottomWrap != null) tgx101TypingLine = new Tgx101TypingLine(bottomWrap, inputView, tdlib);
-    if (tgx101TypingLine != null) tgx101TypingLine.draw(c, h, w);
+    // (user 2026-12-07) the classic field's plain grey line at its bottom, its own switch (MagiX → Input field)
+    if (Settings.instance().tgx101FieldLine()) c.drawRect(0, h, w, h + Math.max(1, Screen.dp(.5f)), Paints.fillingPaint(Theme.separatorColor()));
     if (!Settings.instance().tgx101InputWell()) return;
     int wash = Theme.isDark() ? 0x0dffffff : 0x0f1e3a5a;
     int well = me.vkryl.core.ColorUtils.compositeColor(filling, wash);
@@ -14177,18 +14203,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101CalcChip.getTranslationY() != y) tgx101CalcChip.setTranslationY(y);
   }
 
-  private @Nullable Tgx101TypingLine tgx101TypingLine;
-  private int tgx101TypedLength;
 
   public void onInputTextChange (CharSequence charSequence, boolean byUserAction) {
     tgx101UpdateCalc(charSequence);
-    if (tgx101TypingLine == null && !floatingLook && bottomWrap != null && inputView != null) {
-      tgx101TypingLine = new Tgx101TypingLine(bottomWrap, inputView, tdlib);
-    }
-    if (tgx101TypingLine != null) {
-      int len = charSequence != null ? charSequence.length() : 0;
-      tgx101TypedLength = len;
-    }
     if (byUserAction && charSequence != null && charSequence.length() > 0 && !tgx101TypingHidesArrow) {
       tgx101TypingHidesArrow = true;
       if (manager != null) manager.checkScrollToBottomButton(); // TGx101: typing hides the arrow
@@ -14940,8 +14957,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private void displayEmojiButton () {
-    emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX; the clip may open the emoji
-      org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(mediaButton);
+    emojiButton.setVisibility(Settings.instance().tgx101InputEmojiHidden() ? View.GONE : View.VISIBLE); // TGx101: MagiX
       tgx101UpdateInputStart();
     emojiButton.setOnClickListener(this);
   }
@@ -14949,6 +14965,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void hideEmojiButton () {
     emojiButton.setVisibility(View.INVISIBLE);
     emojiButton.setOnClickListener(null);
+    if (tgx101LeftClip != null) tgx101LeftClip.setVisibility(View.GONE);
   }
 
   public SendButton getSendButton () {

@@ -601,8 +601,8 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     noteField.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
     noteField.setInputType(noteField.getInputType() | android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES | android.view.inputmethod.EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE);
     noteField.setBackground(null); // inside the capsule
-    // without the smiley button (it is in the clip) the text keeps off the field's edge (user 2026-12-07)
-    int tgx101Start = org.thunderdog.challegram.unsorted.Settings.instance().tgx101InputEmojiHidden() ? Screen.dp(14f) : Screen.dp(4f);
+    // without a button on the left (the smiley hidden, the clip not moved there) the text keeps off the field's edge (user 2026-12-07)
+    int tgx101Start = org.thunderdog.challegram.unsorted.Settings.instance().tgx101InputEmojiHidden() && !org.thunderdog.challegram.unsorted.Settings.instance().tgx101SwapClipEmoji() ? Screen.dp(14f) : Screen.dp(4f);
     noteField.setPadding(Lang.rtl() ? Screen.dp(4f) : tgx101Start, Screen.dp(12f), Lang.rtl() ? tgx101Start : Screen.dp(4f), Screen.dp(12f));
     noteField.setMinHeight(Screen.dp(48f)); // one line is as tall as the buttons, its text on their middle
     noteField.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -613,20 +613,14 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     bar.addView(noteField, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     ImageView attach = new ImageView(context);
     attach.setImageResource(R.drawable.deproko_baseline_attach_26);
-    org.thunderdog.challegram.widget.Tgx101ClipEmojiDrawable.apply(attach); // TGx101: the clip with a smiley (a hold opens the emoji)
     attach.setColorFilter(Theme.iconColor());
     attach.setScaleType(ImageView.ScaleType.CENTER);
     attach.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));
     Views.setClickable(attach);
     org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(attach, Screen.dp(22f), this);
     attach.setOnClickListener(v -> openAttach());
-    attach.setOnLongClickListener(v -> { // (user's voice note 2026-12-06 23:21) a hold on the clip opens the emoji
-      if (!org.thunderdog.challegram.unsorted.Settings.instance().tgx101EmojiOnAttachHold()) return false;
-      if (emojiShown) closeEmoji(true);
-      else openEmoji();
-      return true;
-    });
     bar.addView(attach, new LinearLayout.LayoutParams(Screen.dp(44f), Screen.dp(48f)));
+    if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101SwapClipEmoji()) Tgx101NoteBar.swapChildren(bar, emojiButton, attach); // MagiX: the clip on the left
     ImageView send = new ImageView(context);
     sendButton = send;
     send.setImageResource(R.drawable.baseline_mic_24); // an empty field: hold to record a voice note (user 2026-10-16)

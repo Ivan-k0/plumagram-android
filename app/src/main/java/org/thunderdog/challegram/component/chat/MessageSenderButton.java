@@ -6,6 +6,7 @@ import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
@@ -181,7 +182,12 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
   private boolean tgx101Left;
 
   public void checkPosition () {
-    tgx101Left = controller.tgx101SenderOnLeft();
+    boolean onLeft = controller.tgx101SenderOnLeft();
+    if (onLeft != tgx101Left) {
+      tgx101Left = onLeft;
+      currentButtonView.tgx101Apply(tdlib, onLeft, controller.getChatId());
+      oldButtonView.tgx101Apply(tdlib, onLeft, controller.getChatId());
+    }
     if (tgx101Left) {
       int left = controller.tgx101SenderLeftX();
       defaultTranslationX = Lang.rtl() ? -left : left - (getMeasuredWidth() - Screen.dp(ATTACH_BUTTONS_WIDTH));
@@ -236,6 +242,8 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
     oldButtonView = swap;
 
     currentButtonView.setDrawMode(tdlib, sender, sender != null ? MODE_CHAT_BUTTON : isAnonymous ? MODE_ANONYMOUS_BUTTON : MODE_PERSON_BUTTON);
+    tgx101Left = controller.tgx101SenderOnLeft();
+    currentButtonView.tgx101Apply(tdlib, tgx101Left, controller.getChatId());
     replaceAnimator.replace(currentButtonView, animated);
 
     invalidate();
@@ -338,7 +346,40 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
       this.avatarView.setVisibility(mode == MODE_CHAT_BUTTON ? View.VISIBLE : View.GONE);
       this.sender = sender;
       this.mode = mode;
+      this.tgx101Shown = mode == MODE_CHAT_BUTTON ? Td.getSenderId(sender) : 0;
 
+      invalidate();
+    }
+
+    // TGx101 (user 2026-12-07 «аватарку нужно подставлять свою, а не просто заглушку… немного более бледной», chose
+    // mockup Е): on the field's left the button shows a real photo — one's own, pale, when sending as oneself; the
+    // channel's or the group's (anonymous), at full strength, when sending not as oneself
+    private boolean tgx101Left;
+    private long tgx101Shown;
+
+    void tgx101Apply (Tdlib tdlib, boolean left, long chatId) {
+      tgx101Left = left;
+      TdApi.MessageSender shown;
+      if (mode == MODE_CHAT_BUTTON) {
+        shown = sender;
+      } else if (left) {
+        shown = mode == MODE_PERSON_BUTTON ? new TdApi.MessageSenderUser(tdlib.myUserId()) : new TdApi.MessageSenderChat(chatId);
+      } else {
+        shown = null;
+      }
+      long id = shown != null ? Td.getSenderId(shown) : 0;
+      if (shown != null && id != tgx101Shown) {
+        avatarView.setMessageSender(tdlib, shown);
+      }
+      tgx101Shown = id;
+      avatarView.setVisibility(shown != null ? View.VISIBLE : View.GONE);
+      avatarView.setAlpha(left && mode == MODE_PERSON_BUTTON ? .55f : 1f);
+      int size = Screen.dp(left ? 28 : 24);
+      ViewGroup.LayoutParams p = avatarView.getLayoutParams();
+      if (p.width != size) {
+        p.width = p.height = size;
+        avatarView.setLayoutParams(p);
+      }
       invalidate();
     }
 
@@ -368,7 +409,7 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
         c.drawCircle(cx, cy, rb, Paints.fillingPaint(ColorUtils.alphaColor(sendModeFactor, Theme.fillingColor())));
       }
 
-      if (mode != MODE_CHAT_BUTTON) {
+      if (mode != MODE_CHAT_BUTTON && !tgx101Left) { // on the left a photo stands for the icon
         if (sendModeFactor != 1f) {
           int color = ColorUtils.alphaColor(1f - sendModeFactor, ColorUtils.fromToArgb(Theme.iconColor(), Theme.radioFillingColor(), quickSelectFactor));
 

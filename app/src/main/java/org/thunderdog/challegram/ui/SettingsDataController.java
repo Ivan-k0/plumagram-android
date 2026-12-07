@@ -420,12 +420,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.getToggler().setRadioEnabled(Settings.instance().tgx101CapsuleScrollHide(), isUpdate);
         } else if (itemId == R.id.btn_tgx101HideInputEmoji) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101HideInputEmoji(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101EmojiOnAttachHold) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101EmojiOnAttachHold(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101TypingLine) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101TypingLine(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101MorseLine) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101MorseLine(), isUpdate);
+        } else if (itemId == R.id.btn_tgx101FieldLine) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101FieldLine(), isUpdate);
+        } else if (itemId == R.id.btn_tgx101SwapClipEmoji) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101SwapClipEmoji(), isUpdate);
         } else if (itemId == R.id.btn_tgx101RearRounds) {
           view.getToggler().setRadioEnabled(Settings.instance().startRoundWithRear(), isUpdate);
         } else if (itemId == R.id.btn_tgx101RoundAskCamera) {
@@ -771,9 +769,9 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideInputEmoji, 0, R.string.Tgx101HideInputEmoji),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101EmojiOnAttachHold, 0, R.string.Tgx101EmojiOnAttachHold),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SwapClipEmoji, 0, R.string.Tgx101SwapClipEmoji),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101MorseLine, 0, R.string.Tgx101MorseLine),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101FieldLine, 0, R.string.Tgx101FieldLine),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101VoiceAnim, 0, R.string.Tgx101VoiceAnim),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -1515,7 +1513,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101CapsuleScrollHide
       || id == R.id.btn_tgx101Bird || id == R.id.btn_tgx101BirdRing || id == R.id.btn_tgx101SwipeToStorage || id == R.id.btn_tgx101SolidControls) return TGX101_SECTION_NAV;
     if (id == R.id.btn_tgx101FloatingInput || id == R.id.btn_tgx101BottomGap || id == R.id.btn_tgx101SwipeKeyboard || id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar
-      || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101EmojiOnAttachHold || id == R.id.btn_tgx101TypingLine || id == R.id.btn_tgx101MorseLine || id == R.id.btn_tgx101VoiceAnim || id == R.id.btn_tgx101FormatMenu || id == R.id.btn_tgx101TextEditor) return TGX101_SECTION_INPUT;
+      || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101SwapClipEmoji || id == R.id.btn_tgx101FieldLine || id == R.id.btn_tgx101VoiceAnim || id == R.id.btn_tgx101FormatMenu || id == R.id.btn_tgx101TextEditor) return TGX101_SECTION_INPUT;
     if (id == R.id.btn_tgx101QuickCalls) return 7;
     if (id == R.id.btn_tgx101Filters || id == R.id.btn_tgx101HideBlocked || id == R.id.btn_tgx101CompactBubbles || id == R.id.btn_tgx101RememberChatPlace) return 2;
     if (id == R.id.btn_tgx101SavedSettingsOpen || id == R.id.btn_tgx101AiAll || id == R.id.btn_tgx101AiCompose || id == R.id.btn_tgx101AiSummary || id == R.id.btn_tgx101AiMissed || id == R.id.btn_tgx101AiSort || id == R.id.btn_tgx101Peek
@@ -1529,7 +1527,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (id == R.id.btn_tgx101QuickReply1 || id == R.id.btn_tgx101QuickReply2 || id == R.id.btn_tgx101QuickReply3
       || id == R.id.btn_tgx101QuickReply4 || id == R.id.btn_tgx101QuickReply5) return 7;
     if (id == R.id.btn_tgx101HideCompose || id == R.id.btn_tgx101HideJoin || id == R.id.btn_tgx101HideSponsored) return 0;
-    if (id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101EmojiOnAttachHold || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101SearchHoldProxy || id == R.id.btn_tgx101CapsuleScrollHide || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101ContactsMenu || id == R.id.btn_tgx101QuickCalls) return 0;
+    if (id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101SwapClipEmoji || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101SearchHoldProxy || id == R.id.btn_tgx101CapsuleScrollHide || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101ContactsMenu || id == R.id.btn_tgx101QuickCalls) return 0;
     if (id == R.id.btn_tgx101RearRounds || id == R.id.btn_tgx101RoundRememberCamera || id == R.id.btn_tgx101RoundAskCamera) return 4;
     if (id == R.id.btn_tgx101NoAnimation || id == R.id.btn_tgx101MediaDots || id == R.id.btn_tgx101SaveFolder) return 4; // «Media»
     if (id == R.id.btn_tgx101HideAllReactions || id == R.id.btn_tgx101HideChannelReactions || id == R.id.btn_tgx101NextChannelSwipe || id == R.id.btn_tgx101NextChannelBackToList || id == R.id.btn_showDiscussButton || id == R.id.btn_showCommentsButton
@@ -1647,7 +1645,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       gone.add(R.id.btn_tgx101ZoomPullClose);
     }
     int[] bottomMenu = {R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu, R.id.btn_tgx101QuickCalls, R.id.btn_tgx101BottomGap, R.id.btn_tgx101HideCompose};
-    int[] inputButtons = {R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideInputCommands, R.id.btn_tgx101InputSenderAvatar, R.id.btn_tgx101HideInputEmoji, R.id.btn_tgx101EmojiOnAttachHold, R.id.btn_tgx101MorseLine, R.id.btn_tgx101VoiceAnim}; // «Line and pulse while typing» gone (user 2026-11-18 «функция не нужна»)
+    int[] inputButtons = {R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideInputCommands, R.id.btn_tgx101InputSenderAvatar, R.id.btn_tgx101HideInputEmoji, R.id.btn_tgx101SwapClipEmoji, R.id.btn_tgx101FieldLine, R.id.btn_tgx101VoiceAnim}; // «Line and pulse while typing» gone (user 2026-11-18 «функция не нужна»)
     // TGx101 (user 2026-10-12 14:52 «не видно где выключатель рекламы»): channel switches get their own section
     int[] channels = {R.id.btn_tgx101HideSponsored, R.id.btn_tgx101HideJoin};
     int[] other = {R.id.btn_tgx101RearRounds, R.id.btn_tgx101RoundRememberCamera, R.id.btn_tgx101RoundAskCamera, R.id.btn_tgx101HidePhone, R.id.btn_tgx101NotificationPlane, R.id.btn_tgx101ForegroundNotif};
@@ -1939,12 +1937,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
     } else if (id == R.id.btn_tgx101HideInputEmoji) {
       Settings.instance().setTgx101HideInputEmoji(toggleResult);
-    } else if (id == R.id.btn_tgx101EmojiOnAttachHold) {
-      Settings.instance().setTgx101EmojiOnAttachHold(toggleResult);
-    } else if (id == R.id.btn_tgx101TypingLine) {
-      Settings.instance().setTgx101TypingLine(toggleResult);
-    } else if (id == R.id.btn_tgx101MorseLine) {
-      Settings.instance().setTgx101MorseLine(toggleResult);
+    } else if (id == R.id.btn_tgx101FieldLine) {
+      Settings.instance().setTgx101FieldLine(toggleResult);
+    } else if (id == R.id.btn_tgx101SwapClipEmoji) {
+      Settings.instance().setTgx101SwapClipEmoji(toggleResult);
     } else if (id == R.id.btn_tgx101RearRounds) {
       Settings.instance().setStartRoundWithRear(toggleResult);
     } else if (id == R.id.btn_tgx101RoundRememberCamera) {
