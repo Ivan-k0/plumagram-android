@@ -621,6 +621,11 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     attach.setOnClickListener(v -> openAttach());
     bar.addView(attach, new LinearLayout.LayoutParams(Screen.dp(44f), Screen.dp(48f)));
     if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101SwapClipEmoji()) Tgx101NoteBar.swapChildren(bar, emojiButton, attach); // MagiX: the clip on the left
+    { // the left one a bit larger than the right ones (user 2026-12-07)
+      View left = org.thunderdog.challegram.unsorted.Settings.instance().tgx101SwapClipEmoji() ? attach : emojiButton;
+      left.setScaleX(MessagesController.TGX101_LEFT_ICON_SCALE);
+      left.setScaleY(MessagesController.TGX101_LEFT_ICON_SCALE);
+    }
     ImageView send = new ImageView(context);
     sendButton = send;
     send.setImageResource(R.drawable.baseline_mic_24); // an empty field: hold to record a voice note (user 2026-10-16)

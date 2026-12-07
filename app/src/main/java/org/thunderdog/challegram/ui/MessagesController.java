@@ -9281,6 +9281,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   // TGx101 (user 2026-12-07 «вместо этого… возможность менять местами скрепку со смайлом»): MagiX «the clip on the left»
   private static final float TGX101_SWAP_SMILEY_WIDTH = 47f;
+  public static final float TGX101_LEFT_ICON_SCALE = 1.12f;
   /** TGx101 (user 2026-12-07 «высоту немножечко сместить», no other rounding): the message field's one-line height */
   public static final float TGX101_FIELD_HEIGHT = 45f;
   private ImageView tgx101LeftClip;
@@ -9318,6 +9319,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (attachButtons != null) attachButtons.setTgx101KeepPlace(swapped ? mediaButton : null);
     }
     boolean show = swapped && !tgx101AttachEditHidden && !actionShowing && bottomWrap != null && bottomWrap.getVisibility() == View.VISIBLE;
+    // (user 2026-12-07 «значок слева, будь то скрепка или смайлик, чуточку больше, чем те, что справа»)
+    float leftScale = TGX101_LEFT_ICON_SCALE, emojiScale = swapped ? 1f : leftScale;
+    if (emojiButton.getScaleX() != emojiScale) { emojiButton.setScaleX(emojiScale); emojiButton.setScaleY(emojiScale); }
+    if (tgx101LeftClip.getScaleX() != leftScale) { tgx101LeftClip.setScaleX(leftScale); tgx101LeftClip.setScaleY(leftScale); }
     tgx101LeftClip.setVisibility(show ? View.VISIBLE : View.GONE);
   }
 

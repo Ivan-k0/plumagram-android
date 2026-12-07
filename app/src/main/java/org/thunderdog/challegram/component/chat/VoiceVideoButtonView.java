@@ -142,6 +142,8 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
     return paint;
   }
 
+  private static final float TGX101_MIC_SCALE = 1.12f;
+
   @Override
   protected void onDraw (Canvas c) {
     final int viewWidth = getMeasuredWidth();
@@ -160,7 +162,8 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
     if (generalFactor > 0f) {
       float alpha = generalFactor * (1f - searchFactor);
       if (alpha > 0f) {
-        final float scale = Config.DEFAULT_ICON_SWITCH_SCALE + (1f - Config.DEFAULT_ICON_SWITCH_SCALE) * (1f - searchFactor);
+        // TGx101 (user 2026-12-07 «иконку голосового можем тоже немножечко увеличить»): the field's microphone a bit larger
+        final float scale = (Config.DEFAULT_ICON_SWITCH_SCALE + (1f - Config.DEFAULT_ICON_SWITCH_SCALE) * (1f - searchFactor)) * (hasTouchControls ? TGX101_MIC_SCALE : 1f);
         if (scale != 1f) {
           c.save();
           c.scale(scale, scale, cx, cy);
