@@ -1943,9 +1943,29 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       JPEG = 4;
   }
 
+  // TGx101 (Azrael via the user 2026-12-07 «сообщение не отправляется кнопкой Send на клавиатуре как в обычном тг, только
+  // на enter реагирует»): with «Send by Enter» on the keyboard is asked for its «Send» key (a multi-line field asks for none,
+  // so the keyboard showed a plain Enter, and a «Send» key sent nothing) — it sends as the send button would
+  private boolean tgx101KeyboardSendKey () {
+    return Settings.instance().needSendByEnter() && controller != null && !isCaptionEditing();
+  }
+
+  @Override
+  public void onEditorAction (int actionCode) {
+    if (actionCode == EditorInfo.IME_ACTION_SEND && tgx101KeyboardSendKey()) {
+      if (getText() != null && getText().toString().trim().length() > 0) controller.tgx101SendByKeyboard();
+      return;
+    }
+    super.onEditorAction(actionCode);
+  }
+
   @Override
   protected InputConnection createInputConnection (EditorInfo editorInfo) {
     InputConnection ic = super.createInputConnection(editorInfo);
+    if (tgx101KeyboardSendKey()) {
+      editorInfo.imeOptions &= ~(EditorInfo.IME_FLAG_NO_ENTER_ACTION | EditorInfo.IME_MASK_ACTION);
+      editorInfo.imeOptions |= EditorInfo.IME_ACTION_SEND;
+    }
     if (isCaptionEditing()) {
       return ic;
     }
