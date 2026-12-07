@@ -928,10 +928,12 @@ public class RecordAudioVideoController implements
       // from the sides while the field's capsule stands 8 dp in — the field's edge showed around the wave on the left.
       // The bar now takes the field's own place
       int side = floating ? Math.max(0, Views.getLocationInWindow(view)[0] - Views.getLocationInWindow(rootLayout)[0]) : 0;
-      if (tgx101OverlayFloating != floating) {
+      if (tgx101OverlayFloating != floating || tgx101BarChat != c) {
         tgx101OverlayFloating = floating;
+        tgx101BarChat = (MessagesController) c;
         tgx101UpdateOverlayBackground();
       }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) inputOverlayView.invalidateOutline(); // a quote above: square top
       // user 2026-10-08 10:3x «во время записи время слишком смещено влево поля ввода — смести правее»: inside the capsule
       ViewGroup.LayoutParams dlp = durationView != null ? durationView.getLayoutParams() : null;
       int durationLeft = floating ? Screen.dp(20f) : 0; // where it stood with the 10 dp bar
@@ -962,10 +964,16 @@ public class RecordAudioVideoController implements
 
   private int overallTranslation;
   private boolean tgx101OverlayFloating;
+  private MessagesController tgx101BarChat;
 
   private void tgx101UpdateOverlayBackground () {
     if (inputOverlayView == null) return;
-    if (tgx101OverlayFloating) {
+    if (tgx101OverlayFloating && tgx101BarChat != null && !tgx101BarChat.isDestroyed()) {
+      // (user 2026-12-07 «цитата выезжает из поля не равномерно… во время записи поле ввода тоже должно быть прозрачным»):
+      // the bar is drawn as the field itself — the same glass, density and corners, square on top under a quote
+      inputOverlayView.setBackground(tgx101BarChat.tgx101RecordBarBackground(inputOverlayView));
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) inputOverlayView.setClipToOutline(true);
+    } else if (tgx101OverlayFloating) {
       android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
       d.setCornerRadius(Screen.dp(18f));
       d.setColor(Theme.fillingColor());

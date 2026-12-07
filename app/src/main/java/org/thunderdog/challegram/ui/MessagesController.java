@@ -13795,6 +13795,63 @@ public class MessagesController extends ViewController<MessagesController.Argume
     addThemeInvalidateListener(bar);
   }
 
+  /** TGx101 (user 2026-12-07): the voice recording bar over the floating field, drawn as the field — the glass behind,
+   *  the same density and hairline, its top corners square while a quote or files sit on top */
+  public android.graphics.drawable.Drawable tgx101RecordBarBackground (View view) {
+    final FloatingBlur blur = new FloatingBlur();
+    return new android.graphics.drawable.Drawable() {
+      private final android.graphics.RectF rect = new android.graphics.RectF();
+      private final android.graphics.Path path = new android.graphics.Path();
+      private final float[] radii = new float[8];
+
+      private float radius (float height) {
+        return Math.min(Screen.dp(FLOATING_INPUT_RADIUS), height / 2f);
+      }
+
+      @Override
+      public void draw (@NonNull Canvas c) {
+        android.graphics.Rect bounds = getBounds();
+        rect.set(bounds);
+        if (rect.height() <= 0) return;
+        float radius = radius(rect.height()), top = radius * (1f - floatingJoinFactor());
+        radii[0] = radii[1] = radii[2] = radii[3] = top;
+        radii[4] = radii[5] = radii[6] = radii[7] = radius;
+        path.reset();
+        path.addRoundRect(rect, radii, android.graphics.Path.Direction.CW);
+        boolean blurred = blur.draw(c, view, rect, path);
+        c.drawPath(path, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(tgx101FieldAlpha(blurred, c), Theme.fillingColor())));
+        float half = Math.max(1, Screen.dp(.5f)) / 2f;
+        rect.inset(half, half);
+        path.reset();
+        path.addRoundRect(rect, radii, android.graphics.Path.Direction.CW);
+        c.drawPath(path, Paints.strokeSeparatorPaint(Theme.separatorColor()));
+      }
+
+      @android.annotation.TargetApi(21)
+      @Override
+      public void getOutline (@NonNull android.graphics.Outline outline) {
+        android.graphics.Rect b = getBounds();
+        int r = (int) radius(b.height());
+        if (floatingJoinFactor() > .5f) {
+          outline.setRoundRect(b.left, b.top - r, b.right, b.bottom, r); // the top corners out of bounds: square
+        } else {
+          outline.setRoundRect(b, r);
+        }
+      }
+
+      @Override
+      public void setAlpha (int alpha) { }
+
+      @Override
+      public void setColorFilter (@Nullable android.graphics.ColorFilter colorFilter) { }
+
+      @Override
+      public int getOpacity () {
+        return android.graphics.PixelFormat.TRANSLUCENT;
+      }
+    };
+  }
+
   private void applyFloatingInputShape (View view, boolean replyBar) {
     final FloatingBlur blur = new FloatingBlur();
     view.setBackground(new android.graphics.drawable.Drawable() {
