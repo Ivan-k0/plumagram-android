@@ -548,15 +548,16 @@ public class MediaCellView extends ViewGroup implements
     // frame is taken every 1.5 s while playing and the glow flows into it over a second, so cuts in the video never flash.
     // Cost: one readback of a 32-pixel picture per 1.5 s and a few draw calls; the blur is the GPU's (Android 12+), older
     // phones get the bare stretched picture, already soft at that size.
-    private final android.graphics.Paint tgx101GlowPaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+    // (user 2026-12-07, variant 3 of the mockup, the way the sample app does it): the glow is the video's own edges carried
+    // into the bars, rebuilt as often as the video changes — every frame while playing, a few times a second when paused (a seek
+    // still shows). See Tgx101EdgeGlow. Cost: one readback of a 48-px picture and ~3k points of arithmetic per frame.
+    private final Tgx101EdgeGlow tgx101Edge = new Tgx101EdgeGlow();
     private final android.graphics.Paint tgx101Dim = new android.graphics.Paint();
-    private final android.graphics.RectF tgx101GlowRect = new android.graphics.RectF();
-    private android.graphics.Bitmap tgx101GlowNow, tgx101GlowWas;
-    private long tgx101GlowFlowStart; // when the glow began flowing from Was into Now
     private float tgx101GlowShown; // 0…1, the glow's own fade in and out
     private long tgx101GlowShownAt;
-    private boolean tgx101GlowGrabPosted;
-    private static final long TGX101_GLOW_EVERY = 1500, TGX101_GLOW_FLOW = 1000, TGX101_GLOW_FADE = 350;
+    private boolean tgx101GlowGrabPosted, tgx101GlowMarked;
+    private long tgx101GlowBuildNs, tgx101GlowGrabNs; private int tgx101GlowBuilds;
+    private static final long TGX101_GLOW_PLAYING = 33, TGX101_GLOW_PAUSED = 300, TGX101_GLOW_FADE = 350;
 
     private boolean tgx101MirrorWanted () {
       org.thunderdog.challegram.unsorted.Settings st = org.thunderdog.challegram.unsorted.Settings.instance();
@@ -567,8 +568,8 @@ public class MediaCellView extends ViewGroup implements
 
     private final Runnable tgx101GlowGrab = () -> {
       tgx101GlowGrabPosted = false;
-      if (tgx101MirrorWanted()) {
-        if (isPlaying || tgx101GlowNow == null) tgx101GrabGlow();
+      if (tgx101MirrorWanted() && org.thunderdog.challegram.unsorted.Settings.instance().tgx101PlayerAmbient() == org.thunderdog.challegram.unsorted.Settings.AMBIENT_GLOW) {
+        tgx101GrabGlow();
         tgx101ScheduleGlowGrab();
       }
     };
@@ -576,40 +577,76 @@ public class MediaCellView extends ViewGroup implements
     private void tgx101ScheduleGlowGrab () {
       if (!tgx101GlowGrabPosted) {
         tgx101GlowGrabPosted = true;
-        postDelayed(tgx101GlowGrab, TGX101_GLOW_EVERY);
+        postDelayed(tgx101GlowGrab, isPlaying ? TGX101_GLOW_PLAYING : TGX101_GLOW_PAUSED);
       }
     }
 
+    private volatile boolean tgx101GlowCopyPending;
+    private long tgx101GlowSlowAt;
+
     private void tgx101GrabGlow () {
-      if (playerView == null) return;
+      if (playerView == null || getChildCount() == 0 || tgx101GlowCopyPending) return;
+      View v = getChildAt(0);
       float ratio = playerView.tgx101FrameRatio();
-      if (ratio <= 0f) return;
-      int side = Build.VERSION.SDK_INT >= 31 ? 32 : 16;
-      int bw = ratio >= 1f ? side : Math.max(2, Math.round(side * ratio));
-      int bh = ratio >= 1f ? Math.max(2, Math.round(side / ratio)) : side;
-      android.graphics.Bitmap into = tgx101GlowWas;
-      if (into == null || into.isRecycled() || into.getWidth() != bw || into.getHeight() != bh) {
-        try {
-          into = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
-        } catch (Throwable t) {
-          return;
-        }
+      if (ratio <= 0f || v.getWidth() <= 0) return;
+      if (playerView.tgx101CanCopyAsync()) {
+        // the GPU copies the frame, the main thread goes on; the glow is built when it's there
+        // (Xiaomi: building took 1.6–3 ms of the main thread on every frame) the copy lands on the glow's own thread and the
+        // field is built there; the main thread only swaps the finished picture in
+        android.graphics.Bitmap into = tgx101Edge.sampleFor(ratio, playerView.tgx101Rotation());
+        if (into == null) return;
+        final long g0 = System.nanoTime();
+        final int w = getWidth(), h = getHeight(), l = v.getLeft(), t = v.getTop(), r = v.getRight(), b = v.getBottom();
+        tgx101GlowCopyPending = playerView.tgx101CopyAsync(into, tgx101GlowHandler(), ok -> {
+          long t0 = System.nanoTime();
+          boolean built = ok && tgx101Edge.build(w, h, l, t, r, b);
+          long buildNs = System.nanoTime() - t0;
+          post(() -> {
+            tgx101GlowCopyPending = false;
+            if (built) {
+              tgx101Edge.show();
+              tgx101CountGlow(v, into, t0 - g0, buildNs);
+            }
+          });
+        });
+        if (tgx101GlowCopyPending) return;
       }
-      if (!playerView.tgx101GrabInto(into)) return;
-      tgx101GlowWas = tgx101GlowNow;
-      tgx101GlowNow = into;
-      tgx101GlowFlowStart = tgx101GlowWas != null ? android.os.SystemClock.uptimeMillis() : 0;
+      // the slow read (no GPU copy here): on the main thread, so a few times a second at most
+      long now = android.os.SystemClock.uptimeMillis();
+      if (tgx101Edge.hasGlow() && now - tgx101GlowSlowAt < TGX101_GLOW_PAUSED) return;
+      tgx101GlowSlowAt = now;
+      android.graphics.Bitmap into = tgx101Edge.sampleFor(ratio, 0);
+      long g0 = System.nanoTime();
+      if (into == null || !playerView.tgx101GrabInto(into)) return;
+      tgx101BuildGlow(v, into, System.nanoTime() - g0);
+    }
+
+    private void tgx101BuildGlow (View v, android.graphics.Bitmap into, long readNs) {
+      long t0 = System.nanoTime();
+      if (!tgx101Edge.build(getWidth(), getHeight(), v.getLeft(), v.getTop(), v.getRight(), v.getBottom())) return;
+      tgx101Edge.show();
+      tgx101CountGlow(v, into, readNs, System.nanoTime() - t0);
+    }
+
+    private void tgx101CountGlow (View v, android.graphics.Bitmap into, long readNs, long buildNs) {
+      tgx101GlowGrabNs += readNs;
+      tgx101GlowBuildNs += buildNs;
+      if (++tgx101GlowBuilds == 100 || !tgx101GlowMarked) {
+        org.thunderdog.challegram.Tgx101Diag.mark("glow: from the video's edges, sample " + into.getWidth() + "×" + into.getHeight() + (playerView != null && playerView.tgx101CanCopyAsync() ? " (GPU copy, turned " + playerView.tgx101Rotation() + "°)" : " (slow read)") + ", video " + v.getLeft() + "…" + v.getRight() + " × " + v.getTop() + "…" + v.getBottom() + " in " + getWidth() + "×" + getHeight() + ", frame read " + (tgx101GlowGrabNs / Math.max(1, tgx101GlowBuilds) / 1000) + " µs, built " + (tgx101GlowBuildNs / Math.max(1, tgx101GlowBuilds) / 1000) + " µs avg over " + tgx101GlowBuilds + ", scene cuts " + tgx101Edge.cuts);
+        tgx101GlowMarked = true;
+        if (tgx101GlowBuilds >= 100) { tgx101GlowBuilds = 0; tgx101GlowBuildNs = 0; tgx101GlowGrabNs = 0; }
+      }
       invalidate();
     }
 
     void tgx101ResetGlow () {
-      tgx101GlowNow = tgx101GlowWas = null;
+      tgx101Edge.reset();
+      tgx101GlowMarked = false;
       tgx101GlowShown = 0f;
-      tgx101GlowShownAt = tgx101GlowFlowStart = 0;
+      tgx101GlowShownAt = 0;
       invalidate();
     }
 
-    private Object tgx101BlurNode; // a RenderNode on Android 12+, kept apart so older ones never load its class
 
     @Override
     protected void dispatchDraw (Canvas c) {
@@ -622,12 +659,12 @@ public class MediaCellView extends ViewGroup implements
         return;
       }
       if (wanted) {
-        if (tgx101GlowNow == null) tgx101GrabGlow();
+        if (!tgx101Edge.hasGlow()) tgx101GrabGlow();
         tgx101ScheduleGlowGrab();
       }
       // fades in when it comes, out when zoomed; gone at once when the viewer closes or the setting is off
       boolean softOut = !disappearing && !tgx101Closing && factor == 0f && org.thunderdog.challegram.unsorted.Settings.instance().tgx101PlayerMirror();
-      float target = wanted && tgx101GlowNow != null ? 1f : 0f;
+      float target = wanted && tgx101Edge.hasGlow() ? 1f : 0f;
       if (target == 0f && !softOut) {
         tgx101GlowShown = 0f;
       } else if (tgx101GlowShown != target) {
@@ -637,17 +674,9 @@ public class MediaCellView extends ViewGroup implements
       }
       tgx101GlowShownAt = tgx101GlowShown != target ? now : 0;
       boolean animating = tgx101GlowShown != target;
-      if (tgx101GlowShown > 0f && tgx101GlowNow != null && !tgx101GlowNow.isRecycled()) {
-        float flow = tgx101GlowFlowStart != 0 ? Math.min(1f, (now - tgx101GlowFlowStart) / (float) TGX101_GLOW_FLOW) : 1f;
-        if (flow >= 1f) tgx101GlowFlowStart = 0; else animating = true;
-        if (Build.VERSION.SDK_INT >= 31 && c.isHardwareAccelerated()) {
-          if (tgx101BlurNode == null) tgx101BlurNode = Tgx101Blur.create(Screen.dp(18f));
-          android.graphics.Canvas rc = Tgx101Blur.begin(tgx101BlurNode, getWidth(), getHeight());
-          tgx101DrawGlow(rc, flow);
-          Tgx101Blur.end(tgx101BlurNode, c);
-        } else {
-          tgx101DrawGlow(c, flow);
-        }
+      if (tgx101GlowShown > 0f && tgx101Edge.hasGlow()) {
+        // already soft (Tgx101EdgeGlow.softenField): no GPU blur here, it ran on every video frame
+        tgx101Edge.draw(c, getWidth(), getHeight(), (int) (255 * tgx101GlowShown));
       }
       if (animating) postInvalidateOnAnimation();
       super.dispatchDraw(c);
@@ -692,27 +721,6 @@ public class MediaCellView extends ViewGroup implements
       c.restore();
       c.drawRect(l, t, r, b, tgx101Dim);
       c.restore();
-    }
-
-    private void tgx101DrawGlow (Canvas c, float flow) {
-      int w = getWidth(), h = getHeight();
-      android.graphics.Bitmap now = tgx101GlowNow;
-      // covers the screen, a little larger, centred — the edges of the picture never show
-      float scale = Math.max(w / (float) now.getWidth(), h / (float) now.getHeight()) * 1.15f;
-      float dw = now.getWidth() * scale, dh = now.getHeight() * scale;
-      tgx101GlowRect.set((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f);
-      int alpha = (int) (255 * tgx101GlowShown);
-      android.graphics.Bitmap was = tgx101GlowWas;
-      if (flow < 1f && was != null && !was.isRecycled()) {
-        tgx101GlowPaint.setAlpha(alpha);
-        c.drawBitmap(was, null, tgx101GlowRect, tgx101GlowPaint);
-        tgx101GlowPaint.setAlpha((int) (alpha * flow));
-      } else {
-        tgx101GlowPaint.setAlpha(alpha);
-      }
-      c.drawBitmap(now, null, tgx101GlowRect, tgx101GlowPaint);
-      tgx101Dim.setColor(android.graphics.Color.argb((int) (0x80 * tgx101GlowShown), 0, 0, 0)); // 50 %: the picture stays the bright part
-      c.drawRect(0, 0, w, h, tgx101Dim);
     }
 
     @Override
@@ -2615,6 +2623,18 @@ public class MediaCellView extends ViewGroup implements
 
   /** Android 12+: a layer the GPU blurs — apart, so Android 4–11 never load RenderNode / RenderEffect */
   @androidx.annotation.RequiresApi(31)
+  private static android.os.Handler tgx101GlowHandler;
+
+  /** TGx101: the glow's own thread — the GPU copy of the frame lands there and the field is built there */
+  static synchronized android.os.Handler tgx101GlowHandler () {
+    if (tgx101GlowHandler == null) {
+      android.os.HandlerThread thread = new android.os.HandlerThread("tgx101-glow", android.os.Process.THREAD_PRIORITY_DISPLAY);
+      thread.start();
+      tgx101GlowHandler = new android.os.Handler(thread.getLooper());
+    }
+    return tgx101GlowHandler;
+  }
+
   private static final class Tgx101Blur {
     static Object create (float radius) {
       android.graphics.RenderNode node = new android.graphics.RenderNode("tgx101mirror");

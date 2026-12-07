@@ -128,6 +128,62 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     }
   }
 
+  private int tgx101Rotation;
+  private android.view.Surface tgx101CopySurface;
+  private android.graphics.SurfaceTexture tgx101CopyFor;
+  private boolean tgx101CopyFailed;
+
+  /** The rotation the decoder's frames still need on screen (the TextureView turns them; a copy of the raw frame does not) */
+  public int tgx101Rotation () {
+    return tgx101Rotation;
+  }
+
+  public boolean tgx101CanCopyAsync () {
+    return Build.VERSION.SDK_INT >= 26 && !tgx101CopyFailed && renderView != null && renderView.isAvailable();
+  }
+
+  /**
+   * TGx101 (Xiaomi 2026-12-08: TextureView.getBitmap took 24 ms of the main thread for a 48-px picture — on every video frame
+   * the glow cost a quarter of the frames): the video's last frame copied by the GPU straight from its own queue, scaled into
+   * {@code into}, the main thread never waits. The frame comes as the decoder gave it — not turned, see {@link #tgx101Rotation()}.
+   * {@code done} gets true when the picture is there; false — and this path is off for this view — if the system refused it.
+   */
+  public boolean tgx101CopyAsync (android.graphics.Bitmap into, Handler on, androidx.core.util.Consumer<Boolean> done) {
+    if (!tgx101CanCopyAsync()) return false;
+    try {
+      android.graphics.SurfaceTexture st = renderView.getSurfaceTexture();
+      if (st == null) return false;
+      if (tgx101CopySurface == null || tgx101CopyFor != st) {
+        if (tgx101CopySurface != null) tgx101CopySurface.release();
+        tgx101CopySurface = new android.view.Surface(st);
+        tgx101CopyFor = st;
+      }
+      final android.view.Surface surface = tgx101CopySurface;
+      // Up to Android 13 PixelCopy.request copies right in the calling thread and only posts the result
+      // (Xiaomi 2026-12-08: «frame read» 25 ms, the main thread still slow) — so the request itself goes to the glow thread.
+      on.post(() -> {
+        try {
+          if (!surface.isValid()) { done.accept(false); return; }
+          android.view.PixelCopy.request(surface, into, result -> {
+            boolean ok = result == android.view.PixelCopy.SUCCESS;
+            if (!ok && result != android.view.PixelCopy.ERROR_SOURCE_NO_DATA) {
+              tgx101CopyFailed = true;
+              org.thunderdog.challegram.Tgx101Diag.mark("glow: the GPU copy of the frame refused (" + result + ") — back to the slow read, rarely");
+            }
+            done.accept(ok);
+          }, on);
+        } catch (Throwable t) {
+          done.accept(false);
+        }
+      });
+      return true;
+    } catch (Throwable t) {
+      tgx101CopyFailed = true;
+      org.thunderdog.challegram.Tgx101Diag.mark("glow: the GPU copy of the frame failed — " + t.getClass().getSimpleName());
+      return false;
+    }
+  }
+
   public float tgx101FrameRatio () {
     return renderView != null && renderView.getHeight() > 0 ? (float) renderView.getWidth() / renderView.getHeight() : 0f;
   }
@@ -606,6 +662,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   public void onVideoSizeChanged (@NonNull VideoSize videoSize) {
     if (player == null || currentItem == null || videoSize.width == 0 || videoSize.height == 0)
       return;
+    tgx101Rotation = videoSize.unappliedRotationDegrees;
     org.thunderdog.challegram.Tgx101Diag.mark("player: video " + videoSize.width + "x" + videoSize.height + (videoSize.unappliedRotationDegrees != 0 ? " rot " + videoSize.unappliedRotationDegrees : "") + ", " + Math.max(0, player.getDuration()) / 1000 + " s");
     if (enableCropping) {
       croppedLayout.setSourceDimensions(videoSize.width, videoSize.height, videoSize.unappliedRotationDegrees);
