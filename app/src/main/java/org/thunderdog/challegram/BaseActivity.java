@@ -1649,6 +1649,17 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     if (keyboard) {
       Tgx101Diag.mark("keyboard: comes back");
       tgx101ExpectKeyboardUntil = android.os.SystemClock.uptimeMillis() + 1500;
+      // (user 2026-12-07 16:03 «чат прыгнул после возврата после обычного звонка»; vivo log: on resume the system said «keyboard
+      // hidden» at once, the list's room went 1343 → 208 px, the window's focus came 0.88 s later and the keyboard rode back up.
+      // Holding frames can't cover that — focus waits for a drawn frame.) The chat keeps its keyboard room for the same 1.5 s,
+      // as it does for a window over the chat: the keyboard comes back into its own place, or the room goes after the wait
+      ViewController<?> c = navigation != null ? navigation.getCurrentStackItem() : null;
+      View field = c != null ? c.getLockFocusView() : null;
+      if (field != null) {
+        tgx101HeldInput = new java.lang.ref.WeakReference<>(field);
+        tgx101HeldUntil = tgx101ExpectKeyboardUntil;
+        Tgx101Diag.mark("keyboard: its room kept until it is back (1.5 s at most)");
+      }
     } else if (!org.thunderdog.challegram.unsorted.Passcode.instance().isEnabled()) {
       // (user 2026-11-04, video 17:36 «откуда у нас клавиатура с вотсапа?»; 14 of 194 returns in the log): stateUnchanged, which brings our
       // own keyboard back, brought another app's too — over the chat list. It wasn't open when we left: this return it stays hidden
@@ -2378,6 +2389,16 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   public void onKeyboardStateChanged (boolean visible) {
     if (!visible) tgx101KeyboardGoneAt = android.os.SystemClock.uptimeMillis();
+    if (visible && tgx101HeldInput != null) {
+      // the keyboard is in its kept place again: the hold ends (a quick close right after must not wait for it)
+      final java.lang.ref.WeakReference<View> held = tgx101HeldInput;
+      getWindow().getDecorView().postDelayed(() -> {
+        if (tgx101HeldInput == held && isKeyboardVisible) {
+          tgx101HeldInput = null;
+          Tgx101Diag.mark("keyboard: back in its kept room — hold over");
+        }
+      }, 300);
+    }
     if (visible && tgx101HoldingDraw) {
       // one more layout pass with the keyboard's room, then draw
       getWindow().getDecorView().postDelayed(this::tgx101ReleaseDraw, 32);
