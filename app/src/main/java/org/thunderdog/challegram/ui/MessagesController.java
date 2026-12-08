@@ -10890,6 +10890,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   public void updateCommandButton (boolean isVisible) {
     if (Settings.instance().tgx101HideInputCommands()) isVisible = false; // TGx101: MagiX → hide the «/» button
+    // TGx101 (user 2026-12-08 «ищи пропажу»: ▦ missing in every other opening of «Клод TGX»): this is the bots' commands
+    // answer — «no commands, no «/»». One button is both: when the bot's keyboard came first, the answer arriving after it
+    // hid the ▦ and the keyboard could not be opened until the chat was opened again. The ▦ (˅ ⌨) stays
+    if (!isVisible && lastCmdResource != 0 && lastCmdResource != R.drawable.deproko_baseline_bots_command_26) {
+      org.thunderdog.challegram.Tgx101Diag.mark("bot keyboard button: kept — the commands answer came after the keyboard");
+      isVisible = true;
+    }
     boolean ok = setCameraVisible(!isVisible || !ChatId.isUserChat(getChatId()));
     if (commandButton.setVisible(isVisible) || ok) {
       attachButtons.updatePivot();
