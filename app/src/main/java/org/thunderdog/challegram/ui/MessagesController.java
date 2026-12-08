@@ -2842,6 +2842,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     tgx101ShowSelectBar(true);
     updateForcedSubtitle();
+    tgx101UpdateHeaderRoom();
   }
 
   @Override
@@ -2854,6 +2855,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101SyncBirdBottom();
     tgx101ShowSelectBar(false);
     updateForcedSubtitle();
+    tgx101UpdateHeaderRoom();
     if (exitOnTransformFinish)
       tdlib.ui().post(this::navigateBack);
   }
@@ -4178,7 +4180,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (chat != null && chat.id == tgx101NoTopicsUnderChatId) tgx101NoTopicsUnderChatId = 0;
       tgx101FeedNow = feed;
       if (tgx101TopicsButton != null) tgx101TopicsButton.setVisibility(View.GONE);
-      headerCell.setInnerMargins(Screen.dp(56f), Screen.dp(feed ? 97f : 49f)); // (user's screenshot 2026-11-08 22:30): the name ran under «Topics»
+      tgx101HeaderRight = Screen.dp(feed ? 97f : 49f);
+      headerCell.setInnerMargins(Screen.dp(56f), tgx101HeaderRight); // (user's screenshot 2026-11-08 22:30): the name ran under «Topics»
+      tgx101UpdateHeaderRoom();
       if (feed) {
         // (mockup Б, 1 and 2): the strip shows where it was, then folds away while «Topics» comes up in the header — the eye
         // sees where it went; the first time a hint says it once
@@ -5213,6 +5217,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
       int room = headerWidth - buttonsWidth - Screen.dp(68f) - Screen.dp(6f);
       counter.tgx101SetCrowded(room < counter.tgx101DigitsWidth(), isFocused());
     }
+    tgx101SelectButtonsWidth = buttonsWidth;
+    tgx101UpdateHeaderRoom();
+  }
+
+  // TGx101 (user 2026-12-08 17:41 «смотри на шапку, иконки налазят на имя»): while selecting, the chat's name and «Selected: N»
+  // stay in the header, but their room was the chat's own (⋮ only) — the selection's buttons stood over the name. The name
+  // now ends before the leftmost of them, and gets its room back when the selection ends
+  private int tgx101HeaderRight = Screen.dp(49f);
+  private int tgx101SelectButtonsWidth;
+
+  private void tgx101UpdateHeaderRoom () {
+    if (headerCell == null) return;
+    boolean selecting = inSelectMode() && !inSearchMode() && tgx101SelectKeepsChat();
+    headerCell.setInnerRightMargin(selecting ? Math.max(tgx101HeaderRight, tgx101SelectButtonsWidth + Screen.dp(4f)) : tgx101HeaderRight);
   }
 
   // TGx101: header button to drop a confirmation under
@@ -7587,6 +7605,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** Several messages with media among them: the bar's Reply place is Save (and the header has none) */
   private boolean tgx101BarSaves () {
+    // (user 2026-12-08 «не очевидно, что кнопка … сверху вниз перепрыгивает»): Save stays in the header, the bar keeps Reply
+    // (pale when it can't) — no more swapping
+    if (true) return false;
     return tgx101UsesSelectBar() && selectedMessageIds != null && selectedMessageIds.size() > 1 && !tgx101SelectedSavable().isEmpty();
   }
 
@@ -7826,13 +7847,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
       MessageWithProperties m = getSingleSelectedMessage();
       return m.message.canBeSaved && TD.canCopyText(m.message);
     }
+    // TGx101 (user 2026-12-08 «2 файла могу копировать, а 1 файл копировать не могу»): «Copy» takes the text — one photo
+    // without a caption had none and was pale, two of them gave «name, [time] Photo» twice; now several need a text too
+    boolean anyText = false;
     for (int i = 0; i < selectedMessageIds.size(); i++) {
       TdApi.Message message = selectedMessageIds.valueAt(i).getMessage(selectedMessageIds.keyAt(i));
-      if (!message.canBeSaved) {
+      if (message == null || !message.canBeSaved) {
         return false;
       }
+      if (TD.canCopyText(message)) anyText = true;
     }
-    return !isSecretChat();
+    return anyText && !isSecretChat();
   }
 
   private boolean canDeleteSelectedMessages () {
