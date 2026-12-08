@@ -1687,6 +1687,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
   @Override
   public void onFocus () {
     super.onFocus();
+    Tgx101CallBubble.onCallScreenShown(context(), true); // TGx101: the floating video window goes while the call screen is in sight
     // TGx101 (Vivo 0.1.522, 2026-10-07 13:25: «во время входящего клавиатура налезла на звонок»): the chat's input kept the
     // focus and the system brought its keyboard back over the call screen — take the focus away and hide it
     android.view.View focused = context().getCurrentFocus();
@@ -1709,6 +1710,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
   @Override
   public void onBlur () {
     super.onBlur();
+    Tgx101CallBubble.onCallScreenShown(context(), false); // TGx101: the other person's video goes on in a floating window
     context().getWindow().setSoftInputMode(org.thunderdog.challegram.config.Config.DEFAULT_WINDOW_PARAMS); // TGx101: back to normal after the call screen
   }
 
@@ -1753,6 +1755,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
     if (callVideo != null) {
       callVideo.destroy();
     }
+    Tgx101CallBubble.onCallScreenShown(context(), false);
   }
 
   @Override

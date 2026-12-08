@@ -499,6 +499,17 @@ public class U {
             notificationId == TdlibNotificationManager.ID_FOREGROUND_ONGOING_CALL_NOTIFICATION ||
             notificationId == TdlibNotificationManager.ID_FOREGROUND_ONGOING_CALL_NOTIFICATION_2
           )) {
+            // TGx101 (user 2026-12-08 «при свёрнутом виде собеседник меня перестал видеть»): while my camera is on, the
+            // service also holds the camera type — without it Android cuts the camera ~10 s after the app goes away
+            if (notificationId != TdlibNotificationManager.ID_FOREGROUND_INCOMING_CALL_NOTIFICATION && org.thunderdog.challegram.voip.Tgx101Video.isCameraEnabled()) {
+              try {
+                service.startForeground(notificationId, notification, baseType | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+                org.thunderdog.challegram.Tgx101Diag.mark("[call] foreground with the camera type");
+                return;
+              } catch (Throwable e) {
+                org.thunderdog.challegram.Tgx101Diag.mark("[call] the camera type refused: " + e.getClass().getSimpleName());
+              }
+            }
             try {
               service.startForeground(notificationId, notification, baseType | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
               return;

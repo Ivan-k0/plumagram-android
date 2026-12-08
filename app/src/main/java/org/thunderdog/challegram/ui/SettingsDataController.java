@@ -347,6 +347,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(networkStats != null ? networkStats.getDateEntry() : Lang.getString(R.string.LoadingInformation));
         } else if (itemId == R.id.btn_tgx101CallPhoto) {
           view.setData(callPhotoModeName(Settings.instance().getCallPhotoMode()));
+        } else if (itemId == R.id.btn_tgx101CallCard) {
+          view.setData(callCardModeName(Settings.instance().getCallCardMode()));
         } else if (itemId == R.id.btn_tgx101CallPattern) {
           view.getToggler().setRadioEnabled(Settings.instance().getCallPattern() != Settings.CALL_PATTERN_NONE, isUpdate);
         } else if (itemId == R.id.btn_tgx101RingRamp) {
@@ -663,8 +665,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101TextEditor, 0, R.string.Tgx101TextEditorSetting),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101CallBar, 0, R.string.Tgx101CallBarSetting),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        // (user 2026-12-08 «плашка текущего звонка над чатами всегда активна. убери её из настроек»): no switch, always shown
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101MessageMenuHand, 0, R.string.Tgx101MessageMenuHand),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         // (user 2026-11-23 «вынеси в отдельное меню, чтобы не загромождать»): the view and its icons on one screen of their own
@@ -846,6 +847,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101NewCallScreen, 0, R.string.Tgx101NewCallScreen),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101CallPhoto, 0, R.string.Tgx101CallPhoto),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101CallCard, 0, R.string.Tgx101CallCard),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101CallPattern, 0, R.string.Tgx101CallPattern),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -1549,7 +1552,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (id == R.id.btn_tgx101Snooze || id == R.id.btn_tgx101ForegroundNotif || id == R.id.btn_tgx101KeepHighRate || id == R.id.btn_tgx101IdleCut) return 5;
     if (id == R.id.btn_tgx101AppIcon || id == R.id.btn_tgx101NotificationPlane) return 9; // user 2026-10-14: the plane icon goes with the app icon
     if (id == R.id.btn_tgx101UiText || id == R.id.btn_tgx101HeaderIcons || id == R.id.btn_tgx101UiBold || id == R.id.btn_tgx101ChatListTextSize || id == R.id.btn_tgx101Font || id == R.id.btn_tgx101InputFontScale || id == R.id.btn_tgx101TextWeight || id == R.id.btn_chatFontSize || id == R.id.btn_bigEmojiSize) return 6;
-    if (id == R.id.btn_tgx101CallBar || id == R.id.btn_tgx101NewCallScreen || id == R.id.btn_tgx101CallPhoto || id == R.id.btn_tgx101CallPattern
+    if (id == R.id.btn_tgx101CallBar || id == R.id.btn_tgx101NewCallScreen || id == R.id.btn_tgx101CallPhoto || id == R.id.btn_tgx101CallCard || id == R.id.btn_tgx101CallPattern
       || id == R.id.btn_tgx101RingRamp || id == R.id.btn_tgx101RingRampTime || id == R.id.btn_tgx101RingStart || id == R.id.btn_tgx101CallBubble) return 7;
     if (id == R.id.btn_tgx101TranslateOnDevice || id == R.id.btn_tgx101TranslateModels || id == R.id.btn_tgx101SpeechModel || id == R.id.btn_tgx101SpeechEngine || id == R.id.btn_tgx101SuggestChatTranslation || id == R.id.btn_tgx101FakeNoPremium) return 8;
     return 10;
@@ -1867,6 +1870,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setShowDiscussButton(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101CallPhoto) {
       showCallPhotoModes();
+    } else if (id == R.id.btn_tgx101CallCard) {
+      showCallCardModes();
     } else if (id == R.id.btn_tgx101CallPattern) {
       Settings.instance().setCallPattern(toggleResult ? Settings.CALL_PATTERN_PAPER_PLANES : Settings.CALL_PATTERN_NONE); // the view was already toggled above
     } else if (id == R.id.btn_tgx101RingRamp) {
@@ -2842,6 +2847,33 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       }
       return true;
     });
+  }
+
+  private static int callCardModeName (int mode) {
+    switch (mode) {
+      case Settings.CALL_CARD_SYSTEM: return R.string.Tgx101CallCardSystem;
+      case Settings.CALL_CARD_OWN: return R.string.Tgx101CallCardOwn;
+      default: return R.string.Tgx101CallCardAuto;
+    }
+  }
+
+  private void showCallCardModes () {
+    final int[] modes = {Settings.CALL_CARD_AUTO, Settings.CALL_CARD_SYSTEM, Settings.CALL_CARD_OWN};
+    final int current = Settings.instance().getCallCardMode();
+    ListItem[] items = new ListItem[modes.length];
+    for (int i = 0; i < modes.length; i++) {
+      items[i] = new ListItem(ListItem.TYPE_RADIO_OPTION, modes[i] + 1, 0, callCardModeName(modes[i]), R.id.btn_tgx101CallCard, modes[i] == current);
+    }
+    showSettings(new SettingsWrapBuilder(R.id.btn_tgx101CallCard)
+      .setRawItems(items)
+      .addHeaderItem(Lang.getString(R.string.Tgx101CallCardHint))
+      .setIntDelegate((id, result) -> {
+        int selected = result.get(R.id.btn_tgx101CallCard);
+        if (selected > 0) {
+          Settings.instance().setCallCardMode(selected - 1);
+          adapter.updateValuedSettingById(R.id.btn_tgx101CallCard);
+        }
+      }));
   }
 
   private void showCallPhotoModes () {

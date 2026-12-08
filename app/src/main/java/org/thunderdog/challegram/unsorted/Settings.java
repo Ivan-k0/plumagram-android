@@ -3659,7 +3659,7 @@ public class Settings {
 
   /** TGx101: the «ongoing call» bar over the chats (the status bar chip also leads back to the call) */
   public boolean showTgx101CallBar () {
-    return pmc.getBoolean(KEY_TGX101_CALL_BAR, true);
+    return true; // TGx101 (user 2026-12-08): always on, the switch is gone — an old «off» no longer hides it
   }
 
   public void setShowTgx101CallBar (boolean show) {
@@ -4760,6 +4760,22 @@ public class Settings {
   }
 
   // TGx101: photo on the call screen: a big circle (new), the original full-screen photo, or none
+  // TGx101 (user 2026-12-08): the incoming call card over an unlocked phone — auto (ours only where the system hides its own:
+  // vivo, iQOO), always the system's, or always ours (then the system's is kept from popping up over it)
+  public static final int CALL_CARD_AUTO = 0;
+  public static final int CALL_CARD_SYSTEM = 1;
+  public static final int CALL_CARD_OWN = 2;
+  private static final String KEY_CALL_CARD_MODE = "settings_call_card_mode";
+
+  public int getCallCardMode () {
+    int mode = pmc.getInt(KEY_CALL_CARD_MODE, CALL_CARD_AUTO);
+    return mode >= CALL_CARD_AUTO && mode <= CALL_CARD_OWN ? mode : CALL_CARD_AUTO;
+  }
+
+  public void setCallCardMode (int mode) {
+    pmc.putInt(KEY_CALL_CARD_MODE, mode);
+  }
+
   public static final int CALL_PHOTO_CIRCLE = 0;
   public static final int CALL_PHOTO_FULL_SCREEN = 1;
   public static final int CALL_PHOTO_NONE = 2;

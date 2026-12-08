@@ -273,6 +273,7 @@ public class TGCallService extends Service implements
           silenceRinging();
         }
         tgx101OnScreenOff(); // TGx101: the ongoing call on the lock screen
+        tgx101LoudenIncoming(); // TGx101: our card goes with the unlocked screen — the system one takes the lock screen
         return;
       }
 
@@ -609,9 +610,23 @@ public class TGCallService extends Service implements
     }
     TdApi.User caller = tdlib.cache().user(call.userId);
     Bitmap photo = caller != null ? TdlibNotificationUtils.buildLargeIcon(tdlib, ChatId.fromUserId(caller.id), caller.profilePhoto != null ? caller.profilePhoto.small : null, tdlib.cache().userAccentColor(caller), TD.getLetters(caller), false, true) : null;
-    Tgx101CallPopup.show(this, call.id, caller != null ? TD.getUserName(caller) : "", photo, new Tgx101CallPopup.Callback() {
-      @Override public void onAnswer () { acceptIncomingCall(); }
+    Tgx101CallPopup.show(this, call.id, caller != null ? TD.getUserName(caller) : "", call.isVideo, photo, new Tgx101CallPopup.Callback() {
+      @Override public void onAnswer () {
+        // TGx101 (user 2026-12-08 «через наше не открывает. через системное норм»): as the system card's «Answer» — the app
+        // opens, takes the call from there (the microphone is allowed) and shows the call screen at once
+        try {
+          Intent answer = new Intent(TGCallService.this, org.thunderdog.challegram.MainActivity.class);
+          Intents.secureIntent(answer, false);
+          answer.setAction(Intents.ACTION_ANSWER_CALL);
+          answer.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+          startActivity(answer);
+        } catch (Throwable t) {
+          Log.w(Log.TAG_VOIP, "Cannot open the call screen to answer", t);
+          acceptIncomingCall();
+        }
+      }
       @Override public void onDecline () { declineIncomingCall(); }
+      @Override public void onSilence () { silenceRinging(); }
       @Override public void onOpen () {
         try {
           Intent intent = Intents.valueOfCall();
@@ -1341,12 +1356,19 @@ public class TGCallService extends Service implements
 
     Log.i("Showing incoming notification");
 
+    // TGx101 (user 2026-12-08 Xiaomi: two cards at once — the system's and ours; «у всех моделей должна быть одна плашка»):
+    // over an unlocked phone our card is the one — the notification goes to a quiet channel, so the system's own card doesn't
+    // pop up over it (it stays in the shade); locked or dark — the loud channel and the full-screen call, as before
+    tgx101QuietIncoming = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Settings.instance().getCallCardMode() == Settings.CALL_CARD_OWN && Tgx101CallPopup.canShow(this) && !needFullScreenIntent(); // only when ours was chosen by hand: in «auto» the system's card stays as it is
+    org.thunderdog.challegram.Tgx101Diag.mark("call: incoming notification " + (tgx101QuietIncoming ? "quiet (our card)" : "loud (system card)"));
+
     Notification.Builder builder;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       NotificationManager m = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
       cleanupChannels(m);
       // final String channelId = "call_" + call.id + "_" + System.currentTimeMillis();
-      android.app.NotificationChannel channel = new android.app.NotificationChannel(callChannelId, Lang.getString(R.string.NotificationChannelCall), NotificationManager.IMPORTANCE_HIGH);
+      String incomingChannelId = tgx101QuietIncoming ? callChannelId + "_q" : callChannelId;
+      android.app.NotificationChannel channel = new android.app.NotificationChannel(incomingChannelId, Lang.getString(R.string.NotificationChannelCall), tgx101QuietIncoming ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH);
       channel.enableVibration(false);
       channel.enableLights(false);
       channel.setSound(null, null);
@@ -1355,7 +1377,7 @@ public class TGCallService extends Service implements
       } catch (Throwable t) {
         Log.v("Unable to create notification channel for call", new TdlibNotificationChannelGroup.ChannelCreationFailureException(t));
       }
-      builder = new Notification.Builder(this, callChannelId);
+      builder = new Notification.Builder(this, incomingChannelId);
     } else {
       builder = new Notification.Builder(this);
     }
@@ -1430,7 +1452,7 @@ public class TGCallService extends Service implements
       }
       // TGx101: only over a locked or dark screen. On an unlocked phone some firmwares (Vivo) launch
       // the full-screen intent right away, so the app came back every time it was minimized.
-      if (needFullScreenIntent()) {
+      if (!tgx101NoFullScreen && needFullScreenIntent()) { // TGx101: not when the power key put the screen out over our card
         builder.setFullScreenIntent(PendingIntent.getActivity(this, PendingIntent.FLAG_ONE_SHOT, Intents.valueOfCall(), Intents.mutabilityFlags(false)), true);
       }
       builder.setVisibility(Notification.VISIBILITY_PUBLIC);
@@ -1447,6 +1469,22 @@ public class TGCallService extends Service implements
     U.startForeground(this, TdlibNotificationManager.ID_FOREGROUND_INCOMING_CALL_NOTIFICATION, incomingNotification, false);
     tgx101WentForeground = true;
     return true;
+  }
+
+  private boolean tgx101QuietIncoming, tgx101NoFullScreen;
+
+  /** TGx101: the screen went off while our card stood for the call notification — it is posted again on the loud channel for the lock screen */
+  private void tgx101LoudenIncoming () {
+    if (!tgx101QuietIncoming || incomingNotification == null) return;
+    UI.post(() -> {
+      if (!tgx101QuietIncoming || incomingNotification == null || call == null || call.isOutgoing || call.state.getConstructor() != TdApi.CallStatePending.CONSTRUCTOR) return;
+      Tgx101CallPopup.hide(this);
+      incomingNotification = null;
+      tgx101NoFullScreen = true; // the power key put the screen out on purpose: no full-screen call to wake it again
+      showIncomingNotification();
+      tgx101NoFullScreen = false;
+      org.thunderdog.challegram.Tgx101Diag.mark("call: incoming notification moved to the loud channel for the lock screen");
+    }, 700);
   }
 
   private boolean needFullScreenIntent () {
@@ -1628,7 +1666,7 @@ public class TGCallService extends Service implements
       List<android.app.NotificationChannel> channels = m.getNotificationChannels();
       for (android.app.NotificationChannel channel : channels) {
         String id = channel.getId();
-        if (id.startsWith("call_") && !(callChannelId != null && callChannelId.equals(id))) {
+        if (id.startsWith("call_") && !(callChannelId != null && (callChannelId.equals(id) || id.equals(callChannelId + "_q")))) { // TGx101: «_q» — the quiet one
           try {
             m.deleteNotificationChannel(channel.getId());
           } catch (Throwable t) {

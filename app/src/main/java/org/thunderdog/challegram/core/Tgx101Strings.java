@@ -350,6 +350,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101EditorSelectFirst, "Сначала выделите текст");
     RU.put(R.string.Tgx101EditorChars, "%1$d симв.");
     RU.put(R.string.Tgx101CallPopupSubtitle, "PlumaGram · входящий звонок");
+    RU.put(R.string.Tgx101CallPopupSubtitleVideo, "PlumaGram · входящий видеозвонок");
     RU.put(R.string.Tgx101RawPreviewOpening, "Открываю RAW-фото…");
     RU.put(R.string.Tgx101CallBarSetting, "Плашка текущего звонка над чатами");
     RU.put(R.string.Tgx101EditorMenu, "Редактор");
@@ -512,6 +513,11 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101PremiumGiftSent, "Premium подарен");
     RU.put(R.string.Tgx101CallsSection, "Звонки");
     RU.put(R.string.Tgx101CallPhoto, "Фото собеседника");
+    RU.put(R.string.Tgx101CallCard, "Плашка входящего звонка");
+    RU.put(R.string.Tgx101CallCardAuto, "Авто");
+    RU.put(R.string.Tgx101CallCardSystem, "Системная");
+    RU.put(R.string.Tgx101CallCardOwn, "PlumaGram");
+    RU.put(R.string.Tgx101CallCardHint, "Авто: своя — только на vivo и iQOO, у остальных системная.");
     RU.put(R.string.Tgx101CallPhotoCircle, "Круг");
     RU.put(R.string.Tgx101CallPhotoFullScreen, "На весь экран (как раньше)");
     RU.put(R.string.Tgx101CallPhotoNone, "Не показывать");

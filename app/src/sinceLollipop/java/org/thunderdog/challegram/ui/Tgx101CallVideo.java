@@ -72,6 +72,8 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
   private final SurfaceViewRenderer remoteView;
   private final Tgx101TextureVideoView localView;
   private final FrameLayout localWrap;
+  private ImageView flipButton;
+  private boolean swapped;
   private final LinearLayout panel;
   private LinearLayout capsule;
   private GradientDrawable capsuleBackground;
@@ -161,7 +163,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
       });
       if (org.thunderdog.challegram.tool.Tgx101Torch.isAvailable()) {
         // (user 2026-10-20 18:24) the flashlight during a call
-        torchButton = addCapsuleButton(R.drawable.baseline_flash_off_24, R.string.Tgx101Torch, v -> toggleTorch());
+        torchButton = addCapsuleButton(R.drawable.tgx101_flash_off_thin_24, R.string.Tgx101Torch, v -> toggleTorch());
       }
       addCapsuleButton(R.drawable.baseline_chat_bubble_24, R.string.Tgx101CallChat, v -> host.openChat());
       ImageView endButton = new ImageView(controller.context());
@@ -199,7 +201,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
       update();
     });
     if (org.thunderdog.challegram.tool.Tgx101Torch.isAvailable()) {
-      torchButton = addPanelButton(R.drawable.baseline_flash_off_24, v -> toggleTorch());
+      torchButton = addPanelButton(R.drawable.tgx101_flash_off_thin_24, v -> toggleTorch());
     }
     addPanelButton(R.drawable.baseline_chat_bubble_24, v -> host.openChat());
     ImageView endButton = addPanelButton(R.drawable.baseline_call_end_24, v -> host.hangUp());
@@ -217,7 +219,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     borderDrawable.setStroke(Screen.dp(1.5f), 0x33ffffff);
     border.setBackground(borderDrawable);
     localWrap.addView(border, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    ImageView flip = new ImageView(controller.context());
+    ImageView flip = flipButton = new ImageView(controller.context());
     flip.setImageResource(R.drawable.baseline_camera_front_24);
     flip.setColorFilter(0xffffffff);
     flip.setScaleType(ImageView.ScaleType.CENTER);
@@ -231,6 +233,9 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     flipParams.leftMargin = flipParams.topMargin = Screen.dp(6f);
     localWrap.addView(flip, flipParams);
     localWrap.setVisibility(View.GONE);
+    // (user 2026-12-08 «переключение между собеседником по нажатию на миниэкран»): a tap on the small window puts the two
+    // pictures the other way round — the own camera big, the other person small; a tap again — back
+    localWrap.setOnClickListener(v -> setSwapped(!swapped, true));
     FrameLayout.LayoutParams localParams = new FrameLayout.LayoutParams(Screen.dp(104f), Screen.dp(140f), Gravity.RIGHT | Gravity.BOTTOM);
     localParams.rightMargin = Screen.dp(20f);
     localParams.bottomMargin = card ? Screen.dp(26f + 62f + 14f) : Screen.dp(28f + 68f + 14f); // above the panel
@@ -417,7 +422,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
   private void toggleTorch () {
     boolean on = org.thunderdog.challegram.tool.Tgx101Torch.toggle();
     if (torchButton != null) {
-      torchButton.setImageResource(on ? R.drawable.baseline_flash_on_24 : R.drawable.baseline_flash_off_24);
+      torchButton.setImageResource(on ? R.drawable.baseline_flash_on_24 : R.drawable.tgx101_flash_off_thin_24);
       torchButton.setContentDescription(org.thunderdog.challegram.core.Lang.getString(on ? R.string.Tgx101TorchOff : R.string.Tgx101TorchOn));
     }
     update();
@@ -496,9 +501,46 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     }
   }
 
+  /** The big and the small picture change places; only while both the camera and the other person's video are on */
+  private void setSwapped (boolean swap, boolean animated) {
+    if (swap && !(Tgx101Video.isCameraEnabled() && Tgx101Video.isRemoteVideoActive())) swap = false;
+    if (this.swapped == swap) return;
+    final boolean to = swap;
+    Runnable apply = () -> {
+      this.swapped = to;
+      boolean front = Tgx101Video.isFrontCamera();
+      if (to) {
+        Tgx101Video.remoteSink.setTarget(localView);
+        Tgx101Video.localSink.setTarget(remoteView);
+        localView.setMirror(false);
+        remoteView.setMirror(front);
+      } else {
+        Tgx101Video.remoteSink.setTarget(remoteView);
+        Tgx101Video.localSink.setTarget(localView);
+        localView.setMirror(front);
+        remoteView.setMirror(false);
+      }
+      flipButton.setVisibility(to ? View.GONE : View.VISIBLE); // the camera is switched where the own picture is
+      org.thunderdog.challegram.Tgx101Diag.mark("call: pictures " + (to ? "swapped — the own camera big" : "back — the other person big"));
+    };
+    if (!animated) {
+      apply.run();
+      return;
+    }
+    touchChrome();
+    // the small window dips and comes back with the other picture, a soft give at the end
+    localWrap.animate().cancel();
+    localWrap.animate().scaleX(.86f).scaleY(.86f).alpha(.4f).setDuration(110).setInterpolator(new android.view.animation.AccelerateInterpolator()).withEndAction(() -> {
+      apply.run();
+      float base = 1f - .3f * chromeFactor;
+      localWrap.animate().scaleX(base).scaleY(base).alpha(1f).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(1.6f)).start();
+    }).start();
+  }
+
   private void update () {
     boolean camera = Tgx101Video.isCameraEnabled();
     boolean remote = Tgx101Video.isRemoteVideoActive();
+    if (swapped && !(camera && remote)) setSwapped(false, false); // one of the pictures went: the other person's back big
     setKeepScreenOn(camera || remote);
     if ((camera || remote) && !videoWasOn) {
       UI.post(speakerForVideoRunnable, 1500); // loudspeaker, as in the official app
@@ -571,11 +613,13 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     if (chromeAnimator != null) chromeAnimator.cancel();
     // (review: «Message» → back to the call made a new call screen; the old one's destroy blanked its video and let the
     // screen sleep) — only what still belongs to this screen is let go
-    boolean stillOurs = Tgx101Video.ownsRemote(remoteView);
+    boolean stillOurs = Tgx101Video.ownsRemote(remoteView) || Tgx101Video.ownsRemote(localView);
     if (stillOurs) setKeepScreenOn(false);
     Tgx101Video.removeListener(this);
     Tgx101Video.remoteSink.clearTarget(remoteView);
+    Tgx101Video.remoteSink.clearTarget(localView);
     Tgx101Video.localSink.clearTarget(localView);
+    Tgx101Video.localSink.clearTarget(remoteView);
     remoteView.release();
     localView.release();
   }

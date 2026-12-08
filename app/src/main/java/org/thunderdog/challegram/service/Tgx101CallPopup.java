@@ -50,6 +50,7 @@ final class Tgx101CallPopup {
   interface Callback {
     void onAnswer ();
     void onDecline ();
+    void onSilence ();
     void onOpen ();
   }
 
@@ -58,8 +59,21 @@ final class Tgx101CallPopup {
   private static int hiddenByUserCallId;
 
   /** Whether the card may be shown right now: overlays allowed, the screen is on and unlocked */
+  /** Our card is wanted at all: the setting, and in «auto» only on firmwares that hide the system's own call card */
+  static boolean wanted () {
+    switch (org.thunderdog.challegram.unsorted.Settings.instance().getCallCardMode()) {
+      case org.thunderdog.challegram.unsorted.Settings.CALL_CARD_SYSTEM: return false;
+      case org.thunderdog.challegram.unsorted.Settings.CALL_CARD_OWN: return true;
+      default: {
+        String maker = Build.MANUFACTURER != null ? Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT) : "";
+        String brand = Build.BRAND != null ? Build.BRAND.toLowerCase(java.util.Locale.ROOT) : "";
+        return maker.contains("vivo") || brand.contains("vivo") || maker.contains("iqoo") || brand.contains("iqoo");
+      }
+    }
+  }
+
   static boolean canShow (Context context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !Settings.canDrawOverlays(context)) {
+    if (!wanted() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !Settings.canDrawOverlays(context)) {
       return false;
     }
     PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
@@ -69,7 +83,7 @@ final class Tgx101CallPopup {
     return interactive && !locked;
   }
 
-  static void show (Context context, int callId, String name, @Nullable Bitmap photo, Callback callback) {
+  static void show (Context context, int callId, String name, boolean isVideo, @Nullable Bitmap photo, Callback callback) {
     if (shownView != null && shownCallId == callId) return;
     if (hiddenByUserCallId == callId) return;
     hide(context);
@@ -104,7 +118,7 @@ final class Tgx101CallPopup {
     texts.setOrientation(LinearLayout.VERTICAL);
     texts.setPadding(Screen.dp(12f), 0, 0, 0);
     TextView subtitle = new TextView(context);
-    subtitle.setText(Lang.getString(R.string.Tgx101CallPopupSubtitle));
+    subtitle.setText(Lang.getString(isVideo ? R.string.Tgx101CallPopupSubtitleVideo : R.string.Tgx101CallPopupSubtitle)); // TGx101 (user 2026-12-08 Xiaomi: «не отображается что это видео звонок»)
     subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
     subtitle.setTextColor(dark ? 0xff9fb0bf : 0xff6f7d89);
     subtitle.setTypeface(Fonts.getRobotoRegular());
@@ -127,12 +141,33 @@ final class Tgx101CallPopup {
     card.addView(buttons, buttonsParams);
     TextView decline = pill(context, Lang.getString(R.string.DeclineCall), 0xffe5484d);
     TextView answer = pill(context, Lang.getString(R.string.AnswerCall), 0xff2fa855);
+    // TGx101 (user 2026-12-08 Xiaomi, the system card beside ours: «есть кнопка без звука — нам тоже нужна»): mute the ringing
+    // without answering; the card stays, the button dims
+    TextView silence = pill(context, Lang.getString(R.string.Tgx101CallSilence), dark ? 0xff33414d : 0xffe8edf1);
+    silence.setTextColor(dark ? 0xffffffff : 0xff1f2a33);
+    android.graphics.drawable.Drawable mute = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.baseline_volume_off_24_white);
+    if (mute != null) {
+      mute = mute.mutate();
+      mute.setColorFilter(new android.graphics.PorterDuffColorFilter(dark ? 0xffffffff : 0xff1f2a33, android.graphics.PorterDuff.Mode.SRC_IN));
+      mute.setBounds(0, 0, Screen.dp(18f), Screen.dp(18f));
+      silence.setCompoundDrawables(mute, null, null, null);
+      silence.setCompoundDrawablePadding(Screen.dp(4f));
+      silence.setPadding(Screen.dp(10f), 0, Screen.dp(10f), 0);
+    }
+    silence.setSingleLine(true);
+    silence.setEllipsize(android.text.TextUtils.TruncateAt.END);
     LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-    left.rightMargin = Screen.dp(5f);
+    LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+    middle.leftMargin = middle.rightMargin = Screen.dp(8f);
     LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-    right.leftMargin = Screen.dp(5f);
     buttons.addView(decline, left);
+    buttons.addView(silence, middle);
     buttons.addView(answer, right);
+    silence.setOnClickListener(v -> {
+      callback.onSilence();
+      v.setEnabled(false);
+      v.animate().alpha(.45f).setDuration(150).start();
+    });
 
     decline.setOnClickListener(v -> { hide(context); callback.onDecline(); });
     answer.setOnClickListener(v -> { hide(context); callback.onAnswer(); });

@@ -11,6 +11,7 @@ import android.os.Build;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -58,18 +59,77 @@ public final class Tgx101CallBubble {
 
   // The app's window came / went (BaseActivity onStart / onStop)
 
+  // TGx101 (user 2026-12-08 «плавающее окно делаем чтобы было видео собеседника. и на рабочем столе как миниатюра от видео»):
+  // while the other person's video is on and the call screen is not in sight — the app shows another screen, or the app is
+  // gone (Home) — a small window with that video floats instead of the capsule: drag it to a side, a tap brings the call back,
+  // its buttons turn the microphone and end the call. Without video it is the capsule, and only outside the app, as before.
+  private static final int MODE_NONE = 0, MODE_PILL = 1, MODE_VIDEO = 2;
+  private static boolean appVisible = true, callScreenShown;
+  private static @Nullable Context appContext;
+
   public static void onAppHidden (Context context) {
-    if (!Settings.instance().tgx101CallBubble() || !canDrawOverlays(context) || !hasCall()) return;
-    if (shown == null) {
-      shown = new Tgx101CallBubble(context.getApplicationContext());
-      shown.attach();
-    }
+    appContext = context.getApplicationContext();
+    appVisible = false;
+    sync();
   }
 
   public static void onAppShown () {
-    if (shown != null) {
+    appVisible = true;
+    sync();
+  }
+
+  /** the one-to-one call screen came in sight (true) or went (false) */
+  public static void onCallScreenShown (Context context, boolean visible) {
+    appContext = context.getApplicationContext();
+    if (callScreenShown == visible) return;
+    callScreenShown = visible;
+    UI.cancel(syncLater);
+    if (visible) {
+      sync();
+    } else {
+      // (vivo log 14:54:46: shown and gone 4 ms apart on the way back to the call) — a moment's wait, so a blur that is only
+      // a step of the screen coming back doesn't flash the window
+      UI.post(syncLater, 300);
+    }
+  }
+
+  private static final Runnable syncLater = Tgx101CallBubble::sync;
+
+  private static int wantedMode () {
+    Context context = appContext;
+    if (context == null || !canDrawOverlays(context) || !hasCall()) return MODE_NONE;
+    TGCallService service = TGCallService.currentInstance();
+    boolean oneToOne = service != null && service.tgx101ActiveCall() != null;
+    boolean bubbleOutside = Settings.instance().tgx101CallBubble();
+    // (user 2026-12-08 «на раб столе окна нет»: the capsule's switch was off on vivo and took the video window with it) —
+    // the video window doesn't ask that switch
+    if (oneToOne && Tgx101CallFloatVideo.isRemoteVideoActive() && !(appVisible && callScreenShown)) {
+      return MODE_VIDEO;
+    }
+    return !appVisible && bubbleOutside ? MODE_PILL : MODE_NONE;
+  }
+
+  private static final Runnable watcher = new Runnable() {
+    @Override
+    public void run () {
+      sync();
+    }
+  };
+
+  static void sync () {
+    UI.cancel(watcher);
+    int mode = wantedMode();
+    if (shown != null && shown.mode != mode) {
+      org.thunderdog.challegram.Tgx101Diag.mark("call bubble: " + (shown.mode == MODE_VIDEO ? "video window" : "capsule") + " goes (app " + (appVisible ? "shown" : "hidden") + ", call screen " + callScreenShown + ")");
       shown.detach();
       shown = null;
+    }
+    if (shown == null && mode != MODE_NONE && appContext != null) {
+      shown = new Tgx101CallBubble(appContext, mode);
+      shown.attach();
+    }
+    if (hasCall()) {
+      UI.post(watcher, 500); // the other person's video comes and goes; the call ends
     }
   }
 
@@ -83,18 +143,21 @@ public final class Tgx101CallBubble {
   // The capsule
 
   private final Context context;
+  private final int mode;
   private final WindowManager windowManager;
   private final WindowManager.LayoutParams params;
-  private final LinearLayout pill;
-  private final AvatarView avatar;
-  private final FrameLayout avatarWrap;
-  private final ImageView mic;
+  private final View root; // the capsule or the video window
+  private LinearLayout pill;
+  private AvatarView avatar;
+  private FrameLayout avatarWrap;
+  private ImageView mic;
+  private @Nullable View video;
   private final Runnable refresher = new Runnable() {
     @Override
     public void run () {
       if (shown != Tgx101CallBubble.this) return;
       if (!hasCall()) {
-        onAppShown();
+        sync();
         return;
       }
       refresh();
@@ -105,11 +168,24 @@ public final class Tgx101CallBubble {
   private String avatarKey = "";
 
   @SuppressLint("ClickableViewAccessibility")
-  private Tgx101CallBubble (Context context) {
+  private Tgx101CallBubble (Context context, int mode) {
     this.context = context;
+    this.mode = mode;
     this.windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+    if (mode == MODE_VIDEO) {
+      root = buildVideoWindow();
+      params = newParams();
+      int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
+      int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
+      params.width = videoWidth;
+      params.height = videoHeight;
+      params.x = lastVideoX != Integer.MIN_VALUE ? lastVideoX : screenWidth - videoWidth - Screen.dp(12f);
+      params.y = lastVideoY != Integer.MIN_VALUE ? lastVideoY : (int) (screenHeight * .14f);
+      return;
+    }
 
     pill = new LinearLayout(context);
+    root = pill;
     pill.setOrientation(LinearLayout.HORIZONTAL);
     pill.setGravity(Gravity.CENTER_VERTICAL);
     pill.setPadding(Screen.dp(4f), Screen.dp(4f), Screen.dp(8f), Screen.dp(4f));
@@ -146,12 +222,7 @@ public final class Tgx101CallBubble {
     mp.leftMargin = Screen.dp(6f);
     pill.addView(mic, mp);
 
-    params = new WindowManager.LayoutParams(
-      WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
-      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-      PixelFormat.TRANSLUCENT);
-    params.gravity = Gravity.TOP | Gravity.START;
+    params = newParams();
     int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
     int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
     params.x = lastX != Integer.MIN_VALUE ? lastX : screenWidth - Screen.dp(110f) - Screen.dp(12f);
@@ -219,22 +290,23 @@ public final class Tgx101CallBubble {
 
   private void tgx101Open () {
     // the opening: the capsule swells and melts while the call screen comes up
-    pill.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(180).setInterpolator(new android.view.animation.AccelerateInterpolator()).start();
+    root.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(180).setInterpolator(new android.view.animation.AccelerateInterpolator()).start();
     openCall();
   }
 
   private void attach () {
     try {
-      pill.setScaleX(.4f);
-      pill.setScaleY(.4f);
-      pill.setAlpha(0f);
-      windowManager.addView(pill, params);
+      root.setScaleX(.4f);
+      root.setScaleY(.4f);
+      root.setAlpha(0f);
+      windowManager.addView(root, params);
       // grows out of a point with a little spring
-      pill.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(1.6f)).start();
-      org.thunderdog.challegram.Tgx101Diag.mark("call bubble: shown");
+      root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(1.6f)).start();
+      org.thunderdog.challegram.Tgx101Diag.mark("call bubble: " + (mode == MODE_VIDEO ? "video window" : "capsule") + " shown (app " + (appVisible ? "shown" : "hidden") + ")");
     } catch (Throwable t) {
       org.thunderdog.challegram.Tgx101Diag.mark("call bubble: can't show — " + t);
       shown = null;
+      releaseVideo();
       return;
     }
     refresh();
@@ -244,26 +316,64 @@ public final class Tgx101CallBubble {
   private void detach () {
     UI.cancel(refresher);
     UI.cancel(openLater);
-    lastX = params.x;
-    lastY = params.y;
-    // shrinks and fades, then leaves the screen
-    pill.animate().cancel();
-    pill.animate().scaleX(.4f).scaleY(.4f).alpha(0f).setDuration(160).setInterpolator(new android.view.animation.AccelerateInterpolator()).withEndAction(() -> {
-      try {
-        windowManager.removeView(pill);
-      } catch (Throwable ignored) { }
+    if (mode == MODE_VIDEO) {
+      lastVideoX = params.x;
+      lastVideoY = params.y;
+      Tgx101CallFloatVideo.giveBack(video); // the frames go back to the call screen at once; the last one stays here
+    } else {
+      lastX = params.x;
+      lastY = params.y;
+    }
+    if (ending) return; // already shrinking from the tap on «end»: one smooth motion, not restarted half-way
+    shrinkAway();
+  }
+
+  private boolean ending;
+
+  // TGx101 (user 2026-12-08 «когда я заканчиваю разговор через окошко анимация должна быть плавной. сейчас там прыгают
+  // кнопки внутри»): shrinks and fades as one piece, the picture kept until the end, then leaves the screen
+  private void shrinkAway () {
+    root.animate().cancel();
+    root.setPivotX(root.getWidth() / 2f);
+    root.setPivotY(root.getHeight() / 2f);
+    root.animate().scaleX(.6f).scaleY(.6f).alpha(0f).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).withEndAction(() -> {
+      // (vivo recording 15:13: right after the window was removed the two buttons flashed alone for two frames) —
+      // the window is first emptied, drawn blank, and only then removed
+      root.setVisibility(View.INVISIBLE);
+      if (root instanceof ViewGroup) ((ViewGroup) root).removeAllViews();
+      releaseVideo();
+      UI.post(() -> {
+        try {
+          windowManager.removeView(root);
+        } catch (Throwable ignored) { }
+      }, 120);
     }).start();
+  }
+
+  private void releaseVideo () {
+    if (video != null) {
+      Tgx101CallFloatVideo.release(video);
+      video = null;
+    }
   }
 
   private void update () {
     try {
-      windowManager.updateViewLayout(pill, params);
+      windowManager.updateViewLayout(root, params);
     } catch (Throwable ignored) { }
   }
 
   private void snapToSide () {
     int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
-    int width = pill.getWidth();
+    int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
+    int width = root.getWidth();
+    if (mode == MODE_VIDEO) { // not under the status bar or past the bottom
+      int minY = Screen.getStatusBarHeight() + Screen.dp(8f), maxY = screenHeight - root.getHeight() - Screen.dp(56f);
+      if (params.y < minY || params.y > maxY) {
+        params.y = Math.max(minY, Math.min(maxY, params.y));
+        update();
+      }
+    }
     int target = params.x + width / 2 < screenWidth / 2 ? Screen.dp(12f) : screenWidth - width - Screen.dp(12f);
     android.animation.ValueAnimator a = android.animation.ValueAnimator.ofInt(params.x, target);
     a.setDuration(200);
@@ -276,6 +386,14 @@ public final class Tgx101CallBubble {
   }
 
   private void refresh () {
+    if (mode == MODE_VIDEO) {
+      TGCallService service = TGCallService.currentInstance();
+      boolean muted = service != null && service.tgx101IsMicMuted();
+      mic.setImageResource(muted ? R.drawable.baseline_mic_off_24 : R.drawable.baseline_mic_24);
+      ((GradientDrawable) mic.getBackground()).setColor(muted ? 0xffffffff : 0x8c000000);
+      mic.setColorFilter(muted ? 0xff1f2a33 : 0xffffffff);
+      return;
+    }
     boolean muted;
     TGCallService service = TGCallService.currentInstance();
     TdApi.Call call = service != null ? service.tgx101ActiveCall() : null;
@@ -359,6 +477,129 @@ public final class Tgx101CallBubble {
       context.startActivity(intent);
     } catch (Throwable t) {
       org.thunderdog.challegram.Tgx101Diag.mark("call bubble: can't open the call — " + t);
+    }
+  }
+
+  // The video window
+
+  private static int lastVideoX = Integer.MIN_VALUE, lastVideoY = Integer.MIN_VALUE;
+  private int videoWidth, videoHeight;
+
+  private WindowManager.LayoutParams newParams () {
+    WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+      WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
+      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+      PixelFormat.TRANSLUCENT);
+    p.gravity = Gravity.TOP | Gravity.START;
+    return p;
+  }
+
+  private ImageView roundButton (int icon, int color) {
+    ImageView b = new ImageView(context);
+    b.setScaleType(ImageView.ScaleType.CENTER);
+    b.setImageResource(icon);
+    b.setColorFilter(0xffffffff);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setShape(GradientDrawable.OVAL);
+    bg.setColor(color);
+    b.setBackground(bg);
+    return b;
+  }
+
+  @SuppressLint("ClickableViewAccessibility")
+  private View buildVideoWindow () {
+    float aspect = Tgx101CallFloatVideo.remoteAspect();
+    boolean landscape = aspect > 1.05f;
+    videoWidth = Screen.dp(landscape ? 184f : 120f);
+    videoHeight = Screen.dp(landscape ? 112f : 180f);
+    float radius = Screen.dp(16f);
+    FrameLayout card = new FrameLayout(context);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(0xff10171d);
+    bg.setCornerRadius(radius);
+    card.setBackground(bg);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      card.setElevation(Screen.dp(8f));
+      card.setClipToOutline(true);
+    }
+    video = Tgx101CallFloatVideo.create(context, radius);
+    if (video != null) {
+      card.addView(video, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+    LinearLayout buttons = new LinearLayout(context);
+    buttons.setOrientation(LinearLayout.HORIZONTAL);
+    mic = roundButton(R.drawable.baseline_mic_24, 0x8c000000);
+    mic.setOnClickListener(v -> toggleMic());
+    ImageView end = roundButton(R.drawable.baseline_call_end_24, 0xffe5484d);
+    end.setOnClickListener(v -> endCall());
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Screen.dp(32f), Screen.dp(32f));
+    buttons.addView(mic, bp);
+    LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(Screen.dp(32f), Screen.dp(32f));
+    ep.leftMargin = Screen.dp(10f);
+    buttons.addView(end, ep);
+    FrameLayout.LayoutParams rowParams = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    rowParams.bottomMargin = Screen.dp(8f);
+    card.addView(buttons, rowParams);
+
+    final int slop = ViewConfiguration.get(context).getScaledTouchSlop();
+    card.setOnTouchListener(new View.OnTouchListener() {
+      private float downRawX, downRawY;
+      private int startX, startY;
+      private boolean dragging;
+
+      @Override
+      public boolean onTouch (View v, MotionEvent e) {
+        switch (e.getActionMasked()) {
+          case MotionEvent.ACTION_DOWN:
+            downRawX = e.getRawX();
+            downRawY = e.getRawY();
+            startX = params.x;
+            startY = params.y;
+            dragging = false;
+            card.animate().scaleX(.95f).scaleY(.95f).setDuration(110).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            return true;
+          case MotionEvent.ACTION_MOVE: {
+            float dx = e.getRawX() - downRawX, dy = e.getRawY() - downRawY;
+            if (!dragging && Math.hypot(dx, dy) > slop) {
+              dragging = true;
+              card.animate().scaleX(1.04f).scaleY(1.04f).setDuration(140).start();
+            }
+            if (dragging) {
+              params.x = startX + (int) dx;
+              params.y = startY + (int) dy;
+              update();
+            }
+            return true;
+          }
+          case MotionEvent.ACTION_CANCEL:
+            card.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+            return true;
+          case MotionEvent.ACTION_UP:
+            card.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(2f)).start();
+            if (dragging) {
+              snapToSide();
+            } else {
+              tgx101Open(); // a tap: back to the call
+            }
+            return true;
+        }
+        return false;
+      }
+    });
+    return card;
+  }
+
+  private void endCall () {
+    TGCallService service = TGCallService.currentInstance();
+    TdApi.Call call = service != null ? service.tgx101ActiveCall() : null;
+    Tdlib tdlib = service != null ? service.tgx101Tdlib() : null;
+    if (call != null && tdlib != null) {
+      org.thunderdog.challegram.Tgx101Diag.mark("call bubble: end from the video window");
+      ending = true;
+      root.setEnabled(false);
+      shrinkAway(); // at the tap, not when the call service gets around to ending
+      tdlib.context().calls().hangUp(tdlib, call.id);
     }
   }
 }

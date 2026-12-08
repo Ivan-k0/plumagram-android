@@ -47,17 +47,37 @@ public final class Tgx101Video {
 
   public static final class ProxySink implements VideoSink {
     private volatile @Nullable VideoSink target;
+    private @Nullable VideoSink under; // TGx101: the view a floating window took the frames from, given back when it goes
     volatile long lastFrameTime; // elapsedRealtime of the last frame, 0 — none yet
     volatile int frameWidth, frameHeight;
 
-    public void setTarget (@Nullable VideoSink target) {
+    public synchronized void setTarget (@Nullable VideoSink target) {
       this.target = target;
+      this.under = null;
     }
 
     /** TGx101 (review): an old call screen going away clears the target only if it is still its own view */
     public synchronized void clearTarget (@Nullable VideoSink owner) {
       if (this.target == owner) this.target = null;
+      if (this.under == owner) this.under = null;
     }
+
+    /** TGx101 (user 2026-12-08): the floating window takes the frames for a while; the screen under it gets them back on {@link #popTarget} */
+    public synchronized void pushTarget (VideoSink sink) {
+      if (this.target == sink) return;
+      this.under = this.target;
+      this.target = sink;
+    }
+
+    public synchronized void popTarget (VideoSink sink) {
+      if (this.target == sink) {
+        this.target = this.under;
+      }
+      this.under = null;
+    }
+
+    public int frameWidth () { return frameWidth; }
+    public int frameHeight () { return frameHeight; }
 
     @Override
     public void onFrame (VideoFrame frame) {
@@ -87,6 +107,11 @@ public final class Tgx101Video {
   // the camera was turned off and on. Now the camera runs (and is seen locally) at once, and is handed to the call once it connects,
   // the way the working «off → on» does it
   private static boolean callConnected, captureAttached;
+  // user 2026-12-08 12:33 (both logs): handed over by both sides at the same moment after connecting, the two «add video» offers
+  // crossed and the answering side's was lost again. The caller hands its camera over at once (as it always did, and it always
+  // reached the other side); the answering side waits ANSWER_ATTACH_DELAY after connecting, when the caller's video is settled
+  private static boolean callOutgoing;
+  private static final long ANSWER_ATTACH_DELAY = 1500;
   private static boolean frontCamera = true;
   private static boolean remoteActive;
   private static long requestedVideoUserId, requestedVideoTime;
@@ -127,6 +152,7 @@ public final class Tgx101Video {
     instancePtr = ptr;
     callConnected = false;
     captureAttached = false;
+    callOutgoing = call.isOutgoing;
     remoteActive = false;
     remoteStateActive = false;
     remoteSink.lastFrameTime = 0;
@@ -150,7 +176,7 @@ public final class Tgx101Video {
           if (instancePtr == instance && capturePtr != 0 && !captureAttached) {
             attachCapture("the call connected");
           }
-        }, 500);
+        }, ANSWER_ATTACH_DELAY);
       }
     });
   }
@@ -238,11 +264,14 @@ public final class Tgx101Video {
       capturePtr = ptr;
       nativeSetCaptureOutput(ptr, localSink);
       nativeSetCaptureActive(ptr, true);
-      if (callConnected) {
-        attachCapture("turned on");
+      if (callConnected || callOutgoing) {
+        attachCapture(callConnected ? "turned on" : "the caller's camera, at once");
       } else {
         org.thunderdog.challegram.Tgx101Diag.mark("video: my camera on, waiting for the call to connect");
       }
+      // the call service takes the camera type now, so the camera keeps running when the app is minimized
+      org.thunderdog.challegram.service.TGCallService service = org.thunderdog.challegram.service.TGCallService.currentInstance();
+      if (service != null) service.tgx101ReclaimMicrophone();
     } else {
       org.thunderdog.challegram.Tgx101Diag.mark("video: my camera off");
       stopCamera();

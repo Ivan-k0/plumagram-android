@@ -6014,6 +6014,7 @@
   <string name="Tgx101EditorSelectFirst">Select some text first</string>
   <string name="Tgx101EditorChars">%1$d chars</string>
   <string name="Tgx101CallPopupSubtitle">PlumaGram · incoming call</string>
+  <string name="Tgx101CallPopupSubtitleVideo">PlumaGram · incoming video call</string>
   <string name="Tgx101RawPreviewOpening">Opening the RAW photo…</string>
   <string name="Tgx101CallBarSetting">Ongoing call bar over the chats</string>
   <string name="Tgx101EditorMenu">Editor</string>
@@ -6164,6 +6165,11 @@
   <string name="Tgx101PremiumGiftSent">Premium gifted</string>
   <string name="Tgx101CallsSection">Calls</string>
   <string name="Tgx101CallPhoto">Photo</string>
+  <string name="Tgx101CallCard">Incoming call card</string>
+  <string name="Tgx101CallCardAuto">Auto</string>
+  <string name="Tgx101CallCardSystem">System</string>
+  <string name="Tgx101CallCardOwn">PlumaGram</string>
+  <string name="Tgx101CallCardHint">Auto: PlumaGram\'s own on vivo and iQOO only, the system one elsewhere.</string>
   <string name="Tgx101CallPhotoCircle">Circle</string>
   <string name="Tgx101CallPhotoFullScreen">Full screen (as before)</string>
   <string name="Tgx101CallPhotoNone">Don\'t show</string>
