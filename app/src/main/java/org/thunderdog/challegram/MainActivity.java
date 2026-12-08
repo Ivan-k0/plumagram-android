@@ -980,7 +980,11 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
 
     if (Intents.ACTION_ANSWER_CALL.equals(action)) {
       // TGx101: «Answer» from the incoming call notification — taken now, with the app on the screen (the microphone
-      // is allowed), and the call screen opened
+      // is allowed), and the call screen opened. Only our own «Answer» (it carries the secret): another app's is ignored
+      if (!Intents.tgx101IsAnswerTrusted(intent)) {
+        org.thunderdog.challegram.Tgx101Diag.mark("[call] «answer» without our mark — ignored");
+        return false;
+      }
       setShowOverLockScreen(true);
       org.thunderdog.challegram.service.TGCallService service = org.thunderdog.challegram.service.TGCallService.currentInstance();
       if (service != null) service.tgx101AnswerFromActivity();

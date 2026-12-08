@@ -77,6 +77,11 @@ public final class Tgx101ChatImport {
     if (uris.isEmpty()) {
       return false;
     }
+    for (Uri uri : uris) {
+      // (security review 2026-12-08): never read the app's own private files on another app's say-so — the usual share
+      // path turns such links away too
+      if (uri == null || org.thunderdog.challegram.U.isInternalUri(uri)) return false;
+    }
     ContentResolver cr = c.context().getContentResolver();
     // A chat export has exactly one text file (the history) or is a single zip archive.
     Uri textUri = null, zipUri = null;

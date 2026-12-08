@@ -716,6 +716,32 @@ public class Intents {
     }
   }
 
+  // TGx101 (security review 2026-12-08): «Answer» opens MainActivity, which other apps can start too — any app could
+  // send ANSWER_CALL and have a ringing call taken, sending the microphone to the caller without the user's tap. Our own
+  // «Answer» carries a secret drawn once per process (the ringing call lives in this process), the rest is turned away
+  private static final String KEY_TGX101_ANSWER_TOKEN = "tgx101_answer_token";
+  private static long tgx101AnswerToken;
+
+  private static synchronized long tgx101AnswerToken () {
+    while (tgx101AnswerToken == 0) tgx101AnswerToken = new java.security.SecureRandom().nextLong();
+    return tgx101AnswerToken;
+  }
+
+  /** Marks an «Answer» intent as ours */
+  public static Intent tgx101SignAnswer (Intent intent) {
+    intent.putExtra(KEY_TGX101_ANSWER_TOKEN, tgx101AnswerToken());
+    return intent;
+  }
+
+  /** Whether an «Answer» intent came from our own notification or card */
+  public static boolean tgx101IsAnswerTrusted (Intent intent) {
+    try {
+      return intent != null && intent.getLongExtra(KEY_TGX101_ANSWER_TOKEN, 0) == tgx101AnswerToken();
+    } catch (Throwable t) {
+      return false; // a malformed extra
+    }
+  }
+
   public static Intent secureIntent (Intent intent, boolean allowStopped) {
     intent.setPackage(BuildConfig.APPLICATION_ID);
     if (allowStopped) {

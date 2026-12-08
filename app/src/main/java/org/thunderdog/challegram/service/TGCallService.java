@@ -618,6 +618,7 @@ public class TGCallService extends Service implements
           Intent answer = new Intent(TGCallService.this, org.thunderdog.challegram.MainActivity.class);
           Intents.secureIntent(answer, false);
           answer.setAction(Intents.ACTION_ANSWER_CALL);
+          Intents.tgx101SignAnswer(answer);
           answer.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
           startActivity(answer);
         } catch (Throwable t) {
@@ -1410,6 +1411,7 @@ public class TGCallService extends Service implements
       Intent answerIntent = new Intent(this, org.thunderdog.challegram.MainActivity.class);
       Intents.secureIntent(answerIntent, false);
       answerIntent.setAction(Intents.ACTION_ANSWER_CALL);
+      Intents.tgx101SignAnswer(answerIntent);
       answerIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
       PendingIntent answerPendingIntent = PendingIntent.getActivity(this, 0, answerIntent, PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_UPDATE_CURRENT | Intents.mutabilityFlags(false));
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
