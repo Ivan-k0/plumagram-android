@@ -5746,8 +5746,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     LinearLayout header = new LinearLayout(context);
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
-    header.setPadding(Screen.dp(12f), Screen.dp(6f), Screen.dp(8f), Screen.dp(6f));
-    // (user 2026-11-28 «стрелку и крестик поменяй местами»): ✕ first, the title, the back arrow at the end
+    header.setPadding(Screen.dp(12f), Screen.dp(6f), Screen.dp(12f), Screen.dp(6f));
+    // (user 2026-12-08 «крестик перемести на правую сторону, слова — на место старого места крестика»): the title from
+    // the left edge, the back arrow and the ✕ at the right end
     android.widget.ImageView close = new android.widget.ImageView(context);
     close.setImageResource(R.drawable.baseline_close_24);
     close.setColorFilter(0xffffffff);
@@ -5758,9 +5759,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     close.setBackground(closeBg);
     close.setContentDescription(Lang.getString(R.string.Cancel));
     close.setOnClickListener(v -> tgx101CloseSettings());
-    header.addView(close, new LinearLayout.LayoutParams(Screen.dp(34f), Screen.dp(34f)));
     android.widget.TextView title = new android.widget.TextView(context);
-    title.setPadding(Screen.dp(12f), 0, 0, 0);
+    title.setPadding(0, 0, 0, 0);
     tgx101SettingsTitle = title;
     title.setText(Lang.getString(R.string.Tgx101PlayerSettings));
     title.setTextColor(0xffffffff);
@@ -5779,6 +5779,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     back.setVisibility(View.GONE);
     header.addView(back, new LinearLayout.LayoutParams(Screen.dp(40f), Screen.dp(40f)));
     tgx101SettingsBack = back;
+    header.addView(close, new LinearLayout.LayoutParams(Screen.dp(34f), Screen.dp(34f)));
     panel.addView(header);
 
     android.widget.ScrollView scroll = new android.widget.ScrollView(context);
