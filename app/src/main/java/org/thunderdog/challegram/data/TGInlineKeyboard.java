@@ -438,16 +438,43 @@ public class TGInlineKeyboard {
     private boolean isCustom;
     private String currencyChar;
     private float currencyCharWidth;
+    // TGx101: the button's custom emoji icon and its colour (Bot API: icon_custom_emoji_id, style)
+    private long tgx101IconId;
+    private boolean tgx101IconOnly;
+    private @Nullable TdApi.ButtonStyle tgx101Style;
+    private static final float TGX101_ICON_SIZE = 20f, TGX101_ICON_GAP = 6f;
+
+    private String tgx101Text (TdApi.InlineKeyboardButton button) {
+      tgx101IconId = button.iconCustomEmojiId;
+      tgx101Style = button.style;
+      tgx101IconOnly = tgx101IconId != 0 && Tgx101ButtonEmoji.isPlaceholderText(button.text);
+      return tgx101IconOnly ? "" : uppercase(cleanButtonText(button.text));
+    }
+
+    private int tgx101IconRoom () {
+      return tgx101IconId == 0 ? 0 : Screen.dp(TGX101_ICON_SIZE) + (tgx101IconOnly ? 0 : Screen.dp(TGX101_ICON_GAP));
+    }
+
+    /** The style's fill (0 — the usual look) */
+    private int tgx101StyleColor () {
+      if (tgx101Style == null) return 0;
+      switch (tgx101Style.getConstructor()) {
+        case TdApi.ButtonStylePrimary.CONSTRUCTOR: return Theme.getColor(ColorId.fillingPositive);
+        case TdApi.ButtonStyleSuccess.CONSTRUCTOR: return Theme.getColor(ColorId.iconPositive);
+        case TdApi.ButtonStyleDanger.CONSTRUCTOR: return Theme.getColor(ColorId.fillingNegative);
+        default: return 0;
+      }
+    }
 
     public Button (TGInlineKeyboard context, @NonNull TGMessage parent, TdApi.InlineKeyboardButton button, int maxWidth) {
       this.context = context;
       this.parent = parent;
       this.path = new Path();
       this.dirtyRect = new Rect();
-      String text = uppercase(cleanButtonText(button.text));
+      String text = tgx101Text(button);
       this.needFakeBold = Text.needFakeBold(text);
       TextPaint textPaint = Paints.getBoldPaint14(needFakeBold);
-      this.wrapper = new EmojiString(text, maxWidth, textPaint);
+      this.wrapper = new EmojiString(text, maxWidth - tgx101IconRoom(), textPaint);
       this.type = button.type;
       if (type.getConstructor() == TdApi.InlineKeyboardButtonTypeBuy.CONSTRUCTOR) {
         TdApi.MessageContent content = parent.getMessage().content; // TGx101: Buy also comes with paid media
@@ -458,7 +485,7 @@ public class TGInlineKeyboard {
     }
 
     public float getPreferredMinWidth () {
-      return wrapper.getPreferredMinWidth();
+      return wrapper.getPreferredMinWidth() + tgx101IconRoom();
     }
 
     public Button (TGInlineKeyboard context, @NonNull TGMessage parent, String text, @DrawableRes int iconRes, int maxWidth) {
@@ -479,12 +506,13 @@ public class TGInlineKeyboard {
 
     public void set (TdApi.InlineKeyboardButton button, int maxWidth) {
       this.type = button.type;
-      String text = uppercase(cleanButtonText(button.text));
-      final boolean reset = !wrapper.getText().equals(text);
-      if (reset || wrapper.getMaxWidth() != maxWidth) {
+      long oldIcon = tgx101IconId;
+      String text = tgx101Text(button);
+      final boolean reset = !wrapper.getText().equals(text) || oldIcon != tgx101IconId;
+      if (reset || wrapper.getMaxWidth() != maxWidth - tgx101IconRoom()) {
         this.needFakeBold = Text.needFakeBold(text);
         TextPaint textPaint = Paints.getBoldPaint14(needFakeBold);
-        this.wrapper = new EmojiString(uppercase(text), maxWidth, textPaint);
+        this.wrapper = new EmojiString(text, maxWidth - tgx101IconRoom(), textPaint);
       }
       if (reset || !Td.equalsTo(type, button.type)) {
         if (contextId == Integer.MAX_VALUE) {
@@ -553,7 +581,10 @@ public class TGInlineKeyboard {
       int inlineOutlineColor = customColorId != ColorId.NONE ? Theme.getColor(customColorId) : Theme.inlineOutlineColor(isOutBubble);
       int fillingColor = 0;
 
-      if (useBubbleMode) {
+      final int tgx101Fill = tgx101StyleColor();
+      if (tgx101Fill != 0) {
+        c.drawRoundRect(rounder, radius, radius, Paints.fillingPaint(fillingColor = tgx101Fill));
+      } else if (useBubbleMode) {
         c.drawRoundRect(rounder, radius, radius, Paints.fillingPaint(fillingColor = context.context.getBubbleButtonBackgroundColor()));
       } else {
         Paint paint = Paints.getInlineButtonOuterPaint();
@@ -594,7 +625,7 @@ public class TGInlineKeyboard {
 
       //noinspection ConstantConditions
       final float textColorFactor = ALLOW_INVERSE ? (selectionFactor * activeFactor * (1f - fadeFactor)) : ALLOW_ALWAYS_ACTIVE ? selectionFactor * (1f - fadeFactor) : 0f;
-      final int textColor = useBubbleMode ? context.context.getBubbleButtonTextColor() : ColorUtils.fromToArgb(customColorId != ColorId.NONE ? Theme.getColor(customColorId) :Theme.inlineTextColor(isOutBubble), Theme.inlineTextActiveColor(), textColorFactor);
+      final int textColor = tgx101Fill != 0 ? Color.WHITE : useBubbleMode ? context.context.getBubbleButtonTextColor() : ColorUtils.fromToArgb(customColorId != ColorId.NONE ? Theme.getColor(customColorId) :Theme.inlineTextColor(isOutBubble), Theme.inlineTextActiveColor(), textColorFactor);
 
       int textX = cx + getButtonPadding();
       if (customIconRes != 0) {
@@ -614,8 +645,21 @@ public class TGInlineKeyboard {
 
         Drawables.draw(c, drawable, iconX, cy + buttonHeight / 2 - drawable.getMinimumHeight() / 2, Paints.getPorterDuffPaint(textColor));
       }
+      if (tgx101IconId != 0) {
+        android.graphics.Bitmap icon = Tgx101ButtonEmoji.get(parent.tdlib(), tgx101IconId, parent::invalidate);
+        int size = Screen.dp(TGX101_ICON_SIZE);
+        int textWidth = tgx101IconOnly ? 0 : wrapper.getTextWidth();
+        int total = size + (tgx101IconOnly ? 0 : Screen.dp(TGX101_ICON_GAP) + textWidth);
+        int iconCx = Lang.rtl() ? cx + buttonWidth / 2 + total / 2 - size / 2 : cx + buttonWidth / 2 - total / 2 + size / 2;
+        if (icon != null) Tgx101ButtonEmoji.draw(c, icon, iconCx, cy + buttonHeight / 2, size, 1f);
+        if (!tgx101IconOnly) {
+          // the text is centred in its own layout: place that layout so the text stands right after the icon
+          int textCenter = Lang.rtl() ? iconCx - size / 2 - Screen.dp(TGX101_ICON_GAP) - textWidth / 2 : iconCx + size / 2 + Screen.dp(TGX101_ICON_GAP) + textWidth / 2;
+          textX = textCenter - wrapper.getMaxWidth() / 2;
+        }
+      }
       Paints.getBoldPaint14(needFakeBold, Theme.inlineTextColor(isOutBubble));
-      wrapper.draw(c, textX, cy + Screen.dp(12f), textColor, true);
+      if (!tgx101IconOnly) wrapper.draw(c, textX, cy + Screen.dp(12f), textColor, true);
 
       if (type != null) {
         int iconColor = Theme.inlineIconColor(isOutBubble);

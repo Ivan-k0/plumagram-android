@@ -27,6 +27,7 @@ import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.navigation.ViewController;
+import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Keyboard;
@@ -104,7 +105,7 @@ public class CommandKeyboardLayout extends ViewGroup implements ViewTreeObserver
           text.setVisibility(View.VISIBLE);
         }
         text.setTag(c);
-        text.setText(c.text != null ? c.text : "");
+        tgx101SetButton(text, c);
 
         j++;
       }
@@ -126,6 +127,46 @@ public class CommandKeyboardLayout extends ViewGroup implements ViewTreeObserver
       }
     }
     blockLayout = false;
+  }
+
+  // TGx101 (user 2026-12-08 22:33 «не отображаются кастомные эмодзи»): a button's custom emoji icon (its text is often only
+  // «-») stands before the text or alone in the middle; a coloured style fills the button with its colour
+  private void tgx101SetButton (TextView text, TdApi.KeyboardButton c) {
+    String label = c.text != null ? c.text : "";
+    int styleColorId = 0;
+    if (c.style != null) {
+      switch (c.style.getConstructor()) {
+        case TdApi.ButtonStylePrimary.CONSTRUCTOR: styleColorId = ColorId.fillingPositive; break;
+        case TdApi.ButtonStyleSuccess.CONSTRUCTOR: styleColorId = ColorId.iconPositive; break;
+        case TdApi.ButtonStyleDanger.CONSTRUCTOR: styleColorId = ColorId.fillingNegative; break;
+      }
+    }
+    Object styled = text.getTag(R.id.tgx101_button_style);
+    if (styleColorId != 0 || styled != null) {
+      ViewUtils.setBackground(text, Theme.rectSelector(4f, 0f, styleColorId != 0 ? styleColorId : ColorId.chatKeyboardButton));
+      text.setTextColor(styleColorId != 0 ? android.graphics.Color.WHITE : Theme.textAccentColor());
+      text.setTag(R.id.tgx101_button_style, styleColorId != 0 ? Boolean.TRUE : null);
+    }
+    if (c.iconCustomEmojiId == 0 || themeProvider == null) {
+      text.setText(label);
+      return;
+    }
+    boolean iconOnly = org.thunderdog.challegram.data.Tgx101ButtonEmoji.isPlaceholderText(label);
+    android.graphics.Bitmap bitmap = org.thunderdog.challegram.data.Tgx101ButtonEmoji.get(themeProvider.tdlib(), c.iconCustomEmojiId, () -> {
+      if (text.getTag() == c) tgx101SetButton(text, c);
+    });
+    if (bitmap == null) {
+      text.setText(iconOnly ? "" : label);
+      return;
+    }
+    android.graphics.drawable.BitmapDrawable drawable = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+    int size = org.thunderdog.challegram.tool.Screen.dp(22f);
+    float ratio = Math.min((float) size / bitmap.getWidth(), (float) size / bitmap.getHeight());
+    drawable.setBounds(0, 0, Math.round(bitmap.getWidth() * ratio), Math.round(bitmap.getHeight() * ratio));
+    android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder("\uFFFC");
+    b.setSpan(new android.text.style.ImageSpan(drawable, android.text.style.ImageSpan.ALIGN_BOTTOM), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    if (!iconOnly) b.append("  ").append(label);
+    text.setText(b);
   }
 
   private void resizeKeyboard (boolean customSize) {
