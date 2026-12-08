@@ -5329,6 +5329,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private @Nullable LinearLayout tgx101SettingsRows;
   private @Nullable android.widget.TextView tgx101SettingsTitle;
   private @Nullable View tgx101SettingsBack;
+  private @Nullable View tgx101SettingsClose;
   private static final int PAGE_MAIN = 0, PAGE_SPEED = 1, PAGE_GESTURES = 2, PAGE_STEP = 3, PAGE_SLEEP = 4, PAGE_ORIENTATION = 5, PAGE_CHAPTERS = 6,
     PAGE_PLAYBACK = 7, PAGE_CONTROL = 8, PAGE_PICTURE = 9, PAGE_SUBTITLES = 10;
 
@@ -5417,6 +5418,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       Lang.getString(R.string.Tgx101PlayerPagePlayback), Lang.getString(R.string.Tgx101PlayerPageControl), Lang.getString(R.string.Tgx101PlayerPagePicture), Lang.getString(R.string.Tgx101Subtitles)};
     if (tgx101SettingsTitle != null) tgx101SettingsTitle.setText(titles[tgx101SettingsPage]);
     if (tgx101SettingsBack != null) tgx101SettingsBack.setVisibility(tgx101SettingsPage == PAGE_MAIN ? View.GONE : View.VISIBLE);
+    // (user 2026-12-08 22:42 «в этих меню крестика быть не должно»): an inner page has only ← — the ✕ is on the first page
+    if (tgx101SettingsClose != null) tgx101SettingsClose.setVisibility(tgx101SettingsPage == PAGE_MAIN ? View.VISIBLE : View.GONE);
     if (tgx101SettingsPage == PAGE_MAIN) {
       tgx101FillSettingsRows(tgx101SettingsRows);
     } else if (tgx101SettingsPage >= PAGE_PLAYBACK) {
@@ -5780,6 +5783,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     header.addView(back, new LinearLayout.LayoutParams(Screen.dp(40f), Screen.dp(40f)));
     tgx101SettingsBack = back;
     header.addView(close, new LinearLayout.LayoutParams(Screen.dp(34f), Screen.dp(34f)));
+    tgx101SettingsClose = close;
     panel.addView(header);
 
     android.widget.ScrollView scroll = new android.widget.ScrollView(context);
