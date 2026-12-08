@@ -73,6 +73,26 @@ public class Tgx101SelectBar extends LinearLayout {
     }
   }
 
+  // (user 2026-12-08 vivo «у кнопок разное расстояние. удалить стоит как отдельная кнопка»): equal cells put the short
+  // «Delete» 148 px from «Reply» and «Copy» 92 px from «Forward» — now the gaps between the buttons themselves are equal
+  // (the edges too): each cell is its content plus one gap
+  @Override
+  protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+    int width = MeasureSpec.getSize(widthMeasureSpec);
+    float sum = 0;
+    for (Cell cell : cells) sum += cell.contentWidth();
+    float gap = (width - sum) / (cells.length + 1);
+    boolean even = gap >= Screen.dp(8f);
+    int pad = even ? Math.round(gap / 2f) : 0;
+    if (getPaddingLeft() != pad || getPaddingRight() != pad) setPadding(pad, getPaddingTop(), pad, getPaddingBottom());
+    for (Cell cell : cells) {
+      LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) cell.getLayoutParams();
+      lp.width = even ? Math.round(cell.contentWidth() + gap) : 0;
+      lp.weight = even ? 0f : 1f;
+    }
+    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+  }
+
   /** The field's glass, drawn from {@code revealTop} down: the bar grows out of the field from its height to its own */
   public void setGlass (Drawable glass) {
     this.glass = glass;
@@ -92,12 +112,38 @@ public class Tgx101SelectBar extends LinearLayout {
       float dy = Screen.dp(6f) * (1f - content);
       for (Cell cell : cells) {
         cell.setTranslationY(dy);
+        cell.setScaleX(1f);
+        cell.setScaleY(1f);
         cell.contentAlpha = content;
         cell.invalidate();
       }
       changed = true;
     }
     if (changed) invalidate();
+  }
+
+  /**
+   * (user 2026-12-08 «меню выбора прячется как-то не современно», variant Б): leaving, {@code t} 0 → 1 — the buttons go
+   * down one after another (from the left), shrinking a little and fading; the glass settles to the field's height
+   * meanwhile. {@code top} is where the glass starts, as in {@link #setReveal}.
+   */
+  public void setLeave (float top, float t) {
+    if (this.revealTop != top) {
+      this.revealTop = top;
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) invalidateOutline();
+    }
+    this.contentFactor = -1f; // the next setReveal sets the buttons again
+    for (int i = 0; i < cells.length; i++) {
+      float k = me.vkryl.core.MathUtils.clamp((t - i * .06f) / .35f);
+      float e = k < .5f ? 4f * k * k * k : 1f - (float) Math.pow(-2f * k + 2f, 3) / 2f;
+      Cell cell = cells[i];
+      cell.setTranslationY(Screen.dp(8f) * e);
+      cell.setScaleX(1f - .15f * e);
+      cell.setScaleY(1f - .15f * e);
+      cell.contentAlpha = 1f - e;
+      cell.invalidate();
+    }
+    invalidate();
   }
 
   @Override
@@ -159,6 +205,12 @@ public class Tgx101SelectBar extends LinearLayout {
 
     int id () {
       return alt ? altId : mainId;
+    }
+
+    /** the icon or the caption, whichever is wider (the main caption: Save in Reply's place keeps Reply's room — counted
+     *  in, it widened both gaps around Reply by 12 px) */
+    float contentWidth () {
+      return Math.max(Screen.dp(24f), Paints.getRegularTextPaint(12f, 0).measureText(label));
     }
 
     void setAlt (boolean alt, boolean animated) {

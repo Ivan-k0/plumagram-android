@@ -7611,6 +7611,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101SelectBar == null) return;
     if (show) tgx101UpdateSelectBar(false);
     org.thunderdog.challegram.Tgx101Diag.mark("select bar: " + (show ? "show" : "hide"));
+    // showing: 260 ms, decelerating; leaving (variant Б): 420 ms, its own phases on a straight time line
+    tgx101SelectBarShown.setDuration(show ? 260l : 420l);
+    tgx101SelectBarShown.setInterpolator(show ? AnimatorUtils.DECELERATE_INTERPOLATOR : AnimatorUtils.LINEAR_INTERPOLATOR);
     tgx101SelectBarShown.setValue(show, isFocused());
     tgx101PlaceSelectBar();
   }
@@ -7702,10 +7705,27 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     float y = fieldBottom - contentView.getHeight();
     if (tgx101SelectBar.getTranslationY() != y) tgx101SelectBar.setTranslationY(y);
-    float height = fieldHeight + (barHeight - fieldHeight) * f;
-    float content = MathUtils.clamp((f - .35f) / .65f);
-    tgx101SelectBar.setReveal(barHeight - height, content);
-    float fieldAlpha = 1f - MathUtils.clamp(f / .4f);
+    float fieldAlpha;
+    if (!tgx101SelectBarShown.getValue()) {
+      // (user 2026-12-08 «прячется как-то не современно», variant Б): leaving is its own motion, not the showing played back —
+      // the buttons go one after another, the glass settles into the field with a soft give, the field comes in under it
+      float t = 1f - f;
+      float h = MathUtils.clamp((t - .2f) / .6f);
+      float hb = h <= 0f ? 0f : 1f + 2.4f * (float) Math.pow(h - 1f, 3) + 1.4f * (float) Math.pow(h - 1f, 2);
+      float height = barHeight - (barHeight - fieldHeight) * hb;
+      tgx101SelectBar.setLeave(barHeight - height, t);
+      float barAlpha = 1f - MathUtils.clamp((t - .55f) / .3f);
+      if (tgx101SelectBar.getAlpha() != barAlpha) tgx101SelectBar.setAlpha(barAlpha);
+      // the field starts while the last buttons are still going: no empty moment between them (Xiaomi recording: 2 frames)
+      float fa = MathUtils.clamp((t - .3f) / .5f);
+      fieldAlpha = 1f - (float) Math.pow(1f - fa, 3);
+    } else {
+      float height = fieldHeight + (barHeight - fieldHeight) * f;
+      float content = MathUtils.clamp((f - .35f) / .65f);
+      tgx101SelectBar.setReveal(barHeight - height, content);
+      if (tgx101SelectBar.getAlpha() != 1f) tgx101SelectBar.setAlpha(1f);
+      fieldAlpha = 1f - MathUtils.clamp(f / .4f);
+    }
     if (bottomWrap.getAlpha() != fieldAlpha) bottomWrap.setAlpha(fieldAlpha);
   }
 
