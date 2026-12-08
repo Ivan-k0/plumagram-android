@@ -292,10 +292,21 @@ public class Tgx101BirdView extends View {
     animate().alpha(away ? 0f : 1f).setDuration(away ? 150 : 180).start();
   }
 
+  private final Runnable tgx101RecheckKeyboard = () -> tgx101KeyboardWatchRun();
+  private void tgx101KeyboardWatchRun () { tgx101KeyboardWatch.onGlobalLayout(); }
+
   // (user 2026-11-29 «когда открыта клавиатура, птички быть не должно»): it fades away while the keyboard is up
   private final android.view.ViewTreeObserver.OnGlobalLayoutListener tgx101KeyboardWatch = () -> {
     androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
     boolean keyboard = insets != null && insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
+    // (user 2026-12-08 video, «Send as» over the keyboard): the keyboard went only for the window and comes back when it
+    // closes — the bird came back meanwhile and sat on the microphone (the field stays where the keyboard kept it)
+    if (!keyboard && getContext() instanceof org.thunderdog.challegram.BaseActivity
+      && ((org.thunderdog.challegram.BaseActivity) getContext()).tgx101IsAnyKeyboardHeld()) {
+      keyboard = true;
+      removeCallbacks(tgx101RecheckKeyboard);
+      postDelayed(tgx101RecheckKeyboard, 800); // the hold may end with no keyboard and no layout to tell
+    }
     if (keyboard != tgx101AwayForKeyboard) {
       tgx101AwayForKeyboard = keyboard;
       org.thunderdog.challegram.Tgx101Diag.mark("bird: " + (keyboard ? "away — the keyboard is up" : "back — the keyboard went"));

@@ -3583,6 +3583,12 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
 
   /** TGx101: the keyboard of {@code input} is only away for a window over the chat (and is coming back) — the chat keeps
    *  its keyboard-up layout meanwhile, so nothing behind the window drops and rises again */
+  /** TGx101: some field's keyboard is only away for a window over the chat and is coming back (the bird keeps away) */
+  public boolean tgx101IsAnyKeyboardHeld () {
+    if (!windows.isEmpty() && tgx101RestoreInput != null && tgx101RestoreInput.get() != null) return true;
+    return tgx101HeldInput != null && tgx101HeldInput.get() != null && android.os.SystemClock.uptimeMillis() < tgx101HeldUntil;
+  }
+
   public boolean tgx101IsKeyboardHeld (@Nullable View input) {
     if (input == null) return false;
     if (!windows.isEmpty() && tgx101RestoreInput != null && tgx101RestoreInput.get() == input) return true;
