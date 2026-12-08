@@ -234,7 +234,10 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       }
     });
     field.requestFocus();
-    field.postDelayed(() -> { if (!isDestroyed() && isFocused()) org.thunderdog.challegram.tool.Keyboard.show(field); }, 250); // not after a quick «back»
+    // (user 2026-12-08 «когда нажимаешь поиск в настройках должна выезжать клавиатура сразу»): 250 ms after creation the
+    // screen was still sliding in — not «focused» yet, so the keyboard was skipped. The screen's own focus view shows it the
+    // moment the screen is in (and not after a quick «back»)
+    setLockFocusView(field);
     // the index reads 23 screens on the UI thread (~140 ms) — after the keyboard has come up, not under it (a 73 ms frame)
     UI.post(this::buildIndex, 650);
     return column;
