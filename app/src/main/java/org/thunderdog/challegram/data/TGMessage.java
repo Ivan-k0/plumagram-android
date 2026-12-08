@@ -297,6 +297,25 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     }
   }, AnimatorUtils.DECELERATE_INTERPOLATOR, 200L);
 
+  // TGx101 (user 2026-12-08 «делай как в эталоне, чтобы было плавно»): an edited text changes the bubble's width — in the
+  // reference it glides there over ~7 frames, here it snapped in one. Right after a content change (an edit waiting for the
+  // server, the server's version, a new text) the width glides; everything else (resize, first layout) stays immediate
+  private int tgx101WidthTarget = -1;
+  private long tgx101WidthGlideUntil;
+  private final FactorAnimator tgx101WidthValue = new FactorAnimator(1, new FactorAnimator.Target() {
+    @Override
+    public void onFactorChanged (int id, float factor, float fraction, FactorAnimator callee) {
+      if (BitwiseUtils.hasFlag(flags, FLAG_LAYOUT_BUILT) && useBubbles()) {
+        buildBubble(false);
+      }
+      invalidate();
+    }
+  }, AnimatorUtils.DECELERATE_INTERPOLATOR, 220L);
+
+  protected final void tgx101GlideWidthSoon () {
+    tgx101WidthGlideUntil = android.os.SystemClock.uptimeMillis() + 1500;
+  }
+
   private int pTimeLeft, pTimeWidth;
   private int pClockLeft, pClockTop;
   private int pTicksLeft, pTicksTop;
@@ -4526,6 +4545,19 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
           bubbleWidth = defaultBubbleWidth;
         }
 
+        if (tgx101WidthTarget != bubbleWidth) {
+          boolean glide = tgx101WidthTarget > 0 && !useCircleBubble() && android.os.SystemClock.uptimeMillis() < tgx101WidthGlideUntil && needAnimateChanges();
+          tgx101WidthTarget = bubbleWidth;
+          if (glide) {
+            tgx101WidthValue.animateTo(bubbleWidth);
+          } else {
+            tgx101WidthValue.forceFactor(bubbleWidth);
+          }
+        }
+        if (tgx101WidthValue.isAnimating()) {
+          bubbleWidth = Math.round(tgx101WidthValue.getFactor());
+        }
+
         this.bubbleTimePartWidth = bubbleTimePartWidth;
       } else {
         this.bubbleTimePartWidth = 0;
@@ -6377,6 +6409,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       int height = getHeight();
       int width = getWidth();
       int contentWidth = getContentWidth();
+      tgx101GlideWidthSoon();
       updateMessageContent(message, newContent, isBottomMessage);
       message.content = newContent;
       if (width != getWidth() || contentWidth != getContentWidth()) {
@@ -6694,6 +6727,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     }
 
     int oldHeight = getHeight();
+    tgx101GlideWidthSoon(); // the edit waiting for the server, and its end
     return onMessagePendingContentChanged(chatId, messageId, oldHeight);
   }
 

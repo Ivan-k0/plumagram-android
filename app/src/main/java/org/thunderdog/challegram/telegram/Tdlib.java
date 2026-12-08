@@ -5017,7 +5017,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       linkPreview = null;
     }
     TD.parseEntities(content.text);
-    TdApi.MessageText messageText = new TdApi.MessageText(content.text, linkPreview, content.linkPreviewOptions);
+    // TGx101 (user video 2026-12-08 16:34 «пузырь… прыгает, непонятно перестраивается»): the bubble shows the edit before the
+    // server answers — with the text exactly as typed. Lines erased to the end left a line break at the end: the bubble drew an
+    // empty last line with the time on it, and ~130 ms later the server's trimmed text took that line away and the bubble
+    // jumped narrower→wider, taller→shorter. The waiting bubble shows the text as the server keeps it
+    TdApi.MessageText messageText = new TdApi.MessageText(Td.trim(content.text), linkPreview, content.linkPreviewOptions);
     if (!Emoji.instance().isSingleEmoji(content.text)) {
       performEdit(chatId, messageId, messageText, new TdApi.EditMessageText(chatId, messageId, null, content), pendingMessageTexts);
       return;
@@ -5058,7 +5062,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public void editMessageCaption (long chatId, long messageId, TdApi.FormattedText caption, boolean showCaptionAboveMedia) {
     TD.parseEntities(caption);
-    performEdit(chatId, messageId, caption, new TdApi.EditMessageCaption(chatId, messageId, null, caption, showCaptionAboveMedia), pendingMessageCaptions);
+    performEdit(chatId, messageId, Td.trim(caption), new TdApi.EditMessageCaption(chatId, messageId, null, caption, showCaptionAboveMedia), pendingMessageCaptions);
   }
 
   public boolean cancelEditMessageMedia (long chatId, long messageId) {
