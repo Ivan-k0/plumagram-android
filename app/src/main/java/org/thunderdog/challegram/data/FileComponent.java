@@ -211,7 +211,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
   public void setAudio (TdApi.Audio audio, TdApi.Message playPauseFile, TGPlayerController.PlayListBuilder playListBuilder) {
     this.audio = audio;
-    this.title = TD.getTitle(audio);
+    this.title = tgx101MusicTitle(audio);
     this.needFakeTitle = Text.needFakeBold(title);
     initSubtitle();
 
@@ -340,6 +340,10 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     int newSeconds = position > 0 ? U.calculateRemainingSeconds(position) : 0;
     boolean secondsChanged = newSeconds != playSeconds;
     playSeconds = newSeconds;
+    if (audio != null && position / 1000L != tgx101MusicPosSec) {
+      tgx101MusicPosSec = position / 1000L;
+      tgx101UpdateMusicTime();
+    }
     if (isPlaying && !isSeeking) { // the finger's place is shown while it moves
       if (secondsChanged) {
         setSubtitle(buildSubtitle());
@@ -355,6 +359,8 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         dropSeek();
       }
       setSubtitle(buildSubtitle());
+      tgx101MusicPosSec = -1;
+      tgx101UpdateMusicTime();
       context.invalidate();
     }
   }
@@ -417,9 +423,59 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     }
 
     float oldWidth = sizeWidth;
+    tgx101BuildMusicTime(maxWidth);
     trimSubtitle(maxWidth);
     if (sizeWidth != oldWidth && oldWidth != 0) {
       context.buildBubble(false);
+    }
+  }
+
+  // TGx101 (user 2026-12-08 «почему в эталоне показывается время, а у нас время не отображается?», «да, делай»): music takes
+  // three rows, as the reference has it — the name (the file's own name when the file has no tags), the artist («Unknown
+  // artist» when there is none), and «0:00 / 5:34», whose first part runs while the song plays
+  private static final float TGX101_MUSIC_TIME_TOP = 46f;
+  private static final float TGX101_MUSIC_HEIGHT = 56f; // the third row shares the bubble time's baseline (measured on the phone: 64 left it 8 dp above)
+  private @Nullable Text tgx101MusicTime;
+  private @Nullable String tgx101MusicTimeText;
+  private long tgx101MusicPosSec = -1;
+  private int tgx101MusicTimeWidth;
+
+  private static String tgx101MusicTitle (TdApi.Audio audio) {
+    if (!StringUtils.isEmpty(audio.title)) return audio.title;
+    if (!StringUtils.isEmpty(audio.fileName)) return audio.fileName;
+    return Lang.getString(R.string.UnknownTrack);
+  }
+
+  private static String tgx101MusicPerformer (TdApi.Audio audio) {
+    return !StringUtils.isEmpty(audio.performer) ? audio.performer : Lang.getString(R.string.AudioUnknownArtist);
+  }
+
+  private @Nullable String tgx101MusicTimeString () {
+    if (audio == null) return null;
+    long duration = audio.duration > 0 ? audio.duration : playDuration > 0 ? playDuration / 1000L : 0;
+    if (duration <= 0) return null;
+    long position = isPlaying && playPosition > 0 ? Math.min(duration, playPosition / 1000L) : 0;
+    return Strings.buildDuration(position) + " / " + Strings.buildDuration(duration);
+  }
+
+  private void tgx101BuildMusicTime (int maxWidth) {
+    String text = tgx101MusicTimeString();
+    tgx101MusicTimeText = text;
+    tgx101MusicTime = text != null && maxWidth > 0 ? new Text.Builder(text, maxWidth, Paints.getSubtitleStyleProvider(), context.getDecentColorSet()).singleLine().build() : null;
+    if (tgx101MusicTime != null) {
+      // the widest the row gets while playing, so the bubble does not grow as the seconds run
+      String widest = Strings.buildDuration(Math.max(1, audio.duration > 0 ? audio.duration : playDuration / 1000L)).replaceAll("[0-9]", "8");
+      tgx101MusicTimeWidth = new Text.Builder(widest + " / " + widest, maxWidth, Paints.getSubtitleStyleProvider(), context.getDecentColorSet()).singleLine().build().getWidth();
+      sizeWidth = Math.max(sizeWidth, tgx101MusicTimeWidth);
+    }
+  }
+
+  private void tgx101UpdateMusicTime () {
+    if (audio == null || lastMaxWidth == 0) return;
+    String text = tgx101MusicTimeString();
+    if (!StringUtils.equalsOrBothEmpty(text, tgx101MusicTimeText)) {
+      tgx101BuildMusicTime(lastMaxWidth - getPreviewOffset() - getPreviewSize());
+      context.invalidate();
     }
   }
 
@@ -508,7 +564,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     } else if (audio != null) {
       TdApi.File file = audio.audio;
       String progress = buildProgressSubtitle(file, false);
-      return progress != null ? progress : TD.getSubtitle(audio);
+      return progress != null ? progress : tgx101MusicPerformer(audio);
     }
     return null;
   }
@@ -589,7 +645,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
   }
 
   public int getHeight () {
-    return (tgx101TwoRowVoice() ? Screen.dp(TGX101_VOICE_HEIGHT) : getDocHeight()) + tgx101TitleExtraHeight();
+    return (tgx101TwoRowVoice() ? Screen.dp(TGX101_VOICE_HEIGHT) : audio != null ? Screen.dp(TGX101_MUSIC_HEIGHT) : getDocHeight()) + tgx101TitleExtraHeight();
   }
 
   // TGx101: room for ⋮ to the right of a document's name; extra height when the name takes two lines
@@ -999,10 +1055,15 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     if (waveform == null) {
       int textLeft = startX + previewSize + getPreviewOffset();
       if (trimmedTitle != null) {
-        trimmedTitle.draw(c, textLeft, textLeft + trimmedTitle.getWidth(), 0, textStartY + Screen.dp(6f), null, alpha);
+        // music: the name nearly level with the button's top and the rows spread as in the reference (measured on
+        // its screenshot: the rows' centres at 0.20, 0.71 and 1.19 of the button)
+        trimmedTitle.draw(c, textLeft, textLeft + trimmedTitle.getWidth(), 0, textStartY + Screen.dp(audio != null ? 1f : 6f), null, alpha);
       }
       if (trimmedSubtitle != null) {
-        trimmedSubtitle.draw(c, textLeft, textLeft + trimmedSubtitle.getWidth(), 0, textStartY + Screen.dp(27f) + tgx101TitleExtraHeight(), null, alpha);
+        trimmedSubtitle.draw(c, textLeft, textLeft + trimmedSubtitle.getWidth(), 0, textStartY + Screen.dp(audio != null ? 25f : 27f) + tgx101TitleExtraHeight(), null, alpha);
+      }
+      if (audio != null && tgx101MusicTime != null) {
+        tgx101MusicTime.draw(c, textLeft, textLeft + tgx101MusicTime.getWidth(), 0, textStartY + Screen.dp(TGX101_MUSIC_TIME_TOP) + tgx101TitleExtraHeight(), null, alpha);
       }
     } else {
       // TODO alpha parameter support for voice messages
@@ -1087,6 +1148,10 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     if (waveform != null && tgx101TwoRowVoice()) {
       // the bottom row is only «0:04 ●» under the waveform — the bubble time fits on it, to the right
       return tgx101PlaySize() + getPreviewOffset() + (int) sizeWidth + Screen.dp(14f);
+    }
+    if (audio != null && tgx101MusicTime != null) {
+      // the bottom row is only «0:00 / 5:34» — the bubble time fits on it, to the right, as in the reference
+      return tgx101MusicTimeWidth + getPreviewSize() + getPreviewOffset();
     }
     return waveform != null ? TGMessage.BOTTOM_LINE_KEEP_WIDTH : (int) sizeWidth + getPreviewSize() + getPreviewOffset();
   }
