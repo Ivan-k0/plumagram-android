@@ -1510,6 +1510,17 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
 
   private MediaViewThumbLocation thumbLocation;
   public MediaViewThumbLocation getMediaThumbLocation (View view, int viewTop, int viewBottom, int top) {
+    if (lastLeft == -1 && lastTop == -1 && view != null && view.getWidth() > 0 && view.getHeight() > 0) {
+      // TGx101 (vivo 2026-12-08 18:58:18, «фото после смахивания сместился»): the post was rebuilt while the viewer covered it
+      // (the screen went off and on) and was never drawn since — its place was the reset «-1, -1», and the photo flew 57 px
+      // left and 21 px up of where it stands. Draw the post once off screen to learn its place
+      try {
+        android.graphics.Picture picture = new android.graphics.Picture();
+        view.draw(picture.beginRecording(view.getWidth(), view.getHeight()));
+        picture.endRecording();
+      } catch (Throwable ignored) { }
+      org.thunderdog.challegram.Tgx101Diag.mark("viewer place: the post wasn't drawn since its rebuild — drawn off screen, now " + lastLeft + "," + lastTop);
+    }
     if (thumbLocation == null) {
       thumbLocation = new MediaViewThumbLocation();
       thumbLocation.setNoBounce();
