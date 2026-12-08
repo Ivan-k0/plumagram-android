@@ -121,7 +121,13 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     // resized to every new incoming resolution (176x320 → 240x480 → 352x640 as the quality ramps up) and the screen blinked
     remoteView.setEnableHardwareScaler(false);
     remoteView.setVisibility(View.GONE);
+    remoteView.setOnClickListener(v -> setChromeHidden(!chromeHidden)); // (user 2026-12-08, variant Б) a tap hides or shows everything
     contentView.addView(remoteView, index, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    // shading at the top and the bottom while the controls show over a video — the text and the buttons read on any picture
+    topShade = shade(GradientDrawable.Orientation.TOP_BOTTOM);
+    contentView.addView(topShade, index + 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.getStatusBarHeight() + Screen.dp(150f), Gravity.TOP));
+    bottomShade = shade(GradientDrawable.Orientation.BOTTOM_TOP);
+    contentView.addView(bottomShade, index + 2, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(220f), Gravity.BOTTOM));
 
     // Bottom panel
     panel = new LinearLayout(controller.context());
@@ -219,6 +225,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     flip.setOnClickListener(v -> {
       Tgx101Video.switchCamera();
       localView.setMirror(Tgx101Video.isFrontCamera());
+      touchChrome();
     });
     FrameLayout.LayoutParams flipParams = new FrameLayout.LayoutParams(Screen.dp(32f), Screen.dp(32f), Gravity.LEFT | Gravity.TOP);
     flipParams.leftMargin = flipParams.topMargin = Screen.dp(6f);
@@ -283,6 +290,106 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
       ((ViewGroup.MarginLayoutParams) localWrap.getLayoutParams()).bottomMargin = Math.max(Screen.dp(card ? 26f : 28f), inset + Screen.dp(12f)) + above;
       localWrap.requestLayout();
     }
+  }
+
+  // TGx101 (user 2026-12-08, the reference's video call recorded 2026-12-07 20:19, «делай Б»): a tap on the other person's
+  // video takes everything off it in one move — the top (name, time, bars, emoji, add people, SD/HD) goes up and melts,
+  // the panel goes down and melts, the shading fades, the own window shrinks into the corner; a tap brings it all back
+  // with a soft give. Left alone for 4 s, the controls go by themselves — only the first time («в первый раз через 4
+  // секунды. Если я повторно нажимаю, то оно не будет прятаться, пока я сам не спрячу»)
+  private View[] topViews = new View[0];
+  private boolean[] topClickable = new boolean[0];
+  private View topShade, bottomShade;
+  private boolean chromeHidden;
+  private float chromeFactor; // 0 shown … 1 hidden
+  private android.animation.ValueAnimator chromeAnimator;
+  private static final long CHROME_AUTO_HIDE = 4000;
+  private final Runnable chromeAutoHide = () -> setChromeHidden(true);
+  private boolean chromeWasHidden; // once hidden (by itself or by a tap), the controls never go by themselves again
+
+  void setTopViews (View... views) {
+    topViews = java.util.Arrays.copyOf(views, views.length + 1);
+    topViews[views.length] = qualityButton;
+    topClickable = new boolean[topViews.length];
+  }
+
+  private View shade (GradientDrawable.Orientation orientation) {
+    View view = new View(controller.context());
+    view.setBackground(new GradientDrawable(orientation, new int[] {0x73000000, 0x33000000, 0x00000000}));
+    view.setVisibility(View.GONE);
+    return view;
+  }
+
+  private boolean chromeCanHide () {
+    return panelVisible && Tgx101Video.isRemoteVideoActive();
+  }
+
+  private void setChromeHidden (boolean hidden) {
+    UI.removePendingRunnable(chromeAutoHide);
+    if (hidden && !chromeCanHide()) hidden = false;
+    if (!hidden && chromeCanHide() && !chromeWasHidden) UI.post(chromeAutoHide, CHROME_AUTO_HIDE);
+    if (chromeHidden == hidden) return;
+    chromeHidden = hidden;
+    if (hidden) chromeWasHidden = true;
+    org.thunderdog.challegram.Tgx101Diag.mark("call: controls " + (hidden ? "hidden" : "shown"));
+    if (chromeAnimator != null) chromeAnimator.cancel();
+    chromeAnimator = android.animation.ValueAnimator.ofFloat(chromeFactor, hidden ? 1f : 0f);
+    chromeAnimator.setDuration(hidden ? 240 : 320);
+    chromeAnimator.setInterpolator(hidden ? new android.view.animation.DecelerateInterpolator(1.5f) : new android.view.animation.OvershootInterpolator(.9f));
+    chromeAnimator.addUpdateListener(a -> applyChrome((float) a.getAnimatedValue()));
+    chromeAnimator.start();
+  }
+
+  /** Any use of the controls keeps them up for another 4 s (till the first hiding) */
+  private void touchChrome () {
+    if (!chromeHidden && chromeCanHide() && !chromeWasHidden) {
+      UI.removePendingRunnable(chromeAutoHide);
+      UI.post(chromeAutoHide, CHROME_AUTO_HIDE);
+    }
+  }
+
+  private float chromeLift;
+
+  /** How far the top views are lifted now (≤ 0); the call screen adds it wherever it places them itself. */
+  float chromeLift () {
+    return chromeLift;
+  }
+
+  private void applyChrome (float f) {
+    chromeFactor = f;
+    float visible = Math.max(0f, Math.min(1f, 1f - f));
+    float lift = -Screen.dp(56f) * f;
+    // user 2026-12-08 11:38 (vivo recording): the call screen places the timer and the emoji row by their translationY —
+    // set outright here it threw them back: the timer under the emoji, the emoji up at the status bar. The lift is added on top
+    float delta = lift - chromeLift;
+    chromeLift = lift;
+    for (int i = 0; i < topViews.length; i++) {
+      View view = topViews[i];
+      if (view == null) continue;
+      view.setTranslationY(view.getTranslationY() + delta);
+      view.setTransitionAlpha(visible);
+    }
+    boolean gone = f >= .5f;
+    for (int i = 0; i < topViews.length; i++) {
+      View view = topViews[i];
+      if (view == null) continue;
+      // hidden ones take no taps — a tap there brings everything back instead
+      if (gone && view.isClickable()) { topClickable[i] = true; view.setClickable(false); }
+      else if (!gone && topClickable[i]) { topClickable[i] = false; view.setClickable(true); }
+    }
+    int panelBottom = panel.getLayoutParams() instanceof ViewGroup.MarginLayoutParams ? ((ViewGroup.MarginLayoutParams) panel.getLayoutParams()).bottomMargin : 0;
+    float down = (panel.getHeight() + panelBottom) * f;
+    panel.setTranslationY(down);
+    panel.setAlpha(visible);
+    topShade.setAlpha(visible);
+    bottomShade.setAlpha(visible);
+    // the own window comes down to where the panel was and shrinks into the corner
+    float scale = 1f - .3f * f;
+    localWrap.setPivotX(localWrap.getWidth());
+    localWrap.setPivotY(localWrap.getHeight());
+    localWrap.setScaleX(scale);
+    localWrap.setScaleY(scale);
+    localWrap.setTranslationY((panel.getHeight() + Screen.dp(14f)) * f);
   }
 
   void setOriginalControls (View... views) {
@@ -405,6 +512,14 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     videoWasOn = camera || remote;
     localWrap.setVisibility(camera ? View.VISIBLE : View.GONE);
     remoteView.setVisibility(remote ? View.VISIBLE : View.GONE);
+    topShade.setVisibility(remote && panelVisible ? View.VISIBLE : View.GONE);
+    bottomShade.setVisibility(remote && panelVisible ? View.VISIBLE : View.GONE);
+    if (!chromeCanHide()) {
+      if (chromeHidden) setChromeHidden(false); // the video went: everything comes back
+      UI.removePendingRunnable(chromeAutoHide);
+    } else if (!chromeHidden) {
+      touchChrome(); // the video came, or a button was used — the timer starts again
+    }
     for (View view : hideWhenRemoteVideo) {
       if (view != null) view.setAlpha(remote ? 0f : 1f);
     }
@@ -452,6 +567,8 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
 
   void destroy () {
     UI.removePendingRunnable(speakerForVideoRunnable);
+    UI.removePendingRunnable(chromeAutoHide);
+    if (chromeAnimator != null) chromeAnimator.cancel();
     // (review: «Message» → back to the call made a new call screen; the old one's destroy blanked its video and let the
     // screen sleep) — only what still belongs to this screen is let go
     boolean stillOurs = Tgx101Video.ownsRemote(remoteView);

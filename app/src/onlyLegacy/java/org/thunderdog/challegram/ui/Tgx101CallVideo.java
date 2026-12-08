@@ -38,6 +38,8 @@ final class Tgx101CallVideo {
 
   void setBottomInset (int inset) { }
   void setOriginalControls (View... views) { }
+  void setTopViews (View... views) { }
+  float chromeLift () { return 0f; }
   void onCallStateChanged (TdApi.Call call) { }
   void updateControls () { }
   void destroy () { }

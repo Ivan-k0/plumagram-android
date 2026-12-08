@@ -817,6 +817,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
     callControlsLayout.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     contentView.addView(callControlsLayout);
     callVideo.setOriginalControls(buttonWrap, callControlsLayout);
+    callVideo.setTopViews(nameView, stateView, brandWrap, emojiViewSmall, tgx101AddPeopleButton); // TGx101: they go up when a tap hides the controls over a video
     callVideo.setBottomInset(extraBottomInset); // TGx101: replaced by one panel during outgoing and active calls
     if (newScreen) {
       incomingControls = new Tgx101IncomingControls(context, newIncomingCallback());
@@ -1220,7 +1221,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
   /** The timer and the photo move down under a two-line name and under the encryption emoji row */
   private void applyTgx101Shifts () {
     int shift = nameExtraHeight + tgx101EmojiShift;
-    stateView.setTranslationY(shift);
+    stateView.setTranslationY(shift + (callVideo != null ? callVideo.chromeLift() : 0f)); // TGx101: plus the lift of the hidden controls
     if (photoMode == Settings.CALL_PHOTO_CIRCLE) {
       avatarView.setTranslationY(shift);
       if (callBackground != null) callBackground.invalidate();
@@ -1678,7 +1679,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
     int ySmall = centerY - viewHeightSmall / 2;
 
     emojiViewSmall.setTranslationX(xSmall);
-    emojiViewSmall.setTranslationY(ySmall);
+    emojiViewSmall.setTranslationY(ySmall + (callVideo != null ? callVideo.chromeLift() : 0f)); // TGx101: plus the lift of the hidden controls
   }
 
   private boolean oneShot;
