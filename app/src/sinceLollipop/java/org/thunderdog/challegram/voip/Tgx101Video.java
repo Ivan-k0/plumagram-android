@@ -82,6 +82,11 @@ public final class Tgx101Video {
 
   private static long instancePtr;
   private static long capturePtr;
+  // user 2026-12-08 11:37 (Xiaomi answered a video call from vivo): the camera handed to the call right at its creation, before
+  // the two sides had agreed on anything, was never sent — the button lit, the preview ran, the other side got no video until
+  // the camera was turned off and on. Now the camera runs (and is seen locally) at once, and is handed to the call once it connects,
+  // the way the working «off → on» does it
+  private static boolean callConnected, captureAttached;
   private static boolean frontCamera = true;
   private static boolean remoteActive;
   private static long requestedVideoUserId, requestedVideoTime;
@@ -120,6 +125,8 @@ public final class Tgx101Video {
 
   static void onInstanceCreated (long ptr, TdApi.Call call) {
     instancePtr = ptr;
+    callConnected = false;
+    captureAttached = false;
     remoteActive = false;
     remoteStateActive = false;
     remoteSink.lastFrameTime = 0;
@@ -127,7 +134,31 @@ public final class Tgx101Video {
     nativeSetRemoteSink(ptr, remoteSink);
     if (call.isVideo && hasCameraPermission()) {
       UI.post(() -> setCameraEnabled(true));
+    } else if (call.isVideo) {
+      org.thunderdog.challegram.Tgx101Diag.mark("video: a video call without the camera permission");
     }
+  }
+
+  /** The call's connection is up (CallState.ESTABLISHED): a camera already running is handed to it now. */
+  public static void onConnectionEstablished () {
+    UI.post(() -> {
+      if (instancePtr == 0 || callConnected) return;
+      callConnected = true;
+      if (capturePtr != 0 && !captureAttached) {
+        long instance = instancePtr;
+        UI.post(() -> {
+          if (instancePtr == instance && capturePtr != 0 && !captureAttached) {
+            attachCapture("the call connected");
+          }
+        }, 500);
+      }
+    });
+  }
+
+  private static void attachCapture (String reason) {
+    captureAttached = true;
+    nativeAttachCapture(instancePtr, capturePtr);
+    org.thunderdog.challegram.Tgx101Diag.mark("video: my camera given to the call (" + reason + ")");
   }
 
   static void onInstanceDestroyed (long ptr) {
@@ -206,9 +237,14 @@ public final class Tgx101Video {
       if (ptr == 0) return;
       capturePtr = ptr;
       nativeSetCaptureOutput(ptr, localSink);
-      nativeAttachCapture(instancePtr, ptr);
       nativeSetCaptureActive(ptr, true);
+      if (callConnected) {
+        attachCapture("turned on");
+      } else {
+        org.thunderdog.challegram.Tgx101Diag.mark("video: my camera on, waiting for the call to connect");
+      }
     } else {
+      org.thunderdog.challegram.Tgx101Diag.mark("video: my camera off");
       stopCamera();
     }
     for (Listener listener : listeners) listener.onLocalVideoChanged(enabled);
@@ -229,9 +265,10 @@ public final class Tgx101Video {
     long ptr = capturePtr;
     if (ptr == 0) return;
     capturePtr = 0;
-    if (instancePtr != 0) {
+    if (instancePtr != 0 && captureAttached) {
       nativeAttachCapture(instancePtr, 0);
     }
+    captureAttached = false;
     nativeDestroyCapture(ptr);
   }
 

@@ -23,6 +23,7 @@ public final class Tgx101Video {
   static void onInstanceCreated (long ptr, TdApi.Call call) { }
   static void onInstanceDestroyed (long ptr) { }
   static void onRemoteVideoState (int videoState) { }
+  public static void onConnectionEstablished () { }
   public static boolean isCallActive () { return false; }
   public static boolean isCameraEnabled () { return false; }
   public static boolean isRemoteVideoActive () { return false; }

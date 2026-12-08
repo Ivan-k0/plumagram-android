@@ -2204,6 +2204,7 @@ public class TGCallService extends Service implements
         long sinceNet = tgx101NetChangeAt != 0 ? android.os.SystemClock.elapsedRealtime() - tgx101NetChangeAt : -1;
         org.thunderdog.challegram.Tgx101Diag.mark("[call] connection state " + newState + " (" + org.thunderdog.challegram.Tgx101Diag.network() + ")" + (sinceNet >= 0 && sinceNet < 60000 ? ", " + sinceNet + " ms after the network change" : ""));
         if (newState == CallState.ESTABLISHED) {
+          org.thunderdog.challegram.voip.Tgx101Video.onConnectionEstablished(); // TGx101: the camera goes to the call now
           if (!vibratedOnConnect) { // TGx101: a short vibration when the call connects, as in the official app
             vibratedOnConnect = true;
             vibrateOnConnect();
