@@ -866,6 +866,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
       // a centred two-line name stood off the screen's middle
       boolean centred = Settings.instance().useNewCallScreen() && photoMode != Settings.CALL_PHOTO_FULL_SCREEN;
       this.nameView.setPadding(centred ? statusWidth : 0, 0, statusWidth, 0);
+      tgx101StatusWidth = centred ? statusWidth : 0;
       this.nameView.requestLayout();
     }
     if (emojiViewHint != null)
@@ -1209,6 +1210,10 @@ public class CallController extends ViewController<CallController.Arguments> imp
   private void onNameLayout (android.widget.TextView view) {
     android.text.Layout layout = view.getLayout();
     int extra = layout != null && layout.getLineCount() > 1 ? layout.getLineTop(layout.getLineCount() - 1) : 0;
+    // TGx101 (user's screenshot 2026-12-08 19:20, «имя короткое смещается вправо, а не по центру»): a one-line name stood in
+    // the middle with the emoji status hanging to its right — the pair looked off to the right. On one line the name and
+    // its status are centred together; a two-line name keeps the status' room on both sides
+    view.setTranslationX(layout != null && layout.getLineCount() == 1 ? -tgx101StatusWidth / 2f : 0f);
     if (extra != nameExtraHeight) {
       nameExtraHeight = extra;
       applyTgx101Shifts();
@@ -1216,6 +1221,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
   }
 
   private int tgx101EmojiShift;
+  private int tgx101StatusWidth;
   private static final float TGX101_EMOJI_ROW = 26f;
 
   /** The timer and the photo move down under a two-line name and under the encryption emoji row */
