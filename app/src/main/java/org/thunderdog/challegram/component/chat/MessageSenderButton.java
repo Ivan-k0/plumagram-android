@@ -356,6 +356,7 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
     // channel's or the group's (anonymous), at full strength, when sending not as oneself
     private boolean tgx101Left;
     private long tgx101Shown;
+    private boolean tgx101Gray;
 
     void tgx101Apply (Tdlib tdlib, boolean left, long chatId) {
       tgx101Left = left;
@@ -373,8 +374,23 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
       }
       tgx101Shown = id;
       avatarView.setVisibility(shown != null ? View.VISIBLE : View.GONE);
-      avatarView.setAlpha(left && mode == MODE_PERSON_BUTTON ? .55f : 1f);
-      int size = Screen.dp(left ? 28 : 24);
+      // (user 2026-12-08 «активный основной профиль сделаем чернобелым», chose mockup В): one's own photo — black and white
+      // inside a thin ring of the field's icon colour, instead of a pale one
+      boolean own = left && mode == MODE_PERSON_BUTTON;
+      if (own != tgx101Gray) {
+        tgx101Gray = own;
+        if (own) {
+          android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
+          m.setSaturation(0f);
+          android.graphics.Paint gray = new android.graphics.Paint();
+          gray.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+          avatarView.setLayerType(View.LAYER_TYPE_HARDWARE, gray);
+        } else {
+          avatarView.setLayerType(View.LAYER_TYPE_NONE, null);
+        }
+      }
+      avatarView.setAlpha(1f);
+      int size = Screen.dp(own ? 23 : left ? 28 : 24);
       ViewGroup.LayoutParams p = avatarView.getLayoutParams();
       if (p.width != size) {
         p.width = p.height = size;
@@ -409,6 +425,13 @@ public class MessageSenderButton extends FrameLayout implements ReplaceAnimator.
         c.drawCircle(cx, cy, rb, Paints.fillingPaint(ColorUtils.alphaColor(sendModeFactor, Theme.fillingColor())));
       }
 
+      if (tgx101Gray && avatarView.getVisibility() == View.VISIBLE) {
+        android.graphics.Paint ring = Paints.strokeSmallPaint(Theme.iconColor());
+        float sw = Screen.dp(1.2f);
+        ring.setStrokeWidth(sw);
+        c.drawCircle(cx, cy, Screen.dp(14f) - sw / 2f, ring);
+        ring.setStrokeWidth(Screen.dp(1f));
+      }
       if (mode != MODE_CHAT_BUTTON && !tgx101Left) { // on the left a photo stands for the icon
         if (sendModeFactor != 1f) {
           int color = ColorUtils.alphaColor(1f - sendModeFactor, ColorUtils.fromToArgb(Theme.iconColor(), Theme.radioFillingColor(), quickSelectFactor));
