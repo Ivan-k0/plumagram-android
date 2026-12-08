@@ -123,6 +123,10 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     return sender;
   }
 
+  public int getMaxWidth () {
+    return maxWidth;
+  }
+
   public void layout (int maxWidth) {
     if (this.maxWidth != maxWidth && maxWidth > 0) {
       this.maxWidth = maxWidth;

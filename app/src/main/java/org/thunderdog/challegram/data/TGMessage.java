@@ -2081,8 +2081,13 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     if (moveFactor != 0f && !useBubbles()) {
       c.drawRect(0, findTopEdge(), view.getMeasuredWidth(), findBottomEdge(), Paints.fillingPaint(getSelectionColor(moveFactor)));
     }
-    if (selectionFactor != 0f && !useBubbles()) { // TGx101: in bubbles the selection lies over the bubble, see the end of draw()
-      drawSelection(view, c);
+    if (selectionFactor != 0f) {
+      if (!useBubbles()) {
+        drawSelection(view, c);
+      } else {
+        // TGx101: the row under the bubble darkens once more, so the selected message stands out as in the reference (user 2026-12-08 21:47 «сделай выделенные пузыри более явные… еле еле темнеют»: the reference's row −31, ours −16; the bubble itself stays as it was, −21 against the reference's −19)
+        drawSelection(view, c, getSelectionColor(1f));
+      }
     }
     if (highlightFactor != 0f) {
       drawHighlight(view, c);
@@ -2858,6 +2863,16 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       }
 
       if (tgx101ForwardFirst()) top += getBubbleForwardOffset() + Screen.dp(TGX101_FWD_QUOTE_TOP); // under «Forwarded from»
+      // TGx101 (vivo screenshot 2026-12-08 22:38, «почему цитата вылезла за пузырь?»): over a narrow video without a caption the
+      // quote was laid out for the video's whole width but starts inside the bubble's edge — it stuck out on the right by
+      // that inset. A quote that doesn't fit before the bubble's inner end is laid out narrower
+      if (useBubbles && !alignReplyHorizontally() && !(isOutgoing() && (!useBubble() || separateReplyFromBubble()))) {
+        int available = endX - startX;
+        if (available > Screen.dp(40f) && width > available) {
+          replyData.layout(replyData.getMaxWidth() - (width - available));
+          width = replyData.width(useBubbles && !useBubble());
+        }
+      }
       replyData.draw(c, startX, top, endX, width, replyReceiver, replyTextMediaReceiver, Lang.rtl());
     }
 
@@ -7272,14 +7287,18 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   private void drawSelection (View view, Canvas c) {
+    drawSelection(view, c, getSelectionColor(1f));
+  }
+
+  private void drawSelection (View view, Canvas c, int color) {
     if (selectionFactor == 1f) {
-      c.drawRect(0, findTopEdge(), view.getMeasuredWidth(), findBottomEdge(), Paints.fillingPaint(getSelectionColor(1f)));
+      c.drawRect(0, findTopEdge(), view.getMeasuredWidth(), findBottomEdge(), Paints.fillingPaint(color));
       return;
     }
     if (selection != null) {
       c.save();
       c.clipRect(0, selection.startY, view.getMeasuredWidth(), findBottomEdge());
-      c.drawCircle(selection.pivotX + selection.diffX * selectionFactor, selection.pivotY + selection.diffY * selectionFactor, selection.expectedRadius * selectionFactor, Paints.fillingPaint(getSelectionColor(1f)));
+      c.drawCircle(selection.pivotX + selection.diffX * selectionFactor, selection.pivotY + selection.diffY * selectionFactor, selection.expectedRadius * selectionFactor, Paints.fillingPaint(color));
       c.restore();
     }
   }
