@@ -30,6 +30,17 @@ import org.thunderdog.challegram.tool.Screen;
 public class BetterRatingView extends View {
   private Drawable filledStar, hollowStar;
   private Paint paint=new Paint();
+  private final Paint tgx101StarPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+  private int tgx101StarColor;
+
+  private Paint tgx101StarPaint () {
+    int color = Theme.getColor(org.thunderdog.challegram.theme.ColorId.fillingPositive);
+    if (color != tgx101StarColor || tgx101StarPaint.getColorFilter() == null) {
+      tgx101StarColor = color;
+      tgx101StarPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN));
+    }
+    return tgx101StarPaint;
+  }
   private int numStars=5;
   private int selectedRating=0;
   private OnRatingChangeListener listener;
@@ -49,7 +60,9 @@ public class BetterRatingView extends View {
   protected void onDraw(Canvas c){
     for(int i=0;i<numStars;i++){
       paint.setColor(Theme.iconColor());
-      Drawables.draw(c, i<selectedRating ? filledStar : hollowStar, i*Screen.dp(32+16), 0, i<selectedRating ? org.thunderdog.challegram.tool.PorterDuffPaint.get(org.thunderdog.challegram.theme.ColorId.fillingPositive) : Paints.getIconGrayPorterDuffPaint());
+      // TGx101 (crash 2026-12-08, OSCAL Tiger 12, 0.3.400: «IllegalArgumentException: 12» in onDraw): PorterDuffPaint.get knows only
+      // its own list of colours and fillingPositive (12) isn't one — a chosen star crashed the app; it gets its own tinted paint
+      Drawables.draw(c, i<selectedRating ? filledStar : hollowStar, i*Screen.dp(32+16), 0, i<selectedRating ? tgx101StarPaint() : Paints.getIconGrayPorterDuffPaint());
     }
   }
 
