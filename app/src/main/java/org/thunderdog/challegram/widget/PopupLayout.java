@@ -704,7 +704,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     tgx101HandoffFrom = null;
     android.animation.ValueAnimator fade = android.animation.ValueAnimator.ofFloat(1f, 0f);
     fade.setDuration(200);
-    fade.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f)); // as the menu's own fade: no dark pause, then a jump
+    // even, with the card (user 2026-12-08 «незаметно всегда»): the decelerating curve took most of the dim in the first frame
+    fade.setInterpolator(me.vkryl.android.AnimatorUtils.LINEAR_INTERPOLATOR);
     fade.addUpdateListener(a -> menu.tgx101SetDimFactor((float) a.getAnimatedValue()));
     fade.addListener(new AnimatorListenerAdapter() {
       @Override

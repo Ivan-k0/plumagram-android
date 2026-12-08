@@ -545,8 +545,14 @@ public final class Tgx101MessageMenu {
     host.popup = popup;
     // «back» with all the reactions open folds them back to the menu first
     popup.setBackListener((fromTop, commit) -> {
-      if (host.panel == null) return false;
-      if (commit) foldPanel(host);
+      if (host.panel != null) {
+        if (commit) foldPanel(host);
+        return true;
+      }
+      // (user 2026-12-08 vivo video «нужно, чтобы было незаметно всегда… где что-то скрывается резко с экрана»): «back»
+      // took the window down in one frame — the card and the dim gone at once over the chat; it goes as a tap outside does,
+      // the card and the dim melting together (200 ms)
+      if (commit) dismiss(host);
       return true;
     });
     dragHost = new java.lang.ref.WeakReference<>(host);
@@ -2086,10 +2092,11 @@ public final class Tgx101MessageMenu {
     row.setOnClickListener(v -> {
       if (item.id == R.id.btn_tgx101SelectInPlace && host.selectInPlace != null) {
         // close the menu at once, then select: the menu closing later took the selection down with it
+        // (user 2026-12-08 «незаметно всегда»): the card and the dim melt away (200 ms) instead of going in one frame; the
+        // selection starts once the window is gone — the menu still closing used to take the selection down with it
         if (host.dismissing) return;
-        host.dismissing = true;
-        host.popup.hideWindow(false);
-        UI.post(host.selectInPlace, 120);
+        dismiss(host);
+        UI.post(host.selectInPlace, 220);
         return;
       }
       if (item.id == R.id.btn_messageMore && host.moreLoader != null) {
@@ -2102,16 +2109,9 @@ public final class Tgx101MessageMenu {
       host.dismissing = true;
       // the dim stays: the menu window (its card hidden at once) waits for a sheet opened by the action, which takes the
       // dim over and then closes it; with no sheet it fades out (user 2026-10-12 21:10, 2026-10-13 12:15)
-      if (host.content != null) {
-        host.content.animate().cancel();
-        host.content.setVisibility(View.INVISIBLE);
-      }
+      if (host.content != null) tgx101FadeCard(host.content);
       PopupLayout.tgx101HandOff(host.popup);
-      final boolean noWindow = opensNoWindow(v.getId());
-      UI.post(() -> {
-        delegate.onOptionItemPressed(v, v.getId());
-        if (noWindow) PopupLayout.tgx101ReleaseDimAtOnce(); else PopupLayout.tgx101ReleaseDim();
-      });
+      tgx101Act(delegate, v);
     });
     return row;
   }
@@ -2349,20 +2349,41 @@ public final class Tgx101MessageMenu {
     }
   }
 
+  /** (user 2026-12-08 «незаметно всегда… где что-то скрывается резко с экрана»): the card melts in 120 ms over the chat
+   *  instead of going in one frame; the dim stays for the window the action opens */
+  /** The action runs once the card has mostly melted: it holds the main thread ~100 ms (Xiaomi, «Copy» and «Reply»), and
+   *  run at once it ate the fade's frames — the card went from full to 3 % in one frame */
+  private static final long TGX101_CARD_FADE_LEAD = 150;
+
+  /** The action runs once the card (and, with no window to come, the dim too) has melted: it holds the main thread
+   *  ~100 ms (Xiaomi, «Copy», «Reply»), and run at once it ate the frames — the card went in one frame, the dim in two */
+  private static void tgx101Act (OptionDelegate delegate, View v) {
+    if (opensNoWindow(v.getId())) {
+      PopupLayout.tgx101ReleaseDimAtOnce(); // nothing will take the dim over: it melts with the card
+      UI.post(() -> delegate.onOptionItemPressed(v, v.getId()), TGX101_DIM_FADE);
+    } else {
+      UI.post(() -> {
+        delegate.onOptionItemPressed(v, v.getId());
+        PopupLayout.tgx101ReleaseDim();
+      }, TGX101_CARD_FADE_LEAD);
+    }
+  }
+  private static final long TGX101_DIM_FADE = 200;
+
+  private static void tgx101FadeCard (View content) {
+    content.animate().cancel();
+    content.animate().alpha(0f).scaleX(.97f).scaleY(.97f).setDuration(150)
+      .setInterpolator(me.vkryl.android.AnimatorUtils.LINEAR_INTERPOLATOR)
+      .withEndAction(() -> content.setVisibility(View.INVISIBLE)).start();
+  }
+
   /** As a row of the list does: the menu's card goes at once, its dim waits for a window the action opens */
   private static void runItem (Host host, OptionDelegate delegate, View v) {
     if (host.dismissing) return;
     host.dismissing = true;
-    if (host.content != null) {
-      host.content.animate().cancel();
-      host.content.setVisibility(View.INVISIBLE);
-    }
+    if (host.content != null) tgx101FadeCard(host.content);
     PopupLayout.tgx101HandOff(host.popup);
-    final boolean noWindow = opensNoWindow(v.getId());
-    UI.post(() -> {
-      delegate.onOptionItemPressed(v, v.getId());
-      if (noWindow) PopupLayout.tgx101ReleaseDimAtOnce(); else PopupLayout.tgx101ReleaseDim();
-    });
+    tgx101Act(delegate, v);
   }
 
   /** Actions done in the chat itself: nothing will take the dim over, it goes with the card */
