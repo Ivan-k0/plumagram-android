@@ -1924,7 +1924,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     addThemeFilterListener(tgx101LeftClip, ColorId.icon);
     tgx101LeftClip.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));
     tgx101LeftClip.setOnClickListener(v -> onClick(mediaButton));
-    tgx101LeftClip.setLayoutParams(new RelativeLayout.LayoutParams(params));
+    // a copy by hand: RelativeLayout.LayoutParams(RelativeLayout.LayoutParams) is API 19 — Android 4.1–4.3 would crash here
+    RelativeLayout.LayoutParams clipParams = new RelativeLayout.LayoutParams(params.width, params.height);
+    clipParams.setMargins(params.leftMargin, params.topMargin, params.rightMargin, params.bottomMargin);
+    int[] clipRules = params.getRules();
+    for (int rule = 0; rule < clipRules.length; rule++) {
+      if (clipRules[rule] != 0) clipParams.addRule(rule, clipRules[rule]);
+    }
+    tgx101LeftClip.setLayoutParams(clipParams);
     tgx101LeftClip.setVisibility(View.GONE);
 
     params = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(49f));
