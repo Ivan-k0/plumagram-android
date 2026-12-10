@@ -2092,7 +2092,9 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     if (width > maxWidth - wrapStartX) {
       int currentEnd;
 
-      if (currentX > 0 && !isChild && !isFullyMonospace && maxLineCount == -1) {
+      // (1838 check 2026-12-10: an indented line of code too long for the block left its indent on an empty line above
+      // and lost it) in a code block a long run is split where it stands, as TGX does
+      if (currentX > 0 && !isChild && !isFullyMonospace && maxLineCount == -1 && !isCodeBlock(entity)) {
         newLineOrEllipsis(out, in, start, end, entity);
       }
 
