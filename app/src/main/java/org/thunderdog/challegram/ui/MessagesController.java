@@ -1933,7 +1933,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
       TdApi.BotMenuButton b = tgx101MenuButton();
       if (b != null && chat != null) {
         v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-        Tgx101WebAppController.openInChat(this, chat.id, TD.getUserId(chat), b.url);
+        // TGx101 (user 2026-12-10 «через кнопку у поля ввода не получилось зайти, а с кнопки под пузырём открылось»):
+        // the bot may have moved its mini app to a new address while our copy of its info is old — ask TDLib
+        // first (it reloads the bot's info from the server once its copy is a minute old) and open the fresh url
+        final long chatId = chat.id, botUserId = TD.getUserId(chat);
+        final String cachedUrl = b.url;
+        tdlib.send(new TdApi.GetUserFullInfo(botUserId), (full, error) -> UI.post(() -> {
+          if (isDestroyed()) return;
+          TdApi.BotMenuButton fresh = full != null && full.botInfo != null ? full.botInfo.menuButton : null;
+          String url = fresh != null && !StringUtils.isEmpty(fresh.url) ? fresh.url : cachedUrl;
+          Tgx101WebAppController.openInChat(this, chatId, botUserId, url);
+          tgx101UpdateInputStart(); // the pill's label may have changed too
+        }));
       }
     });
 
