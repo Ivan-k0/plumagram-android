@@ -37,11 +37,11 @@ namespace {
 
 struct CaptureHolder {
   std::shared_ptr<tgcalls::VideoCaptureInterface> capture;
-  std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>> output;
+  std::shared_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>> output;
 };
 
 std::mutex remoteSinksMutex;
-std::map<jlong, std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>>> remoteSinks;
+std::map<jlong, std::shared_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>>> remoteSinks;
 
 CaptureHolder *holder (jlong ptr) {
   return reinterpret_cast<CaptureHolder *>(ptr);
@@ -90,7 +90,7 @@ TGX101_VIDEO(jlong, nativeCreateCapture, jboolean front) {
   if (!tgcalls::initialize(env) || !registerCameraNatives(env)) {
     return 0;
   }
-  auto platformContext = std::make_shared<tgcalls::AndroidContext>(env);
+  auto platformContext = std::make_shared<tgcalls::AndroidContext>(env, nullptr, nullptr, false);
   std::shared_ptr<tgcalls::VideoCaptureInterface> capture = tgcalls::VideoCaptureInterface::Create(
     tgcalls::StaticThreads::getThreads(), front == JNI_TRUE ? "front" : "back", false, platformContext);
   if (capture == nullptr) {
@@ -107,7 +107,7 @@ TGX101_VIDEO(jlong, nativeCreateScreenCapture) {
   if (!tgcalls::initialize(env) || !registerCameraNatives(env)) {
     return 0;
   }
-  auto platformContext = std::make_shared<tgcalls::AndroidContext>(env);
+  auto platformContext = std::make_shared<tgcalls::AndroidContext>(env, nullptr, nullptr, false);
   std::shared_ptr<tgcalls::VideoCaptureInterface> capture = tgcalls::VideoCaptureInterface::Create(
     tgcalls::StaticThreads::getThreads(), "screen", true, platformContext);
   if (capture == nullptr) {
@@ -121,7 +121,7 @@ TGX101_VIDEO(jlong, nativeCreateScreenCapture) {
 TGX101_VIDEO(void, nativeSetCaptureOutput, jlong ptr, jobject sink) {
   CaptureHolder *h = holder(ptr);
   if (h == nullptr) return;
-  h->output = sink != nullptr ? std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>>(webrtc::JavaToNativeVideoSink(env, sink).release()) : nullptr;
+  h->output = sink != nullptr ? std::shared_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>>(webrtc::JavaToNativeVideoSink(env, sink).release()) : nullptr;
   h->capture->setOutput(h->output);
 }
 
@@ -157,9 +157,9 @@ TGX101_VIDEO(void, nativeAttachCapture, jlong instancePtr, jlong capturePtr) {
 TGX101_VIDEO(void, nativeSetRemoteSink, jlong instancePtr, jobject sink) {
   tgcalls::Instance *instance = tgx101_instance(instancePtr);
   if (instance == nullptr) return;
-  std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>> native;
+  std::shared_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>> native;
   if (sink != nullptr) {
-    native = std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>>(webrtc::JavaToNativeVideoSink(env, sink).release());
+    native = std::shared_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>>(webrtc::JavaToNativeVideoSink(env, sink).release());
   }
   {
     std::lock_guard<std::mutex> lock(remoteSinksMutex);

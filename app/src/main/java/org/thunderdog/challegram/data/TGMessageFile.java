@@ -41,6 +41,7 @@ import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.tool.Views;
 import org.thunderdog.challegram.unsorted.Settings;
+import org.thunderdog.challegram.util.text.BlockSwitches;
 import org.thunderdog.challegram.util.text.Highlight;
 import org.thunderdog.challegram.util.text.Text;
 import org.thunderdog.challegram.util.text.TextEntity;
@@ -77,6 +78,17 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     private TdApi.FormattedText effectiveCaption;
     public final ReplaceAnimator<TextWrapper> caption;
     private TextWrapper captionWrapper;
+    private final BlockSwitches blockSwitches = new BlockSwitches(new BlockSwitchListener() {
+      @Override
+      protected boolean hasContentBelow () {
+        return filesList.get(filesList.size() - 1) != CaptionedFile.this;
+      }
+
+      @Override
+      protected void onSwitchFrame (Text text) {
+        files.measure(false);
+      }
+    });
     private long captionMediaKeyOffset;
     private final VariableFloat lastLineWidth = new VariableFloat(0);
     private final VariableFloat needBottomLineExpand = new VariableFloat(1f);
@@ -148,6 +160,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
             .setHighlightText(getHighlightedText(Highlight.Pool.KEY_FILE_CAPTION, caption.text))
             .addTextFlags(Text.FLAG_BIG_EMOJI)
             .setClickCallback(clickCallback());
+          wrapper.setBlockSwitches(blockSwitches);
           wrapper.setViewProvider(currentViews);
           wrapper.prepare(tgx101CaptionWidth(getContentMaxWidth()));
         } else {
@@ -198,7 +211,10 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
 
     private int calculateLastLineWidth () {
       if (captionWrapper != null) {
-        if (captionWrapper.getLastLineIsRtl() != Lang.rtl()) {
+        // Time goes below a code block or an expandable quote at the end
+        if (captionWrapper.getLastLineIsRtl() != Lang.rtl() ||
+          (Config.CODE_BLOCK_TIME_BELOW && captionWrapper.endsWithCodeBlock()) ||
+          captionWrapper.endsWithExpandableQuote()) {
           return BOTTOM_LINE_EXPAND_HEIGHT;
         }
         return captionWrapper.getLastLineWidth();
@@ -694,6 +710,9 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
       boolean tgx101Dots = entry.item.component.isVoice() && Tgx101Transcription.pendingBlank(tdlib, getMessage(entry.item.messageId));
       for (ListAnimator.Entry<TextWrapper> caption : entry.item.caption) {
         int right = useBubbles() ? startX + getContentWidth() : startX + Math.max(entry.item.component.getWidth(), caption.item.getWidth());
+        caption.item.setCodeBlockEnd(useBubbles() ?
+          getActualRightContentEdge() - getBubblePaddingRight() :
+          Text.NO_CODE_BLOCK_END);
         int captionTop = contentStartY + entry.item.component.getHeight() + Screen.dp(TEXT_MARGIN);
         // TGx101 (user 2026-11-27 video «у нас это сломалось»): a folding transcription faded over the messages below —
         // the file's height folds faster than its text fades; the text is cut at the file's current (animated) bottom
@@ -765,6 +784,32 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
   @Override
   protected int getBottomLineContentWidth () {
     return BOTTOM_LINE_DEFINE_BY_FACTOR;
+  }
+
+  @Override
+  protected int getSwitchingTextCount () {
+    return filesList.size();
+  }
+
+  @Override
+  protected @Nullable Text getSwitchingText (int index) {
+    final TextWrapper wrapper = filesList.get(index).captionWrapper;
+    return wrapper != null ? wrapper.getCurrent() : null;
+  }
+
+  @Override
+  protected BlockSwitches getBlockSwitches (int index) {
+    return filesList.get(index).blockSwitches;
+  }
+
+  @Override
+  protected boolean isSwitchingTextTranslated (int index) {
+    return filesList.get(index).translatedCaption != null;
+  }
+
+  @Override
+  protected long getSwitchingTextMessageId (int index) {
+    return filesList.get(index).messageId;
   }
 
   @Override

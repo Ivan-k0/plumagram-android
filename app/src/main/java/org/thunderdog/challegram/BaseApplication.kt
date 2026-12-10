@@ -52,6 +52,11 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
     } catch (t: Throwable) {
       android.util.Log.w("tgx", "trimMemory", t)
     }
+    try {
+      Class.forName("org.thunderdog.challegram.util.text.CodeHighlighter").getMethod("trimMemory", Int::class.javaPrimitiveType).invoke(null, level)
+    } catch (t: Throwable) {
+      android.util.Log.w("tgx", "trimMemory", t)
+    }
   }
 
   override val workManagerConfiguration: Configuration

@@ -102,6 +102,10 @@ public class NavigationGestureController implements GestureDetector.OnGestureLis
         gestureDetector.onTouchEvent(event);
         return true;
       }
+      case MotionEvent.ACTION_CANCEL: {
+        gestureDetector.onTouchEvent(event);
+        return onTouchCancel();
+      }
       default: {
         return gestureDetector.onTouchEvent(event);
       }
@@ -109,6 +113,16 @@ public class NavigationGestureController implements GestureDetector.OnGestureLis
   }
 
   private boolean tgx101RejectLogged, tgx101DragLogged;
+
+  private boolean onTouchCancel () {
+    if (slidingBack) {
+      navigation.closePreview(0f);
+    } else if (slidingDrawer && drawer != null) {
+      drawer.drop();
+    }
+    clear(true);
+    return false;
+  }
 
   public boolean onDown (MotionEvent event) {
     tgx101RejectLogged = false;

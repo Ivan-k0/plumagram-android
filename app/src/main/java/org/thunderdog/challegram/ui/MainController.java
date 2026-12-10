@@ -2756,6 +2756,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   }
 
   private static boolean tgx101PhoneBookSynced;
+  private boolean notificationsRequested;
+  private static boolean localNetworkAccessChecked;
 
   private void showAnnoyingAlertsForCompliance (boolean fromAppResume) {
     if (Config.ENABLE_TEST_HOOKS) {
@@ -2780,14 +2782,21 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && granted) {
               tdlib.notifications().onNotificationPermissionGranted();
             }
-            syncContacts(null);
+            syncContacts(this::checkLocalNetworkAccess);
           });
         }
         if (!requested) {
-          syncContacts(null);
+          syncContacts(this::checkLocalNetworkAccess);
         }
       }
     }, null, 1000L));
+  }
+
+  private void checkLocalNetworkAccess () {
+    if (!localNetworkAccessChecked) {
+      localNetworkAccessChecked = true;
+      tdlib.ui().requestLocalNetworkAccess(this, true);
+    }
   }
 
   @Override

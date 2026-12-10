@@ -548,10 +548,14 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
           return Lang.getString(R.string.ThemeFile, Strings.buildSize(file.expectedSize));
         }
         if (!StringUtils.isEmpty(extension) && extension.length() <= 7) {
-          extension = extension.toUpperCase(Locale.ROOT);
-          if (init && !StringUtils.isEmpty(title) && title.toUpperCase(Locale.ROOT).endsWith("." + extension)) {
-            title = title.substring(0, title.length() - 1 - extension.length());
+          if (init && !StringUtils.isEmpty(title)) {
+            String suffix = "." + extension;
+            int end = title.length() - suffix.length();
+            if (end >= 0 && title.regionMatches(true, end, suffix, 0, suffix.length())) {
+              title = title.substring(0, end);
+            }
           }
+          extension = extension.toUpperCase(Locale.ROOT);
           return Lang.getString(R.string.format_fileSizeAndExtension, Strings.buildSize(file.expectedSize), extension);
         }
         return Strings.buildSize(file.expectedSize);
@@ -1031,8 +1035,8 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         layoutPath(startX - padding, startY - padding, startX + previewSize + padding, startY + previewSize + padding);
         ViewSupport.clipPath(c, path);
       }*/
-      preview.setPaintAlpha(alpha * preview.getAlpha());
-      receiver.setPaintAlpha(alpha * receiver.getAlpha());
+      preview.setPaintAlpha(alpha);
+      receiver.setPaintAlpha(alpha);
       if (mayBeTransparent) {
         android.graphics.RectF r = Paints.getRectF();
         r.set(startX, startY, startX + previewSize, startY + previewSize);

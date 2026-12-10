@@ -1,16 +1,16 @@
 diff --git a/tgcalls/v2/ContentNegotiation.cpp b/tgcalls/v2/ContentNegotiation.cpp
-index bb2259a..ee6183a 100644
+index 8d2bc2f6..e3129ffd 100644
 --- a/tgcalls/v2/ContentNegotiation.cpp
 +++ b/tgcalls/v2/ContentNegotiation.cpp
-@@ -4,6 +4,7 @@
- #include "media/base/media_engine.h"
- 
+@@ -9,6 +9,7 @@
+ #include "media/base/codec.h"
+ #include <map>
  #include <sstream>
 +#include "rtc_base/time_utils.h"
  
  namespace tgcalls {
  
-@@ -286,6 +287,9 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
+@@ -335,6 +336,9 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
      if (_pendingOutgoingOffer) {
          return nullptr;
      }
@@ -20,12 +20,12 @@ index bb2259a..ee6183a 100644
  
      _needNegotiation = false;
  
-@@ -377,8 +381,12 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
+@@ -427,8 +431,12 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
      if (_pendingOutgoingOffer) {
          if (remoteNegotiationContent->exchangeId == _pendingOutgoingOffer->exchangeId) {
              setAnswer(std::move(remoteNegotiationContent));
 +            if (_firstAnswerAt == 0) {
-+                _firstAnswerAt = rtc::TimeMillis();
++                _firstAnswerAt = webrtc::TimeMillis();
 +            }
              return nullptr;
          } else {
@@ -33,7 +33,7 @@ index bb2259a..ee6183a 100644
              // race condition detected — call initiator wins
              if (!_isOutgoing) {
                  _pendingOutgoingOffer.reset();
-@@ -388,10 +396,21 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
+@@ -438,10 +446,21 @@ std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiati
              }
          }
      } else {
@@ -49,20 +49,20 @@ index bb2259a..ee6183a 100644
 +// call, while the callee heard and saw it. So the caller's second offer waits until the callee's first one is answered
 +// (it always comes right after the callee answers), at most kRemoteOfferWaitMs.
 +bool ContentNegotiationContext::isHoldingOfferForRemote() const {
-+    return _isOutgoing && _firstAnswerAt != 0 && !_remoteOfferSeen && rtc::TimeMillis() - _firstAnswerAt < kRemoteOfferWaitMs;
++    return _isOutgoing && _firstAnswerAt != 0 && !_remoteOfferSeen && webrtc::TimeMillis() - _firstAnswerAt < kRemoteOfferWaitMs;
 +}
 +
  std::unique_ptr<ContentNegotiationContext::NegotiationContents> ContentNegotiationContext::getAnswer(std::unique_ptr<ContentNegotiationContext::NegotiationContents> &&offer) {
      auto currentSessionDescription = currentSessionDescriptionFromCoordinatedState();
  
 diff --git a/tgcalls/v2/ContentNegotiation.h b/tgcalls/v2/ContentNegotiation.h
-index e1ddb42..8342851 100644
+index 4483027f..822bae0e 100644
 --- a/tgcalls/v2/ContentNegotiation.h
 +++ b/tgcalls/v2/ContentNegotiation.h
-@@ -63,6 +63,10 @@ public:
+@@ -64,6 +64,10 @@ public:
      
      std::unique_ptr<CoordinatedState> coordinatedState() const;
-     absl::optional<uint32_t> outgoingChannelSsrc(std::string const &id) const;
+     std::optional<uint32_t> outgoingChannelSsrc(std::string const &id) const;
 +
 +    // TGx101: the caller's next offer waits for the callee's first one, see getPendingOffer
 +    bool isHoldingOfferForRemote() const;
@@ -70,7 +70,7 @@ index e1ddb42..8342851 100644
      
  private:
      std::string takeNextOutgoingChannelId();
-@@ -85,6 +89,8 @@ private:
+@@ -91,6 +95,8 @@ private:
      
      std::vector<PendingOutgoingChannel> _outgoingChannelDescriptions;
      bool _needNegotiation = false;
@@ -80,10 +80,10 @@ index e1ddb42..8342851 100644
      std::vector<OutgoingChannel> _outgoingChannels;
      std::vector<signaling::MediaContent> _incomingChannels;
 diff --git a/tgcalls/v2/InstanceV2Impl.cpp b/tgcalls/v2/InstanceV2Impl.cpp
-index 1bcd7c4..e9e7a95 100644
+index 4b5e77d3..acf8b224 100644
 --- a/tgcalls/v2/InstanceV2Impl.cpp
 +++ b/tgcalls/v2/InstanceV2Impl.cpp
-@@ -1618,6 +1618,18 @@ public:
+@@ -1647,6 +1647,18 @@ public:
      }
  
      void sendOfferIfNeeded() {

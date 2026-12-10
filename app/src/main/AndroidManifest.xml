@@ -428,11 +428,23 @@
 
 
     <activity
+      android:name=".CallActivity"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|locale|layoutDirection|uiMode"
+      android:excludeFromRecents="true"
+      android:launchMode="singleInstance"
+      android:showWhenLocked="true"
+      android:taskAffinity="${applicationId}.call"
+      android:turnScreenOn="true"
+      android:windowSoftInputMode="stateHidden|adjustPan"
+      android:exported="false"
+      tools:targetApi="o_mr1" />
+
+    <activity
       android:name=".ManageSpaceActivity"
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|locale|layoutDirection|uiMode"
       android:launchMode="singleTask"
       android:windowSoftInputMode="adjustPan"
-      android:exported="true" />
+      android:exported="false" />
 
     <!-- TGx101: stateUnchanged, not stateHidden: returning from the launcher kept hiding the
          keyboard, and the chat jumped when it came back -->
@@ -457,6 +469,11 @@
         <!-- Telegram's own data types, written to our contacts too: some dialers offer only messengers they know -->
         <data android:mimeType="vnd.android.cursor.item/vnd.org.telegram.messenger.android.profile" />
         <data android:mimeType="vnd.android.cursor.item/vnd.org.telegram.messenger.android.call" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.NOTIFICATION_PREFERENCES" />
       </intent-filter>
 
       <!-- Share from other apps -->

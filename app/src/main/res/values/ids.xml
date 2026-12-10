@@ -35,6 +35,7 @@
   <item type="id" name="menu_chatBulkActions" />
   <item type="id" name="menu_search" />
   <item type="id" name="menu_archive" />
+  <item type="id" name="menu_calls" />
   <item type="id" name="menu_clear" />
   <item type="id" name="menu_emoji" />
   <item type="id" name="menu_editLangPack" />
@@ -136,6 +137,7 @@
   <item type="id" name="edit_proxy_username" />
   <item type="id" name="edit_proxy_password" />
   <item type="id" name="edit_proxy_secret" />
+  <item type="id" name="edit_proxy_path" />
 
   <item type="id" name="controller_msgTranslate" />
   <item type="id" name="controller_simplePager" />
@@ -232,6 +234,7 @@
   <item type="id" name="controller_createPoll" />
   <item type="id" name="controller_chatJoinRequests" />
   <item type="id" name="controller_messageSeen" />
+  <item type="id" name="controller_codeLanguage" />
   <item type="id" name="controller_joinDialog" />
   <item type="id" name="controller_giftDialog" />
 
@@ -249,6 +252,7 @@
   <item type="id" name="controller_privacySettings" />
   <item type="id" name="controller_sessions" />
   <item type="id" name="controller_websites" />
+  <item type="id" name="controller_passkeys" />
   <item type="id" name="controller_instantView" />
 
   <item type="id" name="controller_media_gallery" />
@@ -417,6 +421,7 @@
   <item type="id" name="btn_cameraTypeLegacy" />
   <item type="id" name="btn_cameraTypeSystem" />
   <item type="id" name="btn_markdown" />
+  <item type="id" name="btn_wrapCodeBlocks" />
   <item type="id" name="btn_sizeUnit" />
   <item type="id" name="btn_forceExoPlayerExtensions" />
   <item type="id" name="btn_audioCompression" />
@@ -462,6 +467,7 @@
   <item type="id" name="btn_session" />
   <item type="id" name="btn_toggleErrors" />
   <item type="id" name="btn_sortByPing" />
+  <item type="id" name="btn_checkProxiesAutomatically" />
   <item type="id" name="session_time" />
   <item type="id" name="session_icon" />
   <item type="id" name="session_device" />
@@ -514,6 +520,7 @@
   <item type="id" name="btn_chatSettings" />
   <item type="id" name="btn_devices" />
   <item type="id" name="btn_notificationSettings" />
+  <item type="id" name="btn_callSettings" />
   <item type="id" name="btn_privacySettings" />
   <item type="id" name="btn_languageSettings" />
   <item type="id" name="btn_stickerSettings" />
@@ -570,11 +577,17 @@
   <item type="id" name="btn_cancel" />
   <item type="id" name="btn_clear" />
   <item type="id" name="btn_removeProxy" />
+  <item type="id" name="btn_checkProxy" />
+  <item type="id" name="btn_updateWebView" />
   <item type="id" name="btn_save" />
   <item type="id" name="btn_blockedSenders" />
   <item type="id" name="btn_sessions" />
   <item type="id" name="btn_2fa" />
   <item type="id" name="btn_loginEmail" />
+  <item type="id" name="btn_passkeys" />
+  <item type="id" name="btn_passkey" />
+  <item type="id" name="btn_addPasskey" />
+  <item type="id" name="btn_deletePasskey" />
   <item type="id" name="btn_changeEmail" />
   <item type="id" name="btn_suggestion" />
   <item type="id" name="btn_accountTTL" />
@@ -625,6 +638,7 @@
   <item type="id" name="btn_pattern" />
   <item type="id" name="btn_biometrics" />
   <item type="id" name="btn_screenCapture" />
+  <item type="id" name="btn_passcodeCalls" />
   <item type="id" name="btn_notificationContent" />
   <item type="id" name="btn_passcode_change" />
   <item type="id" name="btn_passcode_auto" />
@@ -641,8 +655,12 @@
   <item type="id" name="btn_proxySocks5" />
   <item type="id" name="btn_proxyTelegram" />
   <item type="id" name="btn_proxyHttp" />
+  <item type="id" name="btn_proxyWeb" />
   <item type="id" name="btn_proxyQr" />
   <item type="id" name="btn_showAdvanced" />
+  <item type="id" name="btn_fullScreenAlerts" />
+  <item type="id" name="btn_resetCallSettings" />
+  <item type="id" name="btn_resetOtherAccounts" />
   <item type="id" name="btn_autoplayGIFs" />
   <item type="id" name="btn_quickTranslate" />
   <item type="id" name="btn_translate" />
@@ -829,6 +847,9 @@
   <item type="id" name="btn_strikethrough" />
   <item type="id" name="btn_underline" />
   <item type="id" name="btn_monospace" />
+  <item type="id" name="btn_codeInline" />
+  <item type="id" name="btn_codeBlock" />
+  <item type="id" name="btn_codeHighlighted" />
   <item type="id" name="btn_link" />
   <item type="id" name="btn_quote" />
   <item type="id" name="btn_inlinePlayPause" />
@@ -852,6 +873,7 @@
   <item type="id" name="btn_installStickerSet" />
   <item type="id" name="btn_shareLink" />
   <item type="id" name="btn_disabled" />
+  <item type="id" name="btn_enabled" />
   <item type="id" name="membersList" />
   <item type="id" name="btn_default" />
 
@@ -1192,6 +1214,7 @@
   <item type="id" name="btn_customChat_sound" />
   <item type="id" name="btn_customChat_calls_ringtone" />
   <item type="id" name="btn_customChat_calls_vibrate" />
+  <item type="id" name="btn_customChat_calls_channel" />
   <item type="id" name="btn_customChat_pinnedMessages" />
   <item type="id" name="btn_customChat_mentions" />
   <item type="id" name="btn_customChat_led" />
@@ -1203,6 +1226,8 @@
 
   <item type="id" name="btn_calls_ringtone" />
   <item type="id" name="btn_calls_vibrate" />
+  <item type="id" name="btn_calls_channel" />
+  <item type="id" name="btn_calls_acceptOnDevice" />
 
   <item type="id" name="btn_previewChat" />
   <item type="id" name="btn_inApp_chatSounds" />
@@ -1291,6 +1316,7 @@
   <item type="id" name="btn_previous" />
   <item type="id" name="btn_next" />
   <item type="id" name="btn_play" />
+  <item type="id" name="btn_videoDecoder" />
 
   <item type="id" name="btn_changePhoneNumber" />
   <item type="id" name="btn_phone_copy" />

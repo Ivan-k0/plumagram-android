@@ -337,7 +337,13 @@ public final class Tgx101RichMessage {
         }
         case TdApi.PageBlockExpandableBlockQuote.CONSTRUCTOR: {
           TdApi.PageBlockExpandableBlockQuote quote = (TdApi.PageBlockExpandableBlockQuote) block;
-          quote(quote.text, quote.credit, new TdApi.TextEntityTypeExpandableBlockQuote());
+          separate("\n\n");
+          int start = text.length();
+          Builder inner = new Builder();
+          inner.blocks(quote.blocks);
+          if (quote.credit != null) inner.paragraph(quote.credit, new TdApi.TextEntityTypeItalic());
+          appendBuilder(inner);
+          entity(start, new TdApi.TextEntityTypeExpandableBlockQuote());
           return;
         }
         case TdApi.PageBlockList.CONSTRUCTOR: {

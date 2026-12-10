@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // TGx101: legacy multidex stays for the Android 4 build
+
 package tgx.gradle.plugin
 
 import Abi
@@ -140,6 +142,7 @@ open class ModulePlugin : Plugin<Project> {
                   "-DANDROID_PLATFORM=android-${tgx101NativeMinSdk}",
                   "-DANDROID_MIN_SDK_VERSION=${tgx101NativeMinSdk}",
                   "-DANDROID_STL=${if (ndkVersion.ndkVersionMajor() >= 27) "c++_shared" else "c++_static"}",
+                  "-DTGX_BRANCH_PROTECTION=${if (variant.usesBranchProtection) "ON" else "OFF"}",
                   "-DTGX_FLAVOR=${variant.flavor}"
                 )
                 sourceSets.getByName(variant.flavor) {

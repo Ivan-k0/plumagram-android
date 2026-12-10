@@ -743,7 +743,8 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingHolder> impleme
     if (item != null) {
       boolean needNotify = false;
       for (RecyclerView parentView : parentViews) {
-        View view = parentView.getLayoutManager().findViewByPosition(position);
+        RecyclerView.ViewHolder viewHolder = parentView.findViewHolderForAdapterPosition(position);
+        View view = viewHolder != null ? viewHolder.itemView : null;
         if (view != null && view.getId() == item.getId()) {
           if (view instanceof SettingView) {
             ((SettingView) view).setIcon(item.getIconResource());
@@ -1956,8 +1957,9 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingHolder> impleme
   }
 
   private void initRecycler (ListItem item, CustomRecyclerView recyclerView) {
-    final boolean isInitialization = recyclerView.getAdapter() == null;
+    final boolean isInitialization = !recyclerView.isInitialized();
     if (isInitialization) {
+      recyclerView.setInitialized();
       recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
         @Override
         public void onScrolled (RecyclerView recyclerView, int dx, int dy) {

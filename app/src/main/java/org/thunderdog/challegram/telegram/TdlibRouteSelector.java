@@ -18,6 +18,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.os.CancellationSignal;
 
+import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.unsorted.Settings;
 
 import java.util.Comparator;
@@ -49,6 +50,12 @@ public class TdlibRouteSelector implements Comparator<Settings.Proxy> {
   public TdlibRouteSelector (Tdlib tdlib) {
     this.tdlib = tdlib;
     this.routes = Settings.instance().getAvailableProxies();
+    // Web proxies take no part in the automatic choice: each ping of one opens a web view
+    for (int i = routes.size() - 1; i >= 0; i--) {
+      if (routes.get(i).isWeb()) {
+        routes.remove(i);
+      }
+    }
     this.routes.add(0, Settings.Proxy.noProxy(true));
     this.cancellationSignal = new CancellationSignal();
     routes.sort(this);
@@ -181,7 +188,8 @@ public class TdlibRouteSelector implements Comparator<Settings.Proxy> {
             sortAndSelectRoute(false);
           }
         };
-        tdlib.runOnTdlibThread(onTimeout, Math.min(5.0, Math.max(1.5, (double) time / 1000.0)), false);
+        double timeoutSeconds = Math.min(5.0, Math.max(1.5, (double) time / 1000.0));
+        tdlib.sendOptional(new TdApi.SetAlarm(timeoutSeconds), ignored -> onTimeout.run());
       }
     }
   }

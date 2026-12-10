@@ -15,11 +15,14 @@
 package org.thunderdog.challegram.ui;
 
 import android.content.Context;
+import android.os.SystemClock;
+import android.util.SparseArray;
 import android.view.MotionEvent;
 import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.ListUpdateCallback;
@@ -27,6 +30,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.BuildConfig;
+import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.base.SettingView;
 import org.thunderdog.challegram.component.user.RemoveHelper;
@@ -41,6 +45,7 @@ import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.tool.Strings;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.unsorted.Settings;
+import org.thunderdog.challegram.util.LocalNetwork;
 import org.thunderdog.challegram.util.StringList;
 import org.thunderdog.challegram.v.CustomRecyclerView;
 import org.thunderdog.challegram.widget.RadioView;
@@ -48,11 +53,16 @@ import org.thunderdog.challegram.widget.RadioView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import me.vkryl.core.ArrayUtils;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.collection.IntList;
 import me.vkryl.core.lambda.CancellableRunnable;
+import tgx.td.Td;
+import tgx.webproxy.SitePing;
+import tgx.webproxy.WebProxyCarriers;
+import tgx.webproxy.WebProxySitePing;
 
 public class SettingsProxyController extends RecyclerViewController<Void> implements View.OnLongClickListener, View.OnClickListener, Settings.ProxyChangeListener, ConnectionListener, MoreDelegate, GlobalProxyPingListener {
   public SettingsProxyController (Context context, Tdlib tdlib) {
@@ -76,8 +86,13 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
 
   @Override
   protected void openMoreMenu () {
-    IntList ids = new IntList(2);
-    StringList strings = new StringList(2);
+    IntList ids = new IntList(3);
+    StringList strings = new StringList(3);
+    ids.append(R.id.btn_checkProxiesAutomatically);
+    strings.append(isCheckedAutomatically() ?
+      R.string.ProxyCheckOnlyByHand :
+      R.string.ProxyCheckAutomatically
+    );
     ids.append(R.id.btn_toggleErrors);
     strings.append(Settings.instance().checkProxySetting(Settings.PROXY_FLAG_SHOW_ERRORS) ? R.string.ProxyHideErrors : R.string.ProxyShowErrors);
 
@@ -133,9 +148,54 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     });
   }
 
+  private static boolean isCheckedAutomatically () {
+    return Settings.instance().checkProxySetting(Settings.PROXY_FLAG_CHECK_AUTOMATICALLY);
+  }
+
+  private void setCheckedAutomatically (boolean isChecked) {
+    Settings.instance().setProxySetting(Settings.PROXY_FLAG_CHECK_AUTOMATICALLY, isChecked);
+    if (isChecked) {
+      pingProxies();
+    } else {
+      cancelSitePings();
+      for (Settings.Proxy proxy : proxies) {
+        proxy.siteCount++;
+        proxy.siteMs = Settings.PROXY_TIME_UNSET;
+      }
+    }
+    updateProxyRows();
+  }
+
+  private void updateProxyRows () {
+    checkWinners();
+    adapter.updateValuedSettingByPosition(indexOfProxy(noProxy.id));
+    for (Settings.Proxy proxy : proxies) {
+      adapter.updateValuedSettingByPosition(indexOfProxy(proxy.id));
+    }
+  }
+
   @Override
   public void onMoreItemPressed (int id) {
-    if (id == R.id.btn_test) {
+    if (id == R.id.btn_checkProxiesAutomatically) {
+      if (isCheckedAutomatically()) {
+        setCheckedAutomatically(false);
+      } else {
+        showOptions(Lang.getString(R.string.ProxyCheckAutomaticallyWarning), new int[] {
+          R.id.btn_checkProxiesAutomatically, R.id.btn_cancel
+        }, new String[] {
+          Lang.getString(R.string.ProxyCheckAutomaticallyConfirm), Lang.getString(R.string.Cancel)
+        }, new int[] {
+          OptionColor.RED, OptionColor.NORMAL
+        }, new int[] {
+          R.drawable.baseline_sync_24, R.drawable.baseline_cancel_24
+        }, (itemView, optionId) -> {
+          if (optionId == R.id.btn_checkProxiesAutomatically && !isDestroyed()) {
+            setCheckedAutomatically(true);
+          }
+          return true;
+        });
+      }
+    } else if (id == R.id.btn_test) {
       tdlib.resolveConnectionIssues();
     } else if (id == R.id.btn_tgx101AddWebProxy) {
       org.thunderdog.challegram.proxy.Tgx101WebProxy.showAddDialog(this);
@@ -247,6 +307,13 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     return pongCount;
   }
 
+  private boolean isSiteOnly (Settings.Proxy proxy) {
+    return proxy.isWeb() && proxy.pingMs == Settings.PROXY_TIME_UNSET && (
+      proxy.siteMs >= 0 || proxy.siteMs == Settings.PROXY_TIME_EMPTY ||
+      proxy.id == effectiveProxyId || !WebProxySitePing.isSitePingSupported()
+    );
+  }
+
   private static final int WIN_STATE_NONE = 0;
   private static final int WIN_STATE_WINNER = 1;
   private static final int WIN_STATE_SECOND = 2;
@@ -260,7 +327,7 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
         minimumMs = minimumMs == -1 ? proxy.pingMs : Math.min(minimumMs, proxy.pingMs);
         completedCount++;
         pongCount++;
-      } else if (proxy.pingMs == Settings.PROXY_TIME_EMPTY) {
+      } else if (proxy.pingMs == Settings.PROXY_TIME_EMPTY || isSiteOnly(proxy)) {
         completedCount++;
       }
     }
@@ -289,8 +356,14 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
 
   private void getState (@NonNull Settings.Proxy info, DisplayInfo out) {
     out.reset();
+    if (info.isLocalNetworkBlocked) {
+      out.value = Lang.lowercase(Lang.getString(R.string.ProxyNoLocalNetworkAccess));
+      out.colorId = ColorId.textNegative;
+      return;
+    }
     int proxyId = info.id;
-    if (info.pingMs == Settings.PROXY_TIME_UNSET) {
+    boolean isCheckedAutomatically = isCheckedAutomatically();
+    if (info.pingMs == Settings.PROXY_TIME_UNSET && !info.isWeb() && isCheckedAutomatically) {
       pingProxy(info, false);
     }
     if (proxyId == effectiveProxyId) {
@@ -298,7 +371,10 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
         case ConnectionState.CONNECTED: {
           if (proxyLocked) {
             out.value = Lang.getString(R.string.network_Connecting);
-          } else if (info.pingMs == Settings.PROXY_TIME_UNSET || info.pingMs == Settings.PROXY_TIME_LOADING) {
+          } else if (
+            (info.pingMs == Settings.PROXY_TIME_UNSET && !info.isWeb() && isCheckedAutomatically) ||
+            info.pingMs == Settings.PROXY_TIME_LOADING
+          ) {
             out.value = Lang.getString(R.string.ProxyChecking);
             out.colorId = ColorId.textLink;
             out.connected = true;
@@ -339,8 +415,13 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
           }
           break;
       }
+    } else if (info.pingMs == Settings.PROXY_TIME_UNSET && (!isCheckedAutomatically ||
+      (info.isWeb() && !WebProxySitePing.isSitePingSupported()))) {
+      getLastUseState(info, out);
     } else if (tdlib.connectionState() == ConnectionState.WAITING_FOR_NETWORK) {
       out.value = Lang.getString(R.string.ProxyChecking);
+    } else if (info.pingMs == Settings.PROXY_TIME_UNSET && info.isWeb()) {
+      getSiteState(info, out);
     } else if (info.pingMs >= 0) {
       out.colorId = ColorId.textSecure;
       if (info.winState != 0) {
@@ -350,38 +431,248 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
       }
     } else if (info.pingMs == Settings.PROXY_TIME_EMPTY) {
       out.colorId = ColorId.textNegative;
-      if (org.thunderdog.challegram.proxy.Tgx101LocalNetwork.isBlocked(context(), info.proxy))
+      int checkErrorRes = info.isWeb() ? getCheckErrorRes(info) : 0;
+      if (checkErrorRes != 0) {
+        out.value = Lang.getString(checkErrorRes);
+      } else if (org.thunderdog.challegram.proxy.Tgx101LocalNetwork.isBlocked(context(), info.proxy)) {
         out.value = Lang.getString(R.string.Tgx101ProxyNoLocalNetwork); // the check can't reach the home network either
-      else if (Settings.instance().checkProxySetting(Settings.PROXY_FLAG_SHOW_ERRORS))
+      } else if (Settings.instance().checkProxySetting(Settings.PROXY_FLAG_SHOW_ERRORS)) {
         out.value = Lang.getString(R.string.ProxyErrorDetailed, info.pingError == null ? "unknown" : info.pingError.code + ": " + info.pingError.message);
-      else
+      } else {
         out.value = Lang.getString(info.id == Settings.PROXY_ID_NONE ? R.string.ProxyErrorDirect : R.string.ProxyError);
+      }
     } else {
       out.value = Lang.getString(R.string.ProxyChecking);
     }
-    if (out.value instanceof String) {
+    if (out.value instanceof String && !out.keepsCase) {
       out.value = Lang.lowercase((String) out.value);
     }
   }
 
+  private void checkLocalNetworkAccess () {
+    LocalNetwork.Check check = new LocalNetwork.Check();
+    for (Settings.Proxy proxy : proxies) {
+      checkLocalNetworkAccess(proxy, check);
+    }
+  }
+
+  private void checkLocalNetworkAccess (@NonNull Settings.Proxy proxy, LocalNetwork.Check check) {
+    if (setLocalNetworkBlocked(proxy, check)) {
+      int index = indexOfProxy(proxy.id);
+      if (index != -1) {
+        adapter.updateValuedSettingByPosition(index);
+      }
+    }
+  }
+
+  private boolean setLocalNetworkBlocked (@NonNull Settings.Proxy proxy, LocalNetwork.Check check) {
+    boolean isBlocked = proxy.proxy != null && check.isBlocked(proxy.proxy.server);
+    if (proxy.isLocalNetworkBlocked == isBlocked) {
+      return false;
+    }
+    proxy.isLocalNetworkBlocked = isBlocked;
+    if (isBlocked) {
+      proxy.pingMs = Settings.PROXY_TIME_EMPTY;
+    } else if (proxy.isWeb()) {
+      proxy.pingMs = Settings.PROXY_TIME_UNSET;
+      proxy.siteMs = Settings.PROXY_TIME_UNSET;
+      pingSite(proxy);
+    } else if (isCheckedAutomatically()) {
+      pingProxy(proxy, true);
+    } else {
+      proxy.pingMs = Settings.PROXY_TIME_UNSET;
+    }
+    return true;
+  }
+
   private void pingProxy (@NonNull Settings.Proxy info, boolean allowNotify) {
+    if (info.isLocalNetworkBlocked) {
+      return;
+    }
     int nextPingId = info.pingCount + 1;
+    long startUptime = SystemClock.uptimeMillis();
     tdlib.pingProxy(info, pingMs -> runOnUiThreadOptional(() -> {
       if (info.pingCount == nextPingId) {
+        if (info.isWeb()) {
+          onWebProxyChecked(info, startUptime);
+        }
         checkWinners();
         adapter.updateValuedSettingByPosition(indexOfProxy(info.id));
       }
     }));
   }
 
+  private void onWebProxyChecked (@NonNull Settings.Proxy info, long startUptime) {
+    if (info.pingMs != Settings.PROXY_TIME_EMPTY || info.pingError == null) {
+      info.checkCarrierError = null;
+      return;
+    }
+    info.checkCarrierError = info.proxy != null ?
+      WebProxyCarriers.temporaryError(tdlib.id(), info.proxy, startUptime) : null;
+    Log.w(Log.TAG_NETWORK_STATE, "Check of web proxy %d failed: %d %s, carrier: %s", info.id,
+      info.pingError.code, info.pingError.message, carrierErrorName(info.checkCarrierError)
+    );
+  }
+
+  private static String carrierErrorName (@Nullable TdApi.WebProxyCarrierError error) {
+    if (error == null) {
+      return "none";
+    }
+    switch (error.getConstructor()) {
+      case TdApi.WebProxyCarrierErrorUnsupported.CONSTRUCTOR:
+        return "unsupported";
+      case TdApi.WebProxyCarrierErrorPaused.CONSTRUCTOR:
+        return "paused";
+      case TdApi.WebProxyCarrierErrorLoadFailed.CONSTRUCTOR:
+        return "load failed: " + ((TdApi.WebProxyCarrierErrorLoadFailed) error).message;
+      case TdApi.WebProxyCarrierErrorTerminated.CONSTRUCTOR:
+        return "terminated";
+      case TdApi.WebProxyCarrierErrorRefused.CONSTRUCTOR:
+        return "refused";
+      default:
+        Td.assertWebProxyCarrierError_438e4ecb();
+        throw Td.unsupported(error);
+    }
+  }
+
+  private static @StringRes int getCheckErrorRes (@NonNull Settings.Proxy info) {
+    if (info.pingError == null || !info.pingError.message.startsWith("WEB_PROXY_CARRIER_")) {
+      return 0;
+    }
+    if ("WEB_PROXY_CARRIER_REFUSED".equals(info.pingError.message)) {
+      return R.string.WebProxyCheckRefused;
+    }
+    TdApi.WebProxyCarrierError error = info.checkCarrierError;
+    switch (error != null ? error.getConstructor() : 0) {
+      case TdApi.WebProxyCarrierErrorUnsupported.CONSTRUCTOR:
+        return R.string.WebProxyCheckUnsupported;
+      case TdApi.WebProxyCarrierErrorPaused.CONSTRUCTOR:
+        return R.string.WebProxyCheckPaused;
+      case TdApi.WebProxyCarrierErrorLoadFailed.CONSTRUCTOR:
+        return R.string.WebProxyCheckLoadFailed;
+      case TdApi.WebProxyCarrierErrorTerminated.CONSTRUCTOR:
+        return R.string.WebProxyCheckTerminated;
+      default:
+        Td.assertWebProxyCarrierError_438e4ecb();
+        return R.string.WebProxyCheckFailed;
+    }
+  }
+
+  private final SparseArray<SitePing> sitePings = new SparseArray<>();
+
+  private void pingSite (@NonNull Settings.Proxy info) {
+    if (!isCheckedAutomatically() || !WebProxySitePing.isSitePingSupported() ||
+      info.isLocalNetworkBlocked || info.proxy == null || info.id == effectiveProxyId ||
+      isDestroyed()) {
+      return;
+    }
+    SitePing previousPing = sitePings.get(info.id);
+    if (previousPing != null) {
+      previousPing.cancel();
+    }
+    int siteCount = ++info.siteCount;
+    info.siteMs = Settings.PROXY_TIME_LOADING;
+    SitePing ping = WebProxySitePing.pingSite(info.proxy, (ms, status) ->
+      runOnUiThreadOptional(() -> {
+        if (info.siteCount == siteCount) {
+          sitePings.remove(info.id);
+          info.siteMs = ms >= 0 ? ms : Settings.PROXY_TIME_EMPTY;
+          info.siteStatus = status;
+          checkWinners();
+          adapter.updateValuedSettingByPosition(indexOfProxy(info.id));
+        }
+      })
+    );
+    if (ping != null) {
+      sitePings.put(info.id, ping);
+    } else {
+      sitePings.remove(info.id);
+      info.siteMs = Settings.PROXY_TIME_EMPTY;
+      info.siteStatus = 0;
+    }
+  }
+
+  private void cancelSitePings () {
+    for (int i = 0; i < sitePings.size(); i++) {
+      sitePings.valueAt(i).cancel();
+    }
+    sitePings.clear();
+  }
+
+  private void getLastUseState (@NonNull Settings.Proxy info, DisplayInfo out) {
+    long lastUseTime = Settings.instance().getProxyLastUseTime(info.id);
+    if (lastUseTime > 0) {
+      long now = System.currentTimeMillis();
+      out.value = Lang.getRelativeDate(
+        lastUseTime, TimeUnit.MILLISECONDS, now, TimeUnit.MILLISECONDS,
+        true, 60, R.string.ProxyUsed, false
+      );
+      // Names of months and AM or PM keep their case
+      out.keepsCase = true;
+      scheduleLastUseUpdate(Lang.getNextRelativeDateUpdateMs(
+        lastUseTime, TimeUnit.MILLISECONDS, now, TimeUnit.MILLISECONDS, true, 60
+      ));
+    } else {
+      out.value = Lang.getString(R.string.ProxyNeverUsed);
+    }
+  }
+
+  private CancellableRunnable lastUseUpdate;
+  private long lastUseUpdateTime;
+
+  private void scheduleLastUseUpdate (long delayMs) {
+    if (delayMs < 0) {
+      return;
+    }
+    long time = SystemClock.uptimeMillis() + delayMs;
+    if (lastUseUpdate != null) {
+      if (lastUseUpdateTime <= time) {
+        return;
+      }
+      lastUseUpdate.cancel();
+    }
+    lastUseUpdateTime = time;
+    lastUseUpdate = new CancellableRunnable() {
+      @Override
+      public void act () {
+        lastUseUpdate = null;
+        if (!isDestroyed()) {
+          updateProxyRows();
+        }
+      }
+    };
+    tdlib.ui().postDelayed(lastUseUpdate, delayMs);
+  }
+
+  private void getSiteState (@NonNull Settings.Proxy info, DisplayInfo out) {
+    if (info.siteMs == Settings.PROXY_TIME_UNSET) {
+      pingSite(info);
+    }
+    if (info.siteMs >= 0) {
+      out.colorId = ColorId.textSecure;
+      out.value = Lang.getString(R.string.WebProxySiteAvailable,
+        Lang.getString(R.string.format_ping, Strings.buildCounter(info.siteMs))
+      );
+    } else if (info.siteMs == Settings.PROXY_TIME_EMPTY) {
+      out.colorId = ColorId.textNegative;
+      out.value = info.siteStatus != 0 ?
+        Lang.getString(R.string.WebProxySiteStatus, info.siteStatus) :
+        Lang.getString(R.string.WebProxySiteUnavailable);
+    } else {
+      out.value = Lang.getString(R.string.ProxyChecking);
+    }
+  }
+
   private static class DisplayInfo {
     public CharSequence value;
     public @ColorId int colorId;
     public boolean connected;
+    public boolean keepsCase;
 
     void reset () {
       value = null;
       connected = false;
+      keepsCase = false;
       colorId = ColorId.NONE;
     }
   }
@@ -470,6 +761,11 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     this.proxies = Settings.instance().getAvailableProxies();
     this.effectiveProxyId = Settings.instance().getEffectiveProxyId();
 
+    LocalNetwork.Check check = new LocalNetwork.Check();
+    for (Settings.Proxy proxy : proxies) {
+      setLocalNetworkBlocked(proxy, check);
+    }
+
     if (effectiveProxyId != Settings.PROXY_ID_NONE) {
       for (Settings.Proxy proxy : proxies) {
         if (proxy.id == effectiveProxyId) {
@@ -500,12 +796,11 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
 
     items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT_WITH_RADIO, R.id.btn_noProxy, 0, R.string.ProxyNone));
-    pingProxy(noProxy, true);
     for (Settings.Proxy proxy : proxies) {
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(newProxyItem(proxy));
-      pingProxy(proxy, true);
     }
+    pingProxies();
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
 
     if (canUseForCalls) {
@@ -658,6 +953,10 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
   public void destroy () {
     super.destroy();
     org.thunderdog.challegram.Tgx101WsProxy.setStatusListener(null);
+    cancelSitePings();
+    if (lastUseUpdate != null) {
+      lastUseUpdate.cancel();
+    }
     Settings.instance().removeProxyListener(this);
     tdlib.listeners().unsubscribeFromConnectivityUpdates(this);
     tdlib.context().global().removeProxyListener(this);
@@ -696,12 +995,18 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
       tdlib.ui().addNewProxy(this, false);
     } else if (viewId == R.id.btn_proxy) {
       Settings.Proxy proxy = (Settings.Proxy) item.getData();
-      if (proxy.id == effectiveProxyId && org.thunderdog.challegram.proxy.Tgx101LocalNetwork.isBlocked(context(), proxy.proxy)) {
+      boolean isEffective = proxy.id == effectiveProxyId;
+      if (!isEffective && proxy.proxy != null) {
+        Settings.instance().addOrUpdateProxy(proxy.proxy, null, true);
+      }
+      if (isEffective && org.thunderdog.challegram.proxy.Tgx101LocalNetwork.isBlocked(context(), proxy.proxy)) {
         org.thunderdog.challegram.proxy.Tgx101LocalNetwork.askNow(context()); // «no access to the local network — tap to allow»
-      } else if (proxy.id == effectiveProxyId) {
+      } else if (proxy.isLocalNetworkBlocked && proxy.proxy != null) {
+        tdlib.ui().showLocalNetworkAlert(this, proxy.proxy.server);
+      } else if (isEffective) {
         showProxyOptions(proxy);
       } else if (proxy.proxy != null) {
-        Settings.instance().addOrUpdateProxy(proxy.proxy, null, true);
+        tdlib.ui().requestLocalNetworkAccess(this);
       }
     } else if (viewId == R.id.btn_useProxyForCalls) {
       Settings.instance().setProxySetting(Settings.PROXY_FLAG_USE_FOR_CALLS, adapter.toggleView(v));
@@ -746,6 +1051,11 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     StringList strings = new StringList(3);
     IntList colors = new IntList(3);
     IntList icons = new IntList(3);
+
+    ids.append(R.id.btn_checkProxy);
+    strings.append(R.string.ProxyCheck);
+    icons.append(R.drawable.baseline_sync_24);
+    colors.append(OptionColor.NORMAL);
 
     ids.append(R.id.btn_editProxy);
     strings.append(R.string.ProxyEdit);
@@ -812,6 +1122,9 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
         }, true);
       } else if (id == R.id.btn_proxyShowQr) {
         Tgx101Proxies.showQr(this, proxy);
+      } else if (id == R.id.btn_checkProxy) {
+        pingProxy(proxy, true);
+        adapter.updateValuedSettingByPosition(indexOfProxy(proxy.id));
       } else if (id == R.id.btn_editProxy) {
         EditProxyController c = new EditProxyController(context, tdlib);
         c.setArguments(new EditProxyController.Args(proxy));
@@ -826,9 +1139,30 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
   private void pingProxies () {
     if (isDestroyed())
       return;
+    if (!isCheckedAutomatically()) {
+      // Results of «Check» were of the network before
+      boolean hasResults = false;
+      for (Settings.Proxy proxy : proxies) {
+        if (!proxy.isLocalNetworkBlocked && resetPing(proxy)) {
+          hasResults = true;
+        }
+      }
+      if ((resetPing(noProxy) || hasResults) && adapter != null) {
+        updateProxyRows();
+      }
+      return;
+    }
     pingProxy(noProxy, true);
     for (Settings.Proxy proxy : proxies) {
-      pingProxy(proxy, true);
+      if (proxy.isLocalNetworkBlocked) {
+        continue;
+      }
+      if (!proxy.isWeb()) {
+        pingProxy(proxy, true);
+      } else if (proxy.pingMs != Settings.PROXY_TIME_LOADING) {
+        proxy.pingMs = Settings.PROXY_TIME_UNSET;
+        pingSite(proxy);
+      }
     }
   }
 
@@ -855,6 +1189,9 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
   @Override
   public void onConnectionStateChanged (int newState, int oldState) {
     tdlib.ui().post(() -> {
+      if (!isDestroyed()) {
+        checkLocalNetworkAccess();
+      }
       if (newState == ConnectionState.CONNECTED && proxyLocked) {
         setProxyLocked(false);
       } else if (oldState == ConnectionState.WAITING_FOR_NETWORK || newState == ConnectionState.WAITING_FOR_NETWORK) {
@@ -862,12 +1199,27 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
       } else {
         adapter.updateValuedSettingByPosition(indexOfProxy(effectiveProxyId));
       }
+      if (!isDestroyed()) {
+        // The proxy left has the time of its last use by now
+        updateProxyRows();
+      }
     });
   }
 
   @Override
   public void onConnectionTypeChanged (TdApi.NetworkType type) {
-    tdlib.ui().post(this::pingProxies);
+    tdlib.ui().post(() -> {
+      if (!isDestroyed()) {
+        checkLocalNetworkAccess();
+      }
+      pingProxies();
+    });
+  }
+
+  @Override
+  public void onActivityResume () {
+    super.onActivityResume();
+    checkLocalNetworkAccess();
   }
 
   @Override
@@ -936,9 +1288,12 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     if (localProxy != null) {
       localProxy.proxy = proxy;
       localProxy.description = description;
+      checkLocalNetworkAccess(localProxy, new LocalNetwork.Check());
     }
 
     adapter.updateValuedSettingByPosition(oldIndex);
+    // After TDLib leaves the proxy, which a quick switch doesn't show in its connection state
+    scheduleLastUseUpdate(1500);
     if (oldIndex != newIndex) {
       resetProxyPing(newIndex);
       setProxyLocked(true);
@@ -956,12 +1311,24 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
     return null;
   }
 
+  private static boolean resetPing (Settings.Proxy proxy) {
+    if (proxy.pingMs != Settings.PROXY_TIME_UNSET && proxy.pingMs != Settings.PROXY_TIME_LOADING) {
+      proxy.pingMs = Settings.PROXY_TIME_UNSET;
+      return true;
+    }
+    return false;
+  }
+
   private void resetProxyPing (int cellIndex) {
+    if (!isCheckedAutomatically()) {
+      return;
+    }
     Settings.Proxy info = (Settings.Proxy) adapter.getItems().get(cellIndex).getData();
     if (info == null) {
       info = noProxy;
     }
-    if (info.pingMs < 0 && info.pingMs != Settings.PROXY_TIME_LOADING) {
+    // A web proxy in use is tested by its connection, «Check» would open another web view
+    if (!info.isWeb() && info.pingMs < 0 && info.pingMs != Settings.PROXY_TIME_LOADING) {
       pingProxy(info, true);
     }
   }
@@ -988,6 +1355,10 @@ public class SettingsProxyController extends RecyclerViewController<Void> implem
       }
 
       checkAutoSwitchItems();
+      checkLocalNetworkAccess(proxy, new LocalNetwork.Check());
+      if (proxy.isWeb()) {
+        pingSite(proxy);
+      }
     }
   }
 }

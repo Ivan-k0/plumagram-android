@@ -36,7 +36,7 @@ public class Tgx101FormatMenuController extends RecyclerViewController<Void> imp
     R.id.btn_link, R.id.btn_quote, R.id.btn_spoiler, R.id.btn_plain
   };
   private static final int[] NAMES = {
-    R.string.TextFormatBold, R.string.TextFormatItalic, R.string.TextFormatMonospace, R.string.TextFormatStrikethrough, R.string.TextFormatUnderline,
+    R.string.TextFormatBold, R.string.TextFormatItalic, R.string.TextFormatCode, R.string.TextFormatStrikethrough, R.string.TextFormatUnderline,
     R.string.TextFormatLink, R.string.TextFormatQuote, R.string.TextFormatSpoiler, R.string.TextFormatClear
   };
   private static final int[] ICONS = {

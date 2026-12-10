@@ -41,6 +41,7 @@ import androidx.annotation.Nullable;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.BaseActivity;
 import org.thunderdog.challegram.BuildConfig;
+import org.thunderdog.challegram.CallActivity;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
@@ -73,6 +74,8 @@ import org.thunderdog.challegram.widget.EmojiTextView;
 import org.thunderdog.challegram.widget.TextView;
 import org.thunderdog.challegram.widget.voip.CallControlsLayout;
 
+import java.util.concurrent.TimeUnit;
+
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.ScrimUtil;
 import me.vkryl.android.ViewUtils;
@@ -83,6 +86,7 @@ import me.vkryl.android.widget.FrameLayoutFix;
 import me.vkryl.core.ColorUtils;
 import me.vkryl.core.MathUtils;
 import me.vkryl.core.StringUtils;
+import tgx.td.ChatId;
 
 public class CallController extends ViewController<CallController.Arguments> implements TdlibCache.UserDataChangeListener, TdlibCache.CallStateChangeListener, View.OnClickListener, FactorAnimator.Target, Runnable, CallControlsLayout.CallControlCallback, Screen.StatusBarHeightChangeListener {
   private static final boolean DEBUG_FADE_BRANDING = true;
@@ -279,6 +283,10 @@ public class CallController extends ViewController<CallController.Arguments> imp
   private ButtonView muteButtonView, speakerButtonView;
 
   private float lastHeaderFactor;
+
+  public void showWithoutTransition () {
+    applyCustomHeaderAnimations(1f);
+  }
 
   @Override
   protected void applyCustomHeaderAnimations (float factor) {
@@ -811,7 +819,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
 
     // Answer controls
 
-    callControlsLayout = new CallControlsLayout(context, this);
+    callControlsLayout = new CallControlsLayout(context);
     Views.setPaddingBottom(callControlsLayout, extraBottomInset);
     callControlsLayout.setCallback(this);
     callControlsLayout.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -910,6 +918,16 @@ public class CallController extends ViewController<CallController.Arguments> imp
     if (!UI.isTablet()) {
       context().setOrientation(BaseActivity.getAndroidOrientationPortrait());
     }
+    // Also once the passcode is entered, before the screens show again
+    if (!isClosed && isMissedUnderPasscode() && !TD.isFreshMissedCall(
+      tdlib.chat(ChatId.fromUserId(call.userId)), tdlib.currentTime(TimeUnit.SECONDS))) {
+      closeCall();
+    }
+  }
+
+  private boolean isMissedUnderPasscode () {
+    return TD.isMissed(call) && context().isPasscodeShowing() &&
+      !(context() instanceof CallActivity);
   }
 
   @Override
@@ -1031,7 +1049,11 @@ public class CallController extends ViewController<CallController.Arguments> imp
         callSettings.setMicMuted(((ButtonView) v).toggleActive());
       }
     } else if (viewId == R.id.btn_openChat) {
-      tdlib.ui().openPrivateChat(this, call.userId, null);
+      if (context() instanceof CallActivity) {
+        ((CallActivity) context()).openApp(true);
+      } else {
+        tdlib.ui().openPrivateChat(this, call.userId, null);
+      }
     } else if (viewId == R.id.btn_speaker) {
       if (!TD.isFinished(call)) {
         if (callSettings == null) {
@@ -1341,6 +1363,10 @@ public class CallController extends ViewController<CallController.Arguments> imp
       if (attempt > 0) org.thunderdog.challegram.Tgx101Diag.mark("call screen: closed on attempt " + (attempt + 1));
       return;
     }
+    if (context() instanceof CallActivity) {
+      context().finish(); // TGX 1838: the call screen in its own activity
+      return;
+    }
     if (attempt == 0) org.thunderdog.challegram.Tgx101Diag.mark("call screen: navigation busy, closing again shortly");
     if (attempt < 40) UI.post(() -> tgx101NavigateBack(attempt + 1), 150);
   }
@@ -1360,7 +1386,9 @@ public class CallController extends ViewController<CallController.Arguments> imp
     setCallBarsCount(tdlib.context().calls().getCallBarsCount(tdlib, call.id));
     updateCallStrength();
     boolean upgraded = call.state.getConstructor() == TdApi.CallStateDiscarded.CONSTRUCTOR && ((TdApi.CallStateDiscarded) call.state).reason.getConstructor() == TdApi.CallDiscardReasonUpgradeToGroupCall.CONSTRUCTOR; // TGx101: moved into a conference
-    if (upgraded || TD.isCancelled(call) || TD.isAcceptedOnOtherDevice(call) || TD.isDeclined(call) || (prevIsActive && callEnded) || TD.isMissed(call) || call.state.getConstructor() == TdApi.CallStateHangingUp.CONSTRUCTOR) {
+    if (isMissedUnderPasscode()) {
+      callControlsLayout.setCall(tdlib, call, false);
+    } else if (upgraded || TD.isCancelled(call) || TD.isAcceptedOnOtherDevice(call) || TD.isDeclined(call) || (prevIsActive && callEnded) || TD.isMissed(call) || call.state.getConstructor() == TdApi.CallStateHangingUp.CONSTRUCTOR) {
       closeCall();
     } else {
       callControlsLayout.setCall(tdlib, call, navigationController != null);
@@ -1711,11 +1739,14 @@ public class CallController extends ViewController<CallController.Arguments> imp
       oneShot = true;
     }
     tdlib.context().calls().acknowledgeCurrentCall(call.id);
+    TGCallService.checkIncomingNotification();
   }
+
 
   @Override
   public void onBlur () {
     super.onBlur();
+    TGCallService.checkIncomingNotification();
     Tgx101CallBubble.onCallScreenShown(context(), false); // TGx101: the other person's video goes on in a floating window
     context().getWindow().setSoftInputMode(org.thunderdog.challegram.config.Config.DEFAULT_WINDOW_PARAMS); // TGx101: back to normal after the call screen
   }
@@ -1762,6 +1793,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
       callVideo.destroy();
     }
     Tgx101CallBubble.onCallScreenShown(context(), false);
+    TGCallService.checkIncomingNotification();
   }
 
   @Override

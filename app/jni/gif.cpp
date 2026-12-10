@@ -192,7 +192,7 @@ int open_codec_context (int *stream_idx, AVCodecContext **dec_ctx, AVFormatConte
   return 0;
 }
 
-JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaTimestamp) {
+JNI_FUNC(jlong, createDecoder, jstring src, jlongArray data, jdouble startMediaTimestamp, jint maxSourceSize /* TGx101: TGX 1838 passes it; our decoder keeps its own MAX_GIF_SIZE scaling */) {
 
   VideoInfo *info = new VideoInfo(jni::from_jstring(env, src));
 
@@ -381,6 +381,20 @@ JNI_FUNC(jboolean, isVideoBroken, jlong ptr) {
 void to_android_bitmap (JNIEnv *env, VideoInfo *info, jobject bitmap, jlongArray data) {
   auto fmt = (AVPixelFormat) info->frame->format;
 
+  if (bitmap == nullptr) {
+    // TGx101 (TGX 1838's GifActor skips late frames): a frame decoded without a bitmap only moves the timestamps
+    jlong *dataArr = env->GetLongArrayElements(data, 0);
+    if (dataArr != nullptr) {
+      jlong timestamp = (jlong) (1000.0 * ((double) info->frame->pts * av_q2d(info->video_stream->time_base)));
+      if (timestamp > dataArr[3]) {
+        dataArr[4] = timestamp - dataArr[3];
+      }
+      dataArr[3] = timestamp;
+      env->ReleaseLongArrayElements(data, dataArr, 0);
+    }
+    return;
+  }
+
   AndroidBitmapInfo bitmapInfo;
   AndroidBitmap_getInfo(env, bitmap, &bitmapInfo);
 
@@ -455,7 +469,7 @@ void to_android_bitmap (JNIEnv *env, VideoInfo *info, jobject bitmap, jlongArray
 }
 
 JNI_FUNC(jint, getVideoFrame, jlong ptr, jobject bitmap, jlongArray data) {
-  if (ptr == 0 || bitmap == nullptr) {
+  if (ptr == 0) { // TGx101: a null bitmap decodes a frame that is skipped (TGX 1838)
     return 0;
   }
   VideoInfo *info = jni::jlong_to_ptr<VideoInfo *>(ptr);

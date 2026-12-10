@@ -43,5 +43,7 @@ include(
   ":extension:bridge",
   ":extension:${extra["extension"]}",
 
+  ":stub:fingerprint",
+
   ":app"
 )

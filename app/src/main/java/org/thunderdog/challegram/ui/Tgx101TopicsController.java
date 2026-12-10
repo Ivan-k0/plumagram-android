@@ -169,7 +169,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   public static void prefetch (Tdlib tdlib, long chatId) {
     String key = cacheKey(tdlib, chatId);
     if (cachedTopics.containsKey(key)) return;
-    tdlib.send(new TdApi.GetForumTopics(chatId, "", 0, 0, 0, PAGE_SIZE), (page, error) -> {
+    tdlib.send(new TdApi.GetForumTopics(chatId, "", 0, false, false, 0, 0, 0, PAGE_SIZE), (page, error) -> {
       if (page == null) return;
       List<TdApi.ForumTopic> list = new ArrayList<>();
       for (TdApi.ForumTopic topic : page.topics) list.add(topic);
@@ -190,7 +190,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     if (entry != null && (Long) entry[0] == lastId) return (String) entry[1];
     final TdApi.MessageTopic lastTopic = chat.lastMessage.topicId;
     if (recentLoading.add(key)) {
-      tdlib.send(new TdApi.GetForumTopics(chat.id, "", 0, 0, 0, 4), (page, error) -> UI.post(() -> { // the emoji cache is the UI thread's
+      tdlib.send(new TdApi.GetForumTopics(chat.id, "", 0, false, false, 0, 0, 0, 4), (page, error) -> UI.post(() -> { // the emoji cache is the UI thread's
         recentLoading.remove(key);
         if (page == null || page.topics.length == 0) return;
         List<TdApi.ForumTopic> list = new ArrayList<>();
@@ -630,7 +630,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       }
       syncedAt.put(key, at);
     }
-    tdlib.send(new TdApi.GetForumTopics(chatId, "", 0, 0, 0, 100), (topics, error) -> {
+    tdlib.send(new TdApi.GetForumTopics(chatId, "", 0, false, false, 0, 0, 0, 100), (topics, error) -> {
       if (topics == null) return;
       int unread = 0;
       for (TdApi.ForumTopic topic : topics.topics) unread += topic.unreadCount;
@@ -770,7 +770,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
 
   private void loadPage (int generation, List<TdApi.ForumTopic> result, int offsetDate, long offsetMessageId, int offsetTopicId) {
     long chatId = getArgumentsStrict().chat.id;
-    tdlib.send(new TdApi.GetForumTopics(chatId, "", offsetDate, offsetMessageId, offsetTopicId, PAGE_SIZE), (page, error) -> runOnUiThreadOptional(() -> {
+    tdlib.send(new TdApi.GetForumTopics(chatId, "", 0, false, false, offsetDate, offsetMessageId, offsetTopicId, PAGE_SIZE), (page, error) -> runOnUiThreadOptional(() -> {
       if (generation != loadGeneration) return;
       if (page == null) {
         if (!loaded) UI.showToast(TD.toErrorString(error), Toast.LENGTH_SHORT);

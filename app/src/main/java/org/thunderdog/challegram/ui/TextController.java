@@ -35,6 +35,7 @@ import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.navigation.BackHeaderButton;
 import org.thunderdog.challegram.navigation.DoubleHeaderView;
@@ -231,7 +232,7 @@ public class TextController extends ViewController<TextController.Arguments> imp
       File file = new File(filePath);
       Tgx101OpenWith.choose(this, file, Tgx101OpenWith.KIND_TEXT, StringUtils.isEmpty(mimeType) ? "text/plain" : mimeType, () -> { }); // the built-in: stay here
     } else if (id == R.id.btn_share) {
-      Intents.shareText(rawText);
+      Intents.shareText(toCopyText());
     } else if (id == R.id.btn_copyText) {
       copyText();
     } else if (id == R.id.btn_messageSelectText) {
@@ -538,8 +539,15 @@ public class TextController extends ViewController<TextController.Arguments> imp
     if (rawText == null) {
       UI.showToast(R.string.TextNotLoadedHint, Toast.LENGTH_SHORT);
     } else {
-      UI.copyText(rawText, R.string.CopiedText);
+      UI.copyText(toCopyText(), R.string.CopiedText);
     }
+  }
+
+  private CharSequence toCopyText () {
+    if (getArgumentsStrict().mode == MODE_RAW_TEXT) {
+      return TD.toExpandableQuoteCopyText(rawText);
+    }
+    return rawText;
   }
 
   @Override
@@ -677,8 +685,9 @@ public class TextController extends ViewController<TextController.Arguments> imp
         br.close();
         rawText = b.toString();
       } catch (Throwable t) {
+        Log.e("Cannot read file %s", t, file);
         lines.add(new LineCell(TextController.this, i++, "CHALLEGRAM TEXT READER: Error reading file:"));
-        lines.add(new LineCell(TextController.this, i++, Log.toString(Log.generateException())));
+        lines.add(new LineCell(TextController.this, i++, Log.toString(t)));
         if (br != null) {
           try {
             br.close();

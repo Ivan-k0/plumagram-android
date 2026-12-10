@@ -32,6 +32,7 @@
 #include <tgcalls/StaticThreads.h>
 #include <tgcalls/group/GroupInstanceCustomImpl.h>
 #include <tgcalls/platform/PlatformInterface.h>
+#include <api/environment/environment_factory.h>
 #include <sdk/android/native_api/audio_device_module/audio_device_android.h>
 #include <sdk/android/native_api/video/wrapper.h>
 
@@ -147,7 +148,7 @@ struct GroupContext {
   bool screen = false; // TGx101: the second instance that only sends my screen (screen sharing)
   // TGx101 (group call video, 2026-10-19): the participants' video sinks, by endpoint — kept alive here, tgcalls holds weak ones
   std::mutex sinksMutex;
-  std::map<std::string, std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>>> sinks;
+  std::map<std::string, std::shared_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>>> sinks;
 };
 
 std::vector<std::string> splitString (const std::string &value, char delimiter) {
@@ -177,7 +178,7 @@ void resolvePending (const std::shared_ptr<GroupJava> &java, const std::shared_p
     taken.swap(conference->pending);
   }
   std::vector<PendingDescriptions> ready, waiting;
-  int64_t now = rtc::TimeMillis();
+  int64_t now = webrtc::TimeMillis();
   for (auto &request : taken) {
     bool known = true;
     for (uint32_t ssrc : request.ssrcs) {
@@ -272,7 +273,7 @@ static jlong createGroup (JNIEnv *env, jobject thiz, jstring jLogPath, jboolean 
     descriptor.requestMediaChannelDescriptions = [java, conference](std::vector<uint32_t> const &ssrcs, std::function<void(std::vector<tgcalls::MediaChannelDescription> &&)> callback) -> std::shared_ptr<tgcalls::RequestMediaChannelDescriptionTask> {
       {
         std::lock_guard<std::mutex> lock(conference->mutex);
-        conference->pending.push_back(PendingDescriptions {ssrcs, std::move(callback), rtc::TimeMillis()});
+        conference->pending.push_back(PendingDescriptions {ssrcs, std::move(callback), webrtc::TimeMillis()});
       }
       resolvePending(java, conference, false);
       return std::make_shared<ImmediateDescriptionTask>();
@@ -297,12 +298,14 @@ static jlong createGroup (JNIEnv *env, jobject thiz, jstring jLogPath, jboolean 
     descriptor.disableAudioInput = true;
     descriptor.audioLevelsUpdated = nullptr;
   }
-  descriptor.createWrappedAudioDeviceModule = [](webrtc::TaskQueueFactory *) -> webrtc::scoped_refptr<tgcalls::WrappedAudioDeviceModule> {
-    auto device = webrtc::CreateAndroidAudioDeviceModule(webrtc::AudioDeviceModule::kPlatformDefaultAudio);
+  descriptor.createWrappedAudioDeviceModule = [](webrtc::TaskQueueFactory *taskQueueFactory) -> webrtc::scoped_refptr<tgcalls::WrappedAudioDeviceModule> {
+    webrtc::EnvironmentFactory environmentFactory;
+    environmentFactory.Set(taskQueueFactory);
+    auto device = webrtc::CreateAndroidAudioDeviceModule(environmentFactory.Create(), webrtc::AudioDeviceModule::kPlatformDefaultAudio);
     if (device == nullptr || device->Init() != 0) {
       return nullptr;
     }
-    return rtc::make_ref_counted<SafeAndroidAudioDevice>(device);
+    return webrtc::make_ref_counted<SafeAndroidAudioDevice>(device);
   };
 
   auto *context = new GroupContext;
@@ -329,7 +332,7 @@ JNI_OBJECT_FUNC(void, voip_Tgx101GroupCall, nativeEmitJoinPayload, jlong ptr) {
   }
   auto java = context->java;
   bool screen = context->screen;
-  context->instance->setConnectionMode(tgcalls::GroupConnectionMode::GroupConnectionModeNone, false, false);
+  context->instance->setConnectionMode(tgcalls::GroupConnectionMode::GroupConnectionModeNone);
   context->instance->emitJoinPayload([java, screen](tgcalls::GroupJoinPayload const &payload) {
     std::string json = payload.json;
     auto ssrc = (jint) payload.audioSsrc;
@@ -346,7 +349,7 @@ JNI_OBJECT_FUNC(void, voip_Tgx101GroupCall, nativeSetJoinResponse, jlong ptr, js
   if (context == nullptr || context->instance == nullptr) {
     return;
   }
-  context->instance->setConnectionMode(tgcalls::GroupConnectionMode::GroupConnectionModeRtc, true, false);
+  context->instance->setConnectionMode(tgcalls::GroupConnectionMode::GroupConnectionModeRtc);
   context->instance->setJoinResponsePayload(jni::from_jstring(env, jPayload));
 }
 
@@ -427,9 +430,9 @@ JNI_OBJECT_FUNC(void, voip_Tgx101GroupCall, nativeSetVideoSink, jlong ptr, jstri
     return;
   }
   std::string endpointId = jni::from_jstring(env, jEndpointId);
-  std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>> sink;
+  std::shared_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>> sink;
   if (jSink != nullptr) {
-    sink = std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>>(webrtc::JavaToNativeVideoSink(env, jSink).release());
+    sink = std::shared_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>>(webrtc::JavaToNativeVideoSink(env, jSink).release());
   }
   {
     std::lock_guard<std::mutex> lock(context->sinksMutex);

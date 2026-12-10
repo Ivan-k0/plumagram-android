@@ -14,8 +14,10 @@
  */
 package org.thunderdog.challegram;
 
+import android.app.Notification;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -47,6 +49,7 @@ import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.support.ViewSupport;
 import org.thunderdog.challegram.sync.TemporaryNotification;
 import org.thunderdog.challegram.telegram.AccountSwitchReason;
+import org.thunderdog.challegram.telegram.CallProblems;
 import org.thunderdog.challegram.telegram.GlobalAccountListener;
 import org.thunderdog.challegram.telegram.GlobalCountersListener;
 import org.thunderdog.challegram.telegram.GlobalResolvableProblemListener;
@@ -59,6 +62,7 @@ import org.thunderdog.challegram.telegram.TdlibBadgeCounter;
 import org.thunderdog.challegram.telegram.TdlibContext;
 import org.thunderdog.challegram.telegram.TdlibManager;
 import org.thunderdog.challegram.telegram.TdlibPhoneBookSync;
+import org.thunderdog.challegram.telegram.TdlibNotificationChannelGroup;
 import org.thunderdog.challegram.telegram.TdlibSettingsManager;
 import org.thunderdog.challegram.telegram.TdlibUi;
 import org.thunderdog.challegram.theme.ColorId;
@@ -96,6 +100,7 @@ import org.thunderdog.challegram.ui.SettingsPrivacyController;
 import org.thunderdog.challegram.ui.SettingsPrivacyKeyController;
 import org.thunderdog.challegram.ui.SettingsThemeController;
 import org.thunderdog.challegram.ui.WaitForPremiumController;
+import org.thunderdog.challegram.unsorted.Passcode;
 import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.util.Crash;
 import org.thunderdog.challegram.widget.GearView;
@@ -116,6 +121,7 @@ import me.vkryl.core.StringUtils;
 import tgx.td.ChatId;
 import me.vkryl.core.lambda.CancellableRunnable;
 import me.vkryl.core.lambda.RunnableData;
+import tgx.td.ChatId;
 import tgx.td.MessageId;
 import tgx.td.Td;
 
@@ -139,6 +145,12 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
 
     handler = new Handler(Looper.getMainLooper());
 
+    addPasscodeListener((context, isShowing) -> {
+      if (!isShowing) {
+        openRingingCall();
+      }
+    });
+
     TdlibManager.instance().global().addAccountListener(this);
     TdlibManager.instance().global().addCountersListener(this);
     TdlibManager.instance().global().addResolvableProblemAvailabilityListener(this);
@@ -146,6 +158,13 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     reloadTdlib();
 
     tempSavedInstanceState = savedInstanceState;
+    Intent intent = getIntent();
+    if (intent != null && (
+      (savedInstanceState != null && savedInstanceState.getBoolean(KEY_INTENT_HANDLED)) ||
+      (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0)) {
+      // Android makes it again with the intent that made its task, e.g. a share handled before
+      intent.setAction(null);
+    }
 
     Crash crash = TdlibManager.instance().getRecoveryCrashInfo();
     if (crash != null) {
@@ -275,7 +294,8 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     BackHeaderButton backButton = navigation.getHeaderView().getBackButton();
     if (problemType != Tdlib.ResolvableProblem.NONE) {
       @ColorId int colorId;
-      if (problemType == Tdlib.ResolvableProblem.SET_BIRTHDATE) {
+      if (problemType == Tdlib.ResolvableProblem.SET_BIRTHDATE ||
+        problemType == Tdlib.ResolvableProblem.ADD_LOGIN_PASSKEY) {
         colorId = ColorId.headerBadge;
       } else {
         colorId = ColorId.headerBadgeFailed;
@@ -473,6 +493,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
   protected void onTdlibChanged () {
     Tdlib tdlib = currentTdlib();
     setShowOptimizing(tdlib.isOptimizing());
+    CallProblems.refresh(tdlib);
     tdlib.context().global().notifyResolvableProblemAvailabilityMightHaveChanged();
     updateCounter();
   }
@@ -733,7 +754,11 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
   }
 
   private void insertMainController () {
-    MainController c = new MainController(this, account.tdlib());
+    insertMainController(account.tdlib());
+  }
+
+  private void insertMainController (Tdlib tdlib) {
+    MainController c = new MainController(this, tdlib);
     c.getValue();
     navigation.insertController(c, 0);
   }
@@ -770,7 +795,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
       UI.post(() -> tgx101OpenCallWhenFree(attempt + 1), 100);
       return;
     }
-    ViewController<?> callController = openCallController();
+    ViewController<?> callController = openCallController(false);
     if (callController == null) {
       tgx101UncoverForCall(); // the call screen is already on top, or there's no call
     }
@@ -815,12 +840,29 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
       return true;
     }
     tgx101OpenCallRetries = 0;
-    if (StringUtils.isEmpty(action) || isNavigationBusy() || StringUtils.equalsOrBothEmpty(action, Intent.ACTION_MAIN) || TdlibManager.instance().inRecoveryMode()) {
+    if (StringUtils.isEmpty(action) || isNavigationBusy() || (Intent.ACTION_MAIN.equals(action) && !isNotificationSettingsIntent(intent)) || TdlibManager.instance().inRecoveryMode()) {
       return false;
     }
 
     intent.setAction("");
     setIntent(intent);
+
+    if (Intents.ACTION_OPEN_CALL.equals(action) &&
+      !intent.getBooleanExtra(Intents.KEY_OPEN_CHAT, false)) {
+      // Under the passcode, so that the call is there at once after it; the passcode shows here
+      // already, before onResume, so that the call opens without animation
+      checkPasscode(false);
+      if (isPasscodeShowing()) {
+        openCallController(false);
+        return true;
+      }
+    }
+
+    if (isNotificationSettingsIntent(intent)) {
+      // Under the passcode, so that its screen is there at once after it
+      checkPasscode(false);
+      return openNotificationSettings(intent);
+    }
 
     if (isPasscodeShowing()) {
       addPasscodeListener(new PasscodeListener() {
@@ -1013,13 +1055,26 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     }
 
     if (Intents.ACTION_OPEN_CALL.equals(action)) {
-      // Opened by the incoming call's full-screen intent: show over the lock screen and
-      // turn the screen on, otherwise the call screen stays hidden behind the keyguard.
-      setShowOverLockScreen(true);
-      // TGx101: the last screen (often a white chat) was drawn first and the call screen slid over it a moment
-      // later — a white flash. A dark cover hides it until the call screen is on top.
-      tgx101CloseOverlaysForCall();
-      tgx101OpenCallWhenFree(0);
+      if (intent.getBooleanExtra(Intents.KEY_OPEN_CHAT, false)) {
+        openCallController(true);
+      } else {
+        // Opened by the incoming call's full-screen intent: show over the lock screen and
+        // turn the screen on, otherwise the call screen stays hidden behind the keyguard.
+        setShowOverLockScreen(true);
+        // TGx101: the last screen (often a white chat) was drawn first and the call screen slid over it a moment
+        // later — a white flash. A dark cover hides it until the call screen is on top.
+        tgx101CloseOverlaysForCall();
+        tgx101OpenCallWhenFree(0);
+      }
+      if (intent.getBooleanExtra(Intents.KEY_ANSWER_CALL, false) &&
+        Intents.isCallBackTrusted(intent)) {
+        // Only a resumed activity asks for the microphone, and an intent comes before onResume
+        if (getActivityState() == UI.State.RESUMED) {
+          answerIncomingCall(intent);
+        } else {
+          pendingAnswerIntent = intent;
+        }
+      }
       return true;
     }
 
@@ -1040,6 +1095,20 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
         }
       });
       return false;
+    }
+
+    if (action.startsWith(Intents.ACTION_CALL_BACK)) {
+      int accountId = intent.getIntExtra(Intents.KEY_ACCOUNT_ID, TdlibAccount.NO_ID);
+      long userId = intent.getLongExtra(Intents.KEY_USER_ID, 0);
+      if (accountId == TdlibAccount.NO_ID || userId == 0 || !Intents.isCallBackTrusted(intent)) {
+        return false;
+      }
+      if (getActivityState() == UI.State.RESUMED) {
+        callBack(accountId, userId);
+      } else {
+        pendingCallBack = () -> callBack(accountId, userId);
+      }
+      return true;
     }
 
     // System shit
@@ -1111,7 +1180,9 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
         consumer = account -> {
           ViewController<?> context = navigation.getCurrentStackItem();
           if (context != null) {
-            account.tdlib().awaitInitialization(() -> account.tdlib().ui().openTelegramUrl(new TdlibContext(MainActivity.this, tdlib), url, null, null));
+            account.tdlib().awaitInitialization(() -> account.tdlib().ui().openTelegramUrl(
+              new TdlibContext(MainActivity.this, account.tdlib()), url, null, null
+            ));
           }
         };
         text = Lang.getString(R.string.OpenLinkAs);
@@ -1352,12 +1423,18 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     return BUNDLE_ITEM_PREFIX + index;
   }
 
+  private static final String KEY_INTENT_HANDLED = "intent_handled";
+
   @Override
   public void onSaveInstanceState (Bundle outState) {
     if (outState == null) {
       super.onSaveInstanceState(null);
       return;
     }
+
+    Intent intent = getIntent();
+    boolean intentHandled = intent == null || StringUtils.isEmpty(intent.getAction());
+    outState.putBoolean(KEY_INTENT_HANDLED, intentHandled);
 
     int stackSize = navigation != null ? navigation.getStackSize() : 0;
     if (stackSize > 1) {
@@ -1648,6 +1725,15 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
   }
 
   private void openMessagesController (int accountId, long chatId, long specificMessageId) {
+    openMessagesController(accountId, chatId, specificMessageId, false);
+  }
+
+  private void openMessagesController (
+    int accountId,
+    long chatId,
+    long specificMessageId,
+    boolean startCall
+  ) {
     final Tdlib tdlib = TdlibManager.instanceForAccountId(accountId).account(accountId).tdlib();
     tdlib.awaitInitialization(() -> {
       tdlib.incrementUiReferenceCount();
@@ -1659,6 +1745,9 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
           params.highlightMessage(new MessageId(chatId, specificMessageId));
         }
         // (user 2026-10-14 12:12: Back goes to the chat list, as in exteraGram — the old chat isn't kept under the new one)
+        if (startCall) {
+          params.startCall();
+        }
         tdlib.ui().openChat(context, chatId, params);
       };
       // TGx101: from a notification with the app already running, open the chat right away, before the
@@ -1676,6 +1765,29 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
         });
       }
     });
+  }
+
+  private void callBack (int accountId, long userId) {
+    if (isPasscodeShowing()) {
+      addPasscodeListener(new PasscodeListener() {
+        @Override
+        public void onPasscodeShowing (BaseActivity context, boolean isShowing) {
+          if (!isShowing) {
+            removePasscodeListener(this);
+            callBack(accountId, userId);
+          }
+        }
+      });
+      return;
+    }
+    long chatId = ChatId.fromUserId(userId);
+    ViewController<?> current = navigation.getCurrentStackItem();
+    if (current instanceof MessagesController && current.tdlibId() == accountId &&
+      ((MessagesController) current).compareChat(chatId)) {
+      current.tdlib().context().calls().makeCall(current, userId, null);
+    } else {
+      openMessagesController(accountId, chatId, 0, true);
+    }
   }
 
   private void openPlayerController (int accountId) {
@@ -1786,11 +1898,149 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     decor.postDelayed(uncover, 1500); // never leave the screen covered
   }
 
-  private @androidx.annotation.Nullable ViewController<?> openCallController () {
+  private static boolean isNotificationSettingsIntent (Intent intent) {
+    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
+      intent.hasCategory(Notification.INTENT_CATEGORY_NOTIFICATION_PREFERENCES);
+  }
+
+  private boolean openNotificationSettings (Intent intent) {
+    int accountId = TdlibAccount.NO_ID;
+    String channelId = null;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      channelId = intent.getStringExtra(Notification.EXTRA_CHANNEL_ID);
+      String groupId = null;
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        groupId = intent.getStringExtra(Notification.EXTRA_CHANNEL_GROUP_ID);
+      }
+      if (groupId == null && channelId != null) {
+        groupId = TdlibNotificationChannelGroup.findGroupId(channelId);
+      }
+      if (groupId != null) {
+        accountId = TdlibNotificationChannelGroup.findAccountId(TdlibManager.instance(), groupId);
+      }
+    }
+    boolean isAppCallChannel = BuildConfig.CALLS_AVAILABLE &&
+      (U.CHANNEL_ID_INCOMING_CALLS_IN_APP.equals(channelId) ||
+        U.CHANNEL_ID_ONGOING_CALLS.equals(channelId));
+    if (accountId == TdlibAccount.NO_ID) {
+      TdlibAccount currentAccount = TdlibManager.instance().currentAccount();
+      if (currentAccount.isUnauthorized()) {
+        return false;
+      }
+      accountId = currentAccount.id;
+      channelId = null;
+    }
+    Tdlib tdlib = TdlibManager.getTdlib(accountId);
+    String accountChannelId = channelId;
+    tdlib.awaitInitialization(() -> {
+      SettingsNotificationController.Args args;
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && accountChannelId != null) {
+        args = TdlibNotificationChannelGroup.findSettings(tdlib, accountChannelId, true);
+      } else {
+        args = new SettingsNotificationController.Args(
+          isAppCallChannel ?
+            SettingsNotificationController.Section.CALLS :
+            SettingsNotificationController.Section.DEFAULT,
+          0
+        );
+      }
+      tdlib.incrementUiReferenceCount();
+      RunnableData<SettingsNotificationController.Args> open = resolvedArgs -> handler.post(() -> {
+        openNotificationSettings(tdlib, resolvedArgs);
+        tdlib.decrementUiReferenceCount();
+      });
+      if (args.chatId != 0) {
+        tdlib.chat(args.chatId, chat -> {
+          if (chat != null) {
+            open.runWithData(new SettingsNotificationController.Args(chat.id));
+            return;
+          }
+          SettingsNotificationController.Args ownArgs =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && accountChannelId != null ?
+              TdlibNotificationChannelGroup.findSettings(tdlib, accountChannelId, false) : null;
+          open.runWithData(ownArgs != null && ownArgs.chatId == 0 ?
+            ownArgs :
+            new SettingsNotificationController.Args(args.section, 0)
+          );
+        });
+      } else {
+        open.runWithData(args);
+      }
+    });
+    return true;
+  }
+
+  private void openNotificationSettings (Tdlib tdlib, SettingsNotificationController.Args args) {
+    if (navigation.isDestroyed()) {
+      return;
+    }
+    if (!navigation.isEmpty()) {
+      ViewController<?> current = navigation.getCurrentStackItem();
+      boolean isOpen = current instanceof SettingsNotificationController &&
+        current.isSameTdlib(tdlib) &&
+        ((SettingsNotificationController) current).compareArguments(args);
+      if (isOpen || isActivityBusyWithSomething()) {
+        return;
+      }
+    }
+    SettingsNotificationController c = new SettingsNotificationController(this, tdlib);
+    c.setArguments(args);
+    boolean isFirstScreen = navigation.isEmpty();
+    if (isFirstScreen) {
+      navigation.initController(c);
+      insertMainController(tdlib);
+    } else {
+      navigateToSafely(c);
+    }
+    tdlib.context().changePreferredAccountId(
+      tdlib.id(),
+      TdlibManager.SWITCH_REASON_CHAT_OPEN,
+      isSwitched -> {
+        if (isSwitched && !isFirstScreen) {
+          c.addOneShotFocusListener(() -> {
+            if (navigation.getCurrentStackItem() == c) {
+              navigation.getStack().destroyAllButSaveLast(1);
+              insertMainController(tdlib);
+            }
+          });
+        }
+      }
+    );
+  }
+
+  private @Nullable Intent pendingAnswerIntent;
+  private @Nullable Runnable pendingCallBack;
+
+  private void answerIncomingCall (Intent intent) {
+    if (Passcode.instance().isLockedForIncomingCalls()) {
+      return;
+    }
+    int accountId = intent.getIntExtra(Intents.KEY_ACCOUNT_ID, TdlibAccount.NO_ID);
+    int callId = intent.getIntExtra(Intents.KEY_CALL_ID, 0);
+    if (accountId == TdlibAccount.NO_ID || callId == 0) {
+      return;
+    }
+    Tdlib tdlib = TdlibManager.getTdlib(accountId);
+    TdApi.Call call = tdlib.cache().getCall(callId);
+    if (call != null && !call.isOutgoing &&
+      call.state.getConstructor() == TdApi.CallStatePending.CONSTRUCTOR) {
+      tdlib.context().calls().acceptCall(this, tdlib, call.id);
+    } else {
+      tdlib.context().calls().cancelIncomingCallWithoutService();
+    }
+  }
+
+  private @androidx.annotation.Nullable ViewController<?> openCallController (boolean openChat) {
     TdApi.Call call = TdlibManager.instance().calls().getCurrentCall();
     Tdlib tdlib = TdlibManager.instance().calls().getCurrentCallTdlib();
 
-    if (call == null) {
+    if (call != null && openChat) {
+      openMessagesController(tdlib.id(), ChatId.fromUserId(call.userId), 0);
+      return null;
+    }
+
+    // Also a call that ended while the passcode waited
+    if (call == null || TD.isFinished(call)) {
       if (navigation.isEmpty()) {
         initDefault(currentTdlib().id(), false);
       }
@@ -1806,9 +2056,17 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
 
     CallController controller = new CallController(this, tdlib);
     controller.setArguments(new CallController.Arguments(call));
-
     navigateToSafely(controller);
     return controller;
+  }
+
+  private void openRingingCall () {
+    TdApi.Call call = TdlibManager.instance().calls().getCurrentCall();
+    boolean isRinging = call != null && !call.isOutgoing &&
+      call.state.getConstructor() == TdApi.CallStatePending.CONSTRUCTOR;
+    if (isRinging && !(navigation.getCurrentStackItem() instanceof CallController)) {
+      openCallController(false);
+    }
   }
 
   public void navigateToSafely (@NonNull ViewController<?> c) {
@@ -1863,6 +2121,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
 
   @Override
   public void onResume () {
+    CallProblems.refresh(tdlib);
     super.onResume();
     org.thunderdog.challegram.service.TGCallService tgx101Call = org.thunderdog.challegram.service.TGCallService.currentInstance();
     if (tgx101Call != null) tgx101Call.tgx101ReclaimMicrophone(); // the microphone type, now that we're on the screen
@@ -1871,6 +2130,21 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(org.thunderdog.challegram.theme.Theme.backgroundColor()));
     Log.i("MainActivity.onResume");
     Tgx101Diag.mark("MainActivity.onResume: screen shown"); // TGx101
+    if (pendingAnswerIntent != null) {
+      Intent intent = pendingAnswerIntent;
+      pendingAnswerIntent = null;
+      answerIncomingCall(intent);
+    }
+    if (pendingCallBack != null) {
+      Runnable callBack = pendingCallBack;
+      pendingCallBack = null;
+      callBack.run();
+    }
+    // CallManager can't show a call that came while the app was in background: it opens under
+    // the passcode, so that it's there at once after it
+    if (isPasscodeShowing()) {
+      openRingingCall();
+    }
     // Log.e("%s", Strings.getHexColor(U.compositeColor(Theme.headerColor(), Theme.getColor(ColorId.statusBar)), false));
     tdlib.contacts().makeSilentPermissionCheck(this);
     KeepAliveService.sync(this);

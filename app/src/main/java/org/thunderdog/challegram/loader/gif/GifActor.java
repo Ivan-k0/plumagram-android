@@ -15,6 +15,7 @@
 package org.thunderdog.challegram.loader.gif;
 
 import android.graphics.Bitmap;
+import android.os.SystemClock;
 import android.view.View;
 
 import androidx.annotation.IntDef;
@@ -112,7 +113,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
             TdApi.File resultFile = (TdApi.File) object;
             Td.copyTo(resultFile, file.getFile());
             if (resultFile.local.isDownloadingCompleted) {
-              dispatchFileLoaded();
+              dispatchFileLoaded(resultFile);
             } else {
               flags |= FLAG_LOADING_FILE;
               if (!resultFile.local.isDownloadingActive) {
@@ -136,7 +137,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
           TdApi.File resultFile = (TdApi.File) object;
           Td.copyTo(resultFile, file.getFile());
           if (resultFile.local.isDownloadingCompleted) {
-            dispatchFileLoaded();
+            dispatchFileLoaded(resultFile);
           } else if (!resultFile.local.isDownloadingActive) {
             Log.e(Log.TAG_GIF_LOADER, "DownloadFile ignored: %s", resultFile);
           }
@@ -176,6 +177,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     boolean newIsFrozen = state != TGPlayerController.STATE_NONE;
     if (isPlayingRoundVideo != newIsFrozen || newIsFrozen) {
       isPlayingRoundVideo = newIsFrozen;
+      GifState gif = this.gif;
       if (gif != null) {
         gif.setFrozen(isPlayingRoundVideo && lastTimeStamp == 0);
       }
@@ -194,6 +196,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
       return;
     }
 
+    setHoldsTdlib(true);
     if (this.file instanceof GifFileRemote) {
       this.file.tdlib().client().send(new TdApi.GetRemoteFile(file.remote.id, new TdApi.FileTypeAnimation()), remoteFileHandler);
     } else {
@@ -216,6 +219,24 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
         thread.onDestroy(this);
       }
     }
+    setHoldsTdlib(false);
+  }
+
+  private boolean holdsTdlib;
+
+  private void setHoldsTdlib (boolean holds) {
+    Tdlib tdlib = file.tdlib();
+    synchronized (this) {
+      if (tdlib == null || holdsTdlib == holds) {
+        return;
+      }
+      holdsTdlib = holds;
+      if (holds) {
+        tdlib.incrementFileReferenceCount();
+      } else {
+        tdlib.decrementFileReferenceCount();
+      }
+    }
   }
 
   // GifBridge thread
@@ -228,10 +249,29 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
   }
 
   private float lastProgress;
-  // TG or HTTP reader thread
-  public void cacheProgress (float progress) {
+  private void cacheProgress (float progress) {
     if (progress != 0f) {
       lastProgress = progress;
+    }
+  }
+
+  // GifBridge thread
+  private @Nullable String decodingPath;
+  private int decodingStarts;
+
+  public void onUpdateFile (TdApi.File file) {
+    if (isCancelled()) {
+      return;
+    }
+    if (file.local.isDownloadingActive || file.remote.isUploadingActive) {
+      float progress = TD.getFileProgress(file);
+      cacheProgress(progress);
+      GifBridge.instance().dispatchProgress(this.file, progress);
+    }
+    if (TD.isFileLoaded(file)) {
+      onLoad(file);
+    } else {
+      decodingPath = null;
     }
   }
 
@@ -240,22 +280,35 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     synchronized (this) {
       flags &= ~FLAG_LOADING_FILE;
     }
+    if (!isCancelled()) {
+      setHoldsTdlib(this.file.isKeyOfInstance());
+    }
 
     TdApi.File localFile = this.file.getFile();
     Td.copyTo(file, localFile);
 
-    if ((flags & FLAG_CANCELLED) == 0) {
-      thread.startDecoding(this, file.local.path);
+    if ((flags & FLAG_CANCELLED) == 0 && !file.local.path.equals(decodingPath)) {
+      boolean restart = decodingStarts != 0;
+      if (restart) {
+        synchronized (this) {
+          synchronized (gifLock) {
+            gif = null;
+          }
+        }
+      }
+      decodingPath = file.local.path;
+      decodingStarts++;
+      thread.startDecoding(this, decodingPath, decodingStarts);
     }
   }
 
   // TG thread
   // CancelDownloadFile or DownloadFile
 
-  private void dispatchFileLoaded () {
+  private void dispatchFileLoaded (TdApi.File file) {
     GifBridge.instance().getBaseThread().post(() -> {
       if (!isCancelled()) {
-        onLoad(file.getFile());
+        onLoad(file);
       }
     }, 0);
   }
@@ -298,6 +351,10 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
   private final Object nativeSync = new Object();
 
   private void destroyDecoder () {
+    destroyDecoder(false);
+  }
+
+  private void destroyDecoder (boolean restart) {
     if (nativePtr != 0) {
       if (isLottie) {
         final boolean deleteLottieCacheFile;
@@ -307,12 +364,17 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
           nativePtr = 0;
         }
         if (lottieCacheFile != null) {
-          LottieCache.instance().checkFile(file,
-            lottieCacheFile,
-            deleteLottieCacheFile || file.isOneTimeCache(),
-            lottieCacheFileSize,
-            file.getFitzpatrickType()
-          );
+          if (!restart) {
+            LottieCache.instance().checkFile(file,
+              lottieCacheFile,
+              deleteLottieCacheFile || file.isOneTimeCache(),
+              lottieCacheFileSize,
+              file.getFitzpatrickType()
+            );
+          } else if (deleteLottieCacheFile || file.isOneTimeCache()) {
+            // At once, as the next decoder makes it again at the same path
+            lottieCacheFile.delete();
+          }
         }
       } else {
         N.destroyDecoder(nativePtr);
@@ -322,11 +384,18 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
   }
 
   // Decoder thread
-  public void startDecoding (String path) {
+  public void startDecoding (String path, int start) {
     synchronized (this) {
       if (isCancelled()) {
         return;
       }
+    }
+    if (start > 1) {
+      destroyDecoder(true);
+      lottieCacheState = LOTTIE_CACHE_NONE;
+    }
+    if (nativePtr != 0) {
+      throw new IllegalStateException();
     }
     int width, height;
     boolean error;
@@ -364,19 +433,19 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     } else {
       // TGx101 (user 2026-10-31 «видит один и тот же фрагмент начала видео… это убого»): a video playing by itself goes
       // on from where it stood when it left the screen — the decoder jumps to the keyframe before that place, once
-      double start = file.getStartMediaTimestamp();
-      if (start == 0 && !file.isStill()) {
+      double mediaStart = file.getStartMediaTimestamp();
+      if (mediaStart == 0 && !file.isStill()) {
         long at = tgx101Position(file.getFileId());
-        if (at > 0) start = at / 1000.0;
+        if (at > 0) mediaStart = at / 1000.0;
         tgx101JumpTo.remove(file.getFileId()); // starts there already
       }
       tgx101Path = path;
-      nativePtr = N.createDecoder(path, metadata, start);
+      nativePtr = N.createDecoder(path, metadata, mediaStart, file.getMaxSourceSize());
       width = (int) metadata[0];
       height = (int) metadata[1];
       error = (width <= 0 || height <= 0);
-      if (!error && start > 0 && nativePtr != 0) {
-        tgx101DecodeTo(nativePtr, width, height, (long) (start * 1000.0));
+      if (!error && mediaStart > 0 && nativePtr != 0) {
+        tgx101DecodeTo(nativePtr, width, height, (long) (mediaStart * 1000.0));
       }
     }
     if (error) {
@@ -423,7 +492,13 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     if (isPlayingRoundVideo) {
       lastTimeStamp = 0;
     }
-    GifBridge.instance().onGifLoaded(file, gif);
+    GifBridge.instance().getBaseThread().post(() -> {
+      if (start == decodingStarts) {
+        GifBridge.instance().onGifLoaded(file, gif);
+      } else {
+        gif.recycle();
+      }
+    }, 0);
   }
 
   private volatile long lastTimeStamp;
@@ -511,14 +586,22 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
   private long totalFrameCount;
   private double frameRate;
 
+  // A clock of frames further from now restarts from it, e.g. after a pause
+  private static final long MAX_FRAME_CLOCK_DRIFT_MS = 100;
+  // Lower rates, 0 too, would skip frames that are shown
+  private static final double MIN_SCREEN_FRAME_RATE = 30.0;
+  private volatile double nextFrameTime;
+  private volatile long nextFrameRequestTime;
+  private long videoDrawTime;
+
   // GifStage thread
   public void onGifLoaded (GifState gif) {
     synchronized (gifLock) {
       this.gif = gif;
     }
     if (!isPlaybackFrozen) {
-      thread.prepareNextFrame(this);
       scheduleNext(false);
+      requestNextFrame();
     } else {
       GifBridge.instance().dispatchGifFrameChanged(file, gif, false);
     }
@@ -593,16 +676,24 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
       double desiredNextFrameNo;
       if (isLottie) {
         double frameDelta = frameDelta();
-        desiredNextFrameNo = lastFrameNo + frameDelta;
+        double lateDelta = frameDelta * countLateLottieFrames();
+        if (isPlayOnce) {
+          double framesLeft = totalFrameCount - 1 - lastFrameNo - frameDelta;
+          lateDelta = Math.max(0,
+            Math.min(lateDelta, frameDelta * Math.floor(framesLeft / frameDelta)));
+        }
+        desiredNextFrameNo = lastFrameNo + frameDelta + lateDelta;
         if ((long) desiredNextFrameNo >= totalFrameCount) {
           file.onLoop();
-          desiredNextFrameNo = 0;
+          // On the steps of frameDelta, e.g. a cache without odd frames
+          desiredNextFrameNo = lateDelta > 0 ?
+            frameDelta * Math.floor(desiredNextFrameNo % totalFrameCount / frameDelta) : 0;
           file.onFrameChange(0, 0);
         } else {
           if ((long) (desiredNextFrameNo + frameDelta) >= totalFrameCount && isPlayOnce) {
             file.setLooped(true);
           }
-          file.onFrameChange(desiredNextFrameNo, frameDelta);
+          file.onFrameChange(desiredNextFrameNo - lateDelta, frameDelta + lateDelta);
         }
       } else {
         desiredNextFrameNo = 0;
@@ -614,7 +705,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
         // again starts there too
         Long jump = tgx101JumpTo.remove(file.getFileId());
         if (jump != null) {
-          long jumped = N.createDecoder(tgx101Path, metadata, jump / 1000.0);
+          long jumped = N.createDecoder(tgx101Path, metadata, jump / 1000.0, 0);
           if (jumped != 0) {
             tgx101DecodeTo(jumped, (int) metadata[0], (int) metadata[1], jump);
             synchronized (nativeSync) {
@@ -681,7 +772,8 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
                 LottieCache.instance().thread(file.getOptimizationMode()).post(() -> {
                   int newStatus;
                   synchronized (nativeSync) {
-                    if (nativePtr == 0)
+                    // Not for the next decoder of a restart, which comes with its own frames
+                    if (nativePtr == 0 || this.gif != gif)
                       return;
                     // long elapsed = SystemClock.uptimeMillis();
                     newStatus = N.createLottieCache(nativePtr, lottieCacheFile.getPath(),
@@ -693,7 +785,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
                     lottieCacheState = LOTTIE_CACHE_CREATED;
                     if (free.no != nextFrameNo) {
                       synchronized (nativeSync) {
-                        if (nativePtr == 0)
+                        if (nativePtr == 0 || this.gif != gif)
                           return;
                         N.getLottieFrame(nativePtr, free.bitmap, free.no = (long) (lastFrameNo = nextFrameNo));
                       }
@@ -726,7 +818,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
           }
         }
       } else {
-        int ret = N.getVideoFrame(nativePtr, free.bitmap, metadata);
+        int ret = decodeVideoFrame(free.bitmap, !gifRestarted && !isPlayingRoundVideo);
         if (ret != 0) {
           free.no = metadata[3];
           success = true;
@@ -785,8 +877,77 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     return tgx101LowRam;
   }
 
+  private void requestNextFrame () {
+    nextFrameRequestTime = SystemClock.uptimeMillis();
+    thread.prepareNextFrame(this);
+  }
+
+  private int decodeVideoFrame (Bitmap bitmap, boolean skipLateFrames) {
+    final double startFrameTime = nextFrameTime;
+    double frameTime = startFrameTime;
+    if (!skipLateFrames || frameTime == 0) {
+      return N.getVideoFrame(nativePtr, bitmap, metadata);
+    }
+    long startTime = SystemClock.uptimeMillis();
+    final long requestDelay = startTime - nextFrameRequestTime;
+    // Decoded first and drawn only if not skipped. Skipped when even the next frame is due before
+    // it can be drawn and shown, while the decoder keeps up, for one frame of time at most
+    int ret = N.getVideoFrame(nativePtr, null, metadata);
+    final double showDelay = videoDrawTime + 1000.0 / screenFrameRate();
+    final long skipStartTime = SystemClock.uptimeMillis();
+    long now = skipStartTime;
+    while (ret == 1 && frameTime + 2 * metadata[4] <= now + showDelay &&
+      requestDelay < metadata[4] && now - startTime < metadata[4] &&
+      now - skipStartTime < metadata[4]) {
+      startTime = now;
+      ret = N.getVideoFrame(nativePtr, null, metadata);
+      frameTime += metadata[4];
+      now = SystemClock.uptimeMillis();
+    }
+    advanceFrameTime(startFrameTime, frameTime);
+    if (ret == 0) {
+      return 0;
+    }
+    ret = N.getVideoFrame(nativePtr, bitmap, metadata);
+    videoDrawTime = SystemClock.uptimeMillis() - now;
+    return ret;
+  }
+
+  private static double screenFrameRate () {
+    final double rate = Screen.refreshRate();
+    return rate > MIN_SCREEN_FRAME_RATE ? rate : MIN_SCREEN_FRAME_RATE;
+  }
+
+  private int countLateLottieFrames () {
+    final double screenFrameRateDelay = 1000.0 / screenFrameRate();
+    final double frameDelay = Math.max(screenFrameRateDelay,
+      1000.0 / Math.min(maxFrameRate(), frameRate));
+    final double startFrameTime = nextFrameTime;
+    double frameTime = startFrameTime;
+    int count = 0;
+    if (frameTime != 0) {
+      // As for videos, a lag of one frame is kept
+      final long now = SystemClock.uptimeMillis();
+      while (frameTime + 2 * frameDelay <= now + screenFrameRateDelay) {
+        frameTime += frameDelay;
+        count++;
+      }
+      advanceFrameTime(startFrameTime, frameTime);
+    }
+    return count;
+  }
+
+  private void advanceFrameTime (double from, double to) {
+    synchronized (this) {
+      // Unless scheduleNext moved it meanwhile
+      if (to != from && nextFrameTime == from) {
+        nextFrameTime = to;
+      }
+    }
+  }
+
   private double maxFrameRate () {
-    double maxFrameRate = Math.min(Screen.refreshRate(), this.maxFrameRate);
+    double maxFrameRate = Math.min(screenFrameRate(), this.maxFrameRate);
     if (Settings.instance().getNewSetting(Settings.SETTING_FLAG_LIMIT_STICKERS_FPS)) {
       maxFrameRate = Math.min(maxFrameRate, REDUCED_MAX_FRAME_RATE);
     }
@@ -811,8 +972,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     final double frameDelay;
     final long nextTimeStamp;
 
-    final float screenFrameRate = Screen.refreshRate();
-    final double screenFrameRateDelay = 1000.0 / screenFrameRate;
+    final double screenFrameRateDelay = 1000.0 / screenFrameRate();
 
     final double avgFrameRate;
     if (isLottie) {
@@ -825,23 +985,24 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
       frameDelay = Math.max(screenFrameRateDelay, avgFrameRateDelay);
       nextTimeStamp = 0;
     } else {
-      final long lastTimeStamp = this.lastTimeStamp;
       nextTimeStamp = metadata[3];
-
-      if (nextTimeStamp > lastTimeStamp) {
-        final long differenceMs = nextTimeStamp - lastTimeStamp;
-        frameDelay = Math.max(differenceMs, screenFrameRateDelay);
-      } else {
-        final long remainingDurationMs = metadata[4];
-        frameDelay = Math.max(remainingDurationMs, Math.max(avgFrameRateDelay, screenFrameRateDelay));
-      }
+      frameDelay = metadata[4] > 0 ? metadata[4] : avgFrameRateDelay;
     }
 
-    final long frameDelayMs = Math.max(file.hasOptimizations() ? 5 : frameRate <= 30.0 ? 4 : 1, (long) (frameDelay - Math.floor(screenFrameRateDelay)));
+    final long now = SystemClock.uptimeMillis();
+    double frameTime = this.nextFrameTime;
+    if (force || Math.abs(now - frameTime) > MAX_FRAME_CLOCK_DRIFT_MS) {
+      frameTime = now;
+    }
+    frameTime += frameDelay;
+
+    final long frameDelayMs = Math.max(file.hasOptimizations() ? 5 : frameRate <= 30.0 ? 4 : 1,
+      (long) (frameTime - now - Math.floor(screenFrameRateDelay)));
 
     synchronized (this) {
       if ((flags & FLAG_CANCELLED) == 0) {
         if (GifBridge.instance().scheduleNextFrame(this, file.getFileId(), force ? 0 : frameDelayMs, force)) {
+          this.nextFrameTime = frameTime;
           if (gif == null || !gif.isFrozen()) {
             this.lastTimeStamp = nextTimeStamp;
             if (!isLottie && nextTimeStamp > 0 && !tgx101JumpTo.containsKey(file.getFileId())) tgx101Positions.put(file.getFileId(), nextTimeStamp); // where it stands now
@@ -882,46 +1043,61 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
   private static final int VIBRATE_SIMPLE = 2;
   private static final int VIBRATE_NONE = 0;
 
+  private long lastAppliedFrameNo = -1;
+
   @Override
   public void onApplyNextFrame (long frameNo) {
     if (isLottie) {
+      final long lastFrameNo = lastAppliedFrameNo;
+      lastAppliedFrameNo = frameNo;
       int vibrationPattern = file.getVibrationPattern();
       if (vibrationPattern == Emoji.VIBRATION_PATTERN_NONE)
         return;
-      double ms = (frameNo % frameRate) / frameRate;
-      double seconds = (int) (frameNo / frameRate);
+      // Each frame advanced since the last one applied, as skipped ones may hold a vibration
       int vibrateMode = VIBRATE_NONE;
-      switch (vibrationPattern) {
-        case Emoji.VIBRATION_PATTERN_HEARTBEAT: {
-          vibrateMode = ms == 0 || ms == .2 ? VIBRATE_SIMPLE : VIBRATE_NONE;
-          break;
+      long fromFrameNo = lastFrameNo < 0 ? frameNo : lastFrameNo + 1;
+      if (frameNo < lastFrameNo) {
+        for (long no = fromFrameNo; no < totalFrameCount; no++) {
+          vibrateMode = Math.max(vibrateMode, vibrateMode(vibrationPattern, no));
         }
-        case Emoji.VIBRATION_PATTERN_HEART_CUPID: {
-          if (seconds == 1) {
-            vibrateMode = ms == .2 ? 5 : ms == .8 || ms == .6 ? VIBRATE_SIMPLE : VIBRATE_NONE;
-          }
-          break;
-        }
-        case Emoji.VIBRATION_PATTERN_BROKEN_HEART: {
-          if (seconds == 0) {
-            vibrateMode = ms == .8 ? VIBRATE_SIMPLE : VIBRATE_NONE;
-          } else if (seconds == 1) {
-            vibrateMode = ms == .6 ? VIBRATE_MAIN : VIBRATE_NONE;
-          }
-          break;
-        }
-        case Emoji.VIBRATION_PATTERN_CAT_IN_LOVE: {
-          vibrateMode = (seconds == 0 && (ms == .2 || ms == .4)) || (seconds == 1 && (ms == 0 || ms == .2 || ms == .8)) || (seconds == 2 && ms == 0) ? VIBRATE_SIMPLE : VIBRATE_NONE;
-          break;
-        }
+        fromFrameNo = 0;
+      }
+      for (long no = Math.max(fromFrameNo, frameNo - (long) frameRate); no <= frameNo; no++) {
+        vibrateMode = Math.max(vibrateMode, vibrateMode(vibrationPattern, no));
       }
       if (vibrateMode != VIBRATE_NONE) {
-        View view = GifBridge.instance().findAnyView(file);;
+        View view = GifBridge.instance().findAnyView(file);
         if (view != null) {
           ViewUtils.hapticVibrate(view, vibrateMode == VIBRATE_MAIN, true);
         }
       }
     }
+  }
+
+  private int vibrateMode (int vibrationPattern, long frameNo) {
+    double ms = (frameNo % frameRate) / frameRate;
+    double seconds = (int) (frameNo / frameRate);
+    switch (vibrationPattern) {
+      case Emoji.VIBRATION_PATTERN_HEARTBEAT:
+        return ms == 0 || ms == .2 ? VIBRATE_SIMPLE : VIBRATE_NONE;
+      case Emoji.VIBRATION_PATTERN_HEART_CUPID:
+        if (seconds == 1) {
+          return ms == .2 ? 5 : ms == .8 || ms == .6 ? VIBRATE_SIMPLE : VIBRATE_NONE;
+        }
+        return VIBRATE_NONE;
+      case Emoji.VIBRATION_PATTERN_BROKEN_HEART:
+        if (seconds == 0) {
+          return ms == .8 ? VIBRATE_SIMPLE : VIBRATE_NONE;
+        } else if (seconds == 1) {
+          return ms == .6 ? VIBRATE_MAIN : VIBRATE_NONE;
+        }
+        return VIBRATE_NONE;
+      case Emoji.VIBRATION_PATTERN_CAT_IN_LOVE:
+        return (seconds == 0 && (ms == .2 || ms == .4)) ||
+          (seconds == 1 && (ms == 0 || ms == .2 || ms == .8)) ||
+          (seconds == 2 && ms == 0) ? VIBRATE_SIMPLE : VIBRATE_NONE;
+    }
+    return VIBRATE_NONE;
   }
 
   @UiThread
@@ -949,8 +1125,8 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
           return false;
         }
         if (GifBridge.instance().canScheduleNextFrame(this, file.getFileId())) {
-          thread.prepareNextFrame(this);
           scheduleNext(false);
+          requestNextFrame();
           return true;
         }
       }

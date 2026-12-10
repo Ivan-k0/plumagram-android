@@ -3767,7 +3767,7 @@ public final class Tgx101StoryEditor extends Dialog {
         TdApi.FormattedText text = caption.isEmpty() ? null : new TdApi.FormattedText(caption, new TdApi.TextEntity[0]);
         final int tgx101Album = tgx101TargetAlbumId;
         tgx101TargetAlbumId = 0;
-        tdlib.send(new TdApi.PostStory(tdlib.selfChatId(), content, reactionAreas(), text, privacySettings, tgx101Album != 0 ? new int[] {tgx101Album} : new int[0], activePeriod, null, postToProfile || tgx101Album != 0, protectContent), (story, error) -> UI.post(() -> {
+        tdlib.send(new TdApi.PostStory(tdlib.selfChatId(), content, reactionAreas(), text, null, privacySettings, tgx101Album != 0 ? new int[] {tgx101Album} : new int[0], activePeriod, null, postToProfile || tgx101Album != 0, protectContent), (story, error) -> UI.post(() -> {
           publishing = false;
           if (error != null) {
             Tgx101Diag.mark("story editor: post failed " + error.message);

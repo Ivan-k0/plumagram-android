@@ -25,6 +25,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.util.ObjectsCompat;
 
+import org.thunderdog.challegram.component.chat.MessageResize;
+import org.thunderdog.challegram.component.chat.StickyElements;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
@@ -42,6 +44,7 @@ import org.thunderdog.challegram.tool.Fonts;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.tool.Views;
+import org.thunderdog.challegram.util.text.BlockSwitches;
 import org.thunderdog.challegram.util.text.Highlight;
 import org.thunderdog.challegram.util.text.Text;
 import org.thunderdog.challegram.util.text.TextColorSet;
@@ -50,6 +53,7 @@ import org.thunderdog.challegram.util.text.TextColorSets;
 import org.thunderdog.challegram.util.text.TextEntity;
 import org.thunderdog.challegram.util.text.TextMedia;
 import org.thunderdog.challegram.util.text.TextStyleProvider;
+import org.thunderdog.challegram.v.MaxHeightScrollView;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.ListAnimator;
@@ -78,6 +82,7 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
     this.tgx101UrlInterceptor = interceptor;
   }
 
+  private boolean canCopyContent = true;
   private final Text.ClickCallback clickCallback = new Text.ClickCallback() {
     @Nullable
     @Override
@@ -88,6 +93,11 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
     @Override
     public boolean onUrlClick (View view, String link, boolean promptUser, @NonNull org.thunderdog.challegram.telegram.TdlibUi.UrlOpenParameters openParameters) {
       return tgx101UrlInterceptor != null && tgx101UrlInterceptor.onUrl(link);
+    }
+
+    @Override
+    public boolean canCopyContent () {
+      return canCopyContent;
     }
   };
   private int linkFlags = Text.ENTITY_FLAGS_NONE;
@@ -152,6 +162,141 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
   private @Nullable Highlight highlight;
   private @Nullable TextEntity[] entities;
   private boolean allowAsync = true;
+  private @Nullable BlockSwitches blockSwitches;
+  private @Nullable MaxHeightScrollView blockSwitchesList;
+  private int codeBlockWrapping = BlockSwitches.CODE_WRAPPING_AUTO;
+  private int collapsedQuoteLineCount = Config.EXPANDABLE_QUOTE_COLLAPSED_LINE_COUNT;
+  private boolean isStickyMoving;
+
+  private final class SwitchListener extends MessageResize.BlockSwitchListener<View> {
+    @Override
+    public void onBlockSwitchStart (Text text, boolean isReverse) {
+      isStickyMoving = true;
+      super.onBlockSwitchStart(text, isReverse);
+    }
+
+    @Override
+    public void onBlockSwitchStopped (Text text) {
+      super.onBlockSwitchStopped(text);
+      if (blockSwitchesList != null) {
+        blockSwitchesList.invalidate();
+      }
+    }
+
+    @Override
+    protected @Nullable MessageResize<View> getResize () {
+      return blockSwitchesList != null ? blockSwitchesList.getResize() : null;
+    }
+
+    @Override
+    protected View getMessage () {
+      return CustomTextView.this;
+    }
+
+    @Override
+    protected int measureFinalHeight (Text text, boolean isReverse) {
+      return getMeasuredHeight() + text.getChangeRemainingHeight();
+    }
+
+    @Override
+    public void onTextSizeChanged (Text text) {
+      final TextEntry entry = CustomTextView.this.text.singletonItem();
+      if (entry == null || entry.content != text) {
+        return;
+      }
+      CustomTextView.this.text.measure(false);
+      if (getMeasuredHeight() != getCurrentHeight()) {
+        requestLayout();
+      }
+      invalidate();
+      final MessageResize<View> resize = getResize();
+      if (resize != null) {
+        resize.onFrame(CustomTextView.this, text.getChangeProgress());
+      }
+    }
+
+    @Override
+    public int getListHeight (Text text) {
+      return blockSwitchesList != null ? blockSwitchesList.getListHeight() : 0;
+    }
+
+    @Override
+    public float placeStickyElement (
+      Text text,
+      StickyElements.Element element,
+      float x,
+      float minY,
+      float maxY,
+      float padding,
+      boolean atTop
+    ) {
+      if (blockSwitchesList == null) {
+        return atTop ? minY : maxY;
+      }
+      if (text.isAnimatingChange()) {
+        isStickyMoving = true;
+      }
+      return blockSwitchesList.placeStickyElement(
+        CustomTextView.this,
+        element,
+        x,
+        minY,
+        maxY,
+        padding,
+        atTop
+      );
+    }
+  }
+
+  @Override
+  public void invalidate () {
+    super.invalidate();
+    if (blockSwitchesList != null &&
+      (isStickyMoving || blockSwitchesList.hasStuckStickyElements())) {
+      blockSwitchesList.invalidate();
+    }
+  }
+
+  public void setBlockSwitches (boolean isEnabled, @Nullable MaxHeightScrollView list) {
+    this.blockSwitchesList = list;
+    if (isEnabled != (blockSwitches != null)) {
+      blockSwitches = isEnabled ? newBlockSwitches() : null;
+      layoutTextAgain();
+    }
+  }
+
+  public void setCodeBlockWrapping (int wrapping) {
+    if (this.codeBlockWrapping != wrapping) {
+      this.codeBlockWrapping = wrapping;
+      if (blockSwitches != null) {
+        blockSwitches.setCodeWrapping(wrapping);
+        layoutTextAgain();
+      }
+    }
+  }
+
+  public void setCollapsedQuoteLineCount (int lineCount) {
+    if (this.collapsedQuoteLineCount != lineCount) {
+      this.collapsedQuoteLineCount = lineCount;
+      if (blockSwitches != null) {
+        blockSwitches.setCollapsedQuoteLineCount(lineCount);
+        layoutTextAgain();
+      }
+    }
+  }
+
+  private BlockSwitches newBlockSwitches () {
+    return new BlockSwitches(new SwitchListener())
+      .setCodeWrapping(codeBlockWrapping)
+      .setCollapsedQuoteLineCount(collapsedQuoteLineCount);
+  }
+
+  private void layoutTextAgain () {
+    cancelAsyncLayout();
+    if (lastMeasuredWidth > 0) {
+      layoutText(lastMeasuredWidth, false, false, false);
+    }
+  }
 
   private final ReplaceAnimator<TextEntry> text = new ReplaceAnimator<>(animator -> {
     if (getMeasuredHeight() != getCurrentHeight())
@@ -252,6 +397,10 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
     this.forcedTheme = theme;
   }
 
+  public void setCanCopyContent (boolean canCopyContent) {
+    this.canCopyContent = canCopyContent;
+  }
+
   @Override
   public void onEmojiUpdated (boolean isPackSwitch) {
     invalidate();
@@ -290,6 +439,12 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
       this.highlight = highlight;
       this.extraTextFlags = extraTextFlags;
       this.entities = entities;
+      if (blockSwitches != null) {
+        blockSwitches = newBlockSwitches();
+        if (blockSwitchesList != null) {
+          blockSwitchesList.getResize().forgetChanges();
+        }
+      }
       cancelAsyncLayout();
       if (lastMeasuredWidth > 0) {
         layoutText(lastMeasuredWidth, animated, false, allowAsync);
@@ -354,8 +509,8 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
     return tgx101WrapTo == Integer.MAX_VALUE;
   }
 
-  private static Text createText (final View view, final String text, final @Nullable Highlight highlight, final int textWidth, final TextStyleProvider provider, final int maxLineCount, final TextEntity[] entities, final int extraTextFlags, TextColorSet colorSet, Text.TextMediaListener textMediaListener) {
-    Text plain = createTextImpl(view, text, highlight, textWidth, provider, maxLineCount, entities, extraTextFlags, colorSet, textMediaListener, null, null);
+  private static Text createText (final View view, final String text, final @Nullable Highlight highlight, final int textWidth, final TextStyleProvider provider, final int maxLineCount, final TextEntity[] entities, final int extraTextFlags, TextColorSet colorSet, Text.TextMediaListener textMediaListener, @Nullable BlockSwitches blockSwitches) {
+    Text plain = createTextImpl(view, text, highlight, textWidth, provider, maxLineCount, entities, extraTextFlags, colorSet, textMediaListener, null, null, blockSwitches);
     if (!(view instanceof CustomTextView)) return plain;
     final CustomTextView v = (CustomTextView) view;
     final int to = v.tgx101WrapTo, below = v.tgx101WrapBelow, left = v.tgx101WrapLeft, right = v.tgx101WrapRight, clip = v.tgx101WrapClip;
@@ -368,20 +523,21 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
         y < ref && below + ref - y - lineHeight < to ? defaultMaxWidth - left - right : defaultMaxWidth;
       Text.LineMarginProvider margin = (lineIndex, y, defaultMaxWidth, lineHeight) ->
         y < ref && below + ref - y - lineHeight < to ? left : 0;
-      result = createTextImpl(view, text, highlight, textWidth, provider, maxLineCount, entities, extraTextFlags | (v.tgx101IsColumn() ? Text.FLAG_ALIGN_CENTER : 0), colorSet, textMediaListener, width, v.tgx101IsColumn() ? null : margin); // centred lines stand mid-width by themselves
+      result = createTextImpl(view, text, highlight, textWidth, provider, maxLineCount, entities, extraTextFlags | (v.tgx101IsColumn() ? Text.FLAG_ALIGN_CENTER : 0), colorSet, textMediaListener, width, v.tgx101IsColumn() ? null : margin, blockSwitches); // centred lines stand mid-width by themselves
       if (clip != Integer.MAX_VALUE || result.getHeight() == bottom) break;
       bottom = result.getHeight(); // narrowed lines made the text taller — its end, and so its lines at the buttons, moved
     }
     return result;
   }
 
-  private static Text createTextImpl (final View view, final String text, final @Nullable Highlight highlight, final int textWidth, final TextStyleProvider provider, final int maxLineCount, final TextEntity[] entities, final int extraTextFlags, TextColorSet colorSet, Text.TextMediaListener textMediaListener, @Nullable Text.LineWidthProvider lineWidth, @Nullable Text.LineMarginProvider lineMargin) {
+  private static Text createTextImpl (final View view, final String text, final @Nullable Highlight highlight, final int textWidth, final TextStyleProvider provider, final int maxLineCount, final TextEntity[] entities, final int extraTextFlags, TextColorSet colorSet, Text.TextMediaListener textMediaListener, @Nullable Text.LineWidthProvider lineWidth, @Nullable Text.LineMarginProvider lineMargin, @Nullable BlockSwitches blockSwitches) {
     return new Text.Builder(text, textWidth, provider, colorSet)
       .lineWidthProvider(lineWidth)
       .lineMarginProvider(lineMargin)
       .entities(entities, textMediaListener)
       .view(view)
       .highlight(highlight)
+      .blockSwitches(blockSwitches)
       .textFlags(
         Text.FLAG_BOUNDS_NOT_STRICT |
         Text.FLAG_CUSTOM_LONG_PRESS |
@@ -408,13 +564,15 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
       entities,
       extraTextFlags,
       TextColorSets.WHITE,
-      (parsedText, specificMedia) -> { }
+      (parsedText, specificMedia) -> { },
+      null
     );
     return measuredText.getHeight();
   }
 
   private void dispatchAsyncText (final String text, final @Nullable Highlight highlight, final int textWidth, final boolean animated, final TextStyleProvider provider, final int maxLineCount, final int extraTextFlags, final int linkFlags, final TextEntity[] entities) {
     final long contextId = asyncContextId;
+    final BlockSwitches blockSwitches = this.blockSwitches;
     Background.instance().post(() -> {
       final Text newText = createText(
         this,
@@ -423,7 +581,8 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
         Text.makeEntities(text, linkFlags, entities, tdlib, null),
         extraTextFlags,
         this,
-        this
+        this,
+        blockSwitches
       );
       UI.post(() -> {
         if (asyncContextId == contextId) {
@@ -497,7 +656,8 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
             newEntities,
             extraTextFlags,
             this,
-            this
+            this,
+            blockSwitches
           );
           this.text.replace(new TextEntry(this, refreshRateLimiter, newText, isAttached), animated);
         }
@@ -586,6 +746,10 @@ public class CustomTextView extends View implements TGLegacyManager.EmojiLoadLis
 
   @Override
   protected void onDraw (Canvas c) {
+    isStickyMoving = false;
+    if (blockSwitchesList != null) {
+      blockSwitchesList.clearStickyElements(this);
+    }
     for (ListAnimator.Entry<TextEntry> entry : text) {
       entry.item.content.draw(c, getPaddingLeft(), getMeasuredWidth() - getPaddingRight(), 0, getPaddingTop(), colorSet, entry.getVisibility(), entry.item.receiver);
     }

@@ -1,5 +1,6 @@
 package org.thunderdog.challegram.data;
 
+import android.os.Build;
 import android.util.SparseIntArray;
 
 import androidx.annotation.DrawableRes;
@@ -49,6 +50,9 @@ public class ContentPreview {
   public static final Emoji EMOJI_AUDIO = new Emoji("\uD83C\uDFB5", R.drawable.baseline_music_note_16);
   public static final Emoji EMOJI_CONTACT = new Emoji("\uD83D\uDC64", R.drawable.baseline_person_16);
   public static final Emoji EMOJI_POLL = new Emoji("\uD83D\uDCCA", R.drawable.baseline_poll_16);
+  public static final Emoji EMOJI_WIDGET =
+    new Emoji(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? "\uD83E\uDDE9" : "\uD83D\uDD0C",
+      R.drawable.baseline_extension_16);
   public static final Emoji EMOJI_POLL_OPTION = new Emoji("\uD83D\uDCCA", R.drawable.baseline_ballot_16);
   public static final Emoji EMOJI_QUIZ = new Emoji("\u2753", R.drawable.baseline_help_16);
   public static final Emoji EMOJI_PAID_PHOTO = new Emoji("\u2B50", R.drawable.baseline_premium_star_16); // ⭐
@@ -104,6 +108,7 @@ public class ContentPreview {
   public final boolean hideAuthor;
   public @Nullable TdApi.Message relatedMessage;
   private @Nullable MessageContentBuilder relatedMessageBuilder;
+  private @Nullable ContentPreview originalPreview;
 
   public ContentPreview (ContentPreview copy, TdApi.FormattedText editedFormattedText) {
     this.emoji = copy.emoji;
@@ -114,6 +119,7 @@ public class ContentPreview {
     this.hideAuthor = copy.hideAuthor;
     this.relatedMessage = copy.relatedMessage;
     this.relatedMessageBuilder = copy.relatedMessageBuilder;
+    this.originalPreview = copy.originalPreview;
     this.refresher = copy.refresher;
     this.isMediaGroup = copy.isMediaGroup;
     this.album = copy.album;
@@ -172,9 +178,14 @@ public class ContentPreview {
     return relatedMessage != null && relatedMessage.chatId == chatId && ArrayUtils.contains(messageIds, relatedMessage.id);
   }
 
-  private ContentPreview setRelatedMessage (@NonNull TdApi.Message message, @NonNull MessageContentBuilder refresher) {
+  private ContentPreview setRelatedMessage (
+    @NonNull TdApi.Message message,
+    @NonNull MessageContentBuilder refresher,
+    @NonNull ContentPreview originalPreview
+  ) {
     this.relatedMessage = message;
     this.relatedMessageBuilder = refresher;
+    this.originalPreview = originalPreview;
     return this;
   }
 
@@ -187,6 +198,9 @@ public class ContentPreview {
           newPreview = relatedMessageBuilder.runBuilder(relatedMessage);
         } else {
           newPreview = null;
+        }
+        if (newPreview == null) {
+          newPreview = originalPreview;
         }
         if (newPreview != null) {
           callback.onContentPreviewChanged(chatId, messageId, newPreview, this);
@@ -228,7 +242,9 @@ public class ContentPreview {
         return new ContentPreview(EMOJI_ERROR, 0, restrictionText, false);
       }
       if (checkChatRestrictions && chatId != 0) { // Otherwise lookup is handled by the caller
-        restrictionText = Lang.getRestrictionText(tdlib.chatRestriction(chatId));
+        // A restart of TDLib clears the chats while notifications are built on their own thread
+        TdApi.Chat chat = isChatList ? tdlib.chatStrict(chatId) : tdlib.chat(chatId);
+        restrictionText = Lang.getRestrictionText(tdlib.chatRestriction(chat));
         if (!StringUtils.isEmpty(restrictionText)) {
           return new ContentPreview(EMOJI_ERROR, 0, restrictionText, false);
         }
@@ -420,7 +436,7 @@ public class ContentPreview {
                 @Override
                 public ContentPreview runBuilder (TdApi.Message message) {
                   return new ContentPreview(EMOJI_PIN, getContentPreview(tdlib, chatId, message, allowContent, isChatList, checkChatRestrictions))
-                    .setRelatedMessage(message, this);
+                    .setRelatedMessage(message, this, oldPreview);
                 }
               };
               ContentPreview newPreview = builder.runBuilder(remotePinnedMessage);
@@ -452,9 +468,12 @@ public class ContentPreview {
                   MessageContentBuilder builder = new MessageContentBuilder() {
                     @Override
                     public ContentPreview runBuilder (TdApi.Message updatedMessage) {
+                      if (!Td.isGame(updatedMessage.content)) {
+                        return null;
+                      }
                       String newGameTitle = TD.getGameName(((TdApi.MessageGame) updatedMessage.content).game, false);
                       return new ContentPreview(EMOJI_GAME, 0, Lang.plural(message.isOutgoing ? R.string.game_ActionYouScoredInGame : R.string.game_ActionScoredInGame, score.score, newGameTitle), true)
-                        .setRelatedMessage(updatedMessage, this);
+                        .setRelatedMessage(updatedMessage, this, oldPreview);
                     }
                   };
                   ContentPreview newContent = builder.runBuilder(remoteGameMessage);
@@ -749,6 +768,7 @@ public class ContentPreview {
       }
 
       // Handled by getSimpleContentPreview
+      case TdApi.MessageWidget.CONSTRUCTOR:
       case TdApi.MessageLocation.CONSTRUCTOR:
       case TdApi.MessageLiveLocation.CONSTRUCTOR:
       case TdApi.MessageVenue.CONSTRUCTOR:
@@ -773,6 +793,7 @@ public class ContentPreview {
       case TdApi.MessageUpgradedGift.CONSTRUCTOR:
       case TdApi.MessageUpgradedGiftPurchaseOffer.CONSTRUCTOR:
       case TdApi.MessageUpgradedGiftPurchaseOfferRejected.CONSTRUCTOR:
+      case TdApi.MessageUpgradedGiftOnChainPurchaseOffer.CONSTRUCTOR:
       case TdApi.MessageRefundedUpgradedGift.CONSTRUCTOR:
       case TdApi.MessageStakeDice.CONSTRUCTOR:
       case TdApi.MessageVideoChatStarted.CONSTRUCTOR:
@@ -801,6 +822,7 @@ public class ContentPreview {
       case TdApi.MessageChatOwnerChanged.CONSTRUCTOR:
       case TdApi.MessageChatOwnerLeft.CONSTRUCTOR:
       case TdApi.MessageManagedBotCreated.CONSTRUCTOR:
+      case TdApi.MessageBotInvite.CONSTRUCTOR:
       case TdApi.MessagePollOptionAdded.CONSTRUCTOR:
       case TdApi.MessagePollOptionDeleted.CONSTRUCTOR:
       case TdApi.MessageChatAddedToCommunity.CONSTRUCTOR:
@@ -814,7 +836,7 @@ public class ContentPreview {
       case TdApi.MessagePassportDataReceived.CONSTRUCTOR:
       case TdApi.MessageWebAppDataReceived.CONSTRUCTOR:
       default:
-        Td.assertMessageContent_cc875c63();
+        Td.assertMessageContent_e4738066();
         throw Td.unsupported(message.content);
     }
     Refresher refresher = null;
@@ -1322,6 +1344,9 @@ public class ContentPreview {
         return new ContentPreview(EMOJI_VIDEO, R.string.ChatContentVideo, formattedArgument, argumentTranslatable);
       case TdApi.MessageDocument.CONSTRUCTOR:
         return new ContentPreview(EMOJI_FILE, R.string.ChatContentFile, formattedArgument, argumentTranslatable);
+      case TdApi.MessageWidget.CONSTRUCTOR:
+        return new ContentPreview(EMOJI_WIDGET, R.string.ChatContentWidget, formattedArgument,
+          argumentTranslatable);
       case TdApi.MessageAudio.CONSTRUCTOR:
         return new ContentPreview(EMOJI_AUDIO, 0, formattedArgument, argumentTranslatable); // FIXME: does it need a placeholder or argument is always non-null?
       case TdApi.MessageContact.CONSTRUCTOR:
@@ -1651,6 +1676,7 @@ public class ContentPreview {
       case TdApi.MessageUpgradedGift.CONSTRUCTOR:
       case TdApi.MessageUpgradedGiftPurchaseOffer.CONSTRUCTOR:
       case TdApi.MessageUpgradedGiftPurchaseOfferRejected.CONSTRUCTOR:
+      case TdApi.MessageUpgradedGiftOnChainPurchaseOffer.CONSTRUCTOR:
       case TdApi.MessageRefundedUpgradedGift.CONSTRUCTOR:
       case TdApi.MessageStakeDice.CONSTRUCTOR:
       case TdApi.MessageChecklist.CONSTRUCTOR:
@@ -1670,6 +1696,7 @@ public class ContentPreview {
       case TdApi.MessageChatOwnerChanged.CONSTRUCTOR:
       case TdApi.MessageChatOwnerLeft.CONSTRUCTOR:
       case TdApi.MessageManagedBotCreated.CONSTRUCTOR:
+      case TdApi.MessageBotInvite.CONSTRUCTOR:
       case TdApi.MessagePollOptionAdded.CONSTRUCTOR:
       case TdApi.MessagePollOptionDeleted.CONSTRUCTOR:
       case TdApi.MessageRichMessage.CONSTRUCTOR:
@@ -1688,7 +1715,7 @@ public class ContentPreview {
       case TdApi.MessagePassportDataReceived.CONSTRUCTOR:
       case TdApi.MessageWebAppDataReceived.CONSTRUCTOR:
       default:
-        Td.assertMessageContent_cc875c63();
+        Td.assertMessageContent_e4738066();
         throw new UnsupportedOperationException(Integer.toString(type));
     }
   }

@@ -597,10 +597,22 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
     }
   }
 
+  private int avatarLeft = -1, avatarTop, avatarSize;
+
   private void layoutReceiver () {
     int chatListMode = getChatListMode();
-    int left = Lang.rtl() ? getMeasuredWidth() - getAvatarLeft(chatListMode) - getAvatarSize(chatListMode) : getAvatarLeft(chatListMode);
-    avatarReceiver.setBounds(left, getAvatarTop(chatListMode), left + getAvatarSize(chatListMode), getAvatarTop(chatListMode) + getAvatarSize(chatListMode));
+    int size = getAvatarSize(chatListMode);
+    int left = getAvatarLeft(chatListMode);
+    if (Lang.rtl()) {
+      left = getMeasuredWidth() - left - size;
+    }
+    int top = getAvatarTop(chatListMode);
+    if (left != avatarLeft || top != avatarTop || size != avatarSize) {
+      avatarLeft = left;
+      avatarTop = top;
+      avatarSize = size;
+      avatarReceiver.setBounds(left, top, left + size, top + size);
+    }
   }
 
   // TGx101: stories as rings on the avatar («rings» mode) — a tap on the avatar opens them, a long press the menu
@@ -1028,7 +1040,15 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
       int titleTop = getTitleTop2(chatListMode);
       if (chat.isSecretChat()) {
         Drawable d = Icons.getSecureDrawable();
-        Drawables.drawRtl(c, d, titleX - Screen.dp(7f), titleTop + title.getHeight() / 2 - d.getMinimumHeight() / 2, Paints.getGreenPorterDuffPaint(), viewWidth, rtl);
+        Icons.drawBitmapRtl(
+          c,
+          R.drawable.deproko_baseline_lock_24,
+          titleX - Screen.dp(7f),
+          titleTop + title.getHeight() / 2 - d.getMinimumHeight() / 2,
+          Paints.getGreenPorterDuffPaint(),
+          viewWidth,
+          rtl
+        );
         titleX += Screen.dp(14f);
       }
 
@@ -1049,7 +1069,15 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
     }
 
     if (chat.showVerify()) {
-      Drawables.drawRtl(c, Icons.getChatVerifyDrawable(), chat.getVerifyLeft(), getMuteTop(chatListMode), Paints.getVerifyPaint(), viewWidth, rtl);
+      Icons.drawBitmapRtl(
+        c,
+        R.drawable.deproko_baseline_verify_chat_24,
+        chat.getVerifyLeft(),
+        getMuteTop(chatListMode),
+        Paints.getVerifyPaint(),
+        viewWidth,
+        rtl
+      );
     }
 
     if ((chat.showScam() || chat.showFake()) && chat.getChatMark() != null) {
@@ -1066,12 +1094,28 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
     }
 
     if (chat.showMute()) {
-      Drawables.drawRtl(c, Icons.getChatMuteDrawable(ColorId.chatListMute), chat.getMuteLeft(), getMuteTop(chatListMode), Paints.getChatsMutePaint(), viewWidth, rtl);
+      Icons.drawBitmapRtl(
+        c,
+        R.drawable.deproko_baseline_notifications_off_24,
+        chat.getMuteLeft(),
+        getMuteTop(chatListMode),
+        Paints.getChatsMutePaint(),
+        viewWidth,
+        rtl
+      );
     }
 
     if (chat.isSending()) {
       int x = chat.getChecksRight() - Screen.dp(10f) - Screen.dp(Icons.CLOCK_SHIFT_X);
-      Drawables.drawRtl(c, Icons.getClockIcon(ColorId.iconLight), x, getClockTop(chatListMode) - Screen.dp(Icons.CLOCK_SHIFT_Y), Paints.getIconLightPorterDuffPaint(), viewWidth, rtl);
+      Icons.drawBitmapRtl(
+        c,
+        R.drawable.deproko_baseline_clock_24,
+        x,
+        getClockTop(chatListMode) - Screen.dp(Icons.CLOCK_SHIFT_Y),
+        Paints.getIconLightPorterDuffPaint(),
+        viewWidth,
+        rtl
+      );
     } else {
       int x = chat.getChecksRight();
       int y = getClockTop(chatListMode);
@@ -1087,7 +1131,17 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
         } else {
           int iconX = x - Screen.dp(Icons.TICKS_SHIFT_X) - Screen.dp(14f);
           boolean unread = chat.isUnread();
-          Drawables.drawRtl(c, unread ? Icons.getSingleTick(ColorId.ticks) : Icons.getDoubleTick(ColorId.ticks), iconX, y - Screen.dp(Icons.TICKS_SHIFT_Y), unread ? Paints.getTicksPaint() : Paints.getTicksReadPaint(), viewWidth, rtl);
+          Icons.drawBitmapRtl(
+            c,
+            unread ?
+              R.drawable.deproko_baseline_check_single_24 :
+              R.drawable.deproko_baseline_check_double_24,
+            iconX,
+            y - Screen.dp(Icons.TICKS_SHIFT_Y),
+            unread ? Paints.getTicksPaint() : Paints.getTicksReadPaint(),
+            viewWidth,
+            rtl
+          );
           x -= Screen.dp(24 - 8 + 3);
         }
       }

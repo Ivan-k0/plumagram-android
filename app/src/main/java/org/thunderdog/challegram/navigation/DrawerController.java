@@ -47,6 +47,7 @@ import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.support.ViewSupport;
 import org.thunderdog.challegram.telegram.GlobalAccountListener;
 import org.thunderdog.challegram.telegram.GlobalCountersListener;
+import org.thunderdog.challegram.telegram.GlobalCallProblemsListener;
 import org.thunderdog.challegram.telegram.GlobalTokenStateListener;
 import org.thunderdog.challegram.telegram.SessionListener;
 import org.thunderdog.challegram.telegram.Tdlib;
@@ -94,7 +95,12 @@ import me.vkryl.core.collection.IntList;
 import me.vkryl.core.lambda.CancellableRunnable;
 import tgx.td.ChatId;
 
-public class DrawerController extends ViewController<Void> implements View.OnClickListener, Settings.ProxyChangeListener, GlobalAccountListener, GlobalCountersListener, BaseView.CustomControllerProvider, BaseView.ActionListProvider, View.OnLongClickListener, TdlibSettingsManager.NotificationProblemListener, TdlibOptionListener, SessionListener, GlobalTokenStateListener, SystemBackEventListener, org.thunderdog.challegram.service.Tgx101Updates.Listener {
+public class DrawerController extends ViewController<Void> implements
+  View.OnClickListener, Settings.ProxyChangeListener, GlobalAccountListener, GlobalCountersListener,
+  BaseView.CustomControllerProvider, BaseView.ActionListProvider, View.OnLongClickListener,
+  TdlibSettingsManager.NotificationProblemListener, TdlibOptionListener, SessionListener,
+  GlobalTokenStateListener, SystemBackEventListener, GlobalCallProblemsListener,
+  org.thunderdog.challegram.service.Tgx101Updates.Listener {
   private int currentWidth, shadowWidth;
 
   private boolean isVisible;
@@ -219,6 +225,11 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
 
   @Override
   public void onTokenStateChanged (int newState, @Nullable String error, @Nullable Throwable fullError) {
+    checkSettingsClickBait();
+  }
+
+  @Override
+  public void onCallProblemsChanged () {
     checkSettingsClickBait();
   }
 
@@ -578,6 +589,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     TdlibManager.instance().global().addAccountListener(this);
     TdlibManager.instance().global().addCountersListener(this);
     TdlibManager.instance().global().addTokenStateListener(this);
+    TdlibManager.instance().global().addCallProblemsListener(this);
 
     return contentView;
   }
@@ -594,6 +606,7 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
     TdlibManager.instance().global().removeAccountListener(this);
     TdlibManager.instance().global().removeCountersListener(this);
     TdlibManager.instance().global().removeTokenStateListener(this);
+    TdlibManager.instance().global().removeCallProblemsListener(this);
   }
 
   @Override
@@ -945,6 +958,10 @@ public class DrawerController extends ViewController<Void> implements View.OnCli
       if (v instanceof TogglerView) {
         boolean value = Settings.instance().toggleProxySetting(Settings.PROXY_FLAG_ENABLED);
         setProxyEnabled(value);
+        ViewController<?> c = context.navigation().getCurrentStackItem();
+        if (value && c != null) {
+          context.currentTdlib().ui().requestLocalNetworkAccess(c);
+        }
       } else {
         context.currentTdlib().ui().openProxySettings(context.navigation().getCurrentStackItem(), false);
       }

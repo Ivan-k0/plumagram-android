@@ -1,0 +1,79 @@
+From cd5862983f9decbcddcae0c191fc8611bf8e2e5e Mon Sep 17 00:00:00 2001
+From: 1vank0 <188923247+Ivan-k0@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 22:18:49 +0200
+Subject: [PATCH] TGx101: interfaces the app names (a hotspot's) are left out
+ of a call's networks
+
+---
+ rtc_base/network.cc | 25 +++++++++++++++++++++++++
+ rtc_base/network.h  |  4 ++++
+ 2 files changed, 29 insertions(+)
+
+diff --git a/rtc_base/network.cc b/rtc_base/network.cc
+index 9c5818a1..f159ed17 100644
+--- a/rtc_base/network.cc
++++ b/rtc_base/network.cc
+@@ -14,6 +14,7 @@
+ #include <cerrno>
+ #include <cstdint>
+ #include <cstring>
++#include <mutex>
+ #include <map>
+ #include <memory>
+ #include <span>
+@@ -959,6 +960,21 @@ bool BasicNetworkManager::CreateNetworks(
+ }
+ #endif  // WEBRTC_WIN
+ 
++static std::mutex& Tgx101SkippedMutex() {
++  static std::mutex mutex;
++  return mutex;
++}
++
++static std::vector<std::string>& Tgx101Skipped() {
++  static std::vector<std::string> names;
++  return names;
++}
++
++void BasicNetworkManager::Tgx101SetSkippedInterfaces(const std::vector<std::string>& names) {
++  std::lock_guard<std::mutex> lock(Tgx101SkippedMutex());
++  Tgx101Skipped() = names;
++}
++
+ bool BasicNetworkManager::IsIgnoredNetwork(const Network& network) const {
+   // Ignore networks on the explicit ignore list.
+   for (const std::string& ignored_name : network_ignore_list_) {
+@@ -966,6 +982,15 @@ bool BasicNetworkManager::IsIgnoredNetwork(const Network& network) const {
+       return true;
+     }
+   }
++  {
++    std::lock_guard<std::mutex> lock(Tgx101SkippedMutex());
++    for (const std::string& skipped : Tgx101Skipped()) {
++      if (network.name() == skipped) {
++        RTC_LOG(LS_INFO) << "tgx101: " << skipped << " is left out — not one of the phone's own networks (a hotspot?)";
++        return true;
++      }
++    }
++  }
+ 
+ #if defined(WEBRTC_POSIX)
+   // Filter out VMware/VirtualBox interfaces, typically named vmnet1,
+diff --git a/rtc_base/network.h b/rtc_base/network.h
+index 8ba3d368..a86f6627 100644
+--- a/rtc_base/network.h
++++ b/rtc_base/network.h
+@@ -585,6 +585,10 @@ class RTC_EXPORT BasicNetworkManager : public NetworkManagerBase,
+   // Sets the network ignore list, which is empty by default. Any network on the
+   // ignore list will be filtered from network enumeration results.
+   // Should be called only before initialization.
++  // TGx101 (user 2026-12-03 14:05 call, nothing heard): interfaces the phone does not use as a network of its own (its
++  // hotspot's wlan2, tethering) — set from the app before each call, left out of every call's networks
++  static void Tgx101SetSkippedInterfaces(const std::vector<std::string>& names);
++
+   void set_network_ignore_list(const std::vector<std::string>& list) {
+     RTC_DCHECK(thread_ == nullptr);
+     network_ignore_list_ = list;
+-- 
+2.39.5 (Apple Git-154)
+

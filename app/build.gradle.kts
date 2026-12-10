@@ -204,6 +204,33 @@ val patchOpusTask = tasks.register<PatchOpusTask>(
   outputDir.set(layout.buildDirectory.dir(
     "generated/tgx/opus"
   ))
+  modelCacheDir.set(gradle.gradleUserHomeDir.resolve("caches/tgx/opus"))
+  dependsOn(validateGitSetupTask)
+}
+
+val generateOpusDnnWeightsTask = tasks.register<GenerateOpusDnnWeightsTask>(
+  "generateOpusDnnWeights"
+) {
+  group = "Setup"
+  description = "Generates the weights of DRED and deep PLC of opus for calls"
+  msys2Dir.set(msys2Directory(config.msys2Dir))
+  opusDir.set(patchOpusTask.flatMap { it.outputDir })
+  outputDir.set(layout.buildDirectory.dir(
+    "generated/tgx/opus-dnn-weights"
+  ))
+}
+
+val deflatePrismaGrammarsTask = tasks.register<DeflateFileTask>(
+  "deflatePrismaGrammars"
+) {
+  group = "Setup"
+  description = "Compresses the grammars of libprisma, which libtgxjni.so includes"
+  inputFile.set(layout.projectDirectory.file(
+    "jni/third_party/libprisma/libprisma/grammars.dat"
+  ))
+  outputFile.set(layout.buildDirectory.file(
+    "generated/tgx/prisma/grammars.dat.z"
+  ))
   dependsOn(validateGitSetupTask)
 }
 
@@ -408,6 +435,8 @@ android {
 
     buildConfigString("THEME_FILE_EXTENSION", App.THEME_EXTENSION)
 
+    buildConfigString("OPUS_DNN_WEIGHTS_ASSET", Config.OPUS_DNN_WEIGHTS_ASSET)
+
     // Library versions in BuildConfig.java
 
     var tdlibVersion = ""
@@ -607,6 +636,7 @@ android {
             "-DCMAKE_C_FLAGS=-D_LARGEFILE_SOURCE=1 ${flags.joinToString(" ")}",
             "-DCMAKE_CXX_FLAGS=-std=c++17 ${flags.joinToString(" ")}",
             "-DTGX_FLAVOR=${variant.flavor}",
+            "-DTGX_BRANCH_PROTECTION=${if (variant.usesBranchProtection) "ON" else "OFF"}",
             "-DTGX_ROOT_DIR=${project.isolated.rootProject.projectDirectory.asFile.absoluteFile.invariantSeparatorsPath}",
             "-DFFMPEG_LIBS=${Config.FFMPEG_LIBS.joinToString(";")}"
           )
@@ -623,6 +653,9 @@ android {
             ),
             "FFMPEG_DIR" to layout.buildDirectory.dir(
               "generated/tgx/ffmpeg/${variant.flavor}"
+            ),
+            "PRISMA_GRAMMARS_DIR" to layout.buildDirectory.dir(
+              "generated/tgx/prisma"
             )
           ).map {
             "-D${it.key}=${it.value.get().asFile.absoluteFile.invariantSeparatorsPath}"
@@ -729,7 +762,8 @@ android {
 
       nativeBuildTasks.addAll(arrayOf(
         patchJetpackMediaTasks[sdkVariant.jetpackMediaFlavor]!!,
-        patchOpusTask
+        patchOpusTask,
+        deflatePrismaGrammarsTask
       ))
 
       abiVariant.filters.filter {
@@ -792,6 +826,11 @@ android {
         )
         addGeneratedSourceDirectory(
           generateEmojiSetsTask, GenerateEmojiSetsTask::kotlinOutputDir
+        )
+      }
+      if (!sdkVariant.isLegacy) {
+        variant.sources.assets?.addGeneratedSourceDirectory(
+          generateOpusDnnWeightsTask, GenerateOpusDnnWeightsTask::outputDir
         )
       }
     }
@@ -1026,6 +1065,12 @@ dependencies {
     libs.androidx.browser.latest
   )
   flavorImplementation(
+    null,
+    libs.androidx.webkit.lollipop,
+    libs.androidx.webkit.marshmallow,
+    libs.androidx.webkit.latest
+  )
+  flavorImplementation(
     libs.androidx.work.runtime.legacy,
     libs.androidx.work.runtime.lollipop,
     libs.androidx.work.runtime.marshmallow,
@@ -1035,32 +1080,56 @@ dependencies {
     libs.androidx.exifinterface.legacy,
     libs.androidx.exifinterface.latest
   )
-  implementation(libs.androidx.biometric)
-  implementation(libs.androidx.webkit) // TGx101: WEB proxy, Android 5+
-  implementation(libs.androidx.palette)
+  implementation(libs.androidx.webkit) // TGx101: WEB proxy, Android 5+ (the legacy flavor too)
+  flavorImplementation(
+    libs.androidx.biometric.legacy,
+    libs.androidx.biometric.legacy,
+    libs.androidx.biometric.legacy,
+    libs.androidx.biometric.latest
+  )
+  Sdk.VARIANTS.values
+    .filter {
+      "sinceMarshmallowPreQ" in findExtraFolders(it)
+    }
+    .forEach {
+      "${it.flavor}CompileOnly"(project(":stub:fingerprint"))
+    }
+  flavorImplementation(
+    libs.androidx.palette.legacy,
+    libs.androidx.palette.legacy,
+    libs.androidx.palette.legacy,
+    libs.androidx.palette.latest
+  )
   implementation(libs.androidx.collection)
   implementation(libs.androidx.interpolator)
   // CameraX: https://developer.android.com/jetpack/androidx/releases/camera
   flavorImplementation(
     libs.androidx.camera.camera2.legacy,
     libs.androidx.camera.camera2.legacy,
+    libs.androidx.camera.camera2.marshmallow,
     libs.androidx.camera.camera2.latest
   )
   flavorImplementation(
     libs.androidx.camera.video.legacy,
     libs.androidx.camera.video.legacy,
+    libs.androidx.camera.video.marshmallow,
     libs.androidx.camera.video.latest
   )
   flavorImplementation(
     libs.androidx.camera.lifecycle.legacy,
     libs.androidx.camera.lifecycle.legacy,
+    libs.androidx.camera.lifecycle.marshmallow,
     libs.androidx.camera.lifecycle.latest
   )
   flavorImplementation(
     libs.androidx.camera.view.legacy,
     libs.androidx.camera.view.legacy,
+    libs.androidx.camera.view.marshmallow,
     libs.androidx.camera.view.latest
   )
+  // Credential Manager: https://developer.android.com/jetpack/androidx/releases/credentials
+  sinceNougatImplementation(libs.androidx.credentials.latest)
+  sinceNougatImplementation(libs.androidx.credentials.play.services.auth.latest)
   // Google Play Services: https://developers.google.com/android/guides/releases
   flavorImplementation(
     libs.google.play.services.base.legacy,

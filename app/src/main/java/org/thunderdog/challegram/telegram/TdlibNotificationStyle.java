@@ -27,6 +27,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.util.SparseIntArray;
 
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
@@ -339,7 +340,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
         if (!TD.isFileLoaded(file)) {
           tdlib.files().syncFile(file, null, SYNC_FILE_TIMEOUT);
         }
-        if (!TD.isFileLoaded(file)) {
+        if (!TD.isFileLoaded(file) && !tdlib.isNetworkWithheld()) {
           cloudReferences = new ArrayList<>(1);
           cloudReferences.add(file);
           tdlib.files().addCloudReference(file, TdlibFilesManager.PRIORITY_NOTIFICATION_MEDIA, this, true);
@@ -364,12 +365,15 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     // Hack to avoid duplicate notification for summary notification on Android Auto
     boolean hideOnAndroidAuto = !isSummary;
 
+    PendingIntent replyPendingIntent = null;
     if (needReply) {
       // reply
       Intent replyIntent = new Intent(AppContext.get(), TGWearReplyReceiver.class);
       Intents.secureIntent(replyIntent, true);
       TdlibNotificationExtras.put(replyIntent, tdlib, group, needReplyToMessage, allMessageIds, allUserIds);
-      PendingIntent replyPendingIntent = PendingIntent.getBroadcast(AppContext.get(), notificationId, replyIntent, Intents.mutabilityFlags(true));
+      replyPendingIntent = TdlibNotificationUtils.newBroadcastIntent(notificationId, replyIntent);
+    }
+    if (replyPendingIntent != null) {
       RemoteInput remoteInput = new RemoteInput.Builder(TGBaseReplyReceiver.EXTRA_VOICE_REPLY).setLabel(Lang.getString(R.string.Reply)).build();
       String replyToString = Lang.getString(R.string.Reply);
       replyAction = new NotificationCompat.Action.Builder(R.drawable.baseline_reply_24_white, replyToString, replyPendingIntent)
@@ -440,10 +444,31 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
       }
     }
 
+    NotificationCompat.Action callBackAction = null;
+    long callBackUserId = hasShownCall(helper, group) ? tdlib.chatUserId(chat) : 0;
+    PendingIntent callBackPendingIntent = null;
+    if (callBackUserId != 0) {
+      callBackPendingIntent = TdlibNotificationUtils.newActivityIntent(
+        Intents.REQUEST_CODE_CALL_BACK,
+        Intents.valueOfCallBack(tdlib.id(), callBackUserId),
+        PendingIntent.FLAG_UPDATE_CURRENT | Intents.mutabilityFlags(false)
+      );
+    }
+    if (callBackPendingIntent != null) {
+      callBackAction = new NotificationCompat.Action.Builder(
+        R.drawable.baseline_phone_24_white,
+        Lang.getString(R.string.CallBack),
+        callBackPendingIntent
+      )
+        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_CALL)
+        .build();
+    }
+
     Intent hideIntent = new Intent(AppContext.get(), TGRemoveReceiver.class);
     Intents.secureIntent(hideIntent, true);
     TdlibNotificationExtras.put(hideIntent, tdlib, group, needReplyToMessage, allMessageIds, allUserIds);
-    PendingIntent hidePendingIntent = PendingIntent.getBroadcast(AppContext.get(), notificationId, hideIntent, Intents.mutabilityFlags(true));
+    PendingIntent hidePendingIntent =
+      TdlibNotificationUtils.newBroadcastIntent(notificationId, hideIntent);
 
     NotificationCompat.Style style = null;
 
@@ -598,7 +623,12 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     final String textContent = textBuilder.toString();
     final CharSequence tickerText = getTickerText(tdlib, helper, allowPreview, chat, lastNotification, true, group.singleSenderId() != 0, hasCustomText);
 
-    final PendingIntent contentIntent = TdlibNotificationUtils.newIntent(tdlib.id(), tdlib.settings().getLocalChatId(chatId), group.findTargetMessageId());
+    final PendingIntent contentIntent = TdlibNotificationUtils.newIntent(
+      notificationId,
+      tdlib.id(),
+      tdlib.settings().getLocalChatId(chatId),
+      group.findTargetMessageId()
+    );
 
     boolean needGroupLogic = true; // !isSummary || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings == null);
 
@@ -623,7 +653,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
 
     builder
       .setContentTitle(visualChatTitle)
-      .setSmallIcon(Settings.instance().getNotificationIconRes())
+      .setSmallIcon(smallIcon(helper, group))
       .setContentText(textContent)
       .setTicker(tickerText)
       .setAutoCancel(Config.NOTIFICATION_AUTO_CANCEL)
@@ -651,6 +681,9 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
       builder.setSubText(Lang.getNotificationCategory(category));
     }
 
+    if (callBackAction != null) {
+      builder.addAction(callBackAction);
+    }
     NotificationCompat.Action tgx101SnoozeAction = null;
     int tgx101SnoozeMinutes = org.thunderdog.challegram.unsorted.Settings.instance().tgx101SnoozeMinutes();
     if (tgx101SnoozeMinutes == org.thunderdog.challegram.unsorted.Settings.TGX101_NOTIF_BUTTON_LIKE || tgx101SnoozeMinutes == org.thunderdog.challegram.unsorted.Settings.TGX101_NOTIF_BUTTON_HEART) {
@@ -728,7 +761,15 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      rShortcutId = createShortcut(builder, context, group, visualChatTitle, chatId, bitmap);
+      rShortcutId = createShortcut(
+        builder,
+        context,
+        group,
+        visualChatTitle,
+        chatId,
+        channelId,
+        bitmap
+      );
     }
 
     int state;
@@ -784,7 +825,9 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     // FIXME 7.0-7.1 android.os.FileUriExposedException:
     // Cleanup
 
-    if (rShortcutId != null) {
+    // A shortcut removed before the system cached it takes its conversation's channels with it
+    if (rShortcutId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+      TdlibNotificationUtils.isCachedShortcut(context, rShortcutId)) {
       ShortcutManagerCompat.removeDynamicShortcuts(context, Collections.singletonList(rShortcutId));
     }
 
@@ -800,27 +843,35 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
   // Common notification
 
   @RequiresApi(api = Build.VERSION_CODES.R)
-  protected final String createShortcut (NotificationCompat.Builder builder, Context context, @NonNull TdlibNotificationGroup group, CharSequence visualChatTitle, long chatId, Bitmap icon) {
+  protected final String createShortcut (
+    NotificationCompat.Builder builder,
+    Context context,
+    @NonNull TdlibNotificationGroup group,
+    CharSequence visualChatTitle,
+    long chatId,
+    @Nullable String channelId,
+    Bitmap icon
+  ) {
     long localChatId = tdlib.settings().getLocalChatId(chatId);
-    String localKey = "tgx_ns_" + tdlib.id() + "_" + localChatId;
-    IconCompat chatIcon = U.isValidBitmap(icon) ? IconCompat.createWithBitmap(icon) : null;
-
-    Person groupPerson = new Person.Builder()
-      .setName(visualChatTitle)
-      .setIcon(chatIcon)
-      .setKey(localKey)
-      .build();
-
-    ShortcutInfoCompat shortcut = new ShortcutInfoCompat.Builder(context, localKey)
-      .setPerson(groupPerson)
-      .setIsConversation()
-      .setLongLived(true)
-      .setShortLabel(visualChatTitle)
-      .setIntent(TdlibNotificationUtils.newCoreIntent(tdlib.id(), localChatId, group.findTargetMessageId()))
-      .setIcon(chatIcon)
-      .build();
-
-    ShortcutManagerCompat.pushDynamicShortcut(context, shortcut);
+    String localKey = TdlibNotificationUtils.findShortcutId(tdlib.id(), localChatId, channelId);
+    if (!TdlibNotificationUtils.canPost(context, channelId, localKey) ||
+      !TdlibNotificationUtils.hasPlaceForShortcut(context, localKey, 0)) {
+      // Without a push the id still leads the post to its conversation's own channel
+      builder.setShortcutId(localKey);
+      return null;
+    }
+    ShortcutInfoCompat shortcut = TdlibNotificationUtils.newChatShortcut(
+      context,
+      tdlib.id(),
+      localKey,
+      visualChatTitle,
+      localChatId,
+      group.findTargetMessageId(),
+      icon
+    );
+    if (!TdlibNotificationUtils.pushShortcut(context, shortcut)) {
+      return null;
+    }
     builder.setShortcutInfo(shortcut);
 
     // TODO: Uncomment to support bubbles. Not usable at the moment.
@@ -997,6 +1048,9 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
   }
 
   private void downloadFile (TdApi.File file, int priority, long timeout) {
+    if (tdlib.isNetworkWithheld()) {
+      return;
+    }
     CancellationSignal cancellationSignal = new CancellationSignal();
     pendingDownloadOperations.offer(cancellationSignal);
     tdlib.files().downloadFileSync(file, priority, timeout, null, null, cancellationSignal);
@@ -1040,6 +1094,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
                       }
                       case TdApi.Error.CONSTRUCTOR: {
                         Log.e("Cannot generate sticker preview (2): %s, path: %s", TD.toErrorString(downloadedFile), file.file.local.path);
+                        latch.countDown();
                         break;
                       }
                     }
@@ -1048,6 +1103,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
                 }
                 case TdApi.Error.CONSTRUCTOR: {
                   Log.e("Cannot generate sticker preview: %s, path: %s", TD.toErrorString(result), file.file.local.path);
+                  latch.countDown();
                   break;
                 }
               }
@@ -1109,6 +1165,28 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     return style;
   }
 
+  private static boolean isShownCall (@NonNull TdlibNotificationHelper helper,
+    TdlibNotification notification) {
+    return notification.isCall() && helper.needPreview(notification.group());
+  }
+
+  private static boolean hasShownCall (@NonNull TdlibNotificationHelper helper,
+    Iterable<TdlibNotification> notifications) {
+    for (TdlibNotification notification : notifications) {
+      if (isShownCall(helper, notification)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static @DrawableRes int smallIcon (@NonNull TdlibNotificationHelper helper,
+    Iterable<TdlibNotification> notifications) {
+    return hasShownCall(helper, notifications) ?
+      R.drawable.baseline_call_missed_24_white :
+      Settings.instance().getNotificationIconRes(); // TGx101: the icon chosen in MagiX
+  }
+
   private NotificationCompat.Builder buildCommonNotification (Context context, @NonNull TdlibNotificationHelper helper, int badgeCount, boolean allowPreview, @Nullable TdlibNotificationSettings settings, final List<TdlibNotification> notifications, final int category, boolean isRebuild) {
     TdlibNotification lastNotification = notifications.get(notifications.size() - 1);
     long singleChatId = helper.findSingleChatId();
@@ -1149,7 +1227,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     }
 
     b.setAutoCancel(Config.NOTIFICATION_AUTO_CANCEL_SPECIFIC);
-    b.setSmallIcon(Settings.instance().getNotificationIconRes());
+    b.setSmallIcon(allowPreview ? smallIcon(helper, notifications) : Settings.instance().getNotificationIconRes());
     b.setWhen(timeMs);
     if (!Device.FLYME) {
       b.setNumber(badgeCount);
@@ -1161,7 +1239,13 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
       }
       b.setSortKey(makeSortKey(lastNotification, true));
     }
-    b.setContentIntent(TdlibNotificationUtils.newIntent(tdlib.id(), tdlib.settings().getLocalChatId(singleChatId), singleTargetMessageId));
+    final int notificationId = helper.getBaseNotificationId(category);
+    b.setContentIntent(TdlibNotificationUtils.newIntent(
+      notificationId,
+      tdlib.id(),
+      singleChatId != 0 ? tdlib.settings().getLocalChatId(singleChatId) : 0,
+      singleTargetMessageId
+    ));
 
     styleNotification(tdlib, b, singleChatId, displayingChatsCount == 1 ? chat : null, allowPreview);
 
@@ -1172,8 +1256,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
       Intents.secureIntent(hideIntent, true);
       hideIntent.putExtra("account_id", tdlib.id());
       hideIntent.putExtra("category", category);
-      PendingIntent hidePendingIntent = PendingIntent.getBroadcast(AppContext.get(), helper.getBaseNotificationId(category), hideIntent, Intents.mutabilityFlags(true));
-      b.setDeleteIntent(hidePendingIntent);
+      b.setDeleteIntent(TdlibNotificationUtils.newBroadcastIntent(notificationId, hideIntent));
 
       if (displayingChatsCount == 1 && Build.VERSION.SDK_INT < Build.VERSION_CODES.N) { // TGx101: N+ shows the chat photo on the left already
         Bitmap bitmap = TdlibNotificationUtils.buildLargeIcon(tdlib, chat, !isRebuild);
@@ -1247,7 +1330,16 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
         style.setBigContentTitle(contentTitle);
         for (int i = notifications.size() - 1, addedCount = 0; i >= 0 && addedCount < 7; i--, addedCount++) {
           TdlibNotification notification = notifications.get(i);
-          style.addLine(getTickerText(tdlib, helper, allowPreview, tdlib.chatStrict(notification.group().getChatId()), notification, !singleSender, singleSender, hasCustomText));
+          style.addLine(getTickerText(
+            tdlib,
+            helper,
+            allowPreview,
+            tdlib.chat(notification.group().getChatId()),
+            notification,
+            !singleSender,
+            singleSender,
+            hasCustomText
+          ));
         }
         boolean multi = tdlib.context().isMultiUser();
         if (multi && displayingChatsCount > 1) {

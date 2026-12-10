@@ -21,6 +21,7 @@ import android.content.Intent;
 import android.graphics.Canvas;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -98,6 +99,13 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     backgroundView = new BackgroundView(context);
     backgroundView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     addView(backgroundView);
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      // Also while no view of a window of its own has the focus, which keys go to
+      addOnUnhandledKeyEventListener((view, event) ->
+        UI.getContext(getContext()).silenceRingingByVolumeKey(event)
+      );
+    }
   }
 
   public void setOverlayStatusBar (boolean overlayStatusBar) {
@@ -224,7 +232,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       }
       return true;
     }
-    return super.dispatchKeyEvent(event);
+    // TGX 1838: a window of its own with the soft input takes the keys from the activity
+    return UI.getContext(getContext()).silenceRingingByVolumeKey(event) || super.dispatchKeyEvent(event);
   }
 
   public void setNeedRootInsets () {
@@ -323,13 +332,22 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     return false;
   }
 
+  private boolean needSecureWindow () {
+    if (shouldDisallowScreenshots()) {
+      return true;
+    }
+    BaseActivity context = UI.getContext(getContext());
+    int activityFlags = context != null ? context.getWindow().getAttributes().flags : 0;
+    return BitwiseUtils.hasFlag(activityFlags, WindowManager.LayoutParams.FLAG_SECURE);
+  }
+
   public void checkWindowFlags () {
     if (isHidden || isDismissed || windowAnchorView == null || isTemporarilyHidden)
       return;
     if (window != null) {
       View rootView = window.getContentView().getRootView();
       ViewGroup.LayoutParams layoutParams = rootView.getLayoutParams();
-      boolean disallowScreenShots = shouldDisallowScreenshots();
+      boolean disallowScreenShots = needSecureWindow();
       if (!(layoutParams instanceof WindowManager.LayoutParams) || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT && !rootView.isAttachedToWindow())) {
         // TODO: analyze in what situations container parameters become `android.widget.FrameLayout$LayoutParams`
         // after that, uncomment code below, if it's caused by root view, not by window detachment
@@ -370,16 +388,17 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       window.setOutsideTouchable(true);
     }
     UI.post(() -> {
-      if (isHidden || isDismissed) {
+      windowAnchorView = anchorView;
+      if (isHidden || isDismissed || isTemporarilyHidden) {
         return;
       }
       int state = context.getActivityState();
       if (state == UI.State.RESUMED) {
         try {
-          window.showAtLocation(windowAnchorView = anchorView, Gravity.NO_GRAVITY, 0, 0);
+          window.showAtLocation(anchorView, Gravity.NO_GRAVITY, 0, 0);
           window.setBackgroundDrawable(new RootDrawable(UI.getContext(getContext())));
           View rootView = window.getContentView().getRootView();
-          boolean updated = patchPopupWindow(rootView, needFullScreen, shouldDisallowScreenshots());
+          boolean updated = patchPopupWindow(rootView, needFullScreen, needSecureWindow());
           if (tgx101OverKeyboard) {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) rootView.getLayoutParams();
             lp.flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
@@ -460,6 +479,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   public void setSoftInputMode (int method) {
     this.softInputMode = method;
   }
+
 
   public boolean isBoundWindowShowing () {
     return needRootInsets ? getParent() != null : window != null && window.isShowing();

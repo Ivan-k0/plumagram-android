@@ -152,6 +152,11 @@ public class TdlibNotification implements Comparable<TdlibNotification> {
     return notification.isSilent;
   }
 
+  public boolean isCall () {
+    TdApi.Message message = findMessage();
+    return message != null && message.content.getConstructor() == TdApi.MessageCall.CONSTRUCTOR;
+  }
+
   public TdApi.Message findMessage () {
     return notification.type.getConstructor() == TdApi.NotificationTypeNewMessage.CONSTRUCTOR ? ((TdApi.NotificationTypeNewMessage) notification.type).message : null;
   }
@@ -529,6 +534,10 @@ public class TdlibNotification implements Comparable<TdlibNotification> {
     CountDownLatch downloadLatch = new CountDownLatch(files.size());
     for (int i = 0; i < files.size(); i++) {
       TdApi.File file = files.valueAt(i).getFile();
+      if (tdlib.isNetworkWithheld() && !TD.isFileLoaded(file)) {
+        downloadLatch.countDown();
+        continue;
+      }
       tdlib.client().send(new TdApi.DownloadFile(file.id, TdlibFilesManager.PRIORITY_NOTIFICATION_MEDIA, 0, 0, true), result -> {
         switch (result.getConstructor()) {
           case TdApi.File.CONSTRUCTOR:

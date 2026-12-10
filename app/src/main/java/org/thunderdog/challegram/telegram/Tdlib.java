@@ -26,6 +26,7 @@ import android.widget.Toast;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.DrawableRes;
+import androidx.annotation.GuardedBy;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -84,6 +85,7 @@ import org.thunderdog.challegram.unsorted.Passcode;
 import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.util.ChangeLogList;
 import org.thunderdog.challegram.util.DrawableProvider;
+import org.thunderdog.challegram.util.LocalNetwork;
 import org.thunderdog.challegram.util.UserProvider;
 import org.thunderdog.challegram.util.WrapperProvider;
 import org.thunderdog.challegram.util.text.Letters;
@@ -135,6 +137,7 @@ import me.vkryl.core.lambda.RunnableInt;
 import me.vkryl.core.lambda.RunnableLong;
 import me.vkryl.core.util.ConditionalExecutor;
 import tgx.app.RecaptchaProviderRegistry;
+import tgx.flavor.Passkeys;
 import tgx.td.ChatId;
 import tgx.td.ChatPosition;
 import tgx.td.JSON;
@@ -144,6 +147,7 @@ import tgx.td.TdConstants;
 import tgx.td.client.RtcServer;
 import tgx.td.client.TdlibOptions;
 import tgx.td.data.MessageWithProperties;
+import tgx.webproxy.WebProxyCarriers;
 
 public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, DateChangeListener {
   @Override
@@ -168,6 +172,21 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       NORMAL = 0,
       DEBUG = 1,
       SERVICE = 2;
+  }
+
+  @Retention(RetentionPolicy.SOURCE)
+  @IntDef({
+    StartReason.NONE,
+    StartReason.PUSH,
+    StartReason.NOTIFICATION_ACTION,
+    StartReason.NOTIFICATION_REPLY
+  })
+  public @interface StartReason {
+    int
+      NONE = 0,
+      PUSH = 1,
+      NOTIFICATION_ACTION = 2,
+      NOTIFICATION_REPLY = 3;
   }
 
   @Retention(RetentionPolicy.SOURCE)
@@ -347,22 +366,18 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           for (TdApi.AddedProxy addedProxy : proxies) {
             int proxyId = Settings.instance().addOrUpdateProxy(addedProxy.proxy, null, addedProxy.isEnabled);
             if (addedProxy.isEnabled) {
-              tdlib.setEffectiveProxyId(proxyId);
-              tdlib.setProxy(proxyId, addedProxy.proxy);
+              tdlib.setEffectiveProxyId(proxyId, addedProxy.proxy);
+              tdlib.setProxy(client, proxyId, addedProxy.proxy);
               foundEnabledProxy = true;
             }
           }
           if (!foundEnabledProxy) {
-            tdlib.setEffectiveProxyId(Settings.PROXY_ID_NONE);
+            tdlib.setEffectiveProxyId(Settings.PROXY_ID_NONE, null);
           }
         } else {
           int proxyId = Settings.instance().getEffectiveProxyId();
           Settings.Proxy proxy = Settings.instance().getProxyConfig(proxyId);
-          if (proxy != null) {
-            tdlib.setProxy(proxyId, proxy.proxy);
-          } else {
-            tdlib.disableProxy();
-          }
+          tdlib.setProxy(client, proxyId, proxy != null ? proxy.proxy : null);
         }
       });
       client.send(new TdApi.GetApplicationConfig(), tdlib.configHandler);
@@ -393,13 +408,34 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         if (Log.needMeasureLaunchSpeed()) {
           ms = SystemClock.uptimeMillis() - ms;
           if (ms > 100) {
-            Log.e("%s took %dms", object.toString(), ms);
+            Log.e("%s took %dms", toLogString(object), ms);
           }
           timeWasted += ms;
         }
       } else {
-        Log.w("Ignored update: %s", object);
+        Log.w("Ignored update: %s", toLogString(object));
       }
+    }
+
+    private static String toLogString (TdApi.Object object) {
+      // The URL of a carrier of a web proxy holds the capability of the proxy, its data is traffic
+      switch (object.getConstructor()) {
+        case TdApi.UpdateWebProxyCarrierOpened.CONSTRUCTOR: {
+          TdApi.WebProxyCarrier carrier = ((TdApi.UpdateWebProxyCarrierOpened) object).carrier;
+          return "updateWebProxyCarrierOpened " + carrier.id +
+            (carrier.isTemporary ? ", temporary" : "");
+        }
+        case TdApi.UpdateWebProxyCarrierData.CONSTRUCTOR: {
+          TdApi.UpdateWebProxyCarrierData update = (TdApi.UpdateWebProxyCarrierData) object;
+          return "updateWebProxyCarrierData " + update.carrierId + ", " +
+            update.data.length + " bytes";
+        }
+        default: {
+          Td.assertUpdate_fdfa812a();
+          break;
+        }
+      }
+      return object.toString();
     }
 
     public void sendClose () {
@@ -512,12 +548,15 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   private @Mode int instanceMode;
   private boolean instancePaused;
+  private @StartReason int startReason;
   private final AtomicInteger referenceCount = new AtomicInteger(0);
+  private int networkReferenceCount;
 
-  /*package*/ Tdlib (TdlibAccount account, @Mode int mode) {
+  /*package*/ Tdlib (TdlibAccount account, @Mode int mode, @StartReason int startReason) {
     this.context = account.context;
     this.accountId = account.id;
     this.instanceMode = mode;
+    this.startReason = startReason;
     this.hasUnprocessedPushes = account.hasUnprocessedPushes();
     this.isLoggingOut = account.isLoggingOut();
 
@@ -647,7 +686,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
     synchronized (clientLock) {
       if (client == null)
-        client = newClient();
+        newClient();
     }
     if (needMeasure) {
       Log.i("INITIALIZATION: Tdlib.newClient() -> %dms", SystemClock.uptimeMillis() - ms);
@@ -737,6 +776,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private static final String JOB_ID_RECAPTCHA = "recaptcha";
   private static final String JOB_ID_JOB = "job";
   private static final String JOB_ID_KEEP_ALIVE = "keep_alive";
+  private static final String JOB_ID_FILE = "file";
 
   private static final int REFERENCE_TYPE_UI = 0;
   private static final int REFERENCE_TYPE_JOB = 1;
@@ -748,7 +788,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private static final int REFERENCE_TYPE_MESSAGE = 8;
   private static final int REFERENCE_TYPE_TASK = 9;
   private static final int REFERENCE_TYPE_TASK_EXECUTION = 10;
-  private static final int REFERENCE_TYPE_KEEP_ALIVE = 11;
+  private static final int REFERENCE_TYPE_FILE = 11;
+  private static final int REFERENCE_TYPE_KEEP_ALIVE = 12; // TGx101: 11 is TGX 1838's file
 
   public void changeLocationReferenceCount (int deltaCount) {
     if (deltaCount > 0) {
@@ -776,6 +817,14 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public void decrementUiReferenceCount () {
     decrementReferenceCount(REFERENCE_TYPE_UI, JOB_ID_UI);
+  }
+
+  public void incrementFileReferenceCount () {
+    incrementReferenceCount(REFERENCE_TYPE_FILE, JOB_ID_FILE);
+  }
+
+  public void decrementFileReferenceCount () {
+    decrementReferenceCount(REFERENCE_TYPE_FILE, JOB_ID_FILE);
   }
 
   void incrementNotificationReferenceCount () {
@@ -821,18 +870,51 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     }
   }
 
+  private static boolean needsNetwork (int type, String id) {
+    // Taken by an instance started for a push without needing the server
+    switch (type) {
+      case REFERENCE_TYPE_NOTIFICATION:
+      case REFERENCE_TYPE_REQUEST_EXECUTION:
+      case REFERENCE_TYPE_TASK:
+      case REFERENCE_TYPE_TASK_EXECUTION:
+        return false;
+      case REFERENCE_TYPE_JOB:
+        return !id.startsWith(JOB_ID_RUNNABLE);
+    }
+    return true;
+  }
+
   private void incrementReferenceCount (int type, String id) {
     boolean wakeup;
-    int referenceCount;
     synchronized (clientLock) {
-      referenceCount = this.referenceCount.incrementAndGet();
       if (type >= 0 && type < tgx101Refs.length) tgx101Refs[type]++;
-      wakeup = referenceCount == 1;
-      Log.v(Log.TAG_ACCOUNTS, "+ accountId:%d, referenceCount:%d, type:%d, id:%s", accountId, referenceCount, type, id);
-      if (type == REFERENCE_TYPE_UI)
-        account().markAsUsed();
-      schedulePause();
+      wakeup = countReference(type, id);
     }
+    onReferenceCounted(type, wakeup);
+  }
+
+  @GuardedBy("clientLock")
+  private boolean countReference (int type, String id) {
+    int referenceCount = this.referenceCount.incrementAndGet();
+    Log.v(
+      Log.TAG_ACCOUNTS,
+      "+ accountId:%d, referenceCount:%d, type:%d, id:%s",
+      accountId,
+      referenceCount,
+      type,
+      id
+    );
+    if (type == REFERENCE_TYPE_UI)
+      account().markAsUsed();
+    if (needsNetwork(type, id)) {
+      networkReferenceCount++;
+      giveNetworkImpl(id);
+    }
+    schedulePause();
+    return referenceCount == 1;
+  }
+
+  private void onReferenceCounted (int type, boolean wakeup) {
     if (wakeup) {
       wakeUp();
       if (type == REFERENCE_TYPE_UI)
@@ -854,6 +936,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         throw e;
       }
       Log.v(Log.TAG_ACCOUNTS, "- accountId:%d, referenceCount:%d, type:%d, id:%s", accountId, referenceCount, type, id);
+      if (needsNetwork(type, id)) {
+        networkReferenceCount--;
+      }
       schedulePause();
     }
     if (referenceCount == 0) {
@@ -1000,9 +1085,15 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private boolean shouldPause () {
     if (instancePaused)
       return false; // Instance already paused
-    if (authorizationStatus() == Status.UNKNOWN)
+    @Status int authorizationStatus = authorizationStatus();
+    if (authorizationStatus == Status.UNKNOWN)
       return false; // TDLib takes too long to launch. Give it a chance to initialize
-    if ((authorizationState != null && authorizationState.getConstructor() != TdApi.AuthorizationStateWaitPhoneNumber.CONSTRUCTOR))
+    if (isNetworkWithheld && isAuthorized()) {
+      // Unreceived notifications wait for getDifference, which needs the network
+      return !haveDelayedNotifications && !hasUnprocessedPushes && account().isDeviceRegistered() &&
+        getReferenceCount() == 0;
+    }
+    if (authorizationStatus == Status.UNAUTHORIZED && (authorizationState != null && authorizationState.getConstructor() != TdApi.AuthorizationStateWaitPhoneNumber.CONSTRUCTOR))
       return false; // User has started authorization process. Give them a chance to complete it.
     /*if (context().hasUi()) {
         // TODO limit couple most recent used accounts?
@@ -1019,6 +1110,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   private long getPauseTimeout () {
     if (Config.TEST_TDLIB_RESTARTS || Settings.instance().forceTdlibRestart())
       return TimeUnit.SECONDS.toMillis(1);
+    if (isNetworkWithheld) {
+      return TimeUnit.SECONDS.toMillis(5); // Only for pushes, which may come in a row
+    }
     if (!context().hasUi())
       return TimeUnit.SECONDS.toMillis(5); // No UI (running in the background), no limits
     int num = context.getActiveAccountsNum();
@@ -1078,9 +1172,40 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       Log.i(Log.TAG_ACCOUNTS, "Cannot restart TDLib, because it is in use. referenceCount:%d, accountId:%d", getReferenceCount(), accountId);
       return;
     }
-    Log.i(Log.TAG_ACCOUNTS, "Pausing TDLib instance, because it is unused, accountId:%d", accountId);
-    instancePaused = true;
-    client.sendClose();
+    ClientHolder holder = client;
+    // Updates that TDLib sent before this answer may still take references
+    holder.runOnTdlibThread(() -> {
+      synchronized (clientLock) {
+        if (client != holder) {
+          Log.i(Log.TAG_ACCOUNTS,
+            "Cannot restart TDLib, because its client was replaced, accountId:%d", accountId
+          );
+          return;
+        }
+        if (restartScheduledTime != 0) {
+          Log.i(Log.TAG_ACCOUNTS,
+            "Cannot restart TDLib, because a new restart is scheduled, accountId:%d", accountId
+          );
+          return;
+        }
+        if (!shouldPause()) {
+          Log.i(Log.TAG_ACCOUNTS,
+            "Cannot restart TDLib, because it is in use. " +
+              "referenceCount:%d, keepAlive:%b, accountId:%d",
+            getReferenceCount(), account().keepAlive(), accountId
+          );
+          return;
+        }
+        Log.i(
+          Log.TAG_ACCOUNTS,
+          "Pausing TDLib instance, because it is unused, accountId:%d, networkWithheld:%b",
+          accountId,
+          isNetworkWithheld
+        );
+        instancePaused = true;
+        holder.sendClose();
+      }
+    });
   }
 
   private void doPause () {
@@ -1236,6 +1361,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   @TdlibThread
   private void updateAuthState (ClientHolder context, TdApi.AuthorizationState newAuthState) {
+    dropPasskeyParameters();
     final @Status int prevStatus = authorizationStatus();
     synchronized (dataLock) {
       this.authorizationState = newAuthState;
@@ -1245,6 +1371,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       case TdApi.AuthorizationStateWaitTdlibParameters.CONSTRUCTOR:
       case TdApi.AuthorizationStateClosed.CONSTRUCTOR:
         this.connectionState = ConnectionState.UNKNOWN;
+        trackProxyUse(false);
         break;
     }
     final @Status int newStatus = authorizationStatus();
@@ -1272,6 +1399,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
             activeCalls.clear();
             setHaveActiveCalls(false);
           }
+          WebProxyCarriers.closeAll(this, forceErase);
 
           synchronized (clientLock) {
             client.closeState++; // 1
@@ -1302,14 +1430,20 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
             CountDownLatch prevLatch = client.closeLatch;
             if (stressTest == 0 && (instancePaused || shouldPause())) {
+              cancelConnectionResolver();
               client = null;
             } else {
               if (stressTest > 0)
                 stressTest--;
-              client = newClient();
+              newClient();
               schedulePause();
             }
             prevLatch.countDown();
+          }
+          // Outside of clientLock, which the manager of files takes under its own lock
+          files().onInstanceClosed();
+          if (Config.REUSE_NOTIFICATION_ICONS) {
+            context().notificationIcons().releaseInstance(accountId);
           }
 
           if (eraseActor != null) {
@@ -1629,7 +1763,21 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public void wakeUp () {
+    wakeUp(StartReason.NONE);
+  }
+
+  public void wakeUp (@StartReason int reason) {
     synchronized (clientLock) {
+      boolean givesNetwork = reason != StartReason.NONE && reason != StartReason.PUSH;
+      // Read by the next client, also while the paused one still closes
+      if (reason != StartReason.NONE && (client == null || instancePaused) &&
+        (givesNetwork || startReason == StartReason.NONE)) {
+        startReason = reason;
+      }
+      if (givesNetwork && isNetworkWithheld) {
+        giveNetworkImpl(startReasonName(reason));
+        schedulePause();
+      }
       if (client == null || !instancePaused || !inTdlibThread()) {
         clientHolderUnsafe();
         return;
@@ -1809,7 +1957,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   private ClientHolder clientHolderUnsafe () {
     if (client == null) {
-      client = newClient();
+      newClient();
       ui().postDelayed(this::checkPauseTimeout, 350);
     }
     if (!instancePaused)
@@ -1819,19 +1967,28 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     return null;
   }
 
-  private void performOptional (@NonNull RunnableData<Client> runnable, @Nullable Runnable onFailure) {
+  private boolean performOptional (
+    @NonNull RunnableData<Client> runnable,
+    @Nullable Runnable onFailure
+  ) {
     Client client;
     synchronized (clientLock) {
       if (instancePaused)
-        return;
+        return false;
       ClientHolder holder = clientHolderUnsafe();
       client = holder != null ? holder.client : null;
     }
     if (client != null) {
       runnable.runWithData(client);
+      return true;
     } else if (onFailure != null) {
       onFailure.run();
     }
+    return false;
+  }
+
+  public boolean sendOptional (TdApi.Function<?> function, Client.ResultHandler handler) {
+    return performOptional(client -> client.send(function, handler), null);
   }
 
   public void runOnUiThread (@NonNull Runnable runnable) {
@@ -1861,6 +2018,24 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public void postOnTdlibThread (@NonNull Runnable runnable) {
     runOnTdlibThread(runnable, 0, true);
+  }
+
+  public boolean postOnTdlibThreadOptional (@NonNull Runnable runnable) {
+    boolean wakeup;
+    ClientHolder holder;
+    synchronized (clientLock) {
+      if (instancePaused) {
+        return false;
+      }
+      wakeup = countReference(REFERENCE_TYPE_JOB, JOB_ID_RUNNABLE);
+      holder = clientHolderUnsafe();
+    }
+    onReferenceCounted(REFERENCE_TYPE_JOB, wakeup);
+    holder.runOnTdlibThread(() -> {
+      runnable.run();
+      decrementJobReferenceCount(JOB_ID_RUNNABLE);
+    });
+    return true;
   }
 
   @Deprecated
@@ -3795,7 +3970,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public boolean chatNeedsMuteIcon (TdApi.Chat chat) {
-    return chat != null && TD.needMuteIcon(chat.notificationSettings, scopeNotificationSettings(chat.id));
+    return chat != null &&
+      TD.needMuteIcon(chat.notificationSettings, scopeNotificationSettings(chat));
   }
 
   public boolean chatNotificationsEnabled (long chatId) {
@@ -4254,11 +4430,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public boolean isRepliesChat (long chatId) {
-    return (options.repliesBotChatId != 0 && options.repliesBotChatId == chatId) || (chatId == ChatId.fromUserId(options.repliesBotUserId));
-  }
-
-  public boolean hasMessageThreads (long chatId) {
-    return ChatId.isSupergroup(chatId) && !ChatId.isMonoforumChat(chatId) && !isChannel(chatId);
+    return (options.repliesBotChatId != 0 && options.repliesBotChatId == chatId) ||
+      chatId == ChatId.fromUserId(TdConstants.TELEGRAM_REPLIES_BOT_ACCOUNT_ID);
   }
 
   public boolean isServiceNotificationsChat (long chatId) {
@@ -5004,7 +5177,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       case TdApi.MessageAnimation.CONSTRUCTOR:
         return !photoVideoOnly;
       default:
-        Td.assertMessageContent_cc875c63();
+        Td.assertMessageContent_e4738066();
         break;
     }
 
@@ -5092,7 +5265,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         case TdApi.MessageAnimatedEmoji.CONSTRUCTOR:
           return Td.textOrCaption(messageText);
       }
-      Td.assertMessageContent_cc875c63();
+      Td.assertMessageContent_e4738066();
       throw Td.unsupported(messageText);
     }
     MessageEditMediaPending pendingEditMedia = getPendingMessageMedia(chatId, messageId);
@@ -5105,6 +5278,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public TdApi.MessageContent getPendingMessageText (long chatId, long messageId) {
     synchronized (pendingMessageTexts) {
+      // Previews of chats ask for each message, so no key is made while nothing waits
+      if (pendingMessageTexts.isEmpty()) {
+        return null;
+      }
       return pendingMessageTexts.get(chatId + "_" + messageId);
     }
   }
@@ -5116,6 +5293,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     }
 
     synchronized (pendingMessageCaptions) {
+      if (pendingMessageCaptions.isEmpty()) {
+        return null;
+      }
       return pendingMessageCaptions.get(chatId + "_" + messageId);
     }
   }
@@ -5681,6 +5861,21 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     });
   }
 
+  public void onSessionCanAcceptCallsChanged (long sessionId, boolean canAcceptCalls) {
+    synchronized (dataLock) {
+      sessionsChangeCount++;
+      if (sessionsInfo != null) {
+        for (TdApi.Session session : sessionsInfo.allSessions) {
+          if (session.id == sessionId) {
+            session.canAcceptCalls = canAcceptCalls;
+            break;
+          }
+        }
+      }
+    }
+    listeners.notifySessionCanAcceptCallsChanged(sessionId, canAcceptCalls);
+  }
+
   public static class SessionsInfo {
     public final TdApi.Session[] allSessions, otherActiveSessions, incompleteLoginAttempts;
     public final TdApi.Session currentSession;
@@ -5748,11 +5943,12 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   private SessionsInfo sessionsInfo;
+  private int sessionsChangeCount;
 
   @Nullable
   public TdApi.Session currentSession () {
     synchronized (dataLock) {
-      return sessionsInfo.currentSession;
+      return sessionsInfo != null ? sessionsInfo.currentSession : null;
     }
   }
 
@@ -5768,15 +5964,37 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         }
       });
     } else {
+      final int changeCount;
+      synchronized (dataLock) {
+        changeCount = sessionsChangeCount;
+      }
       client().send(new TdApi.GetActiveSessions(), result -> {
         switch (result.getConstructor()) {
           case TdApi.Sessions.CONSTRUCTOR: {
-            TdApi.Sessions sessions = (TdApi.Sessions) result;
+            SessionsInfo fetched = new SessionsInfo((TdApi.Sessions) result);
+            TdApi.Session previous = null;
+            boolean isStale;
             synchronized (dataLock) {
-              this.sessionsInfo = new SessionsInfo(sessions);
+              isStale = changeCount != sessionsChangeCount;
+              if (!isStale) {
+                previous = sessionsInfo != null ? sessionsInfo.currentSession : null;
+                sessionsInfo = fetched;
+              }
+            }
+            if (isStale) {
+              // Asked before a session was changed here, which this answer may not have yet
+              getSessions(false, callback);
+              break;
+            }
+            TdApi.Session current = fetched.currentSession;
+            boolean callsChanged = current != null && (previous != null ?
+              previous.canAcceptCalls != current.canAcceptCalls :
+              !current.canAcceptCalls);
+            if (callsChanged) {
+              listeners.notifySessionCanAcceptCallsChanged(current.id, current.canAcceptCalls);
             }
             if (callback != null) {
-              callback.runWithData(this.sessionsInfo);
+              callback.runWithData(fetched);
             }
             break;
           }
@@ -6453,42 +6671,119 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   private int effectiveProxyId = Settings.PROXY_ID_UNKNOWN;
+  private volatile @Nullable String effectiveProxyServer;
+  private volatile boolean isLocalNetworkBlocked;
+
+  private volatile int connectedProxyId = Settings.PROXY_ID_UNKNOWN;
 
   @TdlibThread
-  private void setEffectiveProxyId (int proxyId) {
+  private void trackProxyUse (boolean isConnected) {
+    trackProxyUse();
+    connectedProxyId = isConnected ? effectiveProxyId : Settings.PROXY_ID_UNKNOWN;
+    trackProxyUse();
+  }
+
+  @AnyThread
+  void trackProxyUse () {
+    int proxyId = connectedProxyId;
+    if (proxyId != Settings.PROXY_ID_UNKNOWN) {
+      Settings.instance().trackProxyUse(proxyId, System.currentTimeMillis());
+    }
+  }
+
+  @TdlibThread
+  private void setEffectiveProxyId (int proxyId, @Nullable TdApi.Proxy proxy) {
     if (this.effectiveProxyId != proxyId) {
+      trackProxyUse(false);
       boolean hadProxy = this.effectiveProxyId > Settings.PROXY_ID_NONE;
       boolean hasProxy = proxyId > Settings.PROXY_ID_NONE;
       this.effectiveProxyId = proxyId;
       if (hadProxy != hasProxy && connectionState == ConnectionState.CONNECTING) {
         notifyConnectionDisplayStatusChanged();
       }
+      if (isConnectedOrUpdating()) {
+        // TDLib doesn't report a reconnection shorter than 0.3 s
+        runOnTdlibThread(() -> {
+          if (effectiveProxyId == proxyId && connectedProxyId == Settings.PROXY_ID_UNKNOWN &&
+            isConnectedOrUpdating()) {
+            trackProxyUse(true);
+          }
+        }, 1.0, false);
+      }
+    }
+    this.effectiveProxyServer = proxy != null ? proxy.server : null;
+    if (updateLocalNetworkBlocked()) {
+      notifyConnectionDisplayStatusChanged();
     }
   }
 
-  public void disableProxy () {
-    setProxy(Settings.PROXY_ID_NONE, null);
+  @TdlibThread
+  private boolean updateLocalNetworkBlocked () {
+    String server = effectiveProxyServer;
+    boolean isBlocked = server != null &&
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+      LocalNetwork.isBlocked(server);
+    if (this.isLocalNetworkBlocked != isBlocked) {
+      this.isLocalNetworkBlocked = isBlocked;
+      return true;
+    }
+    return false;
+  }
+
+  void checkLocalNetworkAccess (boolean onlyIfBlocked) {
+    boolean needCheck =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+      effectiveProxyServer != null &&
+      (isLocalNetworkBlocked || !onlyIfBlocked);
+    if (needCheck) {
+      postOnTdlibThreadOptional(() -> {
+        if (updateLocalNetworkAccess()) {
+          notifyConnectionDisplayStatusChanged();
+        }
+      });
+    }
+  }
+
+  @TdlibThread
+  private boolean updateLocalNetworkAccess () {
+    boolean wasBlocked = isLocalNetworkBlocked;
+    if (!updateLocalNetworkBlocked()) {
+      return false;
+    }
+    if (wasBlocked) {
+      // Even an unchanged network type ends TDLib's pause before its next attempt, up to 300 s
+      context.resendNetworkType(this);
+    }
+    return true;
   }
 
   public void setProxy (int proxyId, @Nullable TdApi.Proxy proxy) {
+    // An instance asleep takes the proxy of the settings when it wakes
+    performOptional(client -> setProxy(client, proxyId, proxy), null);
+  }
+
+  private void setProxy (Client client, int proxyId, @Nullable TdApi.Proxy proxy) {
     if (proxy != null) {
-      send(new TdApi.AddProxy(proxy, true, ""), (addedProxy, error) -> {
+      send(client, new TdApi.AddProxy(proxy, true, ""), (addedProxy, error) -> {
         if (addedProxy != null) {
           org.thunderdog.challegram.Tgx101Diag.mark("proxy: account " + accountId + " uses #" + proxyId + " (TDLib " + addedProxy.id + ", " + org.thunderdog.challegram.Tgx101DiagHooks.proxyKind(proxy) + ")");
-          setEffectiveProxyId(proxyId);
+          setEffectiveProxyId(proxyId, proxy);
         } else {
           org.thunderdog.challegram.Tgx101Diag.mark("proxy: account " + accountId + " — TDLib refused #" + proxyId + " (" + org.thunderdog.challegram.Tgx101DiagHooks.proxyKind(proxy) + "): " + (error != null ? org.thunderdog.challegram.Tgx101DiagHooks.noAddress(TD.toErrorString(error)) : "no answer"));
         }
       });
     } else {
-      send(new TdApi.DisableProxy(), (ok, error) -> {
+      send(client, new TdApi.DisableProxy(), (ok, error) -> {
         if (ok != null) {
           org.thunderdog.challegram.Tgx101Diag.mark("proxy: account " + accountId + " goes direct");
-          setEffectiveProxyId(Settings.PROXY_ID_NONE);
+          setEffectiveProxyId(Settings.PROXY_ID_NONE, null);
         } else {
           org.thunderdog.challegram.Tgx101Diag.mark("proxy: account " + accountId + " — TDLib didn't turn the proxy off: " + (error != null ? org.thunderdog.challegram.Tgx101DiagHooks.noAddress(TD.toErrorString(error)) : "no answer"));
         }
       });
+    }
+    if (!processesPushesWithoutNetwork(proxy)) {
+      giveNetwork("proxy");
     }
   }
 
@@ -6546,7 +6841,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       new TdApi.AddProxy(proxy.proxy, false, "") :
       new TdApi.PingProxy(null);
     AtomicLong uptimeMillis = new AtomicLong(SystemClock.uptimeMillis());
-    client().send(function, new Client.ResultHandler() {
+    Client.ResultHandler handler = new Client.ResultHandler() {
       @Override
       public void onResult (TdApi.Object result) {
         if (pingId != proxy.pingCount) {
@@ -6557,12 +6852,12 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         long pingMs;
         switch (result.getConstructor()) {
           case TdApi.Ok.CONSTRUCTOR: {
-            client().send(function, this);
+            sendOptional(function, this);
             return;
           }
           case TdApi.AddedProxy.CONSTRUCTOR: {
             TdApi.AddedProxy addedProxy = (TdApi.AddedProxy) result;
-            client().send(new TdApi.PingProxy(addedProxy.proxy), this);
+            sendOptional(new TdApi.PingProxy(addedProxy.proxy), this);
             return;
           }
           case TdApi.Seconds.CONSTRUCTOR: {
@@ -6577,7 +6872,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           }
           case TdApi.Error.CONSTRUCTOR: {
             if (++proxy.pingErrorCount < 3 && elapsed <= 1000) {
-              client().send(new TdApi.SetAlarm(0.35 * proxy.pingErrorCount), this);
+              sendOptional(new TdApi.SetAlarm(0.35 * proxy.pingErrorCount), this);
               return;
             }
             pingMs = Settings.PROXY_TIME_EMPTY;
@@ -6594,14 +6889,61 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           after.runWithLong(pingMs);
         }
       }
-    });
+    };
+    if (inTdlibThread()) {
+      sendOptional(function, handler);
+    } else {
+      client().send(function, handler);
+    }
     // return pingId;
   }
 
-  private ClientHolder newClient () {
+  private void newClient () {
     Log.i("Creating TDLib client, hasInstance:%b, accountId:%d, debug:%b, wasPaused:%b", client != null, accountId, isDebugInstance(), instancePaused);
     instancePaused = false;
-    return new ClientHolder(this);
+    isNetworkWithheld = canProcessPushWithoutNetwork();
+    startReason = StartReason.NONE;
+    if (isNetworkWithheld) {
+      Log.i(Log.TAG_ACCOUNTS, "Starting TDLib without network for a push, accountId:%d", accountId);
+    }
+    client = new ClientHolder(this);
+    // Holds a reference until updateActiveNotifications is handled
+    awaitNotificationInitialization(() -> { });
+  }
+
+  private boolean canProcessPushWithoutNetwork () {
+    // A failed push or a log out owes work that needs the server
+    final TdlibAccount account = account();
+    if (networkReferenceCount > 0 || hasUnprocessedPushes || isLoggingOut ||
+      account.isService() || account.isUnauthorized() || !account.isDeviceRegistered()) {
+      return false;
+    }
+    if (startReason != StartReason.PUSH &&
+      (startReason != StartReason.NONE || UI.getUiState() != UI.State.UNKNOWN)) {
+      return false;
+    }
+    Settings settings = Settings.instance();
+    Settings.Proxy proxy = settings.getProxyConfig(settings.getEffectiveProxyId());
+    return processesPushesWithoutNetwork(proxy != null ? proxy.proxy : null);
+  }
+
+  private static String startReasonName (@StartReason int reason) {
+    switch (reason) {
+      case StartReason.NONE:
+        return "none";
+      case StartReason.PUSH:
+        return "push";
+      case StartReason.NOTIFICATION_ACTION:
+        return "notification_action";
+      case StartReason.NOTIFICATION_REPLY:
+        return "notification_reply";
+    }
+    throw new IllegalArgumentException(Integer.toString(reason));
+  }
+
+  private static boolean processesPushesWithoutNetwork (@Nullable TdApi.Proxy proxy) {
+    return Config.PROCESS_PUSHES_WITHOUT_NETWORK_ALWAYS ||
+      (proxy != null && proxy.type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR);
   }
 
   public boolean isPaused () {
@@ -6618,13 +6960,73 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public void setNetworkType (TdApi.NetworkType networkType) {
     this.networkType = networkType;
-    performOptional(client ->
-      client.send(new TdApi.SetNetworkType(networkType), okHandler()), null);
+    synchronized (clientLock) {
+      if (!isNetworkWithheld) {
+        performOptional(client ->
+          client.send(new TdApi.SetNetworkType(networkType), okHandler()), null);
+      }
+    }
     listeners().updateConnectionType(networkType);
+    checkLocalNetworkAccess(false);
   }
 
   public boolean isWaitingForNetwork () {
-    return (networkType != null && networkType.getConstructor() == TdApi.NetworkTypeNone.CONSTRUCTOR) || context.watchDog().isWaitingForNetwork();
+    return isNetworkWithheld ||
+      (networkType != null && networkType.getConstructor() == TdApi.NetworkTypeNone.CONSTRUCTOR) ||
+      context.watchDog().isWaitingForNetwork();
+  }
+
+  private volatile boolean isNetworkWithheld;
+
+  boolean isNetworkWithheld () {
+    return isNetworkWithheld;
+  }
+
+  void giveNetwork (String reason) {
+    if (isNetworkWithheld) {
+      synchronized (clientLock) {
+        giveNetworkImpl(reason);
+        schedulePause();
+      }
+    }
+  }
+
+  private void giveNetworkImpl (String reason) {
+    if (!isNetworkWithheld) {
+      return;
+    }
+    isNetworkWithheld = false;
+    Log.i(Log.TAG_ACCOUNTS, "Giving network to TDLib, accountId:%d, reason:%s", accountId, reason);
+    if (client != null && !instancePaused) {
+      // Without networkTypeLock, which TdlibManager.setNetworkType holds while it takes clientLock
+      TdApi.NetworkType type = context.networkType();
+      if (type == null) {
+        type = new TdApi.NetworkTypeOther();
+      }
+      client.client.send(new TdApi.SetNetworkType(type), okHandler());
+    }
+  }
+
+  @TdlibThread
+  private boolean pauseCarrierWithoutNetwork (ClientHolder holder, TdApi.WebProxyCarrier carrier) {
+    // Under the lock of giveNetworkImpl: TDLib gets the answer before the network
+    synchronized (clientLock) {
+      if (!isNetworkWithheld) {
+        return false;
+      }
+      TdApi.WebProxyCarrierError error = new TdApi.WebProxyCarrierErrorPaused();
+      holder.client.send(new TdApi.ReportWebProxyCarrierError(carrier.id, error), silentHandler());
+      if (carrier.isTemporary) {
+        WebProxyCarriers.onTemporaryError(accountId, carrier, error);
+      }
+    }
+    Log.i(
+      Log.TAG_ACCOUNTS,
+      "Paused carrier %d of a web proxy without network, accountId:%d",
+      carrier.id,
+      accountId
+    );
+    return true;
   }
 
   public void resendNetworkTypeIfNeeded (TdApi.NetworkType networkType) {
@@ -6767,6 +7169,86 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     });
   }
 
+  // A new challenge of a passkey ends the one before it on the server
+
+  public interface PasskeyParametersHandler {
+    void onPasskeyParameters (@Nullable String parameters, long time, @Nullable TdApi.Error error);
+  }
+
+  private static final long PASSKEY_CHALLENGE_LIFETIME_MS = 60_000;
+
+  private final Object passkeyLock = new Object();
+  private @Nullable String passkeyParameters;
+  private long passkeyParametersTime;
+  private int passkeyParametersGeneration;
+  private @Nullable List<PasskeyParametersHandler> passkeyParametersHandlers;
+
+  public static long passkeyChallengeLifetime (String parameters) {
+    long lifetime = Passkeys.challengeLifetime(parameters);
+    return lifetime > 0 ? lifetime : PASSKEY_CHALLENGE_LIFETIME_MS;
+  }
+
+  public void getPasskeyParameters (@Nullable PasskeyParametersHandler handler) {
+    final String keptParameters;
+    final long keptTime;
+    final List<PasskeyParametersHandler> handlers;
+    final int generation;
+    synchronized (passkeyLock) {
+      keptParameters = passkeyParameters;
+      keptTime = passkeyParametersTime;
+      boolean isFresh = keptParameters != null && SystemClock.elapsedRealtime() - keptTime <
+        passkeyChallengeLifetime(keptParameters) * 3 / 4;
+      if (!isFresh) {
+        if (passkeyParametersHandlers != null) {
+          if (handler != null) {
+            passkeyParametersHandlers.add(handler);
+          }
+          return;
+        }
+        handlers = new ArrayList<>();
+        if (handler != null) {
+          handlers.add(handler);
+        }
+        passkeyParametersHandlers = handlers;
+        generation = passkeyParametersGeneration;
+      } else {
+        handlers = null;
+        generation = 0;
+      }
+    }
+    if (handlers == null) {
+      if (handler != null) {
+        handler.onPasskeyParameters(keptParameters, keptTime, null);
+      }
+      return;
+    }
+    send(new TdApi.GetAuthenticationPasskeyParameters(), (result, error) -> {
+      long time = SystemClock.elapsedRealtime();
+      String parameters = result != null ? result.text : null;
+      synchronized (passkeyLock) {
+        if (passkeyParametersHandlers == handlers) {
+          passkeyParametersHandlers = null;
+        }
+        if (parameters != null && generation == passkeyParametersGeneration) {
+          passkeyParameters = parameters;
+          passkeyParametersTime = time;
+        }
+      }
+      for (PasskeyParametersHandler pending : handlers) {
+        pending.onPasskeyParameters(parameters, time, error);
+      }
+    });
+  }
+
+  public void dropPasskeyParameters () {
+    synchronized (passkeyLock) {
+      passkeyParameters = null;
+      passkeyParametersTime = 0;
+      passkeyParametersGeneration++;
+      passkeyParametersHandlers = null;
+    }
+  }
+
   private boolean isOnline;
 
   public boolean isOnline () {
@@ -6869,6 +7351,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         TDLib.Tag.notifications(pushId, accountId, "Ensuring updateActiveNotifications was sent. ignoreNotificationUpdates:%b, receivedActiveNotificationsTime:%d, receivedActiveNotificationsIgnored: %b", ignoreNotificationUpdates, receivedActiveNotificationsTime, receivedActiveNotificationsIgnored);
         awaitNotificationInitialization(notificationChecker);
       } else if (error != null) {
+        giveNetwork("push error " + error.code);
         if (error.code == 401) {
           TDLib.Tag.notifications(pushId, accountId, "TDLib tells to expect AuthorizationStateLoggingOut: %s, waiting.", error);
           awaitClose(() -> {
@@ -6975,10 +7458,6 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public int pinnedArchivedChatsMaxCount () {
     return options.pinnedArchivedChatCountMax;
-  }
-
-  public double emojiesAnimatedZoom () {
-    return options.emojiesAnimatedZoom;
   }
 
   public boolean youtubePipEnabled () {
@@ -7121,8 +7600,12 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     return options.animationSearchBotUsername;
   }
 
+  private static final String VENUE_SEARCH_BOT_USERNAME_FALLBACK = "foursquare";
+
   public String getVenueSearchBotUsername () {
-    return options.venueSearchBotUsername;
+    String username = options.venueSearchBotUsername;
+    return StringUtils.isEmpty(username) && !isDebugInstance() ?
+      VENUE_SEARCH_BOT_USERNAME_FALLBACK : username;
   }
 
   public String getPhotoSearchBotUsername () {
@@ -7245,7 +7728,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public boolean allowQrLoginCamera () {
-    return (options.qrLoginCamera && Config.QR_AVAILABLE);
+    return Config.QR_AVAILABLE;
   }
 
   public long callPacketTimeoutMs () {
@@ -7292,7 +7775,32 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     return connectionState;
   }
 
+  public boolean isWaitingForPermission () {
+    if (!isLocalNetworkBlocked || effectiveProxyId <= Settings.PROXY_ID_NONE) {
+      return false;
+    }
+    switch (connectionState) {
+      case ConnectionState.CONNECTING_TO_PROXY:
+        return true;
+      case ConnectionState.CONNECTING: {
+        TdlibRouteSelector routeSelector = this.routeSelector;
+        return routeSelector == null || !(
+          routeSelector.isLookingUpForRoute() ||
+          routeSelector.isPending(effectiveProxyId)
+        );
+      }
+    }
+    return false;
+  }
+
+  public boolean isWaitingForNetworkOrPermission () {
+    return connectionState == ConnectionState.WAITING_FOR_NETWORK || isWaitingForPermission();
+  }
+
   public String connectionStateText () {
+    if (isWaitingForPermission()) {
+      return Lang.getString(R.string.network_WaitingForPermission);
+    }
     switch (connectionState) {
       case ConnectionState.UNKNOWN:
         return Lang.getString(R.string.Initializing);
@@ -7335,6 +7843,11 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   public boolean isConnected () {
     return connectionState == ConnectionState.CONNECTED;
+  }
+
+  public boolean isConnectedOrUpdating () {
+    return connectionState == ConnectionState.CONNECTED ||
+      connectionState == ConnectionState.UPDATING;
   }
 
   public boolean isConnectingOrUpdating () {
@@ -7433,7 +7946,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   // Updates: NOTIFICATIONS
 
-  private boolean havePendingNotifications, haveInitializedNotifications;
+  private boolean havePendingNotifications, haveDelayedNotifications, haveInitializedNotifications;
   private void resetState () {
     haveInitializedNotifications = false;
     ignoreNotificationUpdates = false;
@@ -7636,6 +8149,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   @TdlibThread
   private void onUpdateHavePendingNotifications (TdApi.UpdateHavePendingNotifications update) {
     boolean havePendingNotifications = update.haveDelayedNotifications || update.haveUnreceivedNotifications;
+    this.haveDelayedNotifications = update.haveDelayedNotifications;
     if (this.havePendingNotifications != havePendingNotifications) {
       this.havePendingNotifications = havePendingNotifications;
       checkKeepAlive();
@@ -7805,7 +8319,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         break;
       }
       default: {
-        Td.assertMessageContent_cc875c63();
+        Td.assertMessageContent_e4738066();
         break;
       }
     }
@@ -8002,7 +8516,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public void refreshChatState (long chatId) {
-    client().send(new TdApi.GetChat(chatId), result -> {
+    sendOptional(new TdApi.GetChat(chatId), result -> {
       switch (result.getConstructor()) {
         case TdApi.Chat.CONSTRUCTOR: {
           updateChatState((TdApi.Chat) result);
@@ -8472,6 +8986,17 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     }
 
     listeners.updateChatBusinessBotManageBar(update);
+  }
+
+  @TdlibThread
+  private void updateChatTextComposition (TdApi.UpdateChatTextCompositionParameters update) {
+    synchronized (dataLock) {
+      final TdApi.Chat chat = chats.get(update.chatId);
+      if (TdlibUtils.assertChat(update.chatId, chat, update)) {
+        return;
+      }
+      chat.textCompositionParameters = update.textCompositionParameters;
+    }
   }
 
   @TdlibThread
@@ -9160,25 +9685,17 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
     files().onFileUpdate(update);
 
+    GifBridge.instance().onUpdateFile(this, update);
+
     if (update.file.local.isDownloadingActive || update.file.remote.isUploadingActive) {
       files().onFileProgress(update);
-
-      if (!ImageLoader.instance().onProgress(this, update.file)) {
-        if (!GifBridge.instance().onProgress(this, update.file, TD.getFileProgress(update.file))) {
-          // Nothing?
-        }
-      }
-
+      ImageLoader.instance().onProgress(this, update.file);
       return;
     }
 
     if (TD.isFileLoaded(update.file)) {
       files().onFileLoaded(update);
-      if (!ImageLoader.instance().onLoad(this, update.file)) {
-        if (!GifBridge.instance().onLoad(this, update.file)) {
-          // Nothing?
-        }
-      }
+      ImageLoader.instance().onLoad(this, update.file);
     } else {
       files().onFileUpdated(update);
     }
@@ -9233,6 +9750,12 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     if (this.connectionState != state) {
       int prevState = this.connectionState;
       this.connectionState = state;
+      boolean wasConnected =
+        prevState == ConnectionState.CONNECTED || prevState == ConnectionState.UPDATING;
+      if (wasConnected != isConnectedOrUpdating()) {
+        trackProxyUse(isConnectedOrUpdating());
+      }
+      updateLocalNetworkAccess();
       if (state == ConnectionState.CONNECTED || state == ConnectionState.WAITING_FOR_NETWORK) {
         final long connectionLossTime = this.connectionLossTime;
         this.connectionLossTime = 0;
@@ -9313,7 +9836,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   @TdlibThread
   private void scheduleConnectionResolver () {
     cancelConnectionResolver();
-    connectionResolver = new CancellableRunnable() {
+    CancellableRunnable connectionResolver = this.connectionResolver = new CancellableRunnable() {
       @Override
       public void act () {
         resolveConnectionIssues(false);
@@ -9325,7 +9848,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     } else {
       timeoutSeconds = CONNECTION_TIMEOUT_PROXY;
     }
-    runOnTdlibThread(connectionResolver, timeoutSeconds, false);
+    sendOptional(new TdApi.SetAlarm(timeoutSeconds), ignored -> connectionResolver.run());
   }
 
   @TdlibThread
@@ -10464,6 +10987,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         updateChatBusinessBotManageBar((TdApi.UpdateChatBusinessBotManageBar) update);
         break;
       }
+      case TdApi.UpdateChatTextCompositionParameters.CONSTRUCTOR: {
+        updateChatTextComposition((TdApi.UpdateChatTextCompositionParameters) update);
+        break;
+      }
       case TdApi.UpdateChatHasScheduledMessages.CONSTRUCTOR: {
         updateChatHasScheduledMessages((TdApi.UpdateChatHasScheduledMessages) update);
         break;
@@ -10878,10 +11405,25 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       case TdApi.UpdateTonWalletState.CONSTRUCTOR:
       case TdApi.UpdateTonWalletTonConnectSession.CONSTRUCTOR:
       case TdApi.UpdateTonWalletTonConnectSessionDisconnectRequired.CONSTRUCTOR:
-      case TdApi.UpdateWebProxyCarrierOpened.CONSTRUCTOR:
-      case TdApi.UpdateWebProxyCarrierData.CONSTRUCTOR:
-      case TdApi.UpdateWebProxyCarrierClosed.CONSTRUCTOR:
+      case TdApi.UpdateSpeechRecognitionInFile.CONSTRUCTOR:
         break;
+
+      case TdApi.UpdateWebProxyCarrierOpened.CONSTRUCTOR: {
+        TdApi.WebProxyCarrier carrier = ((TdApi.UpdateWebProxyCarrierOpened) update).carrier;
+        if (!pauseCarrierWithoutNetwork(context, carrier)) {
+          WebProxyCarriers.open(this, carrier);
+        }
+        break;
+      }
+      case TdApi.UpdateWebProxyCarrierData.CONSTRUCTOR: {
+        TdApi.UpdateWebProxyCarrierData data = (TdApi.UpdateWebProxyCarrierData) update;
+        WebProxyCarriers.deliver(this, data.carrierId, data.data);
+        break;
+      }
+      case TdApi.UpdateWebProxyCarrierClosed.CONSTRUCTOR: {
+        WebProxyCarriers.close(this, ((TdApi.UpdateWebProxyCarrierClosed) update).carrierId);
+        break;
+      }
 
       // for bots only.
       case TdApi.UpdateManagedBot.CONSTRUCTOR:
@@ -10907,12 +11449,15 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       case TdApi.UpdateNewBusinessCallbackQuery.CONSTRUCTOR:
       case TdApi.UpdateNewGuestQuery.CONSTRUCTOR:
       case TdApi.UpdatePaidMediaPurchased.CONSTRUCTOR:
-      case TdApi.UpdateUserSubscription.CONSTRUCTOR: {
+      case TdApi.UpdateUserSubscription.CONSTRUCTOR:
+      case TdApi.UpdateNewWidgetQuery.CONSTRUCTOR:
+      case TdApi.UpdateNewInlineWidgetQuery.CONSTRUCTOR:
+      case TdApi.UpdateNewWidgetCopyQuery.CONSTRUCTOR: {
         // Must never come from TDLib. If it does, there's a bug on TDLib side.
         throw Td.unsupported(update);
       }
       default: {
-        Td.assertUpdate_2a2bec96();
+        Td.assertUpdate_fdfa812a();
         throw Td.unsupported(update);
       }
     }
@@ -10946,8 +11491,12 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       return;
     myProfilePhoto = newProfilePhoto;
     if (newProfilePhoto != null) {
-      client().send(new TdApi.DownloadFile(newProfilePhoto.small.id, TdlibFilesManager.PRIORITY_SELF_AVATAR_SMALL, 0, 0, true), profilePhotoHandler(false));
-      client().send(new TdApi.DownloadFile(newProfilePhoto.big.id, TdlibFilesManager.PRIORITY_SELF_AVATAR_BIG, 0, 0, true), profilePhotoHandler(true));
+      sendOptional(new TdApi.DownloadFile(
+        newProfilePhoto.small.id, TdlibFilesManager.PRIORITY_SELF_AVATAR_SMALL, 0, 0, true
+      ), profilePhotoHandler(false));
+      sendOptional(new TdApi.DownloadFile(
+        newProfilePhoto.big.id, TdlibFilesManager.PRIORITY_SELF_AVATAR_BIG, 0, 0, true
+      ), profilePhotoHandler(true));
     }
   }
 
@@ -10985,13 +11534,18 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     if (newEmojiStatusId == myEmojiStatusId)
       return;
     myEmojiStatusId = newEmojiStatusId;
-    if (newEmojiStatusId != 0) {
+    if (newEmojiStatusId != 0 && !isPaused()) {
       emoji().findOrRequest(newEmojiStatusId, (entry, inPlace) -> {
         if (!entry.isNotFound() && newEmojiStatusId == myEmojiStatusId) {
           account().storeUserEmojiStatusMetadata(newEmojiStatusId, entry.value);
-          client().send(new TdApi.DownloadFile(entry.value.sticker.id, TdlibFilesManager.PRIORITY_SELF_EMOJI_STATUS, 0, 0, true), emojiStatusHandler(entry, false));
+          sendOptional(new TdApi.DownloadFile(
+            entry.value.sticker.id, TdlibFilesManager.PRIORITY_SELF_EMOJI_STATUS, 0, 0, true
+          ), emojiStatusHandler(entry, false));
           if (entry.value.thumbnail != null) {
-            client().send(new TdApi.DownloadFile(entry.value.thumbnail.file.id, TdlibFilesManager.PRIORITY_SELF_EMOJI_STATUS_THUMBNAIL, 0, 0, true), emojiStatusHandler(entry, true));
+            sendOptional(new TdApi.DownloadFile(
+              entry.value.thumbnail.file.id,
+              TdlibFilesManager.PRIORITY_SELF_EMOJI_STATUS_THUMBNAIL, 0, 0, true
+            ), emojiStatusHandler(entry, true));
           }
         }
       });
@@ -11843,6 +12397,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         case TdApi.MessageVoiceNote.CONSTRUCTOR:
         case TdApi.MessageExpiredVoiceNote.CONSTRUCTOR:
           return getDefaultRestrictionText(chat, RightId.SEND_VOICE_NOTES);
+        case TdApi.MessageWidget.CONSTRUCTOR:
+          return getDefaultRestrictionText(chat, RightId.SEND_OTHER_MESSAGES);
         // RightId.SEND_BASIC_MESSAGES
         case TdApi.MessageText.CONSTRUCTOR:
         case TdApi.MessageRichMessage.CONSTRUCTOR:
@@ -11894,6 +12450,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         case TdApi.MessageUpgradedGift.CONSTRUCTOR:
         case TdApi.MessageUpgradedGiftPurchaseOffer.CONSTRUCTOR:
         case TdApi.MessageUpgradedGiftPurchaseOfferRejected.CONSTRUCTOR:
+        case TdApi.MessageUpgradedGiftOnChainPurchaseOffer.CONSTRUCTOR:
         case TdApi.MessageStakeDice.CONSTRUCTOR:
         case TdApi.MessageRefundedUpgradedGift.CONSTRUCTOR:
         case TdApi.MessagePaidMessagePriceChanged.CONSTRUCTOR:
@@ -11933,6 +12490,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         case TdApi.MessageChatOwnerChanged.CONSTRUCTOR:
         case TdApi.MessageChatOwnerLeft.CONSTRUCTOR:
         case TdApi.MessageManagedBotCreated.CONSTRUCTOR:
+        case TdApi.MessageBotInvite.CONSTRUCTOR:
         case TdApi.MessagePollOptionAdded.CONSTRUCTOR:
         case TdApi.MessagePollOptionDeleted.CONSTRUCTOR:
         case TdApi.MessageChatAddedToCommunity.CONSTRUCTOR:
@@ -11944,7 +12502,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           // assuming we want to check RightId.SEND_BASIC_MESSAGES
           return getBasicMessageRestrictionText(chat);
         default:
-          Td.assertMessageContent_cc875c63();
+          Td.assertMessageContent_e4738066();
           throw Td.unsupported(message.content);
       }
     }
@@ -11978,6 +12536,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           getDiceRestrictionText(chat, ((TdApi.InputMessageDice) content).emoji);
         case TdApi.InputMessageGame.CONSTRUCTOR ->
           getGameRestrictionText(chat);
+        case TdApi.InputMessageWidget.CONSTRUCTOR, TdApi.InputMessageSharedWidget.CONSTRUCTOR ->
+          getDefaultRestrictionText(chat, RightId.SEND_OTHER_MESSAGES);
 
         // RightId.SEND_BASIC_MESSAGES
         // TODO tdlib.getMessageLocally?
@@ -11994,7 +12554,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
              TdApi.InputMessageStakeDice.CONSTRUCTOR ->
           getBasicMessageRestrictionText(chat);
         default -> {
-          Td.assertInputMessageContent_7c412303();
+          Td.assertInputMessageContent_758b3691();
           throw Td.unsupported(content);
         }
       };
@@ -12365,6 +12925,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       case TdApi.SuggestedActionSetLoginEmailAddress.CONSTRUCTOR: {
         return true;
       }
+      case TdApi.SuggestedActionAddLoginPasskey.CONSTRUCTOR: {
+        return Passkeys.isSupported();
+      }
       default: {
         Td.assertSuggestedAction_17e8d183();
         break;
@@ -12429,7 +12992,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     ResolvableProblem.CHECK_PASSWORD,
     ResolvableProblem.CHECK_PHONE_NUMBER,
     ResolvableProblem.SET_BIRTHDATE,
-    ResolvableProblem.SET_LOGIN_EMAIL
+    ResolvableProblem.SET_LOGIN_EMAIL,
+    ResolvableProblem.CALLS,
+    ResolvableProblem.ADD_LOGIN_PASSKEY
   })
   public @interface ResolvableProblem {
     int
@@ -12439,7 +13004,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       CHECK_PASSWORD = 3,
       CHECK_PHONE_NUMBER = 4,
       SET_BIRTHDATE = 5,
-      SET_LOGIN_EMAIL = 6;
+      SET_LOGIN_EMAIL = 6,
+      CALLS = 7,
+      ADD_LOGIN_PASSKEY = 8;
   }
 
   private String tgx101LastProblem;
@@ -12450,9 +13017,13 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   @ResolvableProblem
   public int findResolvableProblem () {
     final boolean haveNotificationsProblem = notifications().hasLocalNotificationProblem();
+    final boolean haveCallsProblem = (CallProblems.get(this) != CallProblems.Type.NONE &&
+      !notifications().areNotificationsBlockedGlobally()) || (settings().hasCallProblems() &&
+      CallProblems.getOfSettings(this) == CallProblems.Type.DISPLAY_FAILED);
     final TdApi.SuggestedAction singleAction = singleSettingsSuggestion();
     final boolean haveSuggestions = singleAction != null || haveAnySettingsSuggestions();
-    final int totalCount = (singleAction != null ? 1 : haveSuggestions ? 2 : 0) + (haveNotificationsProblem ? 1 : 0);
+    final int totalCount = (singleAction != null ? 1 : haveSuggestions ? 2 : 0) +
+      (haveNotificationsProblem ? 1 : 0) + (haveCallsProblem ? 1 : 0);
     if (totalCount > 0) {
       // TGx101 (user 2026-10-20: «the mark on the side menu still burns» — with Google Play and without the background
       // connection): what exactly lights it
@@ -12466,6 +13037,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       return ResolvableProblem.MIXED;
     } else if (haveNotificationsProblem) {
       return ResolvableProblem.NOTIFICATIONS;
+    } else if (haveCallsProblem) {
+      return ResolvableProblem.CALLS;
     } else if (singleAction != null) {
       switch (singleAction.getConstructor()) {
         case TdApi.SuggestedActionCheckPassword.CONSTRUCTOR:
@@ -12476,6 +13049,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           return ResolvableProblem.SET_BIRTHDATE;
         case TdApi.SuggestedActionSetLoginEmailAddress.CONSTRUCTOR:
           return ResolvableProblem.SET_LOGIN_EMAIL;
+        case TdApi.SuggestedActionAddLoginPasskey.CONSTRUCTOR:
+          return ResolvableProblem.ADD_LOGIN_PASSKEY;
         default:
           Td.assertSuggestedAction_17e8d183();
           throw Td.unsupported(singleAction);

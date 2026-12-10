@@ -409,12 +409,15 @@ public class TGCallService extends Service implements
   private Object communicationDeviceChangedListener;
   private Object tgx101ModeListener;
 
+  private @Nullable java.util.concurrent.Future<byte[]> opusDnnWeights; // TGX 1838: the speech model of Opus, read ahead
+
   private void initCall (Tdlib tdlib, TdApi.Call call) {
     if (callInitialized) {
       throw new IllegalStateException();
     }
     Log.v(Log.TAG_VOIP, "TGCallService.onCreate");
     callInitialized = true;
+    opusDnnWeights = VoIP.readOpusDnnWeightsInBackground();
     AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
     try {
       if (cpuWakelock == null) {
@@ -2200,6 +2203,7 @@ public class TGCallService extends Service implements
       tdlib.listeners().unsubscribeFromCallUpdates(call.id, callListener);
       callListener = null;
     }
+    opusDnnWeights = null;
     callInitialized = false; // FIXME?
   }
 
@@ -2300,7 +2304,8 @@ public class TGCallService extends Service implements
         lastNetworkType,
         audioGainControlEnabled,
         echoCancellationStrength,
-        isMicDisabled
+        isMicDisabled,
+        opusDnnWeights
       );
     } catch (Throwable t) {
       tgcallsTemp = null;
@@ -2326,6 +2331,15 @@ public class TGCallService extends Service implements
   public void processBroadcast (Context context, Intent intent) {
     receiver.onReceive(context, intent);
   }
+
+  // TGX 1838 calls these: a window's volume key silences the ringing; our service re-posts its notification itself
+  public boolean silenceAppRinging () {
+    if (!tgx101IsRingingIncoming()) return false;
+    silenceRinging();
+    return true;
+  }
+
+  public static void checkIncomingNotification () { }
 
   public static TGCallService currentInstance () {
     return reference != null ? reference.get() : null;

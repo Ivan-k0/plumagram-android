@@ -94,6 +94,7 @@ import java.io.RandomAccessFile;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.ref.Reference;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -242,6 +243,7 @@ public class Settings {
   private static final String KEY_CHAT_DO_NOT_TRANSLATE_MODE = "settings_chat_do_not_translate_mode";
   private static final String KEY_CHAT_DO_NOT_TRANSLATE_LIST = "settings_chat_do_not_translate_list";
   private static final String KEY_CHAT_TRANSLATE_RECENTS = "language_recents";
+  private static final String KEY_CODE_LANGUAGE_RECENTS = "code_language_recents";
   private static final String KEY_DEFAULT_LANGUAGE_FOR_TRANSLATE_DRAFT = "language_draft_translate";
   private static final String KEY_INSTANT_VIEW = "settings_iv_mode";
   private static final String KEY_RESTRICT_CONTENT = "settings_restrict_content";
@@ -329,6 +331,8 @@ public class Settings {
   private static final String KEY_SCROLL_CHAT_OFFSET = "_offset";
   private static final String KEY_SCROLL_CHAT_READ_FULLY = "_read";
   private static final String KEY_SCROLL_CHAT_TOP_END = "_top";
+  private static final String KEY_SCROLL_CHAT_STATES = "_states";
+  private static final String KEY_SCROLL_CHAT_RETURN_TO_STATES = "_stack_states";
   private static final @Deprecated String KEY_PUSH_USER_IDS = "push_user_ids";
   private static final @Deprecated String KEY_PUSH_USER_ID = "push_user_id";
   private static final String KEY_PUSH_DEVICE_TOKEN_TYPE = "push_device_token_type";
@@ -336,6 +340,7 @@ public class Settings {
   private static final String KEY_PUSH_STATS_TOTAL_COUNT = "push_stats_total";
   private static final String KEY_PUSH_STATS_CURRENT_APP_VERSION_COUNT = "push_stats_app";
   private static final String KEY_PUSH_STATS_CURRENT_TOKEN_COUNT = "push_stats_token";
+  private static final String KEY_CALL_BACK_TOKEN = "call_back_token";
   private static final String KEY_PUSH_LAST_RECEIVED_TIME = "push_last_received_time";
   private static final String KEY_PUSH_LAST_SENT_TIME = "push_last_sent_time";
   private static final String KEY_PUSH_LAST_TTL = "push_last_ttl";
@@ -435,6 +440,7 @@ public class Settings {
   public static final long SETTING_FLAG_WRITE_CONTACTS_TO_PHONEBOOK = 1 << 23;
   public static final long SETTING_FLAG_SELECT_TEXT_TO_QUOTE = 1 << 24;
   public static final long SETTING_FLAG_KEEP_ALIVE_CONNECTION = 1 << 25;
+  public static final long SETTING_FLAG_WRAP_CODE_BLOCKS = 1 << 26; // TGx101: 21 is ours (TGX 1838 took it)
 
   public static final long EXPERIMENT_FLAG_ALLOW_EXPERIMENTS = 1;
   public static final long EXPERIMENT_FLAG_SHOW_PEER_IDS = 1 << 2;
@@ -528,6 +534,7 @@ public class Settings {
   public static final long TUTORIAL_PLAYBACK_SPEED_HOLD = 1 << 21;
   public static final long TUTORIAL_PLAYBACK_SPEED_SWIPE = 1 << 22;
   public static final long TUTORIAL_NOTIFICATION_PERMISSION = 1 << 23; // TGx101: ask for notifications once
+  public static final long TUTORIAL_INPUT_QUOTE_BUTTON = 1 << 24; // TGx101: 23 is ours
 
   @Nullable
   private Long _tutorialFlags;
@@ -979,6 +986,18 @@ public class Settings {
     return pmc.getLong(key, defValue);
   }
 
+  public synchronized long getCallBackToken () {
+    long token = getLong(KEY_CALL_BACK_TOKEN, 0);
+    if (token == 0) {
+      SecureRandom random = new SecureRandom();
+      do {
+        token = random.nextLong();
+      } while (token == 0);
+      putLong(KEY_CALL_BACK_TOKEN, token);
+    }
+    return token;
+  }
+
   public long[] getLongArray (String key) {
     return pmc.getLongArray(key);
   }
@@ -1278,6 +1297,21 @@ public class Settings {
 
   public void clearTranslateLanguageRecents () {
     pmc.remove(KEY_CHAT_TRANSLATE_RECENTS);
+  }
+
+  public ArrayList<String> getCodeLanguageRecents () {
+    final String[] recents = pmc.getStringArray(KEY_CODE_LANGUAGE_RECENTS);
+    return recents != null ? new ArrayList<>(Arrays.asList(recents)) : new ArrayList<>();
+  }
+
+  public void addCodeLanguageRecent (String language) {
+    final ArrayList<String> recents = getCodeLanguageRecents();
+    recents.remove(language);
+    recents.add(0, language);
+    while (recents.size() > 5) {
+      recents.remove(recents.size() - 1);
+    }
+    pmc.putStringArray(KEY_CODE_LANGUAGE_RECENTS, recents.toArray(new String[0]));
   }
 
   public static final int CHAT_MODE_2LINE = 1;
@@ -6778,6 +6812,8 @@ public class Settings {
     public final long[] returnToMessageIds;
     public final boolean readFully;
     public final long topEndMessageId;
+    // Of messages on the screen, and of the messages to return to with their positions
+    public final @Nullable MessageState[] states, returnToStates;
 
     public static class Builder {
       private long messageChatId, messageId, topEndMessageId;
@@ -6786,22 +6822,189 @@ public class Settings {
       private int offsetPixels;
       private long[] returnToMessageIds;
       private boolean readFully;
+      private @Nullable MessageState[] states, returnToStates;
 
       public Builder (long chatId) {
         this.messageChatId = chatId;
       }
 
       public SavedMessageId build () {
-        return new SavedMessageId(new MessageId(messageChatId, messageId, otherMessageIds), offsetPixels, returnToMessageIds, readFully, topEndMessageId);
+        return new SavedMessageId(
+          new MessageId(messageChatId, messageId, otherMessageIds),
+          offsetPixels,
+          returnToMessageIds,
+          readFully,
+          topEndMessageId,
+          states,
+          returnToStates
+        );
       }
     }
 
-    public SavedMessageId (MessageId id, int offsetPixels, long[] returnToMessageId, boolean readFully, long topEndMessageId) {
+    public SavedMessageId (
+      MessageId id,
+      int offsetPixels,
+      long[] returnToMessageId,
+      boolean readFully,
+      long topEndMessageId,
+      @Nullable MessageState[] states,
+      @Nullable MessageState[] returnToStates
+    ) {
       this.id = id;
       this.offsetPixels = offsetPixels;
       this.returnToMessageIds = returnToMessageId;
       this.readFully = readFully;
       this.topEndMessageId = topEndMessageId;
+      this.states = states;
+      this.returnToStates = returnToStates;
+    }
+  }
+
+  /**
+   * States of a message that a user left, kept with the position of its chat, so that the chat
+   * opens as it was left: blocks that the user switched, e.g. expanded quotes, and
+   * the last animated change of its height, which a change back returns from until the list is
+   * dragged. offsetPixels is its position in the list, for a message to return to
+   */
+  public static class MessageState {
+    public static final int BLOCK_ON = 1;
+
+    // Of the stored form, which is read only by its own version
+    private static final int VERSION = 1;
+    private static final int FLAG_RESIZE = 1;
+
+    public final long messageId;
+    // A later edit date means that blocks could change, so the states aren't restored
+    public final int editDate;
+    public final int offsetPixels;
+    // Pairs of an id of a block and its flags, or null
+    public final @Nullable int[] blocks;
+    // Top where the change started minus top after it, heights before and after it, or null
+    public final @Nullable int[] resize;
+
+    public MessageState (
+      long messageId,
+      int editDate,
+      int offsetPixels,
+      @Nullable int[] blocks,
+      @Nullable int[] resize
+    ) {
+      this.messageId = messageId;
+      this.editDate = editDate;
+      this.offsetPixels = offsetPixels;
+      this.blocks = blocks;
+      this.resize = resize;
+    }
+
+    public MessageState withMessageId (long messageId) {
+      return new MessageState(messageId, editDate, offsetPixels, blocks, resize);
+    }
+
+    public static @Nullable MessageState find (@Nullable MessageState[] states, long messageId) {
+      if (states != null) {
+        for (MessageState state : states) {
+          if (state.messageId == messageId) {
+            return state;
+          }
+        }
+      }
+      return null;
+    }
+
+    private static byte[] toByteArray (MessageState[] states) {
+      // Of the size of the result, as each write grows a smaller array by a copy
+      final Blob blob = new Blob(sizeOf(states));
+      blob.writeVarint(VERSION);
+      blob.writeVarint(states.length);
+      for (MessageState state : states) {
+        blob.writeVarLong(state.messageId);
+        blob.writeVarint(state.editDate);
+        blob.writeVarLong(state.offsetPixels);
+        blob.writeVarint(state.resize != null ? FLAG_RESIZE : 0);
+        if (state.resize != null) {
+          blob.writeVarLong(state.resize[0]);
+          blob.writeVarint(state.resize[1]);
+          blob.writeVarint(state.resize[2]);
+        }
+        final int blockCount = state.blocks != null ? state.blocks.length / 2 : 0;
+        blob.writeVarint(blockCount);
+        for (int i = 0; i < blockCount * 2; i++) {
+          blob.writeVarint(state.blocks[i]);
+        }
+      }
+      return blob.toByteArray();
+    }
+
+    private static int sizeOf (MessageState[] states) {
+      // As toByteArray writes them: varints by Blob.sizeOf(int), varlongs by Blob.sizeOf(long)
+      int size = Blob.sizeOf(VERSION) + Blob.sizeOf(states.length);
+      for (MessageState state : states) {
+        size += Blob.sizeOf(state.messageId) + Blob.sizeOf(state.editDate) +
+          Blob.sizeOf((long) state.offsetPixels) +
+          Blob.sizeOf(state.resize != null ? FLAG_RESIZE : 0);
+        if (state.resize != null) {
+          size += Blob.sizeOf((long) state.resize[0]) + Blob.sizeOf(state.resize[1]) +
+            Blob.sizeOf(state.resize[2]);
+        }
+        final int blockCount = state.blocks != null ? state.blocks.length / 2 : 0;
+        size += Blob.sizeOf(blockCount);
+        for (int i = 0; i < blockCount * 2; i++) {
+          size += Blob.sizeOf(state.blocks[i]);
+        }
+      }
+      return size;
+    }
+
+    private static @Nullable MessageState[] fromByteArray (@Nullable byte[] data) {
+      if (data == null) {
+        return null;
+      }
+      try {
+        final Blob blob = new Blob(data);
+        if (blob.readVarint() != VERSION) {
+          return null;
+        }
+        // Each value takes a byte at least, so a broken count is found before it's allocated
+        final int count = blob.readVarint();
+        if (count < 0 || count > blob.remaining()) {
+          return null;
+        }
+        final MessageState[] states = new MessageState[count];
+        for (int i = 0; i < states.length; i++) {
+          final long messageId = blob.readVarLong();
+          final int editDate = blob.readVarint();
+          final int offsetPixels = (int) blob.readVarLong();
+          final int flags = blob.readVarint();
+          int[] resize = null;
+          if (BitwiseUtils.hasFlag(flags, FLAG_RESIZE)) {
+            resize = new int[] {(int) blob.readVarLong(), blob.readVarint(), blob.readVarint()};
+          }
+          final int blockCount = blob.readVarint();
+          if (blockCount < 0 || blockCount > blob.remaining() / 2) {
+            return null;
+          }
+          final int[] blocks = blockCount > 0 ? new int[blockCount * 2] : null;
+          for (int j = 0; j < blockCount * 2; j++) {
+            blocks[j] = blob.readVarint();
+          }
+          states[i] = new MessageState(messageId, editDate, offsetPixels, blocks, resize);
+        }
+        return states;
+      } catch (RuntimeException e) {
+        return null;
+      }
+    }
+
+    private static @Nullable byte[] replaceMessageId (byte[] data, long oldId, long newId) {
+      final MessageState[] states = fromByteArray(data);
+      boolean found = false;
+      for (int i = 0; states != null && i < states.length; i++) {
+        if (states[i].messageId == oldId) {
+          states[i] = states[i].withMessageId(newId);
+          found = true;
+        }
+      }
+      return found ? toByteArray(states) : null;
     }
   }
 
@@ -6817,6 +7020,9 @@ public class Settings {
     String keyOffset = makeScrollChatKey(KEY_SCROLL_CHAT_OFFSET, accountId, chatId, topicId);
     String keyReadFully = makeScrollChatKey(KEY_SCROLL_CHAT_READ_FULLY, accountId, chatId, topicId);
     String keyTopEnd = makeScrollChatKey(KEY_SCROLL_CHAT_TOP_END, accountId, chatId, topicId);
+    String keyStates = makeScrollChatKey(KEY_SCROLL_CHAT_STATES, accountId, chatId, topicId);
+    String keyReturnToStates =
+      makeScrollChatKey(KEY_SCROLL_CHAT_RETURN_TO_STATES, accountId, chatId, topicId);
     SharedPreferences.Editor editor = edit();
     if (savedMessageId == null) {
       editor
@@ -6826,8 +7032,12 @@ public class Settings {
         .remove(keyOffset)
         .remove(keyAliases)
         .remove(keyReadFully)
-        .remove(keyTopEnd);
+        .remove(keyTopEnd)
+        .remove(keyStates)
+        .remove(keyReturnToStates);
     } else {
+      putMessageStates(editor, keyStates, savedMessageId.states);
+      putMessageStates(editor, keyReturnToStates, savedMessageId.returnToStates);
       editor.putLong(keyId, savedMessageId.id.getMessageId());
       if (savedMessageId.id.getChatId() != chatId) {
         editor.putLong(keyChatId, savedMessageId.id.getChatId());
@@ -6864,6 +7074,18 @@ public class Settings {
       }
     }
     editor.apply();
+  }
+
+  private static void putMessageStates (
+    SharedPreferences.Editor editor,
+    String key,
+    @Nullable MessageState[] states
+  ) {
+    if (states != null && states.length > 0) {
+      ((LevelDB) editor).putByteArray(key, MessageState.toByteArray(states));
+    } else {
+      editor.remove(key);
+    }
   }
 
   @Nullable
@@ -6911,6 +7133,12 @@ public class Settings {
         case KEY_SCROLL_CHAT_TOP_END:
           b.topEndMessageId = entry.asLong();
           break;
+        case KEY_SCROLL_CHAT_STATES:
+          b.states = MessageState.fromByteArray(entry.asByteArray());
+          break;
+        case KEY_SCROLL_CHAT_RETURN_TO_STATES:
+          b.returnToStates = MessageState.fromByteArray(entry.asByteArray());
+          break;
       }
     }
     if (b != null && b.messageChatId != chatId) {
@@ -6945,6 +7173,18 @@ public class Settings {
               editor = edit();
             }
             ((LevelDB) editor).putLongArray(entry.key(), messageIds);
+          }
+          break;
+        }
+        case KEY_SCROLL_CHAT_STATES:
+        case KEY_SCROLL_CHAT_RETURN_TO_STATES: {
+          final byte[] states =
+            MessageState.replaceMessageId(entry.asByteArray(), oldMessageId, newMessageId);
+          if (states != null) {
+            if (editor == null) {
+              editor = edit();
+            }
+            ((LevelDB) editor).putByteArray(entry.key(), states);
           }
           break;
         }
@@ -6991,6 +7231,10 @@ public class Settings {
   private static final String KEY_PROXY_ITEM_PREFIX = "proxy_item_";
   // type:byte[] description: Proxy configuration (constructor, server, port, ?username, ?password)
   private static final String KEY_PROXY_PREFIX_CONFIG = KEY_PROXY_ITEM_PREFIX + "config_"; // + proxy_id
+  // type:byte[] description: Web proxy configuration, apart, as older builds remove unknown ones
+  private static final String KEY_WEB_PROXY_PREFIX_CONFIG = "web_proxy_config_"; // + proxy_id
+  // type:String[] description: Profiles of WebView of carriers, deleted at the next start
+  private static final String KEY_WEB_PROXY_PROFILES = "web_proxy_profiles";
   // type:long   description: Last connection time (in milliseconds)
   @Deprecated
   private static final String KEY_PROXY_PREFIX_CONNECTION_TIME = KEY_PROXY_ITEM_PREFIX + "time_"; // + proxy_id + "_" + accountId
@@ -7002,12 +7246,17 @@ public class Settings {
   private static final String KEY_PROXY_PREFIX_LAST_CONNECTION = KEY_PROXY_ITEM_PREFIX + "connect_";
   // type:long[] description: {time pong received, ping value}
   private static final String KEY_PROXY_PREFIX_LAST_PING = KEY_PROXY_ITEM_PREFIX + "ping_";
+  // type:long description: Last time TDLib was connected through the proxy (in milliseconds)
+  private static final String KEY_PROXY_PREFIX_LAST_USE = KEY_PROXY_ITEM_PREFIX + "used_";
 
   public static final int PROXY_FLAG_ENABLED = 1;
   public static final int PROXY_FLAG_USE_FOR_CALLS = 1 << 1;
   public static final int PROXY_FLAG_SHOW_ERRORS = 1 << 2;
   public static final int PROXY_FLAG_SWITCH_AUTOMATICALLY = 1 << 3;
   public static final int PROXY_FLAG_SWITCH_ALLOW_DIRECT = 1 << 4;
+  public static final int PROXY_FLAG_LOCAL_NETWORK_REQUESTED = 1 << 5;
+  public static final int PROXY_FLAG_LOCAL_NETWORK_DENIED = 1 << 6;
+  public static final int PROXY_FLAG_CHECK_AUTOMATICALLY = 1 << 7;
 
   public static final int PROXY_ID_UNKNOWN = -1;
   public static final int PROXY_ID_NONE = 0;
@@ -7050,7 +7299,9 @@ public class Settings {
    * @return Number of available proxy configurations
    */
   public int getAvailableProxyCount () {
-    return (int) pmc.getSizeByPrefix(KEY_PROXY_PREFIX_CONFIG);
+    long count = pmc.getSizeByPrefix(KEY_PROXY_PREFIX_CONFIG);
+    count += pmc.getSizeByPrefix(KEY_WEB_PROXY_PREFIX_CONFIG);
+    return (int) count;
   }
 
   /**
@@ -7064,7 +7315,7 @@ public class Settings {
    * @return Current proxy flags.
    */
   public int getProxySettings () {
-    return pmc.getByte(KEY_PROXY_SETTINGS, (byte) 0);
+    return pmc.getByte(KEY_PROXY_SETTINGS, (byte) 0) & 0xFF;
   }
 
   /**
@@ -7145,7 +7396,11 @@ public class Settings {
    */
   public @Nullable Proxy getProxyConfig (int proxyId) {
     if (proxyId != PROXY_ID_NONE) {
-      Proxy proxy = readProxy(proxyId, pmc.getByteArray(KEY_PROXY_PREFIX_CONFIG + proxyId), null);
+      byte[] data = pmc.getByteArray(KEY_PROXY_PREFIX_CONFIG + proxyId);
+      if (data == null) {
+        data = pmc.getByteArray(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
+      }
+      Proxy proxy = readProxy(proxyId, data, null);
       if (proxy == null) {
         Log.e("Configuration unavailable, proxyId:%d", proxyId);
       }
@@ -7204,6 +7459,11 @@ public class Settings {
           type = http;
           break;
         }
+        case Proxy.TYPE_WEB: {
+          String path = blob.readString();
+          type = new TdApi.ProxyTypeWeb(path, blob.readString());
+          break;
+        }
         default:
           throw new UnsupportedOperationException(Integer.toString(typeId));
       }
@@ -7222,6 +7482,7 @@ public class Settings {
       case TdApi.ProxyTypeHttp.CONSTRUCTOR:
         return ((TdApi.ProxyTypeHttp) type).username;
       case TdApi.ProxyTypeMtproto.CONSTRUCTOR:
+      case TdApi.ProxyTypeWeb.CONSTRUCTOR:
         return null;
       default: {
         Td.assertProxyType_40673e07();
@@ -7237,6 +7498,7 @@ public class Settings {
       case TdApi.ProxyTypeHttp.CONSTRUCTOR:
         return ((TdApi.ProxyTypeHttp) type).password;
       case TdApi.ProxyTypeMtproto.CONSTRUCTOR:
+      case TdApi.ProxyTypeWeb.CONSTRUCTOR:
         return null;
       default: {
         Td.assertProxyType_40673e07();
@@ -7253,6 +7515,8 @@ public class Settings {
         return 2;
       case TdApi.ProxyTypeHttp.CONSTRUCTOR:
         return 3;
+      case TdApi.ProxyTypeWeb.CONSTRUCTOR:
+        return 4;
       default:
         Td.assertProxyType_40673e07();
         throw Td.unsupported(type);
@@ -7267,6 +7531,8 @@ public class Settings {
         return Proxy.TYPE_MTPROTO;
       case TdApi.ProxyTypeHttp.CONSTRUCTOR:
         return Proxy.TYPE_HTTP;
+      case TdApi.ProxyTypeWeb.CONSTRUCTOR:
+        return Proxy.TYPE_WEB;
       default:
         Td.assertProxyType_40673e07();
         throw Td.unsupported(type);
@@ -7305,6 +7571,14 @@ public class Settings {
 
         break;
       }
+      case Proxy.TYPE_WEB: {
+        TdApi.ProxyTypeWeb web = (TdApi.ProxyTypeWeb) proxy.type;
+
+        size += Blob.sizeOf(web.path != null ? web.path : "", true);
+        size += Blob.sizeOf(web.secret != null ? web.secret : "", true);
+
+        break;
+      }
     }
 
     blob = new Blob(size);
@@ -7330,6 +7604,14 @@ public class Settings {
 
         writeProxyCredentials(blob, http.username, http.password);
         blob.writeByte((byte) (http.httpOnly ? 1 : 0));
+
+        break;
+      }
+      case Proxy.TYPE_WEB: {
+        TdApi.ProxyTypeWeb web = (TdApi.ProxyTypeWeb) proxy.type;
+
+        blob.writeString(web.path != null ? web.path : "");
+        blob.writeString(web.secret != null ? web.secret : "");
 
         break;
       }
@@ -7364,12 +7646,20 @@ public class Settings {
   public int getExistingProxyId (@NonNull TdApi.Proxy proxy) {
     final byte[] data = serializeProxy(proxy);
     if (data != null) {
-      String existingKey = pmc.findByValue(KEY_PROXY_PREFIX_CONFIG, data);
+      final String configPrefix = getProxyConfigPrefix(proxy.type);
+      String existingKey = pmc.findByValue(configPrefix, data);
       if (existingKey != null) {
-        return StringUtils.parseInt(existingKey.substring(KEY_PROXY_PREFIX_CONFIG.length()));
+        return StringUtils.parseInt(existingKey.substring(configPrefix.length()));
       }
     }
     return PROXY_ID_NONE;
+  }
+
+  private static String getProxyConfigPrefix (@NonNull TdApi.ProxyType type) {
+    if (type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR) {
+      return KEY_WEB_PROXY_PREFIX_CONFIG;
+    }
+    return KEY_PROXY_PREFIX_CONFIG;
   }
 
   public void trackSuccessfulConnection (int proxyId, long timestampMs, long resultMs, boolean isPing) {
@@ -7388,6 +7678,21 @@ public class Settings {
     }
   }
 
+  public void trackProxyUse (int proxyId, long timestampMs) {
+    if (proxyId <= Settings.PROXY_ID_UNKNOWN) {
+      throw new IllegalArgumentException(Integer.toString(proxyId));
+    }
+    pmc.putLong(KEY_PROXY_PREFIX_LAST_USE + proxyId, timestampMs);
+  }
+
+  public long getProxyLastUseTime (int proxyId) {
+    // Earlier versions kept only the times of connections
+    long[] lastConnection = pmc.getLongArray(KEY_PROXY_PREFIX_LAST_CONNECTION + proxyId);
+    long lastConnectionTime = lastConnection != null && lastConnection.length > 0 ?
+      lastConnection[0] : 0;
+    return Math.max(pmc.getLong(KEY_PROXY_PREFIX_LAST_USE + proxyId, 0), lastConnectionTime);
+  }
+
   public int addOrUpdateProxy (@NonNull TdApi.Proxy proxy, @Nullable String proxyDescription, boolean setAsCurrent) {
     return addOrUpdateProxy(proxy, proxyDescription, setAsCurrent, PROXY_ID_NONE);
   }
@@ -7403,6 +7708,7 @@ public class Settings {
    */
   public int addOrUpdateProxy (@NonNull TdApi.Proxy proxy, @Nullable String proxyDescription, boolean setAsCurrent, int existingProxyId) {
     final byte[] data = serializeProxy(proxy);
+    final String configPrefix = getProxyConfigPrefix(proxy.type);
     final int proxyId;
     if (proxyDescription != null) {
       proxyDescription = proxyDescription.trim();
@@ -7417,17 +7723,26 @@ public class Settings {
 
     if (existingProxyId != PROXY_ID_NONE) {
       proxyId = existingProxyId;
-      editor.putByteArray(KEY_PROXY_PREFIX_CONFIG + proxyId, data);
+      if (!Arrays.equals(pmc.getByteArray(configPrefix + proxyId), data)) {
+        editor.remove(KEY_PROXY_PREFIX_LAST_USE + proxyId);
+        editor.remove(KEY_PROXY_PREFIX_LAST_CONNECTION + proxyId);
+      }
+      if (configPrefix.equals(KEY_PROXY_PREFIX_CONFIG)) {
+        editor.remove(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
+      } else {
+        editor.remove(KEY_PROXY_PREFIX_CONFIG + proxyId);
+      }
+      editor.putByteArray(configPrefix + proxyId, data);
     } else {
-      String existingKey = pmc.findByValue(KEY_PROXY_PREFIX_CONFIG, data);
+      String existingKey = pmc.findByValue(configPrefix, data);
       if (existingKey != null) {
-        proxyId = StringUtils.parseInt(existingKey.substring(KEY_PROXY_PREFIX_CONFIG.length()));
+        proxyId = StringUtils.parseInt(existingKey.substring(configPrefix.length()));
         abort = availableProxyId == proxyId && (proxySettings & PROXY_FLAG_ENABLED) != 0;
       } else {
         proxyId = getInt(KEY_PROXY_LAST_ID, PROXY_ID_NONE) + 1;
 
         editor.putInt(KEY_PROXY_LAST_ID, proxyId); // incrementing
-        editor.putByteArray(KEY_PROXY_PREFIX_CONFIG + proxyId, data);
+        editor.putByteArray(configPrefix + proxyId, data);
         editor.removeByPrefix(KEY_PROXY_PREFIX_CONNECTION_TIME + proxyId);
         isNewAdd = true;
       }
@@ -7494,12 +7809,17 @@ public class Settings {
 
     pmc.edit();
     pmc.remove(KEY_PROXY_PREFIX_CONFIG + proxyId);
+    pmc.remove(KEY_WEB_PROXY_PREFIX_CONFIG + proxyId);
     pmc.removeByPrefix(KEY_PROXY_PREFIX_CONNECTION_TIME + proxyId);
+    pmc.remove(KEY_PROXY_PREFIX_LAST_USE + proxyId);
     pmc.apply();
 
     if (availableProxyId == proxyId) {
       int newProxyId = PROXY_ID_NONE;
       String firstConfigKey = pmc.findFirst(KEY_PROXY_PREFIX_CONFIG);
+      if (firstConfigKey == null) {
+        firstConfigKey = pmc.findFirst(KEY_WEB_PROXY_PREFIX_CONFIG);
+      }
       if (firstConfigKey != null) {
         int i = firstConfigKey.lastIndexOf('_');
         if (i != -1) {
@@ -7513,6 +7833,29 @@ public class Settings {
     }
 
     return true;
+  }
+
+  public void addWebProxyProfile (String name) {
+    String[] names = pmc.getStringArray(KEY_WEB_PROXY_PROFILES);
+    if (names == null) {
+      names = new String[] {name};
+    } else {
+      names = Arrays.copyOf(names, names.length + 1);
+      names[names.length - 1] = name;
+    }
+    pmc.putStringArray(KEY_WEB_PROXY_PROFILES, names);
+  }
+
+  public @Nullable String[] getWebProxyProfiles () {
+    return pmc.getStringArray(KEY_WEB_PROXY_PROFILES);
+  }
+
+  public @Nullable String[] takeWebProxyProfiles () {
+    String[] names = pmc.getStringArray(KEY_WEB_PROXY_PROFILES);
+    if (names != null) {
+      pmc.remove(KEY_WEB_PROXY_PROFILES);
+    }
+    return names;
   }
 
   public static final double PROXY_UPDATE_AWAIT_SECONDS = 1.5;
@@ -7553,7 +7896,8 @@ public class Settings {
     @IntDef({
       TYPE_SOCKS5,
       TYPE_MTPROTO,
-      TYPE_HTTP
+      TYPE_HTTP,
+      TYPE_WEB
     })
     public @interface Type {
     }
@@ -7561,6 +7905,7 @@ public class Settings {
     private static final int TYPE_SOCKS5 = 1;
     private static final int TYPE_MTPROTO = 2;
     private static final int TYPE_HTTP = 3;
+    private static final int TYPE_WEB = 4;
 
     private static final int ORDER_UNSET = -1;
 
@@ -7579,6 +7924,11 @@ public class Settings {
     public @Nullable TdApi.Error pingError;
     public int pingErrorCount;
     public int winState;
+    public boolean isLocalNetworkBlocked;
+    public long siteMs = PROXY_TIME_UNSET;
+    public int siteStatus;
+    public int siteCount;
+    public @Nullable TdApi.WebProxyCarrierError checkCarrierError;
 
     public Proxy (int id, @Nullable TdApi.Proxy proxy, @Nullable String description) {
       if (id != PROXY_ID_NONE && proxy == null)
@@ -7606,6 +7956,10 @@ public class Settings {
       return proxy != null && canUseForCalls(proxy.type);
     }
 
+    public boolean isWeb () {
+      return proxy != null && proxy.type.getConstructor() == TdApi.ProxyTypeWeb.CONSTRUCTOR;
+    }
+
     public CharSequence getName () {
       if (proxy == null) {
         return null;
@@ -7614,7 +7968,7 @@ public class Settings {
       // proxy is stored as MTProto on 127.0.0.1 — its name comes from its own address, not the description that can be lost
       String webName = org.thunderdog.challegram.proxy.Tgx101WebProxy.nameOf(id);
       if (webName != null) return webName;
-      final String name = StringUtils.isEmpty(description) ? proxy.server + ":" + proxy.port : description;
+      String name = StringUtils.isEmpty(description) ? proxy.server + ":" + proxy.port : description;
       int stringRes;
       switch (proxy.type.getConstructor()) {
         case TdApi.ProxyTypeSocks5.CONSTRUCTOR: {
@@ -7632,11 +7986,20 @@ public class Settings {
         case TdApi.ProxyTypeHttp.CONSTRUCTOR:
           stringRes = R.string.ProxyHttp;
           break;
+        case TdApi.ProxyTypeWeb.CONSTRUCTOR: {
+          TdApi.ProxyTypeWeb web = (TdApi.ProxyTypeWeb) proxy.type;
+          if (StringUtils.isEmpty(description)) {
+            name = StringUtils.isEmpty(web.path) ? proxy.server : proxy.server + "/" + web.path;
+          }
+          stringRes = R.string.ProxyWeb;
+          break;
+        }
         default:
           Td.assertProxyType_40673e07();
           throw Td.unsupported(proxy.type);
       }
-      return Lang.getString(stringRes, (target, argStart, argEnd, argIndex, needFakeBold) -> new CustomTypefaceSpan(null, ColorId.textLight), name);
+      final String finalName = name;
+      return Lang.getString(stringRes, (target, argStart, argEnd, argIndex, needFakeBold) -> new CustomTypefaceSpan(null, ColorId.textLight), finalName);
     }
 
     @Override
@@ -7778,6 +8141,23 @@ public class Settings {
           } catch (IllegalArgumentException ignored) {
           }
         }
+      }
+    }
+    for (final LevelDB.Entry entry : pmc.find(KEY_WEB_PROXY_PREFIX_CONFIG)) {
+      String id = entry.key().substring(KEY_WEB_PROXY_PREFIX_CONFIG.length());
+      int proxyId = StringUtils.parseInt(id);
+      if (proxyId <= PROXY_ID_NONE) {
+        continue;
+      }
+      if (blob == null)
+        blob = new Blob();
+      Proxy proxy = readProxy(proxyId, entry.asByteArray(), blob);
+      if (proxy != null) {
+        proxy.order = order != null ? ArrayUtils.indexOf(order, proxyId) : Proxy.ORDER_UNSET;
+        proxies.add(proxy);
+      } else {
+        Log.w("Removing web proxy configuration, because it cannot be read, proxyId:%d", proxyId);
+        removeProxy(proxyId);
       }
     }
     Collections.sort(proxies);
@@ -8986,9 +9366,7 @@ public class Settings {
     pmc.putLong(KEY_TDLIB_CRASH_PREFIX, crashId + 1);
     // save crash
     crash.saveTo(pmc, keyPrefix);
-    // apply & flush
     pmc.apply();
-    pmc.flush();
   }
 
   public boolean setCrashFlag (Crash info, int flag, boolean enabled) {
@@ -9739,6 +10117,13 @@ public class Settings {
 
   public int getLastReceivedPushMessageTtl () {
     return pmc.getInt(KEY_PUSH_LAST_TTL, 0);
+  }
+
+  public boolean isReceivingPushMessages () {
+    long receivedTime = getLastReceivedPushMessageReceivedTime();
+    long now = System.currentTimeMillis();
+    return receivedTime <= now && now - receivedTime < TimeUnit.DAYS.toMillis(1) &&
+      !TdlibManager.hasPushErrors();
   }
 
   public interface PushStatsListener {

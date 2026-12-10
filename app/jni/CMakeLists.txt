@@ -68,6 +68,35 @@ add_compile_options(
   "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-flto=full>"
 )
 
+file(REAL_PATH "${ANDROID_NDK}" ANDROID_NDK_REAL_PATH) # @MadeByLLM("opus-5.5")
+
+add_compile_options(
+  "$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-ffile-prefix-map=${TGX_ROOT_DIR}/=>"
+  "$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-ffile-prefix-map=${ANDROID_NDK}/=ndk/>"
+  "$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-ffile-prefix-map=${ANDROID_NDK_REAL_PATH}/=ndk/>" # @MadeByLLM("opus-5.5")
+  "$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-ffile-prefix-map=${CMAKE_BINARY_DIR}=.cxx>"
+)
+
+if (${ANDROID_ABI} STREQUAL "arm64-v8a" AND TGX_BRANCH_PROTECTION)
+  add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-mbranch-protection=standard>")
+endif()
+
+if (ANDROID_MIN_SDK_VERSION GREATER_EQUAL 30)
+  add_link_options(
+    "-Wl,--pack-dyn-relocs=android+relr"
+    "-Wl,--no-use-android-relr-tags"
+  )
+elseif (ANDROID_MIN_SDK_VERSION GREATER_EQUAL 28)
+  add_link_options(
+    "-Wl,--pack-dyn-relocs=android+relr"
+    "-Wl,--use-android-relr-tags"
+  )
+elseif (ANDROID_MIN_SDK_VERSION GREATER_EQUAL 23)
+  add_link_options(
+    "-Wl,--pack-dyn-relocs=android"
+  )
+endif()
+
 # == Libraries ==
 
 # tdjni
@@ -149,6 +178,9 @@ include("${PROJECT_SOURCE_DIR}/BuildRlottie.cmake")
 # lz4
 include("${PROJECT_SOURCE_DIR}/BuildLz4.cmake")
 
+# libprisma
+include("${PROJECT_SOURCE_DIR}/BuildPrisma.cmake")
+
 # webp
 if (${USE_WEBP})
   include("${PROJECT_SOURCE_DIR}/BuildWebp.cmake")
@@ -193,6 +225,7 @@ set(NATIVE_SOURCES
   gif.cpp
   views.c
   bridge.cpp
+  syntax.cpp
 )
 if(EXISTS "${ANDROIDX_MEDIA_DIR}")
   list(APPEND NATIVE_SOURCES
@@ -207,6 +240,12 @@ else()
 endif()
 
 add_library(${NATIVE_LIB} SHARED ${NATIVE_SOURCES})
+# Types of libprisma have virtual functions in headers, so their users need RTTI too
+set_source_files_properties(syntax.cpp PROPERTIES
+  COMPILE_DEFINITIONS "PRISMA_GRAMMARS=\"${PRISMA_GRAMMARS}\""
+  COMPILE_OPTIONS "-frtti"
+  OBJECT_DEPENDS "${PRISMA_GRAMMARS}"
+)
 target_include_directories(${NATIVE_LIB} PRIVATE
   "${THIRDPARTY_DIR}/telegram_intro"
   "${ANDROIDX_MEDIA_DIR}"
@@ -252,6 +291,7 @@ target_link_libraries(${NATIVE_LIB}
   opus
   rlottie
   lz4
+  prisma
 )
 if (${USE_WEBP})
   target_link_libraries(${NATIVE_LIB} webpdecoder_static)
@@ -265,11 +305,14 @@ endforeach()
 target_link_libraries(${NATIVE_LIB}
   jnigraphics
   log
+  z
   GLESv2
   EGL
   android
   cpufeatures
 )
+
+# TGx101: our gif.cpp and FFmpeg build have no decoder limits of TGX 1838 (their --wrap hooks)
 
 target_link_options(${NATIVE_LIB} PRIVATE
   "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,--gc-sections,--icf=safe>"

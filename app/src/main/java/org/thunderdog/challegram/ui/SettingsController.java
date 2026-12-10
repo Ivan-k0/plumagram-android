@@ -56,7 +56,9 @@ import org.thunderdog.challegram.navigation.MoreDelegate;
 import org.thunderdog.challegram.navigation.NavigationController;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.support.ViewSupport;
+import org.thunderdog.challegram.telegram.CallProblems;
 import org.thunderdog.challegram.telegram.ConnectionListener;
+import org.thunderdog.challegram.telegram.GlobalCallProblemsListener;
 import org.thunderdog.challegram.telegram.GlobalTokenStateListener;
 import org.thunderdog.challegram.telegram.SessionListener;
 import org.thunderdog.challegram.telegram.StickersListener;
@@ -106,7 +108,7 @@ public class SettingsController extends ViewController<Void> implements
   Menu, MoreDelegate, OptionDelegate,
   TdlibCache.MyUserDataChangeListener, ConnectionListener, StickersListener, MediaLayout.MediaGalleryCallback,
   ActivityResultHandler, View.OnLongClickListener, SessionListener, GlobalTokenStateListener, TdlibCache.UserDataChangeListener,
-  TdlibOptionListener, org.thunderdog.challegram.service.Tgx101Updates.Listener {
+  TdlibOptionListener, GlobalCallProblemsListener, org.thunderdog.challegram.service.Tgx101Updates.Listener {
 
   private final AvatarPickerManager avatarPickerManager;
   private ComplexHeaderView headerCell;
@@ -140,6 +142,11 @@ public class SettingsController extends ViewController<Void> implements
     if (!oneShot) {
       oneShot = true;
       tdlib.listeners().subscribeToStickerUpdates(this);
+    } else {
+      // Problems may have been fixed on the screens opened from here
+      CallProblems.refresh(tdlib);
+      checkErrors(true);
+      loadActiveSessions();
     }
   }
 
@@ -298,6 +305,8 @@ public class SettingsController extends ViewController<Void> implements
         return R.string.NotificationsErrorPermission;
       case TdlibNotificationManager.Status.BLOCKED_CATEGORY:
         return R.string.NotificationsErrorBlockedCategory;
+      case TdlibNotificationManager.Status.BACKGROUND_RESTRICTED:
+        return R.string.NotificationsErrorBackgroundRestricted;
       case TdlibNotificationManager.Status.DISABLED_SYNC:
       case TdlibNotificationManager.Status.DISABLED_APP_SYNC:
       case TdlibNotificationManager.Status.PUSH_SERVICE_MISSING:
@@ -319,32 +328,7 @@ public class SettingsController extends ViewController<Void> implements
         break;
     }
 
-    boolean blockedPrivate = tdlib.notifications().areNotificationsBlocked(tdlib.notifications().scopePrivate());
-    boolean blockedGroup = tdlib.notifications().areNotificationsBlocked(tdlib.notifications().scopeGroup());
-    boolean blockedChannel = tdlib.notifications().areNotificationsBlocked(tdlib.notifications().scopeChannel());
-
-    int scopeCount = 0;
-    if (blockedPrivate)
-      scopeCount++;
-    if (blockedGroup)
-      scopeCount++;
-    if (blockedChannel)
-      scopeCount++;
-
-    if (scopeCount == 1) {
-      if (blockedPrivate) {
-        return R.string.NotificationsErrorBlockedPrivate;
-      } else if (blockedGroup) {
-        return R.string.NotificationsErrorBlockedGroup;
-      } else if (blockedChannel) {
-        return R.string.NotificationsErrorBlockedChannel;
-      }
-      throw new RuntimeException();
-    } else if (scopeCount > 1) {
-      return R.string.NotificationsErrorBlockedMixed;
-    }
-
-    return 0;
+    return tdlib.notifications().getBlockedScopesDescription();
   }
 
   // TGx101 (user 2026-10-29 «когда нет гапсов — один раз показать и потом убрать»): the warning that notifications can't
@@ -360,6 +344,11 @@ public class SettingsController extends ViewController<Void> implements
   }
 
   private void checkErrors (boolean updateList) {
+    checkNotificationErrors(updateList);
+    checkCallErrors(updateList);
+  }
+
+  private void checkNotificationErrors (boolean updateList) {
     long oldProblematicChatId = this.problematicChatId;
     boolean hasNotificationError = tdlib.notifications().hasLocalNotificationProblem();
     if (hasNotificationError && tgx101IsBackgroundProblem()) {
@@ -376,20 +365,64 @@ public class SettingsController extends ViewController<Void> implements
     if (this.hasNotificationError != hasNotificationError || (hasNotificationError && (this.notificationErrorDescriptionRes != notificationErrorDescriptionRes || this.problematicChatId != oldProblematicChatId))) {
       this.hasNotificationError = hasNotificationError;
       this.notificationErrorDescriptionRes = notificationErrorDescriptionRes;
-      if (updateList && adapter != null) {
-        int position = adapter.indexOfViewById(R.id.btn_notificationSettings);
-        if (position != -1) {
-          final ListItem item = adapter.getItems().get(position);
-          if (hadDescription != hasDescription) {
-            item.setViewType(hasDescription ? ListItem.TYPE_VALUED_SETTING_COMPACT : ListItem.TYPE_SETTING);
-            adapter.notifyItemChanged(position);
-          } else {
-            adapter.updateValuedSettingByPosition(position);
-          }
-        }
+      if (updateList) {
+        updateErrorRow(R.id.btn_notificationSettings, hadDescription, hasDescription);
       }
     } else {
       this.notificationErrorDescriptionRes = notificationErrorDescriptionRes;
+    }
+  }
+
+  private @StringRes int callErrorDescriptionRes;
+  private long problematicCallChatId;
+
+  private @StringRes int getCallErrorDescription () {
+    this.problematicCallChatId = 0;
+    if (CallProblems.isOffForDevice(tdlib)) {
+      return R.string.CallProblemOffForDevice;
+    }
+    @CallProblems.Type int problem = CallProblems.getOfSettings(tdlib);
+    if (problem == CallProblems.Type.DISPLAY_FAILED) {
+      problematicCallChatId = tdlib.settings().getLastCallProblematicChat();
+      if (problematicCallChatId != 0) {
+        return R.string.CallProblemFailedFrom;
+      }
+    }
+    return CallProblems.getDescription(problem);
+  }
+
+  private void checkCallErrors (boolean updateList) {
+    if (!BuildConfig.CALLS_AVAILABLE) {
+      return;
+    }
+    long oldProblematicCallChatId = this.problematicCallChatId;
+    int callErrorDescriptionRes = getCallErrorDescription();
+    if (this.callErrorDescriptionRes != callErrorDescriptionRes ||
+      this.problematicCallChatId != oldProblematicCallChatId) {
+      boolean hadDescription = this.callErrorDescriptionRes != 0;
+      this.callErrorDescriptionRes = callErrorDescriptionRes;
+      if (updateList) {
+        updateErrorRow(R.id.btn_callSettings, hadDescription, callErrorDescriptionRes != 0);
+      }
+    }
+  }
+
+  private void updateErrorRow (int id, boolean hadDescription, boolean hasDescription) {
+    if (adapter == null) {
+      return;
+    }
+    int position = adapter.indexOfViewById(id);
+    if (position != -1) {
+      final ListItem item = adapter.getItems().get(position);
+      if (hadDescription != hasDescription) {
+        item.setViewType(hasDescription ?
+          ListItem.TYPE_VALUED_SETTING_COMPACT :
+          ListItem.TYPE_SETTING
+        );
+        adapter.notifyItemChanged(position);
+      } else {
+        adapter.updateValuedSettingByPosition(position);
+      }
     }
   }
 
@@ -495,13 +528,28 @@ public class SettingsController extends ViewController<Void> implements
       @Override
       public void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
         boolean hasError = false;
+        boolean hasProblem = false;
         final int itemId = item.getId();
         if (itemId == R.id.btn_notificationSettings) {
-          checkErrors(false);
-          hasError = hasNotificationError;
+          checkNotificationErrors(false);
+          hasProblem = hasNotificationError;
+          item.setIconRes(hasProblem ?
+            R.drawable.baseline_notification_important_24 :
+            R.drawable.baseline_notifications_24
+          );
+          view.setIcon(item.getIconResource());
+        } else if (itemId == R.id.btn_callSettings) {
+          checkCallErrors(false);
+          hasProblem = callErrorDescriptionRes != 0;
+          item.setIconRes(hasProblem ?
+            R.drawable.baseline_call_alert_24 :
+            R.drawable.baseline_call_settings_24
+          );
+          view.setIcon(item.getIconResource());
         } else if (itemId == R.id.btn_devices) {
           hasError = sessions != null && sessions.incompleteLoginAttempts.length > 0;
         }
+        view.setIconColorId(hasProblem ? ColorId.iconNegative : ColorId.NONE);
         view.setUnreadCounter(hasError ? Tdlib.CHAT_FAILED : 0, false, isUpdate);
         view.setTgx101IconSquare(0); // (user 2026-10-26 «цвета иконок верни как были — сероватые»): the default grey
         if (itemId == R.id.btn_tgx101Channel) {
@@ -594,6 +642,13 @@ public class SettingsController extends ViewController<Void> implements
               view.setData(notificationErrorDescriptionRes);
             }
           }
+        } else if (itemId == R.id.btn_callSettings) {
+          if (callErrorDescriptionRes == R.string.CallProblemFailedFrom) {
+            view.setData(Lang.getStringBold(callErrorDescriptionRes,
+              tdlib.chatTitle(problematicCallChatId)));
+          } else if (callErrorDescriptionRes != 0) {
+            view.setData(callErrorDescriptionRes);
+          }
         } else if (itemId == R.id.btn_suggestion) {
           TdApi.SuggestedAction action = (TdApi.SuggestedAction) item.getData();
           switch (action.getConstructor()) {
@@ -609,6 +664,11 @@ public class SettingsController extends ViewController<Void> implements
             case TdApi.SuggestedActionSetLoginEmailAddress.CONSTRUCTOR:
               view.setText(obtainWrapper(Lang.getString(R.string.ReminderSetLoginEmailText), action.getConstructor()));
               break;
+            case TdApi.SuggestedActionAddLoginPasskey.CONSTRUCTOR: {
+              String text = Lang.getString(R.string.ReminderAddPasskeyText);
+              view.setText(obtainWrapper(text, action.getConstructor()));
+              break;
+            }
             default:
               Td.assertSuggestedAction_17e8d183();
               throw Td.unsupported(action);
@@ -684,8 +744,30 @@ public class SettingsController extends ViewController<Void> implements
 
     checkErrors(false);
 
-    items.add(new ListItem(notificationErrorDescriptionRes != 0 ? ListItem.TYPE_VALUED_SETTING_COMPACT : ListItem.TYPE_SETTING, R.id.btn_notificationSettings, R.drawable.baseline_notifications_24, R.string.Notifications));
+    items.add(new ListItem(
+      notificationErrorDescriptionRes != 0 ?
+        ListItem.TYPE_VALUED_SETTING_COMPACT :
+        ListItem.TYPE_SETTING,
+      R.id.btn_notificationSettings,
+      hasNotificationError ?
+        R.drawable.baseline_notification_important_24 :
+        R.drawable.baseline_notifications_24,
+      R.string.Notifications
+    ));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR));
+    if (BuildConfig.CALLS_AVAILABLE) {
+      items.add(new ListItem(
+        callErrorDescriptionRes != 0 ?
+          ListItem.TYPE_VALUED_SETTING_COMPACT :
+          ListItem.TYPE_SETTING,
+        R.id.btn_callSettings,
+        callErrorDescriptionRes != 0 ?
+          R.drawable.baseline_call_alert_24 :
+          R.drawable.baseline_call_settings_24,
+        R.string.Calls
+      ));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR));
+    }
     items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_chatSettings, R.drawable.baseline_data_usage_24, R.string.DataSettings));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR));
     items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_privacySettings, R.drawable.baseline_lock_24, R.string.PrivacySettings));
@@ -826,6 +908,7 @@ public class SettingsController extends ViewController<Void> implements
     tdlib.listeners().addOptionsListener(this);
     TGLegacyManager.instance().addEmojiListener(adapter);
     TdlibManager.instance().global().addTokenStateListener(this);
+    TdlibManager.instance().global().addCallProblemsListener(this);
 
     loadActiveSessions();
 
@@ -835,6 +918,16 @@ public class SettingsController extends ViewController<Void> implements
   @Override
   public void onSessionListChanged (Tdlib tdlib, boolean isWeakGuess) {
     runOnUiThreadOptional(this::loadActiveSessions);
+  }
+
+  @Override
+  public void onSessionCanAcceptCallsChanged (Tdlib tdlib, long sessionId, boolean canAcceptCalls) {
+    runOnUiThreadOptional(() -> checkCallErrors(true));
+  }
+
+  @Override
+  public void onCallProblemsChanged () {
+    checkCallErrors(true);
   }
 
   private boolean loadingActiveSessions;
@@ -849,6 +942,7 @@ public class SettingsController extends ViewController<Void> implements
         this.sessions = sessionsInfo;
         this.loadingActiveSessions = false;
         adapter.updateValuedSettingById(R.id.btn_devices);
+        checkCallErrors(true);
         executeScheduledAnimation();
       })
     );
@@ -956,6 +1050,14 @@ public class SettingsController extends ViewController<Void> implements
         break;
       case TdApi.SuggestedActionSetLoginEmailAddress.CONSTRUCTOR:
         item = new ListItem(ListItem.TYPE_INFO_MULTILINE, R.id.btn_suggestion, R.drawable.baseline_alternate_email_24, R.string.ReminderSetLoginEmail);
+        break;
+      case TdApi.SuggestedActionAddLoginPasskey.CONSTRUCTOR:
+        item = new ListItem(
+          ListItem.TYPE_INFO_MULTILINE,
+          R.id.btn_suggestion,
+          R.drawable.baseline_vpn_key_24,
+          R.string.ReminderAddPasskey
+        );
         break;
       default:
         Td.assertSuggestedAction_17e8d183();
@@ -1485,6 +1587,7 @@ public class SettingsController extends ViewController<Void> implements
     tdlib.listeners().removeOptionListener(this);
     TGLegacyManager.instance().removeEmojiListener(adapter);
     TdlibManager.instance().global().removeTokenStateListener(this);
+    TdlibManager.instance().global().removeCallProblemsListener(this);
     headerCell.performDestroy();
   }
 
@@ -1734,6 +1837,8 @@ public class SettingsController extends ViewController<Void> implements
       navigateTo(new SettingsLanguageController(context, tdlib));
     } else if (viewId == R.id.btn_notificationSettings) {
       navigateTo(new SettingsNotificationController(context, tdlib));
+    } else if (viewId == R.id.btn_callSettings) {
+      tdlib.ui().openCallSettings(this);
     } else if (viewId == R.id.btn_devices) {
       navigateTo(new SettingsSessionsController(context, tdlib));
     } else if (viewId == R.id.btn_addAccount) {
@@ -1815,7 +1920,7 @@ public class SettingsController extends ViewController<Void> implements
         });
       }
     } else if (viewId == R.id.btn_copyDebug) {
-      UI.copyText(U.getUsefulMetadata(tdlib), R.string.CopiedText);
+      copyReportDetails();
     } else if (viewId == R.id.btn_themeSettings) {
       navigateTo(new SettingsThemeController(context, tdlib));
     } else if (viewId == R.id.btn_tweakSettings) {
@@ -1914,6 +2019,21 @@ public class SettingsController extends ViewController<Void> implements
         tdlib.ui().editLoginEmail(this);
         return;
       }
+      case TdApi.SuggestedActionAddLoginPasskey.CONSTRUCTOR: {
+        info = Lang.getString(R.string.ReminderAddPasskeyDescription);
+
+        ids.append(R.id.btn_addPasskey);
+        titles.append(R.string.PasskeyAdd);
+        colors.append(OptionColor.BLUE);
+        icons.append(R.drawable.baseline_vpn_key_24);
+
+        ids.append(R.id.btn_cancel);
+        titles.append(R.string.ReminderAddPasskeyHide);
+        colors.append(OptionColor.NORMAL);
+        icons.append(R.drawable.baseline_cancel_24);
+
+        break;
+      }
       default: {
         Td.assertSuggestedAction_17e8d183();
         throw Td.unsupported(suggestedAction);
@@ -1937,6 +2057,10 @@ public class SettingsController extends ViewController<Void> implements
             UI.showError(result);
           }
         });
+      } else if (id == R.id.btn_addPasskey) {
+        SettingsPasskeysController controller = new SettingsPasskeysController(context, tdlib);
+        controller.setArguments(new SettingsPasskeysController.Args(true, null, null));
+        navigateTo(controller);
       } else if (id == R.id.btn_info) {
         tdlib.ui().openUrl(this, Lang.getStringSecure(R.string.url_faqPhoneNumber), new TdlibUi.UrlOpenParameters().forceInstantView());
       } else if (id == R.id.btn_cancel) {
@@ -2053,7 +2177,7 @@ public class SettingsController extends ViewController<Void> implements
       if (id == R.id.btn_copyText) {
         UI.copyText(Lang.getAppBuildAndVersion(tdlib), R.string.CopiedText);
       } else if (id == R.id.btn_copyDebug) {
-        UI.copyText(U.getUsefulMetadata(tdlib), R.string.CopiedText);
+        copyReportDetails();
       } else if (id == R.id.btn_pushService) {
         SettingsBugController c = new SettingsBugController(context, tdlib);
         c.setArguments(new SettingsBugController.Args(SettingsBugController.Section.PUSH));
@@ -2072,6 +2196,11 @@ public class SettingsController extends ViewController<Void> implements
       }
       return true;
     });
+  }
+
+  private void copyReportDetails () {
+    String details = U.getUsefulMetadata(tdlib);
+    UI.copyText(TD.toExpandableQuoteCopyText(details), R.string.CopiedText);
   }
 
   @Override
