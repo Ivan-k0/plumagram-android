@@ -2086,6 +2086,10 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   }
 
   private void showPlaybackTooltip (int res) {
+    // tgx101: the speed hint is shown twice in all, then never again (user 2026-12-10 20:13 «показать человеку 2 раза и всё»)
+    int shown = Settings.instance().pmc().getInt("tgx101_speed_hint_shown", 0);
+    if (shown >= 2) return;
+    Settings.instance().pmc().putInt("tgx101_speed_hint_shown", shown + 1);
     String text = Lang.getString(res);
     if (Settings.instance().needTutorial(Settings.TUTORIAL_PLAYBACK_SPEED_HOLD)) {
       showPlaybackTooltip(Lang.getString(R.string.PlaybackSpeedHintTemplate, text, Lang.getString(R.string.PlaybackSpeedHintHold)));
