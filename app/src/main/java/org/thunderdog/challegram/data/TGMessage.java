@@ -1542,6 +1542,10 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   /** TGx101: an expandable quote in this message is opening / folding — called every frame of it */
   protected void tgx101OnQuoteToggled () {
+    // (user 2026-12-10 video, the reference side by side: «в зависимости от того, где я нахожусь… отображается по-разному»):
+    // the quote opens downwards — the message's top stands, what is under it moves; only at the chat's bottom it lifts
+    // the chat (as a voice's transcription does). It always grew upwards, the text above it running off
+    manager.tgx101KeepMessageTop(getId(), 120);
     tgx101ContentHeightChanged();
   }
 
@@ -2084,7 +2088,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     if (selectionFactor != 0f) {
       if (!useBubbles()) {
         drawSelection(view, c);
-      } else {
+      } else if (!Theme.isDark()) {
         // TGx101: the row under the bubble darkens once more, so the selected message stands out as in the reference (user 2026-12-08 21:47 «сделай выделенные пузыри более явные… еле еле темнеют»: the reference's row −31, ours −16; the bubble itself stays as it was, −21 against the reference's −19)
         drawSelection(view, c, getSelectionColor(1f));
       }
@@ -4475,7 +4479,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         final boolean allowHorizontalExtend = allowBubbleHorizontalExtend();
 
         final int expandedBubbleWidth = allowHorizontalExtend ? Math.max(bubbleWidth, bubbleTimePartWidthWithoutPadding) : bubbleWidth;
-        final int expandedBubbleHeight = bubbleHeight + getBubbleTimePartHeight();
+        final int expandedBubbleHeight = bubbleHeight + getBubbleTimePartHeight() - tgx101TimeRowOverlap();
 
         switch (bottomLineContentWidth) {
           case BOTTOM_LINE_KEEP_WIDTH:
@@ -4708,6 +4712,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   public Path getBubbleClipPath () {
     return bubbleClipPath;
+  }
+
+  /** TGx101: how far the time's own line may rise into the content's empty bottom (a voice: the room under «00:07») */
+  protected int tgx101TimeRowOverlap () {
+    return 0;
   }
 
   protected static int getBubbleTimePartHeight () {
@@ -7270,6 +7279,10 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   public int getSelectionColor (float factor) {
     final boolean useBubbles = useBubbles();
+    if (useBubbles && Theme.isDark()) {
+      // TGx101: in a dark theme the reference lightens the row and the bubble with the theme's blue, one layer at ~20% (vivo video 2026-12-08 23:06: the row +17/+23/+33, an incoming bubble +12/+27/+35), where the night themes' bubble_messageSelection was black and darkened them (−4…−7)
+      return ColorUtils.alphaColor(factor * .2f, 0xFF000000 | (Theme.getColor(ColorId.messageSelection) & 0xFFFFFF));
+    }
     if (useBubbles) {
       // TGx101 (user 2026-10-08 «смотри, с какой интенсивностью выделяется в exteraGram — более прозрачно, менее тёмный»)
       return ColorUtils.alphaColor(factor * .55f, ColorUtils.fromToArgb(Theme.getColor(ColorId.bubble_messageSelection), Theme.getColor(ColorId.bubble_messageSelectionNoWallpaper), manager.controller().wallpaper().getBackgroundTransparency()));

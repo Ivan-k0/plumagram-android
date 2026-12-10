@@ -1534,6 +1534,9 @@ public class Settings {
     disableChatQuickShare = (settings & FLAG_OTHER_NO_CHAT_QUICK_SHARE) != 0;*/
     defaultSettings |= FLAG_OTHER_NO_CHAT_QUICK_SHARE;
 
+    // TGx101 (user 2026-12-09 «Предпросмотр чатов… по умолчанию выключено»): holding a chat in the list doesn't open its preview on a new install; a stored setting is kept
+    defaultSettings |= FLAG_OTHER_DISABLE_PREVIEW_CHATS_ON_HOLD;
+
     /*disableChatQuickReply = false;
     disableChatQuickReply = (settings & FLAG_OTHER_NO_CHAT_QUICK_REPLY) != 0;*/
 
@@ -5618,12 +5621,28 @@ public class Settings {
   }
 
   public boolean needPreviewChatOnHold () {
+    // TGx101 (user 2026-12-09 «предпросмотр чатов… убери в следующем обновлении вообще для всех, посмотрим на отзывы»):
+    // once, it is turned off for everyone — holding a chat opens its menu with «Preview» in it; the switch stays in
+    // Interface settings for whoever wants it back
+    if (!tgx101PreviewOffDone) {
+      tgx101PreviewOffDone = true;
+      if (!pmc.getBoolean("tgx101_hold_preview_off_2026_12_09", false)) {
+        pmc.putBoolean("tgx101_hold_preview_off_2026_12_09", true);
+        if (checkNegativeSetting(FLAG_OTHER_DISABLE_PREVIEW_CHATS_ON_HOLD)) setNeedPreviewChatsOnHold(false);
+      }
+    }
     return checkNegativeSetting(FLAG_OTHER_DISABLE_PREVIEW_CHATS_ON_HOLD);
   }
+
+  private boolean tgx101PreviewOffDone;
 
   public void setNeedPreviewChatsOnHold (boolean needPreviewChatsOnHold) {
     setNegativeSetting(FLAG_OTHER_DISABLE_PREVIEW_CHATS_ON_HOLD, needPreviewChatsOnHold);
   }
+
+  /** TGx101 (user 2026-12-09): links open in the app's own browser (they fold into the bird); off — a Chrome tab */
+  public boolean tgx101BuiltinBrowser () { return pmc.getBoolean("tgx101_builtin_browser", true); }
+  public void setTgx101BuiltinBrowser (boolean on) { pmc.putBoolean("tgx101_builtin_browser", on); }
 
   public boolean useInAppBrowser () {
     return checkNegativeSetting(FLAG_OTHER_DISABLE_INAPP_BROWSER);

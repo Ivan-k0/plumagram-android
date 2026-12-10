@@ -152,13 +152,32 @@ public class TextController extends ViewController<TextController.Arguments> imp
   }
 
   private void tgx101UpdateHeaderButtons () {
-    boolean canEdit = tgx101SelectableView != null && filePath != null;
+    boolean canEdit = tgx101SelectableView != null && filePath != null && tgx101PageView == null;
     if (tgx101EditButton != null) tgx101EditButton.setVisibility(canEdit && !tgx101Editing ? View.VISIBLE : View.GONE);
     if (tgx101MoreButton != null) tgx101MoreButton.setVisibility(tgx101Editing ? View.GONE : View.VISIBLE);
     if (tgx101DoneButton != null) tgx101DoneButton.setVisibility(tgx101Editing ? View.VISIBLE : View.GONE);
     if (tgx101UndoButton != null) {
       tgx101UndoButton.setVisibility(tgx101Editing ? View.VISIBLE : View.GONE);
       tgx101UndoButton.setAlpha(tgx101Undo.isEmpty() ? .4f : 1f);
+    }
+    // (user 2026-12-10 screenshot «налазит значок на название»): the title kept room for one button (49 dp) while ✎ and ⋮
+    // both stand there — it ran under ✎. The room is what the shown buttons take
+    if (headerCell != null) {
+      int room = 0;
+      for (View b : new View[] {tgx101UndoButton, tgx101EditButton, tgx101DoneButton, tgx101MoreButton}) {
+        if (b != null && b.getVisibility() == View.VISIBLE) room += b.getLayoutParams() != null && b.getLayoutParams().width > 0 ? b.getLayoutParams().width : Screen.dp(49f);
+      }
+      room = Math.max(Screen.dp(49f), room);
+      ViewGroup.LayoutParams lp = headerCell.getLayoutParams();
+      if (lp instanceof ViewGroup.MarginLayoutParams) {
+        ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
+        int left = Lang.rtl() ? room : m.leftMargin, right = Lang.rtl() ? m.rightMargin : room;
+        if (m.leftMargin != left || m.rightMargin != right) {
+          m.leftMargin = left;
+          m.rightMargin = right;
+          headerCell.setLayoutParams(m);
+        }
+      }
     }
   }
 
@@ -190,7 +209,7 @@ public class TextController extends ViewController<TextController.Arguments> imp
     }
 
     if (canCopyText()) {
-      if (tgx101SelectableView == null) { // TGx101: select any piece (Tgx101SelectTextController); a selectable text needs none
+      if (tgx101SelectableView == null && tgx101PageView == null) { // TGx101 (the Word page selects by itself): select any piece (Tgx101SelectTextController); a selectable text needs none
         ids.append(R.id.btn_messageSelectText);
         strings.append(R.string.SelectText);
       }
@@ -276,6 +295,48 @@ public class TextController extends ViewController<TextController.Arguments> imp
     contentView.invalidateScrollbarFactor();
     contentView.layoutSectionStuff();
     adapter.prepareTexts();
+  }
+
+  private android.webkit.WebView tgx101PageView;
+
+  @android.annotation.SuppressLint("SetJavaScriptEnabled")
+  private void tgx101ShowPage (Tgx101Docx.Result page) {
+    if (isDestroyed() || tgx101PageView != null) return;
+    android.webkit.WebView web;
+    try {
+      web = new android.webkit.WebView(context);
+    } catch (Throwable t) { // no WebView on the device: the line reader
+      Log.w("TGx101 docx: no WebView", t);
+      displayText(page.text);
+      return;
+    }
+    android.webkit.WebSettings ws = web.getSettings();
+    ws.setJavaScriptEnabled(false);
+    ws.setAllowFileAccess(false);
+    ws.setAllowContentAccess(false);
+    ws.setBlockNetworkLoads(true);
+    ws.setUseWideViewPort(true);
+    ws.setLoadWithOverviewMode(true);
+    ws.setSupportZoom(true);
+    ws.setBuiltInZoomControls(true);
+    ws.setDisplayZoomControls(false);
+    web.setWebViewClient(new android.webkit.WebViewClient() {
+      @Override
+      public boolean shouldOverrideUrlLoading (android.webkit.WebView view, String url) {
+        return true; // the page has no links of its own to follow
+      }
+    });
+    web.setBackgroundColor(org.thunderdog.challegram.theme.Theme.getColor(ColorId.filling));
+    web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    web.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    web.loadDataWithBaseURL(null, page.html, "text/html", "UTF-8", null);
+    tgx101PageView = web;
+    wrapperView.addView(web);
+    contentView.setVisibility(View.GONE);
+    int lines = 1;
+    for (int i = 0; i < page.text.length(); i++) if (page.text.charAt(i) == '\n') lines++;
+    displayProgress(Math.max(1, lines - 1), false);
+    tgx101UpdateHeaderButtons();
   }
 
   /** TGx101 (user 2026-12-06 «почему при нажатии мне открывается доп экран а не выделяет текст сразу?»): a text that is
@@ -433,6 +494,10 @@ public class TextController extends ViewController<TextController.Arguments> imp
   @Override
   public void destroy () {
     tgx101SavePlace();
+    if (tgx101PageView != null) {
+      tgx101PageView.destroy();
+      tgx101PageView = null;
+    }
     super.destroy();
   }
 
@@ -575,7 +640,21 @@ public class TextController extends ViewController<TextController.Arguments> imp
       int i = 0;
       BufferedReader br = null;
       try {
-        br = new BufferedReader(new FileReader(file));
+        // TGx101 (user 2026-12-10 screenshots «как вьюер… если цветное — цветное, если жирное — жирное»): a Word file is
+        // shown as a page (Tgx101Docx), its plain text kept for copying; the line reader only when the page cannot be made
+        if (tgx101IsDocx(file, getArguments() != null ? getArguments().mimeType : null)) {
+          try {
+            final Tgx101Docx.Result page = Tgx101Docx.read(file, org.thunderdog.challegram.theme.Theme.isDark(),
+              org.thunderdog.challegram.theme.Theme.getColor(ColorId.text), org.thunderdog.challegram.theme.Theme.getColor(ColorId.textLink));
+            rawText = page.text;
+            UI.post(() -> tgx101ShowPage(page));
+            return;
+          } catch (Throwable pageError) {
+            Log.w("TGx101 docx page", pageError);
+          }
+        }
+        String docx = tgx101IsDocx(file, getArguments() != null ? getArguments().mimeType : null) ? tgx101DocxText(file) : null;
+        br = new BufferedReader(docx != null ? new java.io.StringReader(docx) : new FileReader(file));
         StringBuilder b = new StringBuilder();
         String line;
         while ((line = br.readLine()) != null) {
@@ -610,6 +689,37 @@ public class TextController extends ViewController<TextController.Arguments> imp
       }
       onLinesLoaded(i, lines);
     });
+  }
+
+  public static boolean tgx101IsDocx (@androidx.annotation.Nullable String path, @androidx.annotation.Nullable String mimeType) {
+    return (path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".docx")) || "application/vnd.openxmlformats-officedocument.wordprocessingml.document".equals(mimeType);
+  }
+
+  /** the paragraphs of a .docx (word/document.xml): w:t is text, w:tab a tab, w:br / w:cr a line break, w:p ends a paragraph */
+  private static String tgx101DocxText (String path) throws Exception {
+    try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(path)) {
+      java.util.zip.ZipEntry entry = zip.getEntry("word/document.xml");
+      if (entry == null) throw new java.io.IOException("not a Word document");
+      org.xmlpull.v1.XmlPullParser parser = android.util.Xml.newPullParser();
+      parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
+      parser.setInput(zip.getInputStream(entry), "UTF-8");
+      StringBuilder b = new StringBuilder();
+      boolean inText = false;
+      for (int ev = parser.getEventType(); ev != org.xmlpull.v1.XmlPullParser.END_DOCUMENT; ev = parser.next()) {
+        String name = parser.getName();
+        if (ev == org.xmlpull.v1.XmlPullParser.START_TAG) {
+          if ("w:t".equals(name)) inText = true;
+          else if ("w:tab".equals(name)) b.append('\t');
+          else if ("w:br".equals(name) || "w:cr".equals(name)) b.append('\n');
+        } else if (ev == org.xmlpull.v1.XmlPullParser.END_TAG) {
+          if ("w:t".equals(name)) inText = false;
+          else if ("w:p".equals(name)) b.append('\n');
+        } else if (ev == org.xmlpull.v1.XmlPullParser.TEXT && inText) {
+          b.append(parser.getText());
+        }
+      }
+      return b.toString();
+    }
   }
 
   private long lastProgressNotify;

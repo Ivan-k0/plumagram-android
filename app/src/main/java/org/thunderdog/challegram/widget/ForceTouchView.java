@@ -84,6 +84,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 
+import org.thunderdog.challegram.support.RippleSupport;
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.ViewUtils;
 import me.vkryl.android.animator.FactorAnimator;
@@ -554,6 +555,24 @@ public class ForceTouchView extends FrameLayoutFix implements
       themeListenerList.addThemeInvalidateListener(footerShadowView);
     }
 
+    if (context.tgx101Sticky) {
+      // (user 2026-12-09 13:10 «вверху окошка должен быть крестик… по нажатию на него предпросмотр закрывается»)
+      contentWrap.setClickable(true); // a tap on the card itself does not close it
+      ImageView close = new ImageView(getContext());
+      close.setId(R.id.btn_tgx101ChatPreviewClose);
+      close.setScaleType(ImageView.ScaleType.CENTER);
+      close.setImageResource(R.drawable.baseline_close_24);
+      close.setColorFilter(Theme.iconColor());
+      RippleSupport.setTransparentSelector(close);
+      Views.setClickable(close);
+      close.setOnClickListener(v -> UI.getContext(getContext()).closeForceTouch());
+      RelativeLayout.LayoutParams closeParams = new RelativeLayout.LayoutParams(Screen.dp(HEADER_HEIGHT), Screen.dp(HEADER_HEIGHT));
+      closeParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+      closeParams.addRule(RelativeLayout.ALIGN_RIGHT, R.id.forceTouch_content);
+      close.setLayoutParams(closeParams);
+      contentWrap.addView(close);
+    }
+
     revealFactor = 1f;
     setRevealFactor(0f);
 
@@ -978,6 +997,17 @@ public class ForceTouchView extends FrameLayoutFix implements
 
   @Override
   public boolean launchHideAnimation (PopupLayout popup, FactorAnimator originalAnimator) {
+    if (forceTouchContext != null && forceTouchContext.tgx101Sticky) {
+      // (user 2026-12-09 «открывается нормально… закрывается немного резковато»): the window from the menu folds back
+      // softly into the chat row's strip and fades — never grows into the chat
+      if (listener != null) listener.onPrepareToExitForceTouch(forceTouchContext);
+      pendingCustomPopup = popup;
+      revealAnimator.setStartDelay(0);
+      revealAnimator.setDuration(380L);
+      revealAnimator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .2f, 1f));
+      revealAnimator.animateTo(0f);
+      return true;
+    }
     if (forceTouchContext != null && forceTouchContext.boundController != null && forceTouchContext.boundController.wouldMaximizeFromPreview()) {
       forceMaximize = true;
     }
@@ -1047,6 +1077,9 @@ public class ForceTouchView extends FrameLayoutFix implements
 
     private boolean allowFullscreen;
     private boolean needHeader, needHeaderAvatar;
+    /** TGx101 (user 2026-12-09 13:10): opened from the chat's menu — stays without a finger, scrolls, closes by ✕ or a
+     *  tap beside it */
+    public boolean tgx101Sticky;
     private boolean isMatchParent;
 
     private @ColorInt int backgroundColor;

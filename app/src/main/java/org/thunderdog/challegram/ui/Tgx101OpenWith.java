@@ -181,6 +181,190 @@ public final class Tgx101OpenWith {
     Tgx101Diag.mark("open with: " + kind + " choice, " + apps.size() + " app(s), remembered " + (current != null ? "an app" : "none"));
   }
 
+  // TGx101 (user 2026-12-09 «как поменять браузер, если я выбрал один… запомнить выбор… и в поиск по картинке… и PDF»,
+  // variants «А без удержания» and «В»): links «in the browser» and the image search get the same choice with «Remember»;
+  // Settings › Interface › «Open with» shows and changes every remembered choice
+  public static final String KIND_LINK = "link", KIND_IMAGE_SEARCH = "image_search";
+  /** the image search's «another app» — the system's own list each time */
+  public static final String OTHER = "*other";
+
+  public static final class Option {
+    public final String pkg;
+    public final CharSequence label;
+    @Nullable public final android.graphics.drawable.Drawable icon;
+
+    public Option (String pkg, CharSequence label, @Nullable android.graphics.drawable.Drawable icon) {
+      this.pkg = pkg;
+      this.label = label;
+      this.icon = icon;
+    }
+  }
+
+  public interface Picked {
+    /** {@code pkg} null — the built-in viewer */
+    void onPicked (@Nullable String pkg);
+  }
+
+  /** the remembered app for a link or the image search (OTHER included), null — ask */
+  @Nullable
+  public static String rememberedChoice (String kind) {
+    String pkg = Settings.instance().getString(KEY + kind, null);
+    if (OTHER.equals(pkg)) return pkg;
+    return remembered(kind);
+  }
+
+  public static void forget (String kind) {
+    Settings.instance().remove(KEY + kind);
+  }
+
+  /** the apps that can do the kind's job */
+  public static List<Option> options (android.content.Context context, String kind) {
+    List<Option> out = new ArrayList<>();
+    PackageManager pm = context.getPackageManager();
+    if (KIND_IMAGE_SEARCH.equals(kind)) {
+      String google = org.thunderdog.challegram.mediaview.Tgx101ImageSearch.googlePackage(context);
+      if (google != null) out.add(new Option(google, "Google Lens", iconOf(pm, google)));
+      if (org.thunderdog.challegram.mediaview.Tgx101ImageSearch.has(context, org.thunderdog.challegram.mediaview.Tgx101ImageSearch.BING)) {
+        out.add(new Option(org.thunderdog.challegram.mediaview.Tgx101ImageSearch.BING, "Bing", iconOf(pm, org.thunderdog.challegram.mediaview.Tgx101ImageSearch.BING)));
+      }
+      out.add(new Option(OTHER, Lang.getString(R.string.Tgx101ImageSearchOther), null));
+      return out;
+    }
+    Intent probe = new Intent(Intent.ACTION_VIEW);
+    if (KIND_LINK.equals(kind)) {
+      probe.setData(Uri.parse("https://example.com/"));
+      probe.addCategory(Intent.CATEGORY_BROWSABLE);
+    } else {
+      probe.setDataAndType(Uri.parse("content://" + context.getPackageName() + ".probe/file"), mimeOf(kind, null));
+    }
+    try {
+      int flags = android.os.Build.VERSION.SDK_INT >= 23 ? PackageManager.MATCH_ALL : 0;
+      for (ResolveInfo info : pm.queryIntentActivities(probe, flags)) {
+        if (info.activityInfo == null || context.getPackageName().equals(info.activityInfo.packageName)) continue;
+        boolean seen = false;
+        for (Option o : out) {
+          if (o.pkg.equals(info.activityInfo.packageName)) { seen = true; break; }
+        }
+        if (!seen) out.add(new Option(info.activityInfo.packageName, info.loadLabel(pm), info.loadIcon(pm)));
+      }
+    } catch (Throwable ignored) { }
+    return out;
+  }
+
+  @Nullable
+  private static android.graphics.drawable.Drawable iconOf (PackageManager pm, String pkg) {
+    try {
+      return pm.getApplicationIcon(pkg);
+    } catch (Throwable t) {
+      return null;
+    }
+  }
+
+  /** the label of the remembered choice, for the settings */
+  public static String choiceName (android.content.Context context, String kind) {
+    String pkg = KIND_LINK.equals(kind) || KIND_IMAGE_SEARCH.equals(kind) ? rememberedChoice(kind) : remembered(kind);
+    if (pkg == null) {
+      return Lang.getString(KIND_LINK.equals(kind) || KIND_IMAGE_SEARCH.equals(kind) ? R.string.Tgx101OpenAsk : R.string.Tgx101OpenBuiltIn);
+    }
+    if (OTHER.equals(pkg)) return Lang.getString(R.string.Tgx101ImageSearchOther);
+    for (Option o : options(context, kind)) {
+      if (o.pkg.equals(pkg)) return String.valueOf(o.label);
+    }
+    try {
+      PackageManager pm = context.getPackageManager();
+      return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+    } catch (Throwable t) {
+      return pkg;
+    }
+  }
+
+  /**
+   * the choice with «Remember» ({@code settings} false), or the settings' choice ({@code settings} true: no tick, the pick
+   * is remembered, the first row — «Ask every time» for links and the image search, the built-in viewer for files)
+   */
+  public static void pick (ViewController<?> c, String kind, String title, boolean settings, @Nullable Picked picked) {
+    BaseActivity context = c.context();
+    List<Option> apps = options(context, kind);
+    boolean files = !KIND_LINK.equals(kind) && !KIND_IMAGE_SEARCH.equals(kind);
+    String current = files ? remembered(kind) : rememberedChoice(kind);
+    LinearLayout list = new LinearLayout(context);
+    list.setOrientation(LinearLayout.VERTICAL);
+    list.setPadding(0, Screen.dp(4f), 0, Screen.dp(4f));
+    CheckBox remember = new CheckBox(context);
+    final AlertDialog[] dialog = new AlertDialog[1];
+    if (settings) {
+      android.graphics.drawable.Drawable first = files ? context.getApplicationInfo().loadIcon(context.getPackageManager()) : null;
+      addRow(list, first, Lang.getString(files ? R.string.Tgx101OpenBuiltIn : R.string.Tgx101OpenAsk), current == null, v -> {
+        forget(kind);
+        Tgx101Diag.mark("open with: " + kind + " — settings: " + (files ? "built-in" : "ask"));
+        if (dialog[0] != null) dialog[0].dismiss();
+        if (picked != null) picked.onPicked(null);
+      });
+    }
+    for (Option o : apps) {
+      addRow(list, o.icon != null ? o.icon : androidx.core.content.ContextCompat.getDrawable(context, R.drawable.baseline_more_horiz_24), String.valueOf(o.label), o.pkg.equals(current), v -> {
+        if (dialog[0] != null) dialog[0].dismiss();
+        if (settings || remember.isChecked()) Settings.instance().putString(KEY + kind, o.pkg);
+        Tgx101Diag.mark("open with: " + kind + " — an app" + (settings ? ", from the settings" : remember.isChecked() ? ", remembered" : ""));
+        if (picked != null) picked.onPicked(o.pkg);
+      });
+    }
+    if (apps.isEmpty()) {
+      TextView none = new TextView(context);
+      none.setText(Lang.getString(R.string.NoAppToOpen));
+      none.setTextColor(Theme.getColor(ColorId.textLight));
+      none.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+      none.setPadding(Screen.dp(24f), Screen.dp(12f), Screen.dp(24f), Screen.dp(12f));
+      list.addView(none);
+    }
+    if (!settings) {
+      remember.setText(Lang.getString(R.string.Tgx101OpenRemember));
+      remember.setTextColor(Theme.getColor(ColorId.text));
+      remember.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      rp.leftMargin = Screen.dp(18f);
+      rp.topMargin = Screen.dp(6f);
+      list.addView(remember, rp);
+      TextView hint = new TextView(context);
+      hint.setText(Lang.getString(R.string.Tgx101OpenRememberHint));
+      hint.setTextColor(Theme.getColor(ColorId.textLight));
+      hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+      hint.setPadding(Screen.dp(24f), Screen.dp(2f), Screen.dp(24f), Screen.dp(6f));
+      list.addView(hint);
+    }
+    ScrollView scroll = new ScrollView(context);
+    scroll.addView(list);
+    AlertDialog.Builder b = new AlertDialog.Builder(context, Theme.dialogTheme());
+    b.setTitle(title);
+    b.setView(scroll);
+    b.setNegativeButton(Lang.getString(R.string.Cancel), null);
+    dialog[0] = c.showAlert(b);
+    Tgx101Diag.mark("open with: " + kind + " choice" + (settings ? " (settings)" : "") + ", " + apps.size() + " option(s)");
+  }
+
+  /** a link in the browser: straight to the remembered one, otherwise the choice */
+  public static void openLink (ViewController<?> c, String url) {
+    String pkg = rememberedChoice(KIND_LINK);
+    if (pkg != null && launchLink(c.context(), url, pkg)) return;
+    pick(c, KIND_LINK, Lang.getString(R.string.Tgx101BrowserOpenChrome), false, p -> {
+      if (p != null && !launchLink(c.context(), url, p)) {
+        org.thunderdog.challegram.tool.UI.showToast(R.string.NoAppToOpen, android.widget.Toast.LENGTH_SHORT);
+      }
+    });
+  }
+
+  private static boolean launchLink (android.content.Context context, String url, String pkg) {
+    try {
+      Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+      intent.setPackage(pkg);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      context.startActivity(intent);
+      return true;
+    } catch (Throwable t) {
+      return false;
+    }
+  }
+
   private static void addRow (LinearLayout list, @Nullable android.graphics.drawable.Drawable icon, String name, boolean current, View.OnClickListener onClick) {
     LinearLayout row = new LinearLayout(list.getContext());
     row.setOrientation(LinearLayout.HORIZONTAL);

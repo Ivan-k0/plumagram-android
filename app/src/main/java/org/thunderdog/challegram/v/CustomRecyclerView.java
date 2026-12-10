@@ -184,7 +184,7 @@ public class CustomRecyclerView extends RecyclerView implements Animated {
       @androidx.annotation.NonNull
       @Override
       protected android.widget.EdgeEffect createEdgeEffect (@androidx.annotation.NonNull RecyclerView view, int direction) {
-        android.widget.EdgeEffect edge = super.createEdgeEffect(view, direction);
+        android.widget.EdgeEffect edge = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S ? new Tgx101Edge(view.getContext()) : super.createEdgeEffect(view, direction); // (user 2026-12-09) a touch lets the stretch spring back instead of snapping
         if (direction == DIRECTION_TOP) tgx101TopEdge = edge;
         else if (direction == DIRECTION_BOTTOM) tgx101BottomEdge = edge;
         return edge;
@@ -192,12 +192,18 @@ public class CustomRecyclerView extends RecyclerView implements Animated {
     });
   }
 
+  private static boolean finishEdge (android.widget.EdgeEffect edge) {
+    edge.finish();
+    return true;
+  }
+
   private boolean tgx101ReleaseStretch () {
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return false;
     boolean released = false;
     for (android.widget.EdgeEffect edge : new android.widget.EdgeEffect[] {tgx101TopEdge, tgx101BottomEdge}) {
-      if (edge != null && edge.getDistance() != 0f) {
-        edge.finish();
+      // (user 2026-12-09 «пока анимация пружины не закончилась, когда её прерывают, всё происходит резко»): the stretch
+      // springs back by itself instead of vanishing in one frame; the list no longer sees it and scrolls with the finger
+      if (edge instanceof Tgx101Edge ? ((Tgx101Edge) edge).letGo() : edge != null && edge.getDistance() != 0f && finishEdge(edge)) {
         released = true;
       }
     }

@@ -409,6 +409,10 @@
       android:exported="false"
       android:foregroundServiceType="mediaPlayback" />
     <service
+      android:name=".service.Tgx101VideoSoundService"
+      android:exported="false"
+      android:foregroundServiceType="mediaPlayback" />
+    <service
       android:name=".service.LiveLocationService"
       android:exported="false"
       android:foregroundServiceType="location" />

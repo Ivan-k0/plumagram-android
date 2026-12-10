@@ -28,6 +28,7 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
+import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.Tgx101Diag;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.theme.ColorId;
@@ -63,13 +64,110 @@ public final class Tgx101CompactMenu {
 
   private Tgx101CompactMenu () { }
 
+  // TGx101 (user 2026-12-09, mockup «Короткое меню чата», variant «А»): the next menu keeps the items with these ids
+  // under its «More» row — a darker card inside the card that slides open downwards from under «More» and folds back
+  private static int nextMoreId;
+  private static int[] nextMoreGroup;
+
+  public static void setNextMoreGroup (int moreId, int[] groupIds) {
+    nextMoreId = moreId;
+    nextMoreGroup = groupIds;
+  }
+
+  // TGx101 (user 2026-12-09 «удалить, выбрать и предпросмотр вынеси в отдельные кнопки снизу»): the next menu shows the
+  // items with these ids as a row of icon buttons under its rows
+  private static int[] nextBottomRow;
+
+  public static void setNextBottomRow (int[] ids) {
+    nextBottomRow = ids;
+  }
+
   // The last touch of any window of the app, see BaseActivity.tgx101TrackFinger
 
   private static float downRawX = -1, downRawY = -1;
   private static long downAt, upAt;
   private static boolean fingerDown;
 
+  // TGx101 (user 2026-12-09 «не забудь, что по удержанию меню работает: зажал и веду палец — могу выбрать ту или иную
+  // кнопку»): the finger that opened the card can slide onto a button and lift there to press it
+  private static java.lang.ref.WeakReference<SlideTarget> slide;
+  private static boolean slideArmed;
+
+  private static final class SlideTarget {
+    final PopupLayout popup;
+    final java.util.List<View> targets = new java.util.ArrayList<>();
+    View pressed;
+
+    final Highlight highlight;
+
+    SlideTarget (PopupLayout popup, Highlight highlight) {
+      this.popup = popup;
+      this.highlight = highlight;
+    }
+
+    View hit (float rawX, float rawY) {
+      int[] loc = new int[2];
+      for (View v : targets) {
+        if (!v.isShown() || v.getAlpha() < .5f || v.getWidth() == 0) continue;
+        v.getLocationOnScreen(loc);
+        if (rawX >= loc[0] && rawX < loc[0] + v.getWidth() && rawY >= loc[1] && rawY < loc[1] + v.getHeight()) {
+          // a row of the «More» fold counts only where the fold shows it
+          View p = (View) v.getParent();
+          while (p != null && !(p instanceof MoreFold)) p = p.getParent() instanceof View ? (View) p.getParent() : null;
+          if (p != null) {
+            int[] pl = new int[2];
+            p.getLocationOnScreen(pl);
+            if (rawY >= pl[1] + p.getHeight()) continue;
+          }
+          return v;
+        }
+      }
+      return null;
+    }
+
+    void press (@Nullable View v) {
+      if (pressed == v) return;
+      if (pressed != null) pressed.setPressed(false);
+      pressed = v;
+      if (v instanceof android.widget.ImageView) {
+        highlight.hide();
+        v.setPressed(true); // a button of the bottom row: its own bubble darkens
+      } else if (v != null) {
+        highlight.moveTo(v);
+      } else {
+        highlight.hide();
+      }
+      if (v != null) v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+    }
+  }
+
   public static void onTouch (android.view.MotionEvent e) {
+    SlideTarget st = slide != null ? slide.get() : null;
+    if (st != null && (st.popup.isWindowHidden() || e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)) {
+      st.press(null);
+      slide = null;
+      st = null;
+    }
+    if (st != null) {
+      switch (e.getActionMasked()) {
+        case android.view.MotionEvent.ACTION_MOVE: {
+          if (!slideArmed && Math.hypot(e.getRawX() - downRawX, e.getRawY() - downRawY) > Screen.getTouchSlop()) slideArmed = true;
+          if (slideArmed) st.press(st.hit(e.getRawX(), e.getRawY()));
+          break;
+        }
+        case android.view.MotionEvent.ACTION_UP: {
+          View v = slideArmed ? st.hit(e.getRawX(), e.getRawY()) : null;
+          st.press(null);
+          slide = null;
+          if (v != null) v.performClick();
+          break;
+        }
+        case android.view.MotionEvent.ACTION_CANCEL:
+          st.press(null);
+          slide = null;
+          break;
+      }
+    }
     switch (e.getActionMasked()) {
       case android.view.MotionEvent.ACTION_DOWN:
         downRawX = e.getRawX();
@@ -93,6 +191,24 @@ public final class Tgx101CompactMenu {
 
   /** The compact card for these options, or null when they keep the wide card */
   public static @Nullable PopupLayout show (ViewController<?> controller, ViewController.Options options, @Nullable OptionDelegate delegate, @Nullable ThemeDelegate forcedTheme) {
+    final int moreId = nextMoreId;
+    final int[] moreGroup = nextMoreGroup;
+    final int[] bottomRow = nextBottomRow;
+    nextMoreId = 0;
+    nextMoreGroup = null;
+    nextBottomRow = null;
+    pendingBottomRow = bottomRow;
+    PopupLayout result = showImpl(controller, options, delegate, forcedTheme, moreId, moreGroup);
+    pendingBottomRow = null;
+    if (result == null && moreGroup != null) {
+      // the wide card shows everything as one list: «More» and its items stay plain rows there
+    }
+    return result;
+  }
+
+  private static int[] pendingBottomRow;
+
+  private static @Nullable PopupLayout showImpl (ViewController<?> controller, ViewController.Options options, @Nullable OptionDelegate delegate, @Nullable ThemeDelegate forcedTheme, int moreId, @Nullable int[] moreGroup) {
     if (!ENABLED || options.tgx101Wide || options.subtitle != null || options.items == null || options.items.length == 0) return null;
     if (options.info != null && options.info.length() > MAX_INFO_LENGTH) return null;
     int realItems = 0;
@@ -108,7 +224,7 @@ public final class Tgx101CompactMenu {
       Tgx101Diag.mark("compact menu: no fresh touch — the wide card (" + realItems + " items)");
       return null;
     }
-    return build(controller, options, delegate, forcedTheme, downRawX, downRawY);
+    return build(controller, options, delegate, forcedTheme, downRawX, downRawY, moreId, moreGroup);
   }
 
   private static int color (@Nullable ThemeDelegate forcedTheme, int colorId) {
@@ -119,7 +235,7 @@ public final class Tgx101CompactMenu {
     return forcedTheme != null ? forcedTheme.isDark() : Theme.isDark();
   }
 
-  private static PopupLayout build (ViewController<?> controller, ViewController.Options options, @Nullable OptionDelegate delegate, @Nullable ThemeDelegate forcedTheme, float touchRawX, float touchRawY) {
+  private static PopupLayout build (ViewController<?> controller, ViewController.Options options, @Nullable OptionDelegate delegate, @Nullable ThemeDelegate forcedTheme, float touchRawX, float touchRawY, int moreId, @Nullable int[] moreGroup) {
     Context context = controller.context();
     final PopupLayout popup = new PopupLayout(context);
     popup.setTag(controller);
@@ -131,16 +247,31 @@ public final class Tgx101CompactMenu {
     if (delegate != null) popup.setDisableCancelOnTouchDown(delegate.disableCancelOnTouchdown());
 
     View.OnClickListener onClick = v -> {
-      if (delegate != null) {
-        if (delegate.onOptionItemPressed(v, v.getId())) popup.tgx101HideAsDone();
-      } else {
-        ViewController<?> c = controller.context().navigation().getCurrentStackItem();
-        if (c instanceof OptionDelegate && ((OptionDelegate) c).onOptionItemPressed(v, v.getId())) popup.tgx101HideAsDone();
+      // (user 2026-12-09 recording «окошко „Удалить“… мигает очень резко»): a window opened by the choice steps over
+      // this one — the card fades under it and the dim stays, instead of one window blinking out as the other pops in
+      PopupLayout.tgx101SetStepSource(popup);
+      try {
+        if (delegate != null) {
+          if (delegate.onOptionItemPressed(v, v.getId())) popup.tgx101HideAsDone();
+        } else {
+          ViewController<?> c = controller.context().navigation().getCurrentStackItem();
+          if (c instanceof OptionDelegate && ((OptionDelegate) c).onOptionItemPressed(v, v.getId())) popup.tgx101HideAsDone();
+        }
+      } finally {
+        PopupLayout.tgx101SetStepSource(null);
       }
     };
 
     // the card: a tone lighter than the screen on a dark theme, round corners, a thin edge (Vivo draws shadows square)
-    final LinearLayout card = new LinearLayout(context);
+    final Highlight highlight = new Highlight(isDark(forcedTheme) ? 0x1effffff : 0x14000000);
+    final LinearLayout card = new LinearLayout(context) {
+      @Override
+      protected void dispatchDraw (android.graphics.Canvas c) {
+        super.dispatchDraw(c);
+        highlight.draw(c); // a light veil over the row, so it shows on the «More» card too
+      }
+    };
+    highlight.host = card;
     card.setOrientation(LinearLayout.VERTICAL);
     card.setClickable(true);
     card.setPadding(0, Screen.dp(6f), 0, Screen.dp(6f));
@@ -181,6 +312,27 @@ public final class Tgx101CompactMenu {
 
     LinearLayout list = new LinearLayout(context);
     list.setOrientation(LinearLayout.VERTICAL);
+    // «More»: its group goes into a fold right under the «More» row (see setNextMoreGroup)
+    final MoreFold fold = moreGroup != null && moreGroup.length > 0 ? new MoreFold(context) : null;
+    if (fold != null) card.setTag(R.id.btn_tgx101ChatMoreBack, fold);
+    LinearLayout groupCard = null;
+    if (fold != null) {
+      groupCard = new LinearLayout(context);
+      groupCard.setOrientation(LinearLayout.VERTICAL);
+      groupCard.setPadding(0, Screen.dp(2f), 0, Screen.dp(2f));
+      GradientDrawable inner = new GradientDrawable();
+      int cardColor = isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : org.thunderdog.challegram.theme.Theme.tgx101WindowColor(filling, false);
+      // a tone darker than the card on a light theme, a tone lighter on a dark one — a card inside the card
+      inner.setColor(isDark(forcedTheme) ? ColorUtils.fromToArgb(cardColor, 0xffffffff, .06f) : ColorUtils.fromToArgb(cardColor, 0xff000000, .05f));
+      inner.setCornerRadius(Screen.dp(12f));
+      groupCard.setBackground(inner);
+      fold.addView(groupCard, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+    TextView moreRow = null;
+    final int[] bottomRow = pendingBottomRow;
+    pendingBottomRow = null;
+    java.util.List<ViewController.OptionItem> bottomItems = new java.util.ArrayList<>();
+    java.util.List<Object> bottomTags = new java.util.ArrayList<>();
     int index = 0;
     for (ViewController.OptionItem item : options.items) {
       if (item == ViewController.OptionItem.SEPARATOR) {
@@ -188,22 +340,88 @@ public final class Tgx101CompactMenu {
         index++;
         continue;
       }
+      boolean inBottom = false;
+      if (bottomRow != null) for (int id : bottomRow) if (id == item.id) { inBottom = true; break; }
+      if (inBottom) {
+        bottomItems.add(item);
+        bottomTags.add(delegate != null ? delegate.getTagForItem(index) : null);
+        index++;
+        continue;
+      }
       TextView row = row(context, item, forcedTheme);
       if (delegate != null) row.setTag(delegate.getTagForItem(index));
+      // (user 2026-12-09 «с острыми углами… предлагай современный вариант», mockup variant «В»): no square ripple — one
+      // round bubble slides to the row under the finger
+      row.setBackground(null);
+      row.setOnTouchListener((tv, ev) -> {
+        switch (ev.getActionMasked()) {
+          case android.view.MotionEvent.ACTION_DOWN: highlight.moveTo(tv); break;
+          case android.view.MotionEvent.ACTION_UP:
+          case android.view.MotionEvent.ACTION_CANCEL: highlight.hide(); break;
+        }
+        return false;
+      });
+      boolean inGroup = false;
+      if (moreGroup != null) for (int id : moreGroup) if (id == item.id) { inGroup = true; break; }
+      if (fold != null && item.id == moreId) {
+        moreRow = row;
+        // (user 2026-12-09 «кнопку ещё не нужно красить в синий»): a plain row with a grey chevron
+        row.setBackground(null); // (user 2026-12-09 «не нужно подкрашивать кнопку во время нажатия»): only the fold moves
+        final TextView moreRowFinal = row;
+        row.setOnClickListener(v -> fold.toggle(moreRowFinal, forcedTheme));
+        fold.setChevron(row, false, forcedTheme);
+        list.addView(row);
+        list.addView(fold, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        index++;
+        continue;
+      }
       row.setOnClickListener(onClick);
       if (delegate != null) row.setOnLongClickListener(lv -> {
         if (!delegate.onOptionItemLongPressed(lv, lv.getId())) return false;
         popup.tgx101HideAsDone();
         return true;
       });
-      list.addView(row);
+      if (inGroup && groupCard != null) {
+        row.setAlpha(0f); // folded: the rows come in one by one when «More» opens
+        groupCard.addView(row);
+      } else {
+        list.addView(row);
+      }
       index++;
+    }
+    if (fold != null && moreRow == null) {
+      // no «More» row among the items: the group stays open as plain rows
+      fold.expandNow();
+      if (groupCard != null) for (int i = 0; i < groupCard.getChildCount(); i++) groupCard.getChildAt(i).setAlpha(1f);
+      list.addView(fold, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
     ScrollView scroll = new ScrollView(context);
     scroll.setVerticalScrollBarEnabled(false);
     scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
     scroll.addView(list, new ScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    if (!bottomItems.isEmpty()) {
+      card.addView(divider(context, forcedTheme));
+      LinearLayout bar = new LinearLayout(context);
+      bar.setOrientation(LinearLayout.HORIZONTAL);
+      bar.setPadding(Screen.dp(8f), Screen.dp(4f), Screen.dp(8f), Screen.dp(2f));
+      for (int i = 0; i < bottomItems.size(); i++) {
+        android.widget.ImageView cell = bottomCell(context, bottomItems.get(i), forcedTheme);
+        cell.setTag(bottomTags.get(i));
+        cell.setOnClickListener(onClick);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Math.round(Screen.dp(42f) * Math.max(1f, Settings.tgx101UiScale() * .85f)), 1f);
+        cp.leftMargin = cp.rightMargin = Screen.dp(3f);
+        bar.addView(cell, cp);
+      }
+      card.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    if (fingerDown) {
+      SlideTarget st = new SlideTarget(popup, highlight);
+      collectTargets(card, st.targets);
+      slide = new java.lang.ref.WeakReference<>(st);
+      slideArmed = false;
+    }
 
     final int edge = Screen.dp(12f), gap = Screen.dp(8f);
     final FrameLayoutFix root = new FrameLayoutFix(context) {
@@ -281,19 +499,33 @@ public final class Tgx101CompactMenu {
     float x = touchRawX - loc[0], y = touchRawY - loc[1];
     int minLeft = params.leftMargin, maxLeft = root.getWidth() - params.rightMargin - w;
     int minTop = params.topMargin, maxTop = root.getHeight() - params.bottomMargin - h;
-    // the card's near edge a little beside the finger: from the left half it grows right, from the right half left
-    boolean leftHalf = x < root.getWidth() / 2f;
-    int left = leftHalf ? (int) x - Screen.dp(24f) : (int) x + Screen.dp(24f) - w;
+    // TGx101 (user 2026-12-09 «открывал бы не возле пальца, а ближе к центру, чуть правее, если правша, и чуть левее,
+    // если левша… если чат сильно вверху… под пальцем не основные пункты»): the card stands near the middle of the
+    // screen, a little towards the hand chosen for the menus; up and down it goes halfway from the finger to the middle,
+    // so a chat held high up still gets the whole card in reach. It still grows out of the finger (the pivot)
+    boolean leftHand = Settings.instance().isTgx101MessageMenuLeftHand();
+    float centerX = root.getWidth() / 2f + (leftHand ? -1 : 1) * Screen.dp(28f);
+    int left = Math.round(centerX - w / 2f);
     left = Math.max(minLeft, Math.min(Math.max(minLeft, maxLeft), left));
+    // the top is chosen once: «More» opening later grows the card downwards, the top stays (moves up only if the
+    // bottom would leave the screen)
+    Object placedTop = card.getTag(R.id.btn_tgx101ChatMore);
     int top;
-    boolean below = y + gap + h <= root.getHeight() - params.bottomMargin;
-    if (below) {
-      top = (int) y + gap;
-    } else if (y - gap - h >= minTop) {
-      top = (int) y - gap - h;
+    if (placedTop instanceof Integer) {
+      top = (Integer) placedTop;
     } else {
-      top = Math.max(minTop, Math.min(Math.max(minTop, maxTop), (int) y - h / 2));
+      float centerY = (y + root.getHeight() / 2f) / 2f;
+      top = Math.round(centerY - h / 2f);
+      // (user 2026-12-09 «окошко всё равно подпрыгивает… подними его немножечко выше, если не помещается»): room is kept
+      // below for «More» opened, so opening it never pushes the card up (and closing never drops it back)
+      Object f = card.getTag(R.id.btn_tgx101ChatMoreBack);
+      if (f instanceof MoreFold) {
+        int extra = ((MoreFold) f).fullHeight - ((MoreFold) f).getHeight();
+        if (extra > 0) top = Math.min(top, Math.max(minTop, maxTop - extra));
+      }
     }
+    top = Math.max(minTop, Math.min(Math.max(minTop, maxTop), top));
+    if (!(placedTop instanceof Integer)) card.setTag(R.id.btn_tgx101ChatMore, top);
     card.layout(left, top, left + w, top + h);
     card.setPivotX(Math.max(0, Math.min(w, x - left)));
     card.setPivotY(Math.max(0, Math.min(h, y - top)));
@@ -312,6 +544,58 @@ public final class Tgx101CompactMenu {
     params.topMargin = params.bottomMargin = Screen.dp(4f);
     divider.setLayoutParams(params);
     return divider;
+  }
+
+  private static void collectTargets (View v, java.util.List<View> out) {
+    if (v.getId() != View.NO_ID && v.isClickable() && v.hasOnClickListeners()) {
+      out.add(v);
+      return;
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) collectTargets(g.getChildAt(i), out);
+    }
+  }
+
+  /** A button of the row under the menu: only the icon (user 2026-12-09 «без слов, просто иконки»), the name is read out
+   *  by TalkBack */
+  private static android.widget.ImageView bottomCell (Context context, ViewController.OptionItem item, @Nullable ThemeDelegate forcedTheme) {
+    android.widget.ImageView cell = new android.widget.ImageView(context);
+    cell.setId(item.id);
+    cell.setContentDescription(item.name);
+    cell.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+    int textColorId = OptionsLayout.getOptionColorId(item.textColor);
+    if (item.icon != 0) {
+      Drawable icon = Drawables.get(context.getResources(), org.thunderdog.challegram.ui.Tgx101MessageMenu.outlined(item.icon));
+      if (icon != null) {
+        icon = icon.mutate();
+        icon.setColorFilter(Paints.getColorFilter(color(forcedTheme, item.textColor == ViewController.OptionColor.NORMAL ? ColorId.icon : textColorId)));
+        int size = Math.round(Screen.dp(24f) * Settings.tgx101UiScale());
+        icon.setBounds(0, 0, size, size);
+        cell.setImageDrawable(new android.graphics.drawable.InsetDrawable(icon, 0) {
+          @Override public int getIntrinsicWidth () { return size; }
+          @Override public int getIntrinsicHeight () { return size; }
+        });
+      }
+    }
+    // (user 2026-12-09, mockup «Кнопки внизу», variant «А»): each button is its own round bubble; «Delete» pale red
+    boolean dark = isDark(forcedTheme);
+    boolean red = item.textColor == ViewController.OptionColor.RED;
+    int base = red ? ColorUtils.alphaColor(dark ? .18f : .10f, color(forcedTheme, ColorId.textNegative)) : (dark ? 0x14ffffff : 0x0c000000);
+    int pressedColor = red ? ColorUtils.alphaColor(dark ? .30f : .20f, color(forcedTheme, ColorId.textNegative)) : (dark ? 0x28ffffff : 0x1a000000);
+    android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+    GradientDrawable on = new GradientDrawable();
+    on.setColor(pressedColor);
+    on.setCornerRadius(Screen.dp(12f));
+    GradientDrawable off = new GradientDrawable();
+    off.setColor(base);
+    off.setCornerRadius(Screen.dp(12f));
+    bg.addState(new int[] {android.R.attr.state_pressed}, on);
+    bg.addState(new int[0], off);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB) bg.setExitFadeDuration(180);
+    cell.setBackground(bg);
+    Views.setClickable(cell);
+    return cell;
   }
 
   private static TextView row (Context context, ViewController.OptionItem item, @Nullable ThemeDelegate forcedTheme) {
@@ -355,5 +639,174 @@ public final class Tgx101CompactMenu {
     Views.setClickable(row);
     org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(row);
     return row;
+  }
+
+  /** The «More» group's fold: as tall as its card times the open factor, measured at full height all the time (so the
+   *  outer card has its final width from the start); opens downwards from under «More» */
+  private static final class MoreFold extends android.widget.FrameLayout {
+    private float factor;
+    int fullHeight;
+    private android.animation.ValueAnimator animator;
+
+    MoreFold (Context context) {
+      super(context);
+      setClipChildren(true);
+      setClipToPadding(true);
+      setPadding(Screen.dp(8f), 0, Screen.dp(8f), 0);
+    }
+
+    void expandNow () {
+      factor = 1f;
+      opening = true;
+      requestLayout();
+    }
+
+    // (user 2026-12-09, after the recording 13:42 «анимация нажатия на кнопку ещё… не такие резкие», mockup variant «Б
+    // · Лесенка»): the fold opens softly and its rows come down one after another from the top, a little apart; closing
+    // takes them back from the bottom up. The phone runs animations at 0.5× on purpose, the times are set for that
+    // (user 2026-12-09 after the recording 14:1x «сначала немножко раскрывается, потом плавно… сворачивается — сужается
+    // резко»): a soft start both ways (no first-frame jump); closing first takes the rows away from the bottom up and
+    // only then folds the height, slowly. The phone runs animations at 0.5× on purpose, the times are set for that
+    private static final long OPEN_MS = 720, CLOSE_MS = 640, ROW_MS = 420, ROW_STEP_MS = 60, CLOSE_ROWS_MS = 300;
+    private boolean opening;
+
+    void toggle (TextView moreRow, @Nullable ThemeDelegate forcedTheme) {
+      boolean open = !opening;
+      opening = open;
+      final float from = factor;
+      if (animator != null) animator.cancel();
+      View child = getChildCount() > 0 ? getChildAt(0) : null;
+      final ViewGroup rows = child instanceof ViewGroup ? (ViewGroup) child : null;
+      final int n = rows != null ? rows.getChildCount() : 0;
+      if (child != null) {
+        child.setAlpha(1f);
+        child.setTranslationY(0f);
+      }
+      final float[] rowFrom = new float[n];
+      for (int i = 0; i < n; i++) rowFrom[i] = rows.getChildAt(i).getAlpha();
+      // closing: the rows go first (bottom up, quick), the height follows a little later
+      final long rowStep = open ? ROW_STEP_MS : Math.max(1, CLOSE_ROWS_MS / Math.max(1, n));
+      final long rowMs = open ? ROW_MS : CLOSE_ROWS_MS;
+      final long heightDelay = open ? 0 : CLOSE_ROWS_MS / 2;
+      final long heightMs = Math.max(1, Math.round((open ? OPEN_MS : CLOSE_MS) * (open ? 1f - from : from)));
+      final long rowsTotal = n > 0 ? (n - 1) * rowStep + rowMs : 0;
+      final long total = Math.max(heightDelay + heightMs, rowsTotal);
+      final android.animation.TimeInterpolator heightEase = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
+      final android.animation.TimeInterpolator rowEase = androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .2f, 1f);
+      animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+      animator.setDuration(total);
+      animator.setInterpolator(new android.view.animation.LinearInterpolator());
+      animator.addUpdateListener(a -> {
+        float ms = a.getAnimatedFraction() * total;
+        float h = heightEase.getInterpolation(Math.max(0f, Math.min(1f, (ms - heightDelay) / heightMs)));
+        factor = from + ((open ? 1f : 0f) - from) * h;
+        for (int i = 0; i < n; i++) {
+          int order = open ? i : n - 1 - i;
+          float local = Math.max(0f, Math.min(1f, (ms - order * rowStep) / rowMs));
+          float e = rowEase.getInterpolation(local);
+          float v = rowFrom[i] + ((open ? 1f : 0f) - rowFrom[i]) * e;
+          View row = rows.getChildAt(i);
+          row.setAlpha(v);
+          row.setTranslationY(-Screen.dp(8f) * (1f - v));
+        }
+        requestLayout();
+      });
+      animator.start();
+      setChevron(moreRow, open, forcedTheme);
+      moreRow.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    void setChevron (TextView row, boolean open, @Nullable ThemeDelegate forcedTheme) {
+      Drawable chevron = Drawables.get(row.getResources(), open ? R.drawable.baseline_keyboard_arrow_up_24 : R.drawable.baseline_keyboard_arrow_down_24);
+      if (chevron == null) return;
+      chevron = chevron.mutate();
+      chevron.setColorFilter(Paints.getColorFilter(color(forcedTheme, ColorId.icon)));
+      int size = Math.round(Screen.dp(20f) * Settings.tgx101UiScale());
+      chevron.setBounds(0, 0, size, size);
+      Drawable[] ds = row.getCompoundDrawables();
+      if (Lang.rtl()) {
+        row.setCompoundDrawables(chevron, null, ds[2], null);
+      } else {
+        row.setCompoundDrawables(ds[0], null, chevron, null);
+      }
+    }
+
+    @Override
+    protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+      super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+      int full = getMeasuredHeight();
+      fullHeight = full;
+      setMeasuredDimension(getMeasuredWidth(), Math.round(full * factor));
+    }
+
+    @Override
+    protected void onLayout (boolean changed, int l, int t, int r, int b) {
+      View child = getChildCount() > 0 ? getChildAt(0) : null;
+      if (child != null) {
+        int left = getPaddingLeft();
+        child.layout(left, 0, left + child.getMeasuredWidth(), child.getMeasuredHeight());
+      }
+    }
+  }
+
+  /** The round bubble under the finger: slides from row to row, fades in and out */
+  private static final class Highlight {
+    View host;
+    private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF rect = new android.graphics.RectF(), from = new android.graphics.RectF(), to = new android.graphics.RectF();
+    private float alpha, alphaFrom, alphaTo;
+    private android.animation.ValueAnimator animator;
+    private final int color;
+
+    Highlight (int color) {
+      this.color = color;
+    }
+
+    void moveTo (View row) {
+      if (host == null || !(host instanceof ViewGroup)) return;
+      android.graphics.Rect r = new android.graphics.Rect(0, 0, row.getWidth(), row.getHeight());
+      try {
+        ((ViewGroup) host).offsetDescendantRectToMyCoords(row, r);
+      } catch (IllegalArgumentException ignored) {
+        return;
+      }
+      r.offset(0, Math.round(row.getTranslationY()));
+      to.set(r.left + Screen.dp(6f), r.top + Screen.dp(1f), r.right - Screen.dp(6f), r.bottom - Screen.dp(1f));
+      // (user 2026-12-09 «давай другую анимацию… первая из списка», mockup variant «А»): no sliding — the bubble
+      // shows on the row under the finger, the next row lights up in its own place
+      boolean moving = alpha > .01f && !to.equals(rect);
+      rect.set(to);
+      if (moving) alpha = .35f;
+      animate(1f, moving ? 120 : 160);
+    }
+
+    void hide () {
+      to.set(rect);
+      animate(0f, 200);
+    }
+
+    private void animate (float targetAlpha, long ms) {
+      if (animator != null) animator.cancel();
+      from.set(rect);
+      alphaFrom = alpha;
+      alphaTo = targetAlpha;
+      animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+      animator.setDuration(ms);
+      animator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .2f, 1f));
+      animator.addUpdateListener(a -> {
+        float f = (float) a.getAnimatedValue();
+        rect.set(from.left + (to.left - from.left) * f, from.top + (to.top - from.top) * f, from.right + (to.right - from.right) * f, from.bottom + (to.bottom - from.bottom) * f);
+        alpha = alphaFrom + (alphaTo - alphaFrom) * f;
+        if (host != null) host.invalidate();
+      });
+      animator.start();
+    }
+
+    void draw (android.graphics.Canvas c) {
+      if (alpha <= 0f || rect.isEmpty()) return;
+      paint.setColor(ColorUtils.alphaColor(alpha * android.graphics.Color.alpha(color) / 255f, color | 0xff000000));
+      float rr = Screen.dp(12f);
+      c.drawRoundRect(rect, rr, rr, paint);
+    }
   }
 }

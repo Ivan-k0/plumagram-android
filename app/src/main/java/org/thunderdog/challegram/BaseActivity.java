@@ -1460,7 +1460,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   // TGx101 (user 2026-10-14, «как в оф. клиенте, но лучше»): a notification opens ANOTHER chat — the keyboard belonged
   // to the old one: it goes right away (no held frames waiting for it, not restored on resume, the window stops asking
   // for it), so it never slides down over the new chat. Returns whether it was open (the old chat gets it back later).
-  private boolean tgx101Visible;
+  protected boolean tgx101Visible;
 
   @Override
   protected void onStart () {
@@ -3142,14 +3142,19 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       }
     });
     // a new finger on the preview while none is held under it: the one that opened it has gone
-    tgx101Window.tgx101OnNewTouch = () -> {
+    tgx101StickyPreview = context.tgx101Sticky;
+    if (tgx101StickyPreview) {
+      // (user 2026-12-09 13:10 «нажатие на другую область вне этого окна — закрывается, но всплывающее меню остаётся»)
+      forceTouchWindow.setDismissOtherPopUps(false);
+    }
+    if (!tgx101StickyPreview) tgx101Window.tgx101OnNewTouch = () -> {
       if (forceTouchWindow == tgx101Window && !tgx101FingerDown) {
         Tgx101Diag.mark("preview by a long press: left with no finger — closed by a new touch");
         closeForceTouch();
       }
     };
     forceTouchWindow.showAnimatedPopupView(forceTouchView, forceTouchView);
-    if (!tgx101FingerDown) tgx101CloseOrphanPreview(700); // opened with no finger on the screen at all
+    if (!tgx101FingerDown && !tgx101StickyPreview) tgx101CloseOrphanPreview(700); // opened with no finger on the screen at all
     if (BuildConfig.TGX101_DIAG) {
       tgx101ForceTouchAt = android.os.SystemClock.uptimeMillis();
       tgx101ForceTouchLogged = false;
@@ -3223,9 +3228,11 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
   }
 
+  private boolean tgx101StickyPreview;
+
   private void tgx101CloseOrphanPreview (long delay) {
     final PopupLayout window = forceTouchWindow;
-    if (window == null) return;
+    if (window == null || tgx101StickyPreview) return;
     UI.post(() -> {
       if (forceTouchWindow == window && !tgx101FingerDown) {
         Tgx101Diag.mark("preview by a long press: left with no finger — closed");

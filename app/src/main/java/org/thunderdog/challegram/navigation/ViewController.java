@@ -2031,6 +2031,29 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
 
   // TGx101 (user 11.10 18:36): buttons of the option windows — a bit smaller than the old 42 dp pills, the corner of
   // the input capsule and menus (18 dp on a ~48 dp capsule ≈ 14 dp on 40 dp), even gaps from the card edges
+  /** the footer's button nearest to {@code x} (the footer's own coordinates), null — none */
+  @Nullable
+  private static View tgx101NearestButton (ViewGroup footer, float x) {
+    int[] own = new int[2], at = new int[2];
+    footer.getLocationInWindow(own);
+    View best = null;
+    float bestD = Float.MAX_VALUE;
+    java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+    queue.add(footer);
+    while (!queue.isEmpty()) {
+      View v = queue.poll();
+      if (v instanceof ViewGroup) {
+        for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) queue.add(((ViewGroup) v).getChildAt(i));
+      }
+      if (v == footer || !(v instanceof TextView) || !v.isClickable() || v.getVisibility() != View.VISIBLE || !v.isEnabled()) continue;
+      v.getLocationInWindow(at);
+      float left = at[0] - own[0], right = left + v.getWidth();
+      float d = x < left ? left - x : x > right ? x - right : 0;
+      if (d < bestD) { bestD = d; best = v; }
+    }
+    return bestD <= Screen.dp(48f) ? best : null;
+  }
+
   private static final float TGX101_BUTTON_HEIGHT = 40f, TGX101_BUTTON_RADIUS = 14f, TGX101_BUTTON_SIDE = 16f,
     TGX101_BUTTON_TOP = 12f, TGX101_BUTTON_BOTTOM = 16f, TGX101_BUTTON_BETWEEN = 10f;
 
@@ -2393,8 +2416,29 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     FrameLayoutFix footerView = null;
     if (!b.disableFooter) {
        footerView = new FrameLayoutFix(context) {
+        // TGx101 (4PDA 2026-12-09 «кнопки „Отмена“ и „Применить“ срабатывают, только когда попадёшь на саму надпись, чуть
+        // выше или ниже — молчат»): a touch anywhere in the footer goes to the button nearest along the row
+        private View tgx101Target;
+
         @Override
         public boolean onTouchEvent (MotionEvent event) {
+          if (OptionsLayout.TGX101_CARD) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) tgx101Target = tgx101NearestButton(this, event.getX());
+            View target = tgx101Target;
+            if (target != null) {
+              int[] at = new int[2], own = new int[2];
+              target.getLocationInWindow(at);
+              getLocationInWindow(own);
+              float x = Math.max(1, Math.min(target.getWidth() - 1, event.getX() + own[0] - at[0]));
+              MotionEvent copy = MotionEvent.obtain(event);
+              copy.setLocation(x, target.getHeight() / 2f);
+              target.dispatchTouchEvent(copy);
+              copy.recycle();
+              int a = event.getActionMasked();
+              if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) tgx101Target = null;
+              return true;
+            }
+          }
           super.onTouchEvent(event);
           return true;
         }
@@ -2527,14 +2571,16 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
         @Override
         public void prepareShowAnimation () {
           settingsLayout.setAlpha(0f);
-          settingsLayout.setScaleX(.94f);
-          settingsLayout.setScaleY(.94f);
+          settingsLayout.setScaleX(.92f);
+          settingsLayout.setScaleY(.92f);
         }
 
         @Override
         public void launchShowAnimation (PopupLayout popup) {
           popup.animateRevealFactor(1f);
-          settingsLayout.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(PopupLayout.TGX101_IN_CURVE)
+          // (user 2026-12-09 recording «окошко „Удалить“ мигает очень резко»): it comes in a little after the menu starts
+          // fading under it, slower and softer
+          settingsLayout.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(70).setDuration(340).setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f))
             .withEndAction(popup::onCustomShowComplete).start();
         }
 

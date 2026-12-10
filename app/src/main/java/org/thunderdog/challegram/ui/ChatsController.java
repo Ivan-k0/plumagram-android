@@ -192,7 +192,8 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
   }
 
   public boolean canOpenSearchByPull () {
-    return parentController != null && parentController.isFocused() && !isInForceTouchMode() && Settings.instance().isPullToSearchEnabled();
+    // (user 2026-12-09 recording 20:24 «насчёт выбранного по-прежнему тянется свайп поиска»): not while chats are selected
+    return parentController != null && parentController.isFocused() && !isInForceTouchMode() && (selectedChats == null || selectedChats.size() == 0) && Settings.instance().isPullToSearchEnabled();
   }
 
   public void openSearchByPull () {
@@ -3887,8 +3888,10 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     tgx101DragAnchor = tgx101DragLast = position;
     tgx101DragWas.clear();
     tgx101DragWas.put(chat.getChatId(), isChatSelected(chat));
-    tgx101DragTarget = !isChatSelected(chat);
-    selectUnselectChat(chat, true);
+    // (user 2026-12-09 recording 20:52 «если я начинаю проводить по уже выделенному, то выделение не должно уходить»): a drag
+    // always selects — one that starts on a selected chat keeps it and adds the rest
+    tgx101DragTarget = true;
+    if (!isChatSelected(chat)) selectUnselectChat(chat, true);
     if (chatsView.getParent() != null) chatsView.getParent().requestDisallowInterceptTouchEvent(true);
     org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.TICK);
     org.thunderdog.challegram.Tgx101Diag.mark("chats: drag select starts at " + position + ", " + (tgx101DragTarget ? "selecting" : "unselecting"));

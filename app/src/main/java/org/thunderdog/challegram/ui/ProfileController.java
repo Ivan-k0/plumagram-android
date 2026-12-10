@@ -6279,12 +6279,17 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
   private void tgx101HandOffBaseFling (RecyclerView base, int dy) {
     if (dy == 0) return;
+    // (user 2026-12-09 «когда подъезжает кверху плашка медиа, файлы… в этот момент тормозит список»; log 12:31: 2103 dp/s
+    // up, 774–828 down into the media): the frame that meets the end is cut short — it moved only what was left — and
+    // counting it halved the speed handed over. The speed of the whole frames before it goes on
+    float speedBefore = tgx101BaseSpeed;
+    boolean lastFrame = dy > 0 && !base.canScrollVertically(1);
     tgx101BaseSpeed = tgx101Speed(tgx101BaseSpeed, tgx101LastBaseAt, dy);
     tgx101LastBaseAt = android.os.SystemClock.uptimeMillis();
     if (baseScrollState != RecyclerView.SCROLL_STATE_SETTLING || dy <= 0 || base.canScrollVertically(1)) return;
     ViewController<?> c = findCurrentCachedController();
     if (c == null || !(c.getValue() instanceof RecyclerView)) return;
-    int v = Math.round(tgx101BaseSpeed);
+    int v = Math.round(lastFrame ? Math.max(speedBefore, tgx101BaseSpeed) : tgx101BaseSpeed);
     if (v < Screen.dp(300f)) return;
     base.stopScroll();
     ((RecyclerView) c.getValue()).fling(0, v);
@@ -6294,10 +6299,11 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
   private void tgx101HandOffPagerFling (RecyclerView pager, int dy) {
     if (dy == 0) return;
+    float speedBefore = tgx101PagerSpeed; // the same: the frame that meets the grid's top is cut short
     tgx101PagerSpeed = tgx101Speed(tgx101PagerSpeed, tgx101LastPagerAt, dy);
     tgx101LastPagerAt = android.os.SystemClock.uptimeMillis();
     if (dy >= 0 || pager.getScrollState() != RecyclerView.SCROLL_STATE_SETTLING || pager.canScrollVertically(-1) || !baseRecyclerView.canScrollVertically(-1)) return;
-    int v = Math.round(tgx101PagerSpeed);
+    int v = Math.round(Math.min(speedBefore, tgx101PagerSpeed));
     if (v > -Screen.dp(300f)) return;
     pager.stopScroll();
     baseRecyclerView.fling(0, v);

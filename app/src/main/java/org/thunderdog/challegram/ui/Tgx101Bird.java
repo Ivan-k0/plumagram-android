@@ -40,8 +40,11 @@ public final class Tgx101Bird {
   public static final int ACTION_STORAGE = 0, ACTION_PROXY = 1, ACTION_ACCOUNTS = 2, ACTION_CALLS = 3, ACTION_SETTINGS = 4,
     ACTION_COMPOSE = 5, ACTION_SEARCH = 6, ACTION_NEXT_ACCOUNT = 7, ACTION_NOTE = 8, ACTION_MENU = 9, ACTION_NIGHT = 10, ACTION_PEEK = 11, ACTION_GAZETA = 12, ACTION_PLAYER = 13,
     ACTION_HIDE = 99,
-    ACTION_RESUME_VIDEO = 98; // (user 2026-11-27) «Досмотреть» — the last video left unfinished, while there is one // «×» under a new user's first ring: hide the bird (not in the ring's settings)
-  public static final int MAX = 7; // (user 2026-10-22 «7 возможных кнопок вместо 5, в два ряда — 4 и 3»)
+    ACTION_RESUME_VIDEO = 98,
+    ACTION_MINIAPP_CLOSE_ALL = 97, // (mockup «Птичка» А) the row of folded mini apps: «close all» at its far end
+    ACTION_MINIAPP = 1000, // + the index in Tgx101MiniApps.all()
+    ACTION_MINIAPP_CLOSE = 2000; // + the index: its ✕ on the drum // (user 2026-11-27) «Досмотреть» — the last video left unfinished, while there is one // «×» under a new user's first ring: hide the bird (not in the ring's settings)
+  public static final int MAX = 6; // (user 2026-12-09) six, the seventh place is «Досмотреть»'s; earlier: // (user 2026-10-22 «7 возможных кнопок вместо 5, в два ряда — 4 и 3»)
 
   /** the order of the bits in {@link Settings#tgx101BirdRing()} */
   public static final int[] TITLES = {
@@ -105,8 +108,22 @@ public final class Tgx101Bird {
     return s.tgx101Bird() && s.tgx101BirdInChats();
   }
 
-  public static Tgx101BirdView.Item[] items () {
+  /** (user 2026-12-10 «остались активны 7 пунктов… было 7 из 6»): a ring chosen before the limit of six keeps its first six */
+  public static int ringMask () {
     int mask = Settings.instance().tgx101BirdRing();
+    if (Integer.bitCount(mask) <= MAX) return mask;
+    int kept = 0, n = 0;
+    for (int at = 0; at < RING_ORDER.length && n < MAX; at++) {
+      int i = RING_ORDER[at];
+      if ((mask & (1 << i)) != 0) { kept |= 1 << i; n++; }
+    }
+    Settings.instance().setTgx101BirdRing(kept);
+    org.thunderdog.challegram.Tgx101Diag.mark("bird: the ring had " + Integer.bitCount(mask) + " — kept the first " + MAX);
+    return kept;
+  }
+
+  public static Tgx101BirdView.Item[] items () {
+    int mask = ringMask();
     List<Tgx101BirdView.Item> out = new ArrayList<>();
     for (int at = 0; at < RING_ORDER.length && out.size() < MAX; at++) {
       final int i = RING_ORDER[at];
@@ -129,12 +146,27 @@ public final class Tgx101Bird {
     // (user 2026-11-27 22:14 «в птичке нет «Досмотреть» — наверное, предел 7 кнопок; сделай её 8-й, у самого левого края
     // посередине»): beyond the seven, on a ring of its own straight out from the bird (Tgx101BirdView.isResume)
     if (last != null) {
+      // (user 2026-12-09 «кнопка play практически всегда будет активна… вместо 7 разрешить 6, а play — на месте «Музыки»»):
+      // one of the ring, at the lower end of the outer arc (the last one of a single arc)
       long s = last.positionMs / 1000;
-      out.add(new Tgx101BirdView.Item(ACTION_RESUME_VIDEO, R.drawable.baseline_replay_24, 0xff3a7bd5,
-        Lang.getString(R.string.Tgx101BirdResumeVideo, (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60))));
+      Tgx101BirdView.Item resume = new Tgx101BirdView.Item(ACTION_RESUME_VIDEO, R.drawable.tgx101_play_20, 0xff185fa5,
+        Lang.getString(R.string.Tgx101BirdResumeVideo, (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)));
+      out.add(out.size() + 1 > 5 ? Math.min(3, out.size()) : out.size(), resume);
     }
     if (Settings.instance().tgx101BirdHideHint() && !out.isEmpty()) {
       out.add(new Tgx101BirdView.Item(ACTION_HIDE, R.drawable.baseline_close_24, 0xff5a6675, Lang.getString(R.string.Tgx101BirdHide)));
+    }
+    // (user 2026-12-09, mockup «Птичка» А): the folded mini apps, newest next to the bird, in a row at its height
+    List<Tgx101Foldable> apps = Tgx101MiniApps.all();
+    for (int k = 0; k < apps.size(); k++) {
+      Tgx101Foldable app = apps.get(k);
+      Tgx101BirdView.Item item = new Tgx101BirdView.Item(ACTION_MINIAPP + k, 0, 0xff5a6675, app.tgx101Address() != null ? app.tgx101Address() : app.tgx101Title());
+      if (app.tgx101BotUserId() != 0) item.setUser(app.tdlib(), app.tgx101BotUserId());
+      else item.setSite(app.tgx101Icon(), app.tgx101Title());
+      out.add(item);
+    }
+    if (apps.size() > 1) {
+      out.add(new Tgx101BirdView.Item(ACTION_MINIAPP_CLOSE_ALL, R.drawable.baseline_delete_sweep_24, 0xffb4494b, /* (user 2026-12-09 «икс закрывает все вкладки»: its ✕ was taken for the one app's) */ Lang.getString(R.string.Tgx101MiniAppsCloseAll)));
     }
     return out.toArray(new Tgx101BirdView.Item[0]);
   }
@@ -561,7 +593,23 @@ public final class Tgx101Bird {
     BaseActivity context = host.context();
     org.thunderdog.challegram.Tgx101Diag.mark("bird: action " + action);
     if (Settings.instance().tgx101BirdHideHint()) Settings.instance().setTgx101BirdHideHint(false); // «×» was there once
+    if (action >= ACTION_MINIAPP_CLOSE) {
+      List<Tgx101Foldable> apps = Tgx101MiniApps.all();
+      int k = action - ACTION_MINIAPP_CLOSE;
+      if (k < apps.size()) Tgx101MiniApps.close(apps.get(k));
+      return;
+    }
+    if (action >= ACTION_MINIAPP) {
+      List<Tgx101Foldable> apps = Tgx101MiniApps.all();
+      int k = action - ACTION_MINIAPP;
+      if (k < apps.size()) apps.get(k).tgx101UnfoldIt();
+      return;
+    }
     switch (action) {
+      case ACTION_MINIAPP_CLOSE_ALL: {
+        Tgx101MiniApps.closeAll();
+        break;
+      }
       case ACTION_HIDE: {
         confirmHide(host);
         break;

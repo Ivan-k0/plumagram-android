@@ -92,7 +92,11 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
   public GifActor (final GifFile file, GifThread thread) {
     this.isPlayOnce = file.isPlayOnce();
     file.setVibrationPattern(Emoji.VIBRATION_PATTERN_NONE);
-    this.maxFrameRate = file.hasOptimizations() || Settings.instance().getNewSetting(Settings.SETTING_FLAG_LIMIT_STICKERS_FPS) ? REDUCED_MAX_FRAME_RATE : DEFAULT_MAX_FRAME_RATE;
+    // TGx101 (user 2026-12-10 «сколько кадров в секунду рисуешь смайлики?»): the panels' previews were meant to go up to
+    // 60 fps, but every optimised file was capped at 30 right here — and its lottie cache kept only every other frame
+    int mode = file.getOptimizationMode();
+    boolean panel = (mode == GifFile.OptimizationMode.STICKER_PREVIEW || mode == GifFile.OptimizationMode.EMOJI_PREVIEW) && !tgx101LowRam();
+    this.maxFrameRate = (file.hasOptimizations() && !panel) || Settings.instance().getNewSetting(Settings.SETTING_FLAG_LIMIT_STICKERS_FPS) ? REDUCED_MAX_FRAME_RATE : DEFAULT_MAX_FRAME_RATE;
     this.isLottie = file.getGifType() == GifFile.TYPE_TG_LOTTIE;
     this.metadata = new long[N.DECODER_METADATA_ARRAY_SIZE];
     this.lottieMetadata = new double[3];
@@ -767,13 +771,31 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     return Math.max(1.0, frameRate / maxFrameRate());
   }
 
+  private static Boolean tgx101LowRam;
+
+  private static boolean tgx101LowRam () {
+    if (tgx101LowRam == null) {
+      boolean low = true;
+      try {
+        android.app.ActivityManager am = (android.app.ActivityManager) org.thunderdog.challegram.unsorted.AppContext.get().getSystemService(android.content.Context.ACTIVITY_SERVICE);
+        low = android.os.Build.VERSION.SDK_INT < 19 || am == null || am.isLowRamDevice();
+      } catch (Throwable ignored) { }
+      tgx101LowRam = low;
+    }
+    return tgx101LowRam;
+  }
+
   private double maxFrameRate () {
     double maxFrameRate = Math.min(Screen.refreshRate(), this.maxFrameRate);
     if (Settings.instance().getNewSetting(Settings.SETTING_FLAG_LIMIT_STICKERS_FPS)) {
       maxFrameRate = Math.min(maxFrameRate, REDUCED_MAX_FRAME_RATE);
     }
     if (file.getOptimizationMode() != GifFile.OptimizationMode.NONE) {
-      maxFrameRate = Math.min(30.0, maxFrameRate);
+      // TGx101 (user 2026-12-10 «стикеры и смайлики в меню выбора проигрываются с 30% герцовкой, сделай плавнее, 60 или
+      // 90»): the stickers' and emoji's panels go up to 60 fps; emoji in messages (many at once) and a weak phone keep 30
+      int mode = file.getOptimizationMode();
+      boolean panel = (mode == GifFile.OptimizationMode.STICKER_PREVIEW || mode == GifFile.OptimizationMode.EMOJI_PREVIEW) && !tgx101LowRam();
+      maxFrameRate = Math.min(panel ? 60.0 : 30.0, maxFrameRate);
     }
     return maxFrameRate;
   }

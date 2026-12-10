@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGx101 (user 2026-12-09, round camera pills variant «Г»): mountains and the sun — «the main camera, what is around» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M2.5,19.5 L9,9 L13.2,15.8 M11.6,13.2 L15,8.5 L21.5,19.5 Z M2.5,19.5 L21.5,19.5 M5,6.5 A2,2 0 1 0 9,6.5 A2,2 0 1 0 5,6.5"/>
+</vector>

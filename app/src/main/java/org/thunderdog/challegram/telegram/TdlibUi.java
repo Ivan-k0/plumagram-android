@@ -5211,9 +5211,8 @@ public class TdlibUi extends Handler {
       int checkId = join ? R.id.btn_returnToChat : R.id.btn_removeChatFromList;
       if (!join && ChatId.isBasicGroup(chatId)) {
         SettingsWrapBuilder b = new SettingsWrapBuilder(R.id.btn_removeChatFromList).setSaveStr(R.string.LeaveDoneGroup).setSaveColorId(ColorId.textNegative);
-        if (informationStr != null) {
-          b.addHeaderItem(informationStr);
-        }
+        // (user 2026-12-09, mockup «Окно „Удалить“», variant «А»): it says what is left — the window had only the checkbox
+        b.addHeaderItem(informationStr != null ? Lang.getString(R.string.Tgx101LeaveQuestion, tdlib.chatTitle(chatId)) + "\n\n" + informationStr : Lang.getString(R.string.Tgx101LeaveQuestion, tdlib.chatTitle(chatId)));
         b.setRawItems(new ListItem[] {
           new ListItem(ListItem.TYPE_CHECKBOX_OPTION, R.id.btn_removeChatFromList, 0, R.string.LeaveRemoveFromList, R.id.btn_removeChatFromList, true)
         });
@@ -5592,7 +5591,7 @@ public class TdlibUi extends Handler {
 
     if (!tdlib.isSelfChat(chatId)) {
       ids.append(R.id.btn_notifications);
-      strings.append(hasNotifications ? R.string.MuteNotifications : R.string.EnableNotifications);
+      strings.append(hasNotifications ? R.string.Tgx101ChatMute : R.string.Tgx101ChatUnmute); // (user 2026-12-09 «меню… немного уже, громоздкое»)
       colors.append(ViewController.OptionColor.NORMAL);
       icons.append(hasNotifications ? R.drawable.baseline_notifications_off_24 : R.drawable.baseline_notifications_24);
     }
@@ -5631,7 +5630,7 @@ public class TdlibUi extends Handler {
     boolean canRead = tdlib.canMarkAsRead(chat);
     if (!canRead || chat.unreadCount == 0 || !hasPasscode) { // when passcode is set, "mark as read" is unavailable, when there are some unread messages
       ids.append(canRead ? R.id.btn_markChatAsRead : R.id.btn_markChatAsUnread);
-      strings.append(canRead ? R.string.MarkAsRead : R.string.MarkAsUnread);
+      strings.append(canRead ? R.string.Tgx101ChatMarkRead : R.string.Tgx101ChatMarkUnread);
       colors.append(ViewController.OptionColor.NORMAL);
       icons.append(canRead ? Config.ICON_MARK_AS_READ : Config.ICON_MARK_AS_UNREAD);
     }
@@ -5686,13 +5685,135 @@ public class TdlibUi extends Handler {
         throw new IllegalArgumentException();
     }
 
-    context.showOptions(chatName, ids.get(), strings.get(), colors.get(), icons.get(), (itemView, id) -> {
+    // TGx101 (user 2026-12-09, mockup «Короткое меню чата», variant «А»: «меню намного короче… пометить непрочитанным,
+    // очистить историю, добавить в папку, открепить — в кнопку „Ещё“… чтобы она разъезжалась и съезжалась»; order from the
+    // bottom up: Leave, Select, Preview, Archive, More; «остальное в „Ещё“ выезжает сверху вниз»): the short menu is
+    // More, Archive, Select, Leave — the rest opens under «More» in a darker card inside the card
+    if (!ChatId.isSecret(chatId)) {
+      // (user 2026-12-09 «и предпросмотр… я его не вижу здесь»): the chat in a window over the list, see tgx101OpenChatPreview
+      ids.append(R.id.btn_tgx101ChatPreview);
+      strings.append(R.string.Tgx101ChatPreview);
+      colors.append(ViewController.OptionColor.NORMAL);
+      icons.append(R.drawable.baseline_visibility_24);
+    }
+    int[] allIds = ids.get(), allIcons = icons.get(), allColors = colors.get();
+    String[] allStrings = strings.get();
+    IntList mainIds = new IntList(6), mainIcons = new IntList(6), mainColors = new IntList(6);
+    StringList mainStrings = new StringList(6);
+    IntList moreIds = new IntList(6);
+    java.util.List<Integer> mainOrder = new java.util.ArrayList<>(), moreOrder = new java.util.ArrayList<>();
+    // (user 2026-12-09 after trying it: «добавить отключить звук… Закрепить, пометить как прочитанное, убрать из папки,
+    // очистить историю остаётся в „Ещё“»)
+    // (user 2026-12-09 later: «удалить, выбрать и предпросмотр вынеси в отдельные кнопки снизу… добавь в основное меню
+    // кнопку „Закрепить“ из „Ещё“»)
+    int[] moreRank = {R.id.btn_markChatAsUnread, R.id.btn_markChatAsRead, R.id.btn_addChatToFolder, R.id.btn_removeChatFromFolder, R.id.btn_clearChatHistory};
+    int[] mainRank = {R.id.btn_unpinChat, R.id.btn_pinChat, R.id.btn_notifications, R.id.btn_archiveChat, R.id.btn_unarchiveChat, R.id.btn_tgx101ChatPreview, R.id.btn_selectChat, R.id.btn_removeChatFromList};
+    for (int rankId : moreRank) for (int i = 0; i < allIds.length; i++) if (allIds[i] == rankId) moreOrder.add(i);
+    for (int rankId : mainRank) for (int i = 0; i < allIds.length; i++) if (allIds[i] == rankId) mainOrder.add(i);
+    for (int i = 0; i < allIds.length; i++) if (!mainOrder.contains(i) && !moreOrder.contains(i)) mainOrder.add(mainOrder.size() > 0 ? mainOrder.size() - 1 : 0, i);
+    final boolean withMore = moreOrder.size() > 1;
+    if (withMore) {
+      mainIds.append(R.id.btn_tgx101ChatMore);
+      mainStrings.append(R.string.Tgx101ChatMenuMore);
+      mainColors.append(ViewController.OptionColor.NORMAL);
+      mainIcons.append(R.drawable.baseline_more_horiz_24);
+    } else {
+      mainOrder.addAll(0, moreOrder);
+      moreOrder.clear();
+    }
+    for (int i : mainOrder) {
+      mainIds.append(allIds[i]);
+      mainStrings.append(allStrings[i]);
+      mainColors.append(allColors[i]);
+      mainIcons.append(allIcons[i]);
+    }
+    for (int i : moreOrder) {
+      mainIds.append(allIds[i]);
+      mainStrings.append(allStrings[i]);
+      mainColors.append(allColors[i]);
+      mainIcons.append(allIcons[i]);
+      moreIds.append(allIds[i]);
+    }
+    if (withMore) {
+      org.thunderdog.challegram.navigation.Tgx101CompactMenu.setNextMoreGroup(R.id.btn_tgx101ChatMore, moreIds.get());
+    }
+    org.thunderdog.challegram.navigation.Tgx101CompactMenu.setNextBottomRow(new int[] {R.id.btn_tgx101ChatPreview, R.id.btn_selectChat, R.id.btn_removeChatFromList});
+    final CharSequence chatNameFinal = chatName;
+    context.showOptions(chatName, mainIds.get(), mainStrings.get(), mainColors.get(), mainIcons.get(), (itemView, id) -> {
       if (id == R.id.btn_selectChat) {
         onSelect.run();
         return true;
       }
+      if (id == R.id.btn_tgx101ChatPreview) {
+        tgx101OpenChatPreview(context, chatList, chatId);
+        return false; // the menu stays under the preview
+      }
+      if (id == R.id.btn_tgx101ChatMore) {
+        // the wide card (no fresh touch) has no room to open in place: the rest comes as its own card
+        int n = moreOrder.size();
+        int[] mIds = new int[n], mColors = new int[n], mIcons = new int[n];
+        String[] mStrings = new String[n];
+        for (int k = 0; k < n; k++) {
+          int i = moreOrder.get(k);
+          mIds[k] = allIds[i]; mColors[k] = allColors[i]; mIcons[k] = allIcons[i]; mStrings[k] = allStrings[i];
+        }
+        context.showOptions(chatNameFinal, mIds, mStrings, mColors, mIcons, (v2, id2) -> processChatAction(context, chatList, chatId, messageThread, source, id2, null));
+        return true;
+      }
       return processChatAction(context, chatList, chatId, messageThread, source, id, null);
     });
+  }
+
+  // TGx101 (user 2026-12-09 13:10 «Окно предпросмотра должно просто открываться, без всяких кнопок… внутри дать
+  // возможность прокручивать. Вверху окошка — крестик… или нажатие на другую область вне этого окна — закрывается, но
+  // всплывающее меню остаётся… посмотреть, но не прочитывать… свайп вверх, который открывает сам чат, неактивен»): the
+  // long-press preview, but it stays without a finger, scrolls, has no buttons and does not grow into the chat. Messages
+  // are not read in it (a preview never reads)
+  public void tgx101OpenChatPreview (ViewController<?> context, TdApi.ChatList chatList, long chatId) {
+    TdApi.Chat chat = tdlib.chat(chatId);
+    if (chat == null) return;
+    final org.thunderdog.challegram.ui.MessagesController controller = new org.thunderdog.challegram.ui.MessagesController(context.context(), tdlib);
+    controller.setInForceTouchMode(true);
+    controller.setArguments(new org.thunderdog.challegram.ui.MessagesController.Arguments(tdlib, chatList, chat, null, null, null));
+    if (controller.wouldHideKeyboardInForceTouchMode()) context.context().hideSoftwareKeyboard();
+    org.thunderdog.challegram.Tgx101Diag.mark("chat preview from the menu: opening");
+    // the chat may call this twice (once ready, once its pinned messages came): the second run found the window already
+    // open and destroyed the very chat shown in it — «Загрузка сообщений» for good (log 2026-12-09 14:08)
+    final boolean[] done = {false};
+    controller.scheduleAnimation(() -> {
+      if (done[0]) return;
+      done[0] = true;
+      if (context.isDestroyed()) {
+        controller.destroy();
+        return;
+      }
+      View source = context.getValue();
+      org.thunderdog.challegram.widget.ForceTouchView.ForceTouchContext ftc = new org.thunderdog.challegram.widget.ForceTouchView.ForceTouchContext(tdlib, source, controller.getValue(), controller);
+      ftc.tgx101Sticky = true;
+      ftc.setStateListener(controller);
+      int[] loc = org.thunderdog.challegram.tool.Views.getLocationOnScreen(source);
+      ftc.setAnimationSourcePoint(loc[0] + source.getWidth() / 2, loc[1] + source.getHeight() / 2);
+      controller.onPrepareForceTouchContext(ftc);
+      if (!context.context().openForceTouch(ftc)) {
+        controller.destroy();
+        return;
+      }
+      if (BuildConfig.TGX101_DIAG) {
+        for (long delay : new long[] {150, 1200}) {
+          UI.post(() -> {
+            org.thunderdog.challegram.v.MessagesRecyclerView list = controller.getMessagesView();
+            if (list == null || controller.isDestroyed()) return;
+            View first = list.getChildCount() > 0 ? list.getChildAt(0) : null;
+            org.thunderdog.challegram.Tgx101Diag.mark("chat preview from the menu: +" + delay + " ms list " + list.getWidth() + "x" + list.getHeight() +
+              " attached " + androidx.core.view.ViewCompat.isAttachedToWindow(list) + " laid " + androidx.core.view.ViewCompat.isLaidOut(list) + " vis " + list.getVisibility() + " alpha " + list.getAlpha() +
+              " ty " + list.getTranslationY() + " items " + (list.getAdapter() != null ? list.getAdapter().getItemCount() : -1) + " children " + list.getChildCount() +
+              " first " + (first != null ? first.getClass().getSimpleName() + "@" + first.getTop() : "none") + " layoutReq " + list.isLayoutRequested() +
+              " focused " + controller.isFocused() + " parent " + (list.getParent() instanceof View ? ((View) list.getParent()).getWidth() + "x" + ((View) list.getParent()).getHeight() + " vis " + ((View) list.getParent()).getVisibility() + " alpha " + ((View) list.getParent()).getAlpha() : "?"));
+          }, delay);
+        }
+      }
+    }, 600L);
+    controller.getValue();
   }
 
   private void showPinUnpinConfirm (ViewController<?> context, final TdApi.ChatList chatList, final long chatId, TdApi.MessageSource source, @Nullable Runnable after) {

@@ -233,8 +233,7 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
           stickerObj.setPreviewOptimizationMode(GifFile.OptimizationMode.EMOJI_PREVIEW);
           if (isClassicEmojiReaction) {
             if (stickerObj.getPreviewAnimation() != null) {
-              stickerObj.getPreviewAnimation().setPlayOnce(true);
-              stickerObj.getPreviewAnimation().setLooped(false);
+              stickerObj.getPreviewAnimation().setRepeatCount(3); // TGx101 (user 2026-12-10 «проигрываются всего один раз, а должны 3»)
             }
           }
         } else {

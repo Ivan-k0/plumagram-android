@@ -891,6 +891,10 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
       // (2026-11-28, the user's recording: the bar doesn't shrink, it slides up under the header by hideFactor — the line,
       // at its bottom, was the last thing seen, a bright stroke riding up) it goes in the first 40 % of the slide
       float lineAlpha = tgx101BarCollapse > 0f ? 1f : Math.max(0f, 1f - hideFactor / .4f);
+      // (user 2026-12-10, third time «когда голосовое заканчивается, закрывается с белым следом»; recording 13:29: a white
+      // 1 px row rode up the whole slide) at the end the bar leaves by showFactor 1 → 0, not hideFactor — the line kept full
+      // alpha. It goes in the first 40 % of that slide too
+      lineAlpha *= MathUtils.clamp((showFactor - .6f) / .4f);
       c.drawRect(0, shownBottom - (Screen.dp(1f) + 1) - (int) (Screen.dp(1f) * tgx101BarCollapse), width * shownSeek, shownBottom, Paints.fillingPaint(ColorUtils.alphaColor(dropShadowAlpha * lineAlpha, seekColor)));
       if (shownSeek != seekFactor) invalidateOngoingBar(); // the next frame — the line glides between the updates
     }

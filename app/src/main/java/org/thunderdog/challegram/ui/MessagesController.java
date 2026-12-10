@@ -1916,6 +1916,26 @@ public class MessagesController extends ViewController<MessagesController.Argume
     emojiButton.setOnClickListener(this);
     emojiButton.setLayoutParams(params);
 
+    // TGx101 (user 2026-12-09 «где у нас кнопка арена в поле?»): the bot's menu button at the field's left edge
+    tgx101MenuPill = new org.thunderdog.challegram.component.chat.Tgx101BotMenuPill(context);
+    {
+      RelativeLayout.LayoutParams mp = new RelativeLayout.LayoutParams(Screen.dp(230f), Screen.dp(49f));
+      mp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+      mp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+      mp.leftMargin = (floatingLook ? Screen.dp(FLOATING_INPUT_SIDE) : 0) + Screen.dp(6f);
+      tgx101MenuPill.setLayoutParams(mp);
+    }
+    tgx101MenuPill.setVisibility(View.GONE);
+    tgx101MenuPill.setOnFoldChanged(this::tgx101UpdateInputStart);
+    Tgx101MiniApps.addListener(tgx101MiniAppsChanged);
+    tgx101MenuPill.setOnClickListener(v -> {
+      TdApi.BotMenuButton b = tgx101MenuButton();
+      if (b != null && chat != null) {
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        Tgx101WebAppController.openInChat(this, chat.id, TD.getUserId(chat), b.url);
+      }
+    });
+
     // TGx101 (user 2026-12-07): MagiX «the clip on the left» — the clip stands in the smiley's place, the smiley in the clip's
     tgx101LeftClip = new ImageView(context);
     tgx101LeftClip.setScaleType(ImageView.ScaleType.CENTER);
@@ -2523,6 +2543,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (previewMode == PREVIEW_MODE_NONE) {
       contentView.addView(emojiButton);
       contentView.addView(tgx101LeftClip);
+      contentView.addView(tgx101MenuPill);
       contentView.addView(attachButtons);
       contentView.addView(sendButton);
       contentView.addView(messageSenderButton);
@@ -4842,6 +4863,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       bottomShadowView.setVisibility(View.GONE);
       emojiButton.setVisibility(View.GONE);
       if (tgx101LeftClip != null) tgx101LeftClip.setVisibility(View.GONE);
+      if (tgx101MenuPill != null) tgx101MenuPill.setVisibility(View.GONE);
       attachButtons.setVisibility(View.GONE);
       sendButton.setVisibility(View.GONE);
       messageSenderButton.setVisibility(View.GONE);
@@ -6150,6 +6172,16 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public void destroy () {
+    if (BuildConfig.TGX101_DIAG && isInForceTouchMode()) {
+      // (2026-12-09, the preview from the chat's menu went blank «Загрузка сообщений» while still on screen): who closes it
+      StringBuilder b = new StringBuilder();
+      StackTraceElement[] st = new Throwable().getStackTrace();
+      for (int i = 1; i < Math.min(st.length, 9); i++) {
+        String c = st[i].getClassName();
+        b.append(' ').append(c.substring(c.lastIndexOf('.') + 1)).append('.').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber());
+      }
+      org.thunderdog.challegram.Tgx101Diag.mark("preview chat destroyed, by" + b);
+    }
     UI.removePendingRunnable(tgx101CloseEmojiFallback); // a global post: it would run on the closed chat
     // (user 2026-11-13 «плеер не включился», log 20:46: the track played, the field's player never heard of it): this
     // screen is reused for the next chat after destroy(), and the player was made only once with the view — it is put
@@ -9526,6 +9558,22 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private static final float TGX101_SENDER_ROOM = 42f;
 
+  /** the bot's menu button that opens its web app, or null (a menu of commands keeps the «/» button) */
+  @Nullable
+  private TdApi.BotMenuButton tgx101MenuButton () {
+    if (chat == null || previewMode != PREVIEW_MODE_NONE || !tdlib.isBotChat(chat)) return null;
+    TdApi.UserFullInfo full = tdlib.cache().userFull(TD.getUserId(chat), false);
+    TdApi.BotMenuButton b = full != null && full.botInfo != null ? full.botInfo.menuButton : null;
+    return b != null && !StringUtils.isEmpty(b.text) && !StringUtils.isEmpty(b.url) ? b : null;
+  }
+
+  /** the menu pill folds to its icon while a message is typed, the keyboard or the emoji panel is up */
+  private void tgx101CheckPillFold () {
+    if (tgx101MenuPill == null) return;
+    boolean fold = sendFactor > .5f || emojiShown || (context().isKeyboardVisible() && inputView != null && inputView.hasFocus());
+    tgx101MenuPill.setFolded(fold, isFocused());
+  }
+
   private void tgx101UpdateInputStart () {
     if (inputView == null) return;
     boolean rtl = Lang.rtl();
@@ -9539,6 +9587,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     int end = tgx101InputEndBase + (swapped ? Screen.dp(TGX101_SWAP_SMILEY_WIDTH) : 0);
     boolean senderLeft = tgx101SenderOnLeft();
     int room = senderLeft ? Screen.dp(TGX101_SENDER_ROOM) : 0;
+    if (tgx101MenuPill != null) {
+      TdApi.BotMenuButton b = tgx101MenuButton();
+      boolean pill = b != null && !rtl && !senderLeft && !isEditingMessage() && bottomWrap != null && bottomWrap.getVisibility() == View.VISIBLE;
+      if (pill && !b.text.equals(tgx101MenuPill.getText())) tgx101MenuPill.setText(b.text);
+      tgx101MenuPill.setDot(pill && Tgx101MiniApps.find(tdlib, TD.getUserId(chat)) != null);
+      tgx101MenuPill.setVisibility(pill ? View.VISIBLE : View.GONE);
+      if (pill) room = tgx101MenuPill.pillWidth() + Screen.dp(2f);
+    }
     start += room;
     if (emojiButton != null) emojiButton.setTranslationX(swapped ? 0 : rtl ? -room : room);
     if (tgx101LeftClip != null) tgx101LeftClip.setTranslationX(rtl ? -room : room);
@@ -9555,6 +9611,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** TGx101 (user 2026-12-07 «высоту немножечко сместить», no other rounding): the message field's one-line height */
   public static final float TGX101_FIELD_HEIGHT = 45f;
   private ImageView tgx101LeftClip;
+  private org.thunderdog.challegram.component.chat.Tgx101BotMenuPill tgx101MenuPill;
+  private final Runnable tgx101MiniAppsChanged = () -> { if (!isDestroyed()) tgx101UpdateInputStart(); };
   private boolean tgx101AttachEditHidden, tgx101SwapApplied;
   private int tgx101InputEndBase = -1;
 
@@ -11146,6 +11204,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     sendButton.setTranslationY(y);
     emojiButton.setTranslationY(y);
     if (tgx101LeftClip != null) tgx101LeftClip.setTranslationY(y);
+    if (tgx101MenuPill != null) tgx101MenuPill.setTranslationY(y);
     attachButtons.setTranslationY(y);
     messageSenderButton.setTranslationY(y);
 
@@ -12957,6 +13016,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public boolean onKeyboardStateChanged (boolean visible) {
+    if (tgx101MenuPill != null) tgx101MenuPill.post(this::tgx101CheckPillFold);
     updateBottomWrapOffset(); // TGx101: the 16dp gap under the input bar depends on the keyboard
     if (manager != null) UI.post(() -> { if (manager != null) manager.checkScrollToBottomButton(); }); // the arrow is back once the keyboard is down
     if (isEventLog()) {
@@ -14331,6 +14391,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void setEmojiShown (boolean emojiShown, boolean animated) {
     if (this.emojiShown != emojiShown) {
       this.emojiShown = emojiShown;
+      if (tgx101MenuPill != null) tgx101MenuPill.post(this::tgx101CheckPillFold);
       tgx101EmojiToggledAt = android.os.SystemClock.uptimeMillis();
       // TGx101 (user video 2026-10-14 13:57): emoji tapped while the keyboard was still coming back after the attach menu —
       // the held keyboard room stayed under the panel, the chat flew up a keyboard height and slid back 0.5 s later
@@ -15360,6 +15421,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       attachButtons.setScaleX(scale2);
       attachButtons.setScaleY(scale2);
       messageSenderButton.setSendFactor(sendFactor);
+      tgx101CheckPillFold();
 
       if (tooltipInfo != null && tooltipInfo.isVisible()) {
         tooltipInfo.reposition();

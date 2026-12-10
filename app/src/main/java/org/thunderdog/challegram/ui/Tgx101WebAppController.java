@@ -63,7 +63,7 @@ import me.vkryl.android.widget.FrameLayoutFix;
  * from the page, Telegram.WebView.receiveEvent back): theme, main / back / settings buttons, links, popups, data for
  * the bot, custom bot methods. Payments and phone / write access requests are declined.
  */
-public class Tgx101WebAppController extends ViewController<Tgx101WebAppController.Args> implements Menu, MoreDelegate {
+public class Tgx101WebAppController extends ViewController<Tgx101WebAppController.Args> implements Menu, MoreDelegate, Tgx101Foldable {
   // TGx101 (user 2026-10-04): a mini app closes only by its ✕ — a swipe right closed it by accident
   @Override
   protected boolean swipeNavigationEnabled () {
@@ -103,6 +103,7 @@ public class Tgx101WebAppController extends ViewController<Tgx101WebAppControlle
   /** A mini app button under a message (or a bot's menu / attachment menu url) */
   public static void openInChat (TdlibDelegate context, long chatId, long botUserId, String url) {
     Tdlib tdlib = context.tdlib();
+    if (tgx101Unfold(context, botUserId)) return; // folded into the bird: it comes back where it was
     tdlib.send(new TdApi.OpenWebApp(chatId, botUserId, url, null, null, openParameters()), (info, error) -> UI.post(() -> {
       if (info == null) {
         UI.showError(error);
@@ -199,6 +200,34 @@ public class Tgx101WebAppController extends ViewController<Tgx101WebAppControlle
     });
   }
 
+  /** a folded mini app of this bot comes back as it was, instead of a new one */
+  public static boolean tgx101Unfold (TdlibDelegate context, long botUserId) {
+    Tgx101Foldable c = Tgx101MiniApps.find(context.tdlib(), botUserId);
+    if (c == null) return false;
+    c.tgx101UnfoldIt();
+    return true;
+  }
+
+  @Override
+  public void tgx101UnfoldIt () {
+    Tgx101Diag.mark("mini app: unfolded (bot " + tgx101BotUserId() + ")");
+    tgx101Folding = false;
+    Tgx101MiniApps.remove(this);
+    context().navigation().navigateTo(this);
+  }
+
+  @Nullable
+  @Override
+  public String tgx101Address () {
+    return null;
+  }
+
+  @Nullable
+  @Override
+  public android.graphics.Bitmap tgx101Icon () {
+    return null;
+  }
+
   private static void show (TdlibDelegate context, long botUserId, String url, long launchId, @Nullable String sendDataButtonText) {
     Tgx101Diag.mark("mini app: opened (bot " + botUserId + ")");
     Tgx101WebAppController c = new Tgx101WebAppController(context.context(), context.tdlib());
@@ -240,23 +269,56 @@ public class Tgx101WebAppController extends ViewController<Tgx101WebAppControlle
   @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
     if (id == R.id.menu_game) {
+      // (user 2026-12-09, mockup «Птичка» А): ⌄ folds the mini app into the bird — it keeps running
+      // without the bird a folded one would have nowhere to come back from — no ⌄ then (user 2026-12-09)
+      if (Tgx101Bird.enabled()) header.addButton(menu, R.id.btn_tgx101MiniAppFold, R.drawable.baseline_keyboard_arrow_down_24, 49f, this, getHeaderIconColorId());
       header.addMoreButton(menu, this);
     }
   }
 
   @Override
   public void onMenuItemPressed (int id, View view) {
+    if (id == R.id.btn_tgx101MiniAppFold) {
+      tgx101Fold();
+      return;
+    }
     if (id == R.id.menu_btn_more) {
-      if (settingsButtonVisible) {
-        showMore(new int[] {R.id.btn_settings, R.id.btn_reload, R.id.btn_openLink}, new String[] {Lang.getString(R.string.Settings), Lang.getString(R.string.Tgx101WebAppReload), Lang.getString(R.string.OpenInExternalApp)}, 0);
-      } else {
-        showMore(new int[] {R.id.btn_reload, R.id.btn_openLink}, new String[] {Lang.getString(R.string.Tgx101WebAppReload), Lang.getString(R.string.OpenInExternalApp)}, 0);
-      }
+      // (user 2026-12-09 «в самом боте вверху, где 3 точки: закрепить, обновить страницу, условия использования,
+      // пожаловаться и показать бота»)
+      java.util.ArrayList<Integer> ids = new java.util.ArrayList<>();
+      java.util.ArrayList<String> titles = new java.util.ArrayList<>();
+      ids.add(R.id.btn_tgx101MiniAppPin); titles.add(Lang.getString(tgx101Pinned ? R.string.Tgx101MiniAppUnpin : R.string.Tgx101MiniAppPin));
+      ids.add(R.id.btn_reload); titles.add(Lang.getString(R.string.Tgx101WebAppReload));
+      if (settingsButtonVisible) { ids.add(R.id.btn_settings); titles.add(Lang.getString(R.string.Settings)); }
+      ids.add(R.id.btn_tgx101MiniAppTerms); titles.add(Lang.getString(R.string.Tgx101MiniAppTerms));
+      ids.add(R.id.btn_reportChat); titles.add(Lang.getString(R.string.Report));
+      ids.add(R.id.btn_tgx101MiniAppBot); titles.add(Lang.getString(R.string.OpenBot));
+      ids.add(R.id.btn_openLink); titles.add(Lang.getString(R.string.OpenInExternalApp));
+      int[] a = new int[ids.size()];
+      for (int i = 0; i < a.length; i++) a[i] = ids.get(i);
+      showMore(a, titles.toArray(new String[0]), 0);
     }
   }
 
   @Override
   public void onMoreItemPressed (int id) {
+    if (id == R.id.btn_tgx101MiniAppPin) {
+      tgx101Pinned = !tgx101Pinned;
+      UI.showToast(tgx101Pinned ? R.string.Tgx101MiniAppPinnedHint : R.string.Tgx101MiniAppUnpinnedHint, android.widget.Toast.LENGTH_SHORT);
+      return;
+    }
+    if (id == R.id.btn_tgx101MiniAppTerms) {
+      tdlib.ui().openUrl(this, "https://telegram.org/tos/mini-apps", null);
+      return;
+    }
+    if (id == R.id.btn_reportChat) {
+      org.thunderdog.challegram.telegram.TdlibUi.reportChat(this, tgx.td.ChatId.fromUserId(getArgumentsStrict().botUserId), null, null, null, false);
+      return;
+    }
+    if (id == R.id.btn_tgx101MiniAppBot) {
+      tdlib.ui().openPrivateChat(this, getArgumentsStrict().botUserId, null);
+      return;
+    }
     if (id == R.id.btn_settings) {
       sendEvent("settings_button_pressed", null);
     } else if (id == R.id.btn_reload) {
@@ -393,11 +455,60 @@ public class Tgx101WebAppController extends ViewController<Tgx101WebAppControlle
       if (commit) sendEvent("back_button_pressed", null);
       return true;
     }
+    // TGx101 (user 2026-12-09 «возвращаешься жестом назад… должно тоже сохраняться в птичку»): the system back folds it
+    // into the bird, the header's ✕ closes it
+    if (!fromTop && Tgx101Bird.enabled()) {
+      if (commit) tgx101Fold();
+      return true;
+    }
     return super.performOnBackPressed(fromTop, commit);
+  }
+
+  // TGx101: folded — popped off the navigation without being destroyed; its WebView lives on
+  boolean tgx101Folding;
+  // pinned: «close all» and the limit of eight leave it in the bird
+  boolean tgx101Pinned;
+
+  @Override
+  public boolean tgx101IsPinned () {
+    return tgx101Pinned;
+  }
+
+  @Override
+  public long tgx101BotUserId () {
+    return getArguments() != null ? getArguments().botUserId : 0;
+  }
+
+  @Override
+  public String tgx101Title () {
+    return getArguments() != null ? getArguments().title : "";
+  }
+
+  public void tgx101Fold () {
+    if (closed || tgx101Folding) return;
+    tgx101Folding = true;
+    Tgx101MiniApps.add(this);
+    if (webView != null) webView.onPause(); // timers and sounds rest while folded
+    navigateBack();
+  }
+
+  /** closed from the bird (or pushed out by a newer one) while folded */
+  @Override
+  public void tgx101CloseFolded () {
+    tgx101Folding = false;
+    destroy();
+  }
+
+  @Override
+  public void onFocus () {
+    super.onFocus();
+    if (webView != null) webView.onResume();
   }
 
   @Override
   public void destroy () {
+    if (tgx101Folding) return; // folded into the bird: kept as it is
+    Tgx101MiniApps.remove(this);
     super.destroy();
     closed = true;
     if (getArguments() != null && getArguments().launchId != 0) {

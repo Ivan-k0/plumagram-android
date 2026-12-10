@@ -70,6 +70,26 @@ public class Tgx101BirdView extends View {
     final int accountId; // the account's id (0 is a real one) — in the accounts ring the avatar instead of the icon
     @Nullable AvatarReceiver avatar;
     @Nullable Drawable drawable;
+    // a folded mini app: its bot's avatar
+    long userId;
+    @Nullable Tdlib userTdlib;
+
+    // a folded site: its icon, or its first letter
+    @Nullable android.graphics.Bitmap siteIcon;
+    @Nullable String siteLetter;
+
+    public Item setSite (@Nullable android.graphics.Bitmap icon, String title) {
+      this.siteIcon = icon;
+      String t = title != null ? title.trim() : "";
+      this.siteLetter = t.isEmpty() ? "?" : t.substring(0, Character.charCount(t.codePointAt(0))).toUpperCase();
+      return this;
+    }
+
+    public Item setUser (Tdlib tdlib, long userId) {
+      this.userTdlib = tdlib;
+      this.userId = userId;
+      return this;
+    }
 
     public Item (int id, int icon, int color, String title) {
       this(id, icon, color, title, 0);
@@ -87,6 +107,12 @@ public class Tgx101BirdView extends View {
   // the bird of the mockup, 24×24
   private static final String BIRD = "M22.96,9.56 L20.39,8.82 L18.58,7.12 L16.47,7.24 L14.19,9.11 L14.03,9.11 L11.42,4.31 L6.79,1.41 L6.46,1.29 L7.00,3.56 L6.95,3.89 L6.38,3.73 L1.95,1.87 L2.32,2.70 L8.15,13.08 L8.32,13.57 L1.25,22.30 L1.00,22.71 L16.47,14.23 L16.71,13.61 L17.91,9.31 L18.08,9.15 L18.66,9.15 L18.66,9.44 L18.24,10.84 L18.33,11.17 L22.26,12.21 L22.38,12.08 L23.00,9.77 Z";
 
+  private Drawable closeDrawable;
+  private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  {
+    ringPaint.setStyle(Paint.Style.STROKE);
+    ringPaint.setStrokeCap(Paint.Cap.ROUND);
+  }
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG),
     textPaint = new Paint(Paint.ANTI_ALIAS_FLAG), birdPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Path birdPath = new Path(), birdScaled = new Path();
@@ -320,8 +346,93 @@ public class Tgx101BirdView extends View {
   }
 
   public void setItems (Item[] items) {
+    for (Item old : this.items) {
+      if (old.userId != 0 && old.avatar != null) {
+        old.avatar.destroy();
+        old.avatar = null;
+      }
+    }
+    for (Item item : items) {
+      if (item.userId != 0 && item.userTdlib != null && item.avatar == null) {
+        AvatarReceiver avatar = new AvatarReceiver(this);
+        avatar.requestUser(item.userTdlib, item.userId, AvatarReceiver.Options.NONE);
+        if (androidx.core.view.ViewCompat.isAttachedToWindow(this)) avatar.attach();
+        item.avatar = avatar;
+      }
+    }
     this.items = items;
     this.highlight = new float[items.length];
+  }
+
+  // TGx101 (user 2026-12-09, mockup «Птичка» А «тянуться в самый верх — что за удобство? под веером всегда должно быть
+  // место»): folded mini apps stand in a row at the bird's own height, where the finger already is; the ring goes above them
+  // (user 2026-12-09 «два полукольца… в приоритете системные значки, вторым рядом ссылки; в поле зрения не больше 3, краешки
+  // других еле видны — крутится, как барабан»): «Досмотреть» and the folded mini apps on an outer arc beyond the ring
+  private static final int DRUM_VISIBLE = 3;
+  private float drumOffset, drumScroll; // the first shown one; the turn while the finger is at the drum's end
+  private int closeTarget = -1; // the folded mini app whose ✕ is under the finger
+
+  private boolean isDrum (int i) {
+    return isApp(i); // «Досмотреть» is one of the ring's own (user 2026-12-09: in Music's place, the ring takes six)
+  }
+
+  private int drumIndex (int i) {
+    int k = 0;
+    for (int j = 0; j < i; j++) if (isDrum(j)) k++;
+    return k;
+  }
+
+  private int drumCount () {
+    int k = 0;
+    for (int j = 0; j < items.length; j++) if (isDrum(j)) k++;
+    return k;
+  }
+
+  private float drumR () {
+    return (twoRows() ? RING_R_OUTER : RING_R) + ITEM + 10f;
+  }
+
+  private float drumStep () {
+    return (float) Math.toDegrees(Screen.dp(ITEM + 8f) / (float) Screen.dp(drumR()));
+  }
+
+  /** where the item stands on the drum: 0 is the middle of the three shown */
+  private float drumPos (int i) {
+    int shown = Math.min(DRUM_VISIBLE, drumCount());
+    return drumIndex(i) - drumOffset - (shown - 1) / 2f;
+  }
+
+  private float drumAlpha (int i) {
+    float p = Math.abs(drumPos(i)), edge = (Math.min(DRUM_VISIBLE, drumCount()) - 1) / 2f;
+    if (p <= edge + .05f) return 1f;
+    if (p >= edge + 1.2f) return 0f;
+    return .18f * (1f - (p - edge - 1f) / .2f > 1f ? 1f : Math.max(0f, 1f - (p - edge - 1f) / .2f)) + (p < edge + 1f ? (1f - (p - edge)) * .82f : 0f);
+  }
+
+  private boolean tgx101DrumStep (float dt) {
+    if (drumScroll == 0f || !ringOpen) return false;
+    float max = Math.max(0, drumCount() - DRUM_VISIBLE);
+    float next = Math.max(0f, Math.min(max, drumOffset + drumScroll * dt / 1000f * 3.2f));
+    if (next == drumOffset) return false;
+    drumOffset = next;
+    updateHighlight();
+    return true;
+  }
+
+  private boolean isApp (int i) {
+    if (accountsRing || i >= items.length) return false;
+    int id = items[i].id;
+    return id >= org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP || id == org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP_CLOSE_ALL;
+  }
+
+  private int firstApp () {
+    for (int i = 0; i < items.length; i++) if (isApp(i)) return i;
+    return -1;
+  }
+
+  private final Runnable tgx101AppsChanged = this::invalidate;
+  {
+    org.thunderdog.challegram.ui.Tgx101MiniApps.addListener(tgx101AppsChanged);
   }
 
   public boolean isRingOpen () {
@@ -668,7 +779,33 @@ public class Tgx101BirdView extends View {
     return handled;
   }
 
+  private float closeX (int i) {
+    double a = Math.toRadians(drumAngle(i));
+    return ringCx + (float) Math.cos(a) * Screen.dp(drumR() + ITEM * .5f + 18f);
+  }
+
+  private float closeY (int i) {
+    double a = Math.toRadians(drumAngle(i));
+    return ringCy - (float) Math.sin(a) * Screen.dp(drumR() + ITEM * .5f + 18f);
+  }
+
   private void pick (int index) {
+    if (closeTarget >= 0 && closeTarget == index && items[index].id >= org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP) {
+      performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+      int id = items[index].id;
+      // (user 2026-12-09 «если я закрываю одну ссылку крестиком, барабан не должен закрываться»): the ring stays, waiting
+      // for a tap, with that one gone
+      if (callback != null) callback.onBirdAction(id - org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP + org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP_CLOSE);
+      Item[] fresh = callback != null ? callback.birdItems() : null;
+      if (fresh != null) setItems(fresh);
+      closeTarget = -1;
+      highlighted = -1;
+      ringByFinger = false;
+      drumOffset = Math.max(0f, Math.min(drumOffset, Math.max(0, drumCount() - DRUM_VISIBLE)));
+      if (items.length == 0) closeRing(false);
+      invalidate();
+      return;
+    }
     Item item = items[index];
     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
     if (accountsRing) {
@@ -688,9 +825,48 @@ public class Tgx101BirdView extends View {
   private void updateHighlight () {
     int best = -1;
     float d = (float) Math.hypot(fingerX - ringCx, fingerY - ringCy);
+    // the drum: the finger past its first or last shown one turns it
+    drumScroll = 0f;
+    // (user 2026-12-09 «тяну палец к серой иконке — барабан должен прокручиваться, чтобы она стала активной»): the band is
+    // wider, it turns sooner past the last bright one, faster the further the finger goes, and the finger on a faded one
+    // turns it toward that one
+    if (ringOpen && drumCount() > DRUM_VISIBLE && Math.abs(d - Screen.dp(drumR())) < Screen.dp(ITEM * 1.5f)) {
+      float fa = (float) Math.toDegrees(Math.atan2(fingerY - ringCy, fingerX - ringCx));
+      float rel = right ? 180f - fa : fa; // degrees from straight out; + is down on the screen
+      if (rel < -180f) rel += 360f;
+      if (rel > 180f) rel -= 360f;
+      float edge = drumStep() * ((DRUM_VISIBLE - 1) / 2f + .3f);
+      // (user video 2026-12-09 22:43 «тянусь к серой иконке, а барабан крутится в другую сторону»): a higher place on the
+      // drum is a larger pos, so the finger below turns the offset back and above — forward
+      if (rel > edge) drumScroll = -Math.min(2f, 1f + (rel - edge) / drumStep());
+      else if (rel < -edge) drumScroll = Math.min(2f, 1f + (-rel - edge) / drumStep());
+      for (int i = 0; i < items.length && drumScroll == 0f; i++) {
+        if (!isDrum(i)) continue;
+        float a = drumAlpha(i);
+        if (a > 0f && a < .5f && Math.hypot(fingerX - itemX(i, 1f), fingerY - itemY(i, 1f)) < Screen.dp(ITEM * .8f)) {
+          drumScroll = drumPos(i) > 0 ? 1f : -1f;
+        }
+      }
+      if (drumScroll != 0f) postInvalidateOnAnimation();
+    }
+    // a folded mini app under the finger shows its ✕ further out; the finger on it closes that one
+    if (highlighted >= 0 && isApp(highlighted) && items[highlighted].id >= org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP) {
+      float cx = closeX(highlighted), cy = closeY(highlighted);
+      boolean on = Math.hypot(fingerX - cx, fingerY - cy) < Screen.dp(20f);
+      int was = closeTarget;
+      closeTarget = on ? highlighted : -1;
+      if (on) {
+        if (was != closeTarget) { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); invalidate(); }
+        return;
+      } else if (was >= 0) invalidate();
+    } else if (closeTarget >= 0) {
+      closeTarget = -1;
+      invalidate();
+    }
     if (d > Screen.dp(30f) || !ringByFinger) {
       float bestD = Float.MAX_VALUE;
       for (int i = 0; i < items.length; i++) {
+        if (isDrum(i) && drumAlpha(i) < .5f) continue;
         float ix = itemX(i, 1f), iy = itemY(i, 1f);
         float di = (float) Math.hypot(fingerX - ix, fingerY - iy);
         if (di < bestD) { bestD = di; best = i; }
@@ -739,8 +915,8 @@ public class Tgx101BirdView extends View {
   /** the ring's own actions, without the «×» and «Досмотреть» */
   private int layoutCount () {
     int n = items.length;
+    while (n > 0 && isApp(n - 1)) n--;
     if (n > 0 && items[n - 1].id == org.thunderdog.challegram.ui.Tgx101Bird.ACTION_HIDE) n--;
-    if (n > 0 && items[n - 1].id == org.thunderdog.challegram.ui.Tgx101Bird.ACTION_RESUME_VIDEO) n--;
     return n;
   }
 
@@ -751,7 +927,6 @@ public class Tgx101BirdView extends View {
 
   private float radiusOf (int i) {
     if (isHide(i)) return HIDE_R;
-    if (isResume(i)) return (twoRows() ? RING_R_OUTER : RING_R) + ITEM + 10f;
     return twoRows() && i < 4 ? RING_R_OUTER : RING_R;
   }
 
@@ -764,17 +939,29 @@ public class Tgx101BirdView extends View {
 
   private float angleFor (int i) {
     if (isHide(i)) return right ? 250f : -70f;
-    if (isResume(i)) return right ? 180f : 0f;
     if (!twoRows()) return angleOf(i);
     return i < 4 ? rowAngle(i, 4, 30f) : rowAngle(i - 4, layoutCount() - 4, 40f);
   }
 
+  private float drumAngle (int i) {
+    float a = 180f - drumPos(i) * drumStep(); // the first one on top
+    return right ? a : 180f - a;
+  }
+
   private float itemX (int i, float open) {
+    if (isDrum(i)) {
+      double a = Math.toRadians(drumAngle(i));
+      return ringCx + (float) Math.cos(a) * Screen.dp(drumR()) * open;
+    }
     double a = Math.toRadians(angleFor(i));
     return ringCx + (float) Math.cos(a) * Screen.dp(radiusOf(i)) * open;
   }
 
   private float itemY (int i, float open) {
+    if (isDrum(i)) {
+      double a = Math.toRadians(drumAngle(i));
+      return ringCy - (float) Math.sin(a) * Screen.dp(drumR()) * open;
+    }
     double a = Math.toRadians(angleFor(i));
     return ringCy - (float) Math.sin(a) * Screen.dp(radiusOf(i)) * open;
   }
@@ -791,6 +978,14 @@ public class Tgx101BirdView extends View {
     float cy = tabCy();
     ringCy = Math.max(r, Math.min(bottomRoom() - r, cy));
     ringCx = restCx(right);
+    drumOffset = 0f;
+    drumScroll = 0f;
+    closeTarget = -1;
+    if (!accounts && drumCount() > 0) {
+      float rd = Screen.dp((twoRowsFor(false) ? RING_R_OUTER : RING_R) + ITEM + 10f + ITEM / 2f + 6f);
+      float half = Math.min(rd, Screen.dp(ITEM * 1.5f + 14f) + (float) Math.sin(Math.toRadians(drumStep())) * Screen.dp(drumR()));
+      ringCy = Math.max(half, Math.min(bottomRoom() - half, cy));
+    }
     highlighted = -1;
     if (!ringOpen) {
       ringOpen = true;
@@ -919,6 +1114,7 @@ public class Tgx101BirdView extends View {
       ring = target;
       if (!ringOpen) restoreItems();
     }
+    if (tgx101DrumStep(dt)) more = true;
     for (int i = 0; i < highlight.length; i++) {
       float h = i == highlighted ? 1f : 0f;
       highlight[i] += (h - highlight[i]) * k * 1.4f;
@@ -978,12 +1174,33 @@ public class Tgx101BirdView extends View {
         float x = itemX(i, o), y = itemY(i, o);
         float scale = (.5f + .5f * o) * (1f + .22f * highlight[i]);
         float r = Screen.dp(ITEM / 2f) * scale;
-        int alpha = (int) (255 * Math.min(1f, o * 1.4f));
+        float da = isDrum(i) ? drumAlpha(i) : 1f;
+        if (da <= 0f) continue;
+        int alpha = (int) (255 * Math.min(1f, o * 1.4f) * da);
         if (highlight[i] > 0f) {
           fill.setColor(((int) (alpha * highlight[i]) << 24) | 0xffffff);
           c.drawCircle(x, y, r + Screen.dp(3f), fill);
         }
-        if (item.avatar != null) {
+        if (item.siteLetter != null) {
+          // a folded site: its icon on a light circle, or its first letter
+          fill.setColor((alpha << 24) | 0xe6edf3);
+          c.drawCircle(x, y, r, fill);
+          if (item.siteIcon != null) {
+            float s2 = r * 1.1f;
+            rect.set(x - s2 / 2f, y - s2 / 2f, x + s2 / 2f, y + s2 / 2f);
+            Paint bp = Paints.getBitmapPaint();
+            int old = bp.getAlpha();
+            bp.setAlpha(alpha);
+            c.drawBitmap(item.siteIcon, null, rect, bp);
+            bp.setAlpha(old);
+          } else {
+            textPaint.setTextSize(r * .8f);
+            textPaint.setColor((alpha << 24) | 0x185fa5);
+            float tw = textPaint.measureText(item.siteLetter);
+            c.drawText(item.siteLetter, x - tw / 2f, y + r * .28f, textPaint);
+            textPaint.setTextSize(Screen.dp(12f));
+          }
+        } else if (item.avatar != null) {
           int ar = (int) r;
           item.avatar.setBounds((int) x - ar, (int) y - ar, (int) x + ar, (int) y + ar);
           item.avatar.setPaintAlpha(alpha / 255f);
@@ -993,6 +1210,18 @@ public class Tgx101BirdView extends View {
         } else {
           fill.setColor((alpha << 24) | (item.color & 0xffffff));
           c.drawCircle(x, y, r, fill);
+          if (isResume(i)) {
+            // (user 2026-12-09, icon «А»): play inside a ring of how much was watched
+            org.thunderdog.challegram.mediaview.Tgx101VideoResume.Last last = org.thunderdog.challegram.mediaview.Tgx101VideoResume.last();
+            float part = last != null && last.durationMs > 0 ? Math.max(.03f, Math.min(1f, last.positionMs / (float) last.durationMs)) : 0f;
+            float rr = r - Screen.dp(4f);
+            rect.set(x - rr, y - rr, x + rr, y + rr);
+            ringPaint.setStrokeWidth(Screen.dp(2.5f));
+            ringPaint.setColor(((int) (alpha * .3f) << 24) | 0xffffff);
+            c.drawArc(rect, 0, 360, false, ringPaint);
+            ringPaint.setColor((alpha << 24) | 0xffffff);
+            c.drawArc(rect, -90, 360 * part, false, ringPaint);
+          }
           if (item.icon != 0) {
             if (item.drawable == null) item.drawable = Drawables.get(getResources(), item.icon);
             Paint ip = Paints.getPorterDuffPaint(0xffffffff);
@@ -1004,6 +1233,19 @@ public class Tgx101BirdView extends View {
             c.restore();
             ip.setAlpha(old);
           }
+        }
+        if (i == highlighted && isApp(i) && items[i].id >= org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP && o > .5f) {
+          // its ✕, further out on the same line: the finger slides onto it to close this one
+          float cx = closeX(i), cy = closeY(i);
+          boolean on = closeTarget == i;
+          fill.setColor(((int) (alpha * (on ? 1f : .85f)) << 24) | (on ? 0xe53935 : 0x3a4756));
+          c.drawCircle(cx, cy, Screen.dp(on ? 15f : 13f), fill);
+          Paint ip = Paints.getPorterDuffPaint(0xffffffff);
+          if (closeDrawable == null) closeDrawable = Drawables.get(getResources(), org.thunderdog.challegram.R.drawable.baseline_close_24);
+          c.save();
+          c.scale(.75f, .75f, cx, cy);
+          Drawables.drawCentered(c, closeDrawable, cx, cy, ip);
+          c.restore();
         }
         // the name over the one under the finger (all of them in the accounts ring)
         float labelAlpha = accountsRing ? o : highlight[i];
@@ -1065,6 +1307,17 @@ public class Tgx101BirdView extends View {
       facetPaint.setColor(me.vkryl.core.ColorUtils.fromToArgb(color, 0xffffffff, (1f - FACET_ALPHA[i]) * (dark ? .45f : .5f))); // lighter facets
       facetPaint.setAlpha(alpha);
       c.drawPath(facetScaled, facetPaint);
+    }
+
+    // the mark of folded mini apps and sites (user 2026-12-09 «не нужно отображать иконку последней игры… просто как
+    // уведомление», 2026-12-09 «3, красная точка»): a red dot on the top right corner of the letter in her beak
+    if (org.thunderdog.challegram.ui.Tgx101MiniApps.count() > 0 && ring < 1f) {
+      float ba = (1f - ring) * shown;
+      float dx = bx - size / 2f + 23.1f * k, dy = by - size / 2f + 9.3f * k;
+      fill.setColor(((int) (255 * ba) << 24) | (dark ? 0x17212b : 0xffffff));
+      c.drawCircle(dx, dy, Screen.dp(4.5f), fill);
+      fill.setColor(((int) (255 * ba) << 24) | 0xe24b4a);
+      c.drawCircle(dx, dy, Screen.dp(3.2f), fill);
     }
 
     // the hint

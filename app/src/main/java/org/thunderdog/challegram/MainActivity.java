@@ -747,6 +747,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
 
   @Override
   protected void onNewIntent (Intent intent) {
+    tgx101VisibleAtIntent = tgx101Visible; // TGx101: was the app on the screen before this intent brought it up
     super.onNewIntent(intent);
     Tgx101DiagHooks.onNewIntent(intent); // TGx101
     if (org.thunderdog.challegram.service.Tgx101Updates.handleIntent(this, intent)) return; // TGx101: «Update» from the notification
@@ -758,6 +759,8 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
       handleIntent(action, intent, false);
     }
   }
+
+  private boolean tgx101VisibleAtIntent;
 
   private int tgx101OpenCallRetries;
 
@@ -987,7 +990,23 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
       }
       setShowOverLockScreen(true);
       org.thunderdog.challegram.service.TGCallService service = org.thunderdog.challegram.service.TGCallService.currentInstance();
+      // (user 2026-12-10 «открытие звонка на полный экран нужно только во время видеозвонка… приём звонка не открывает, а
+      // просто сворачивает его в строку состояния»): a voice call is taken (the app comes up for a moment — Android 14 gives
+      // the microphone only so) and goes on in the status bar: the app steps back to where the user was, the call screen
+      // is not opened. A video call opens its screen as before
+      boolean video = service != null && service.tgx101IsVideoCall();
+      boolean wasOnScreen = !fromCreate && tgx101VisibleAtIntent;
       if (service != null) service.tgx101AnswerFromActivity();
+      if (!video) {
+        org.thunderdog.challegram.Tgx101Diag.mark("[call] voice call answered — stays in the status bar" + (wasOnScreen ? ", the app was on the screen" : ", the app steps back"));
+        if (!wasOnScreen) {
+          UI.post(() -> {
+            setShowOverLockScreen(false);
+            if (!isFinishing()) moveTaskToBack(true);
+          }, 700); // after the call service took the microphone with the app in front
+        }
+        return true;
+      }
       tgx101CloseOverlaysForCall();
       tgx101OpenCallWhenFree(0);
       return true;

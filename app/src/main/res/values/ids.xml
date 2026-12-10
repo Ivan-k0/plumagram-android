@@ -2033,6 +2033,8 @@
   <item name="btn_tgx101FilterMoreCase" type="id"/>
   <item name="controller_tgx101FilterMore" type="id"/>
   <item name="btn_tgx101MagixPreview" type="id"/>
+  <item name="btn_tgx101ChatPreview" type="id"/>
+  <item name="btn_tgx101ChatPreviewClose" type="id"/>
   <item name="btn_tgx101GestureDoubleTapZoom" type="id"/>
   <item name="btn_tgx101SitesWithoutPrompt" type="id"/>
   <item name="controller_tgx101OwnAi" type="id"/>
@@ -2068,4 +2070,17 @@
   <item name="btn_tgx101OwnAiForget" type="id"/>
   <item name="btn_tgx101Cast" type="id"/>
   <item name="tgx101_button_style" type="id" />
+  <item name="btn_tgx101MiniAppFold" type="id"/>
+  <item name="btn_tgx101MiniAppCloseAll" type="id"/>
+  <item name="btn_tgx101MiniAppPin" type="id"/>
+  <item name="btn_tgx101MiniAppTerms" type="id"/>
+  <item name="btn_tgx101MiniAppBot" type="id"/>
+  <item name="controller_tgx101Browser" type="id"/>
+  <item name="btn_tgx101BrowserDesktop" type="id"/>
+  <item name="btn_tgx101BuiltinBrowser" type="id"/>
+  <item name="btn_tgx101OpenWithLink" type="id"/>
+  <item name="btn_tgx101OpenWithImage" type="id"/>
+  <item name="btn_tgx101OpenWithPdf" type="id"/>
+  <item name="btn_tgx101OpenWithText" type="id"/>
+  <item name="btn_tgx101PipAudioOnly" type="id"/>
 </resources>

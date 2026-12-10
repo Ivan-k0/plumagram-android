@@ -133,6 +133,11 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
   private MessagesItemDecoration itemDecoration;
 
   private void init () {
+    // TGx101 (user 2026-12-09, recording 14:39 «порог анимации свайпа меньше, более резкий, чем в эталоне… момент, как
+    // трогается под пальцем»): the list starts to follow the finger after the paging slop (twice the usual) — a small
+    // move of the finger no longer jerks it
+    // (user 2026-12-10 «верни порог свайпа скролла как было»): back to the usual slop
+    // setScrollingTouchSlop(TOUCH_SLOP_PAGING);
     setOverScrollMode(Config.HAS_NICE_OVER_SCROLL_EFFECT ? OVER_SCROLL_IF_CONTENT_SCROLLS : OVER_SCROLL_NEVER);
     // TGx101 (user 2026-10-27 00:03 «свайп назад в чатах, когда опускаешься в самый низ, — безотказно, как в списке
     // чатов»): a fling into the end leaves the list stretched (Android 12+); RecyclerView «catches» that stretch on the
@@ -141,7 +146,7 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
       @androidx.annotation.NonNull
       @Override
       protected android.widget.EdgeEffect createEdgeEffect (@androidx.annotation.NonNull RecyclerView view, int direction) {
-        android.widget.EdgeEffect edge = super.createEdgeEffect(view, direction);
+        android.widget.EdgeEffect edge = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S ? new Tgx101Edge(view.getContext()) : super.createEdgeEffect(view, direction); // (user 2026-12-09) a touch lets the stretch spring back instead of snapping
         if (direction == DIRECTION_TOP) tgx101TopEdge = edge;
         else if (direction == DIRECTION_BOTTOM) tgx101BottomEdge = edge;
         return edge;
@@ -741,7 +746,9 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
                 tgx101DragSelect = true;
                 // user 2026-10-06 («как в галерее айфона»): the first message decides — unselected → the drag
                 // selects, selected → the drag unselects, whatever the previous drag did
-                tgx101DragTarget = !msg.isCompletelySelected();
+                // (user 2026-12-09 «если начинаю проводить по уже выделенному, выделение не должно уходить… в чатах тоже»):
+                // a drag always selects now
+                tgx101DragTarget = true;
                 tgx101DragTouched.clear();
                 tgx101DragLastY = e.getY();
                 org.thunderdog.challegram.Tgx101Diag.mark("select: drag " + (tgx101DragTarget ? "select" : "unselect"));
@@ -864,12 +871,18 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
     }
   }
 
+  private static boolean finishEdge (android.widget.EdgeEffect edge) {
+    edge.finish();
+    return true;
+  }
+
   private boolean tgx101ReleaseStretch () {
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return false;
     boolean released = false;
     for (android.widget.EdgeEffect edge : new android.widget.EdgeEffect[] {tgx101TopEdge, tgx101BottomEdge}) {
-      if (edge != null && edge.getDistance() != 0f) {
-        edge.finish();
+      // (user 2026-12-09 «пока анимация пружины не закончилась, когда её прерывают, всё происходит резко»): the stretch
+      // springs back by itself instead of vanishing in one frame; the list no longer sees it and scrolls with the finger
+      if (edge instanceof Tgx101Edge ? ((Tgx101Edge) edge).letGo() : edge != null && edge.getDistance() != 0f && finishEdge(edge)) {
         released = true;
       }
     }

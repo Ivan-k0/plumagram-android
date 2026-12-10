@@ -50,10 +50,15 @@ public final class Tgx101SystemPip {
     void tgx101SysPipClosed ();
     /** the window never opened (turned off for the app in the system settings): the usual pause for the background */
     void tgx101SysPipFailed ();
+    /** (user 2026-12-10 «нет кнопки наушничков, чтобы скрыть и слушать в фоне»): the window goes, the sound plays on */
+    void tgx101SysPipSoundOnly ();
+    /** the window was put away by the headphones: its closing doesn't pause */
+    boolean tgx101SysPipKeepsSound ();
   }
 
   private static final String ACTION_PLAY_PAUSE = "com.tgx101.app.PIP_PLAY_PAUSE";
   private static final String ACTION_MUTE = "com.tgx101.app.PIP_MUTE";
+  private static final String ACTION_SOUND_ONLY = "com.tgx101.app.PIP_SOUND_ONLY";
 
   private static WeakReference<Host> host;
   private static boolean entering, active, leftNotResumed;
@@ -215,6 +220,11 @@ public final class Tgx101SystemPip {
 
   private static void closed (BaseActivity activity) {
     leftNotResumed = false;
+    Host sh = host();
+    if (sh != null && sh.tgx101SysPipKeepsSound()) {
+      Tgx101Diag.mark("pip: system window put away by the headphones — the sound goes on");
+      return;
+    }
     Tgx101Diag.mark("pip: system window closed — the video pauses");
     Host h = host();
     if (h != null) h.tgx101SysPipClosed();
@@ -256,6 +266,13 @@ public final class Tgx101SystemPip {
         muteIcon.setTint(Color.WHITE);
         String muteTitle = Lang.getString(muted ? R.string.Tgx101PipSoundOn : R.string.Tgx101PipSoundOff);
         actions.add(new RemoteAction(muteIcon, muteTitle, muteTitle, mutePi));
+        // (user 2026-12-10 «здесь нет кнопки наушничков, чтобы можно было скрыть и слушать в фоне»): as in the in-app window
+        Intent soundIntent = new Intent(ACTION_SOUND_ONLY).setPackage(activity.getPackageName());
+        PendingIntent soundPi = PendingIntent.getBroadcast(activity, 0x7103, soundIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Icon soundIcon = Icon.createWithResource(activity, R.drawable.baseline_headset_24);
+        soundIcon.setTint(Color.WHITE);
+        String soundTitle = Lang.getString(R.string.Tgx101PipSoundOnly);
+        actions.add(0, new RemoteAction(soundIcon, soundTitle, soundTitle, soundPi));
       }
       b.setActions(actions);
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -279,6 +296,11 @@ public final class Tgx101SystemPip {
         if (ACTION_PLAY_PAUSE.equals(intent.getAction())) {
           Tgx101Diag.mark("pip: window button → " + (h.tgx101SysPipPlaying() ? "pause" : "play"));
           h.tgx101SysPipPlayPause();
+        } else if (ACTION_SOUND_ONLY.equals(intent.getAction())) {
+          Tgx101Diag.mark("pip: window button → sound only, the window goes");
+          h.tgx101SysPipSoundOnly();
+          BaseActivity a = uiActivity != null ? uiActivity.get() : null;
+          if (a != null) a.moveTaskToBack(true);
         } else if (ACTION_MUTE.equals(intent.getAction())) {
           Tgx101Diag.mark("pip: window button → sound " + (h.tgx101SysPipMuted() ? "on" : "off"));
           h.tgx101SysPipToggleMute();
@@ -289,6 +311,7 @@ public final class Tgx101SystemPip {
     try {
       IntentFilter filter = new IntentFilter(ACTION_PLAY_PAUSE);
       filter.addAction(ACTION_MUTE);
+      filter.addAction(ACTION_SOUND_ONLY);
       uiActivity = new WeakReference<>(activity);
       if (Build.VERSION.SDK_INT >= 33) {
         activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);

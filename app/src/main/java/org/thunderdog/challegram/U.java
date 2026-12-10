@@ -1369,6 +1369,14 @@ public class U {
       mimeType = U.resolveMimeType(file.getPath(), extension);
     }
 
+    // TGx101 (user 2026-12-10): a Word file (.docx) — its text in the built-in reader
+    if (org.thunderdog.challegram.ui.TextController.tgx101IsDocx(displayName != null ? displayName : file.getPath(), mimeType) && file.exists()) {
+      org.thunderdog.challegram.ui.TextController c = new org.thunderdog.challegram.ui.TextController(context.context(), context.tdlib());
+      c.setArguments(org.thunderdog.challegram.ui.TextController.Arguments.fromFile(displayName, file.getPath(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document").setViews(viewCount));
+      UI.navigateTo(c);
+      return;
+    }
+
     if ((!StringUtils.isEmpty(extension) && TGMimeType.isPlainTextExtension(extension)) || (!StringUtils.isEmpty(mimeType) && TGMimeType.isPlainTextMimeType(mimeType))) {
       // TGx101 (user 2026-12-07 15:01): a remembered «open with» app takes the file before the built-in viewer
       if (org.thunderdog.challegram.ui.Tgx101OpenWith.openRemembered(context.context(), file, org.thunderdog.challegram.ui.Tgx101OpenWith.KIND_TEXT, StringUtils.isEmpty(mimeType) ? "text/plain" : mimeType)) {

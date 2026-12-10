@@ -743,6 +743,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
       isAnimating = true;
       UI.getContext(context).notifyBackPressAvailabilityChanged();
       clearStackLock();
+      org.thunderdog.challegram.Tgx101Diag.watchMainFrames("open " + controller.getClass().getSimpleName(), 1500); // TGx101: late frames of an opening
       processor.navigateTo(controller);
       return true;
     } else {
@@ -752,6 +753,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
 
   public final boolean navigateBack () {
     if (!isAnimating && getStack().getCurrentIndex() > 0 && !isCurrentControllerAnimating()) {
+      org.thunderdog.challegram.Tgx101Diag.watchMainFrames("back", 1500); // TGx101: late frames of a return
       processor.navigateBack();
       return true;
     } else {
@@ -1725,6 +1727,9 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
         duration = calculateDropDuration(currentWidth - lastTranslation, velocity, MAXIMUM_DROP_DURATION + 40, TGX101_MIN_BACK_DROP);
       }
       org.thunderdog.challegram.Tgx101Diag.mark("navigation: back slides from " + Math.round(startFactor * 100) + " % over " + duration + " ms, mode " + translationMode + ", velocity " + Math.round(velocity));
+      // TGx101 (user 2026-12-10 «пролаги при возврате в чат — бывает иногда, собирай с логами на такие случаи»): the slide and
+      // the second after it — late frames and, when the main thread stands, what it is doing
+      org.thunderdog.challegram.Tgx101Diag.watchMainFrames("back swipe", duration + 1200);
       // by frames: the first frame of the back (the chat list redrawn under it) took ~17 ms and the chat jumped 16% at once
       if (tgx101LeadStep) {
         // the release frame itself already moves: no frame standing still between the finger and the slide

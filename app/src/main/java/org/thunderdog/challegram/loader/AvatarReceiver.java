@@ -1139,7 +1139,9 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
           isForum.getFloatValue()
         )
       );
-      return maxRadius * radiusFactor * (1f - fullScreen);
+      // TGx101 (user 2026-12-09 «как фото основное прячется в кружочек», video 12:31: at a third of the way the round
+      // avatar was already a square): the corners straighten only towards the end — round most of the way
+      return maxRadius * radiusFactor * (1f - fullScreen * fullScreen);
     }
     return 0f;
   }
@@ -1248,15 +1250,19 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
       drawPlaceholderRounded(c, displayRadius, ColorUtils.alphaColor(alpha, placeholderColor));
       int avatarContentColorId = ColorId.avatar_content;
       float primaryContentAlpha = requestedPlaceholder.extraDrawableRes != 0 ? 1f - isFullScreen.getFloatValue() : 1f;
+      // TGx101 (same video: the letters «КТ» blew up over the whole header on the way): the letters keep the small
+      // circle's size and are gone by 40% of the way, the camera comes in after them
+      float tgx101LettersAlpha = MathUtils.clamp(1f - isFullScreen.getFloatValue() / .4f);
       if (primaryContentAlpha > 0f) {
         if (requestedPlaceholder.drawableRes != 0) {
           drawPlaceholderDrawable(c, requestedPlaceholder.drawableRes, avatarContentColorId, alpha * primaryContentAlpha);
         } else {
-          drawPlaceholderLetters(c, requestedPlaceholder.letters, alpha * primaryContentAlpha);
+          if (tgx101LettersAlpha > 0f) drawPlaceholderLetters(c, requestedPlaceholder.letters, alpha * primaryContentAlpha * tgx101LettersAlpha);
         }
       }
       if (primaryContentAlpha < 1f) {
-        drawPlaceholderDrawable(c, requestedPlaceholder.extraDrawableRes, avatarContentColorId, alpha * (1f - primaryContentAlpha) * .75f);
+        float tgx101ExtraAlpha = MathUtils.clamp((isFullScreen.getFloatValue() - .3f) / .7f);
+        drawPlaceholderDrawable(c, requestedPlaceholder.extraDrawableRes, avatarContentColorId, alpha * tgx101ExtraAlpha * .75f);
       }
     }
   }
@@ -1270,8 +1276,10 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     }
 
     float currentRadiusPx = Math.min(getWidth(), getHeight()) / 2f;
+    // TGx101: growing to the full-screen header the letters stay the size they had in the small circle (radius ≤ 44 dp)
+    float tgx101LettersRadius = isFullScreen.getFloatValue() > 0f ? Math.min(currentRadiusPx, Screen.dp(44f)) : currentRadiusPx;
 
-    float textSizeDp = (int) ((primaryPlaceholderRadius != 0 ? primaryPlaceholderRadius : Screen.px(currentRadiusPx)) * .75f);
+    float textSizeDp = (int) ((primaryPlaceholderRadius != 0 ? primaryPlaceholderRadius : Screen.px(tgx101LettersRadius)) * .75f);
 
     if (displayingLetters == null || !displayingLetters.getText().equals(letters.text) || displayingLettersTextSize != textSizeDp) {
       displayingLetters = new Text.Builder(

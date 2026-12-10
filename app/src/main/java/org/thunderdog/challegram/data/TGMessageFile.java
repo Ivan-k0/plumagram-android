@@ -740,6 +740,18 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     }
   }
 
+  // TGx101 (user 2026-12-10, screenshot vs the reference «Переслано от Ισαήη»: «слишком большое расстояние от времени
+  // 11:39 до 0:07»): a voice whose time takes its own line had ~9 dp between «00:07» and the time against ~4 in the
+  // reference — the line rises into the empty room under the duration
+  @Override
+  protected int tgx101TimeRowOverlap () {
+    if (filesList != null && filesList.size() == 1) {
+      CaptionedFile e = filesList.get(0);
+      if (e.captionWrapper == null && e.component.tgx101IsTwoRowVoice()) return Screen.dp(6f);
+    }
+    return 0;
+  }
+
   @Override
   protected float getIntermediateBubbleExpandFactor () {
     return filesList.get(filesList.size() - 1).needBottomLineExpand.get();

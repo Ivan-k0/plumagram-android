@@ -815,6 +815,12 @@ public class Intents {
     try {
       String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
       if (Config.IN_APP_BROWSER_AVAILABLE && (ignoreSetting || org.thunderdog.challegram.unsorted.Settings.instance().useInAppBrowser()) && !scheme.equals("tel")) {
+        // TGx101 (user 2026-12-09): the app's own browser — a page there folds into the bird; Telegram's links keep their way
+        if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101BuiltinBrowser() && !TD.isTelegramMeHost(uri)
+          && context instanceof org.thunderdog.challegram.BaseActivity
+          && org.thunderdog.challegram.ui.Tgx101BrowserController.open((org.thunderdog.challegram.BaseActivity) context, uri)) {
+          return true;
+        }
         Intent share = new Intent(UI.getContext(), TGShareBroadcastReceiver.class);
         share.setAction(Intent.ACTION_SEND);
 

@@ -70,13 +70,13 @@ public class Tgx101RoundCameraPills extends View {
     this.callback = callback;
     this.textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     this.textPaint.setTypeface(Fonts.getRobotoMedium());
-    this.textPaint.setTextSize(Screen.dp(13f));
+    this.textPaint.setTextSize(Screen.dp(14f));
     this.tagPaint.setColor(0xff000000);
     this.shadowPaint.setColor(0x33000000);
     titles[FRONT] = Lang.getString(R.string.Tgx101RoundFront);
     titles[REAR] = Lang.getString(R.string.Tgx101RoundRear);
-    icons[FRONT] = Drawables.get(getResources(), R.drawable.baseline_camera_front_24);
-    icons[REAR] = Drawables.get(getResources(), R.drawable.baseline_camera_rear_24);
+    icons[FRONT] = Drawables.get(getResources(), R.drawable.tgx101_o_face_24);
+    icons[REAR] = Drawables.get(getResources(), R.drawable.tgx101_o_landscape_24);
     for (int i = 0; i < 2; i++) {
       if (icons[i] != null) icons[i] = icons[i].mutate();
     }
@@ -166,21 +166,27 @@ public class Tgx101RoundCameraPills extends View {
 
   // (user 2026-11-25 «разнеси кнопки выше и дальше… вид не очень… или предложи свой вариант»): one see-through
   // capsule with both icons, lifted off the button and the screen edge; an accent circle slides to the one picked
+  // (user 2026-12-09, mockup «Кружок: планка камеры», variant «Г» — «немножечко больше… раскидать дальше… повыше от
+  // пальца… на одной лицо, на другой другую картинку»): two pills one over the other, each with its icon and word
+  // («Фронтальная» nearer the finger, «Основная» above), 44 dp tall, 16 dp apart, 22 dp over the button, right edges
+  // on the button's right edge
   private void layoutPills () {
     anchor.getLocationOnScreen(anchorLoc);
     getLocationOnScreen(selfLoc);
-    float size = Screen.dp(40f), pad = Screen.dp(5f), gap = Screen.dp(6f);
-    float w = size + pad * 2;
-    // (user 2026-11-26 «как продолжение кнопки записи кружка, смести правее»): right over the button's centre,
-    // a short step above it
-    float cx = anchorLoc[0] - selfLoc[0] + anchor.getWidth() / 2f;
-    cx = Math.min(cx, getWidth() - w / 2f - Screen.dp(2f));
-    float bottom = anchorLoc[1] - selfLoc[1] - Screen.dp(10f);
-    capsule.set(cx - w / 2f, bottom - (size * 2 + gap + pad * 2), cx + w / 2f, bottom);
-    float y = bottom - pad;
-    rects[FRONT].set(cx - size / 2f, y - size, cx + size / 2f, y);
-    y -= size + gap;
-    rects[REAR].set(cx - size / 2f, y - size, cx + size / 2f, y);
+    float h = Screen.dp(44f), gap = Screen.dp(16f);
+    float w = Math.max(Screen.dp(120f), pillContentWidth() + Screen.dp(18f) * 2);
+    float right = anchorLoc[0] - selfLoc[0] + anchor.getWidth();
+    right = Math.min(right, getWidth() - Screen.dp(8f));
+    right = Math.max(right, w + Screen.dp(8f));
+    float bottom = anchorLoc[1] - selfLoc[1] - Screen.dp(22f);
+    rects[FRONT].set(right - w, bottom - h, right, bottom);
+    rects[REAR].set(right - w, bottom - h * 2 - gap, right, bottom - h - gap);
+    capsule.set(right - w, rects[REAR].top, right, bottom);
+  }
+
+  private float pillContentWidth () {
+    float tw = Math.max(textPaint.measureText(titles[FRONT]), textPaint.measureText(titles[REAR]));
+    return Screen.dp(22f) + Screen.dp(10f) + tw;
   }
 
   private int pillAt (float x, float y, boolean forgiving) {
@@ -192,7 +198,7 @@ public class Tgx101RoundCameraPills extends View {
     if (forgiving) {
       // anywhere in the column above the button: the nearer of the two
       float cx = rects[FRONT].centerX();
-      if (Math.abs(x - cx) < Screen.dp(70f) && y < rects[FRONT].bottom + Screen.dp(6f) && y > rects[REAR].top - Screen.dp(70f)) {
+      if (Math.abs(x - cx) < rects[FRONT].width() / 2f + Screen.dp(40f) && y < rects[FRONT].bottom + Screen.dp(10f) && y > rects[REAR].top - Screen.dp(70f)) {
         float mid = (rects[FRONT].top + rects[REAR].bottom) / 2f;
         return y > mid ? FRONT : REAR;
       }
@@ -291,6 +297,7 @@ public class Tgx101RoundCameraPills extends View {
 
     int bg = Theme.getColor(ColorId.filling);
     int icon = Theme.getColor(ColorId.icon);
+    int text = Theme.getColor(ColorId.text);
     int accent = Theme.getColor(ColorId.circleButtonRegular);
     int accentText = Theme.getColor(ColorId.circleButtonRegularIcon);
     int line = Theme.getColor(ColorId.separator);
@@ -298,74 +305,58 @@ public class Tgx101RoundCameraPills extends View {
     float t = appear;
     float out = finished ? 1f : 0f;
     int alpha = (int) (255 * Math.min(1f, t * 1.6f));
-    // the capsule rises out of the button and opens upwards, with a light overshoot
-    float overshoot = 1f + (float) Math.sin(t * Math.PI) * .05f * (1f - out);
-    float sy = (.4f + .6f * t) * overshoot, sx = (.75f + .25f * t) * overshoot;
-    float ty = (fromY - capsule.bottom) * (1f - t) * .5f;
-
-    int save = c.save();
-    c.translate(0, ty);
-    c.scale(sx, sy, capsule.centerX(), capsule.bottom);
-    float rad = capsule.width() / 2f;
-    shadowPaint.setAlpha((int) (0x30 * (alpha / 255f)));
-    tgx101Tmp.set(capsule.left, capsule.top + Screen.dp(2f), capsule.right, capsule.bottom + Screen.dp(2f)); // the RectF form — the float one is Android 5+
-    c.drawRoundRect(tgx101Tmp, rad, rad, shadowPaint);
-    fillPaint.setColor(bg);
-    fillPaint.setAlpha((int) (alpha * .94f));
-    c.drawRoundRect(capsule, rad, rad, fillPaint);
-    fillPaint.setColor(line);
-    fillPaint.setAlpha(alpha);
-    fillPaint.setStyle(Paint.Style.STROKE);
-    fillPaint.setStrokeWidth(Math.max(1, Screen.dp(.5f)));
-    c.drawRoundRect(capsule, rad, rad, fillPaint);
-    fillPaint.setStyle(Paint.Style.FILL);
-
-    // the accent circle: slides between the two, follows the finger
-    float sum = selectFactor[FRONT] + selectFactor[REAR];
-    if (sum > 0f) {
-      float hy = (rects[FRONT].centerY() * selectFactor[FRONT] + rects[REAR].centerY() * selectFactor[REAR]) / sum;
-      float hf = Math.min(1f, sum);
-      float pop = finished && pickedForOut != NONE ? (1f - appear) * .15f : 0f;
-      fillPaint.setColor(accent);
-      fillPaint.setAlpha((int) (alpha * hf));
-      c.drawCircle(capsule.centerX(), hy, rects[FRONT].width() / 2f * (.7f + .3f * hf + pop), fillPaint);
-    }
-
+    Paint.FontMetrics fm = textPaint.getFontMetrics();
     for (int i = 0; i < 2; i++) {
       RectF r = rects[i];
-      float cx = r.centerX(), cy = r.centerY();
-      Drawable d = icons[i];
-      if (d == null) continue;
-      int iSave = c.save();
-      // coin turn of the picked icon
-      float flip = (float) Math.cos(flipFactor[i] * Math.PI * 2f);
-      c.scale(Math.max(.05f, Math.abs(flip)) / sx * sy, 1f, cx, cy); // icons keep their shape while the capsule opens
-      d.setColorFilter(new PorterDuffColorFilter(blend(icon, accentText, selectFactor[i]), PorterDuff.Mode.SRC_IN));
-      d.setAlpha(alpha);
-      int iw = d.getIntrinsicWidth(), ih = d.getIntrinsicHeight();
-      d.setBounds((int) (cx - iw / 2f), (int) (cy - ih / 2f), (int) (cx + iw / 2f), (int) (cy + ih / 2f));
-      d.draw(c);
-      c.restoreToCount(iSave);
-    }
-    c.restoreToCount(save);
+      // each pill rises out of the button, the lower one first, with a light overshoot
+      float ti = Math.max(0f, Math.min(1f, (t - (i == REAR ? .12f : 0f)) / .88f));
+      if (ti <= 0f) continue;
+      int a = (int) (alpha * Math.min(1f, ti * 1.4f));
+      float overshoot = 1f + (float) Math.sin(ti * Math.PI) * .05f * (1f - out);
+      float sc = (.6f + .4f * ti) * overshoot;
+      float ty = (fromY - r.centerY()) * (1f - ti) * .35f;
+      float sf = selectFactor[i];
+      float pop = finished && pickedForOut == i ? (1f - appear) * .08f : 0f;
 
-    // the label of the one under the finger, outside the capsule on the left
-    for (int i = 0; i < 2; i++) {
-      float lf = selectFactor[i];
-      if (lf <= 0f || finished) continue;
-      RectF r = rects[i];
+      int save = c.save();
+      c.translate(0, ty);
+      c.scale(sc + pop, sc + pop, r.right - r.height() / 2f, r.centerY());
+      float rad = r.height() / 2f;
+      shadowPaint.setAlpha((int) (0x30 * (a / 255f)));
+      tgx101Tmp.set(r.left, r.top + Screen.dp(2f), r.right, r.bottom + Screen.dp(2f)); // the RectF form — the float one is Android 5+
+      c.drawRoundRect(tgx101Tmp, rad, rad, shadowPaint);
+      fillPaint.setColor(blend(bg, accent, sf));
+      fillPaint.setAlpha((int) (a * (.94f + .06f * sf)));
+      c.drawRoundRect(r, rad, rad, fillPaint);
+      if (sf < 1f) {
+        fillPaint.setColor(line);
+        fillPaint.setAlpha((int) (a * (1f - sf)));
+        fillPaint.setStyle(Paint.Style.STROKE);
+        fillPaint.setStrokeWidth(Math.max(1, Screen.dp(.5f)));
+        c.drawRoundRect(r, rad, rad, fillPaint);
+        fillPaint.setStyle(Paint.Style.FILL);
+      }
+
+      float contentLeft = r.centerX() - pillContentWidth() / 2f;
       float cy = r.centerY();
-      textPaint.setColor(accentText);
-      textPaint.setAlpha((int) (alpha * lf));
-      float tw = textPaint.measureText(titles[i]);
-      float th = Screen.dp(28f), pad = Screen.dp(10f);
-      float right = capsule.left - Screen.dp(8f) + Screen.dp(10f) * (1f - lf);
-      tagRect.set(right - tw - pad * 2, cy - th / 2f, right, cy + th / 2f);
-      tagPaint.setColor(accent);
-      tagPaint.setAlpha((int) (alpha * lf));
-      c.drawRoundRect(tagRect, th / 2f, th / 2f, tagPaint);
-      Paint.FontMetrics fm = textPaint.getFontMetrics();
-      c.drawText(titles[i], tagRect.left + pad, cy - (fm.ascent + fm.descent) / 2f, textPaint);
+      Drawable d = icons[i];
+      if (d != null) {
+        float icx = contentLeft + Screen.dp(11f);
+        int iSave = c.save();
+        // coin turn of the picked icon
+        float flip = (float) Math.cos(flipFactor[i] * Math.PI * 2f);
+        c.scale(Math.max(.05f, Math.abs(flip)), 1f, icx, cy);
+        d.setColorFilter(new PorterDuffColorFilter(blend(icon, accentText, sf), PorterDuff.Mode.SRC_IN));
+        d.setAlpha(a);
+        int iw = d.getIntrinsicWidth(), ih = d.getIntrinsicHeight();
+        d.setBounds((int) (icx - iw / 2f), (int) (cy - ih / 2f), (int) (icx + iw / 2f), (int) (cy + ih / 2f));
+        d.draw(c);
+        c.restoreToCount(iSave);
+      }
+      textPaint.setColor(blend(text, accentText, sf));
+      textPaint.setAlpha(a);
+      c.drawText(titles[i], contentLeft + Screen.dp(32f), cy - (fm.ascent + fm.descent) / 2f, textPaint);
+      c.restoreToCount(save);
     }
   }
 

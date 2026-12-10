@@ -44,6 +44,7 @@ public final class Tgx101VideoResume {
     if (chatId == 0 || messageId == 0) return;
     android.content.SharedPreferences p = lastPrefs();
     boolean unfinished = positionMs >= MIN_POSITION_MS && (durationMs <= 0 || positionMs <= durationMs - END_MARGIN_MS);
+    org.thunderdog.challegram.Tgx101Diag.mark("video resume: " + positionMs / 1000 + "/" + Math.max(0, durationMs) / 1000 + " s — " + (unfinished ? "kept for «Досмотреть»" : "not kept"));
     if (unfinished) {
       p.edit().putInt("account", item.tdlib().id()).putLong("chat", chatId).putLong("message", messageId)
         .putLong("position", positionMs).putLong("duration", durationMs).apply();

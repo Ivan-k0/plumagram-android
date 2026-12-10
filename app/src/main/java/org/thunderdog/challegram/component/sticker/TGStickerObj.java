@@ -262,7 +262,9 @@ public class TGStickerObj {
   public GifFile getPreviewAnimation () {
     if (previewAnimation == null && sticker != null && Td.isAnimated(sticker.format) && tdlib != null) {
       this.previewAnimation = new GifFile(tdlib, sticker);
-      this.previewAnimation.setPlayOnce();
+      // TGx101 (user 2026-12-10 «не один раз пусть проигрываются, а три»): with looping off, a sticker in the panel
+      // plays three times before it stops
+      if (org.thunderdog.challegram.unsorted.Settings.instance().getNewSetting(org.thunderdog.challegram.unsorted.Settings.SETTING_FLAG_NO_ANIMATED_STICKERS_LOOP)) this.previewAnimation.setRepeatCount(3);
       this.previewAnimation.setScaleType(ImageFile.FIT_CENTER);
       this.previewAnimation.setOptimizationMode(previewOptimizationMode);
     }

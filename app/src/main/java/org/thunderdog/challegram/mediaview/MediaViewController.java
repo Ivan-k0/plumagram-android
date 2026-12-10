@@ -1197,6 +1197,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
       case ANIMATION_TYPE_FADE:
       case ANIMATION_TYPE_SECRET_CLOSE: {
+        // (user 2026-12-10 15:31 «вышел из видео, верхний пузырь появился внезапно, мигнул»; journal: a video sent as a
+        // file closes «to nothing» — a fade): its post, hidden while the viewer was open, came back only when the fade had
+        // ended — it popped in. Under a fade it is seen at once, the viewer melting away over it
+        if (animationType == ANIMATION_TYPE_FADE) showCurrentCell();
         setAnimatorType(animationType, false);
         mediaView.setAlpha(1f);
         break;
@@ -2721,7 +2725,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
    *  приложение…» ran along as a ticker): the services take the menu's rows in place, «Back» returns them */
   public boolean tgx101MenuPage (int id, org.thunderdog.challegram.navigation.HeaderView header) {
     if (id == R.id.btn_tgx101ImageSearch) {
-      if (Tgx101ImageSearch.googlePackage(context) == null && !Tgx101ImageSearch.has(context, Tgx101ImageSearch.BING)) return false; // only «another app»: no page
+      // (user 2026-12-09 «А без удержания»): the choice with «Remember» in its own window, not a page of the menu
+      if (true) return false;
       java.util.List<Integer> ids = new java.util.ArrayList<>();
       java.util.List<String> titles = new java.util.ArrayList<>();
       if (Tgx101ImageSearch.googlePackage(context) != null) { ids.add(R.id.btn_tgx101SearchGoogle); titles.add("Google Lens"); }
@@ -2752,11 +2757,21 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private void tgx101ShowSearchEngines () {
-    if (Tgx101ImageSearch.googlePackage(context) == null && !Tgx101ImageSearch.has(context, Tgx101ImageSearch.BING)) {
-      File file = tgx101PhotoFile(stack.getCurrent());
-      if (file != null) Tgx101ImageSearch.search(context, file, null); // nothing to choose from: straight to the apps
+    File file = tgx101PhotoFile(stack.getCurrent());
+    if (file == null) return;
+    String remembered = org.thunderdog.challegram.ui.Tgx101OpenWith.rememberedChoice(org.thunderdog.challegram.ui.Tgx101OpenWith.KIND_IMAGE_SEARCH);
+    if (remembered != null) {
+      Tgx101ImageSearch.search(context, file, org.thunderdog.challegram.ui.Tgx101OpenWith.OTHER.equals(remembered) ? null : remembered);
       return;
     }
+    if (Tgx101ImageSearch.googlePackage(context) == null && !Tgx101ImageSearch.has(context, Tgx101ImageSearch.BING)) {
+      Tgx101ImageSearch.search(context, file, null); // nothing to choose from: straight to the apps
+      return;
+    }
+    org.thunderdog.challegram.ui.Tgx101OpenWith.pick(this, org.thunderdog.challegram.ui.Tgx101OpenWith.KIND_IMAGE_SEARCH, Lang.getString(R.string.Tgx101ImageSearch), false, pkg -> {
+      if (pkg != null) Tgx101ImageSearch.search(context, file, org.thunderdog.challegram.ui.Tgx101OpenWith.OTHER.equals(pkg) ? null : pkg);
+    });
+    if (true) return;
     IntList ids = new IntList(3);
     StringList strings = new StringList(3);
     if (Tgx101ImageSearch.googlePackage(context) != null) {
@@ -3067,6 +3082,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         Views.updateLayoutParams(headerCell);
       }
     }
+  }
+
+  public boolean tgx101HeaderShown () {
+    return headerVisible == null || headerVisible.getValue();
   }
 
   private boolean toggleHeaderVisibility () {
@@ -3908,6 +3927,59 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (mediaView != null) mediaView.onMediaActivityPause(); // as any trip to the background
   }
 
+  private boolean tgx101SysPipSoundOnly;
+
+  @Override
+  public void tgx101SysPipSoundOnly () {
+    tgx101SysPipSoundOnly = true;
+    org.thunderdog.challegram.service.Tgx101VideoSoundService.start(context, tgx101SoundPlayer);
+  }
+
+  /** (user 2026-12-10 «как обычный плеер в шторке»): the shade player of the sound-only video */
+  private final org.thunderdog.challegram.service.Tgx101VideoSoundService.Player tgx101SoundPlayer = new org.thunderdog.challegram.service.Tgx101VideoSoundService.Player() {
+    @Override
+    public boolean tgx101SoundPlaying () {
+      return isPlayingVideo;
+    }
+
+    @Override
+    public void tgx101SoundPlayPause () {
+      if (mediaView != null && !isDestroyed()) mediaView.tgx101PlayPause();
+    }
+
+    @Override
+    public void tgx101SoundStop () {
+      if (isPlayingVideo && mediaView != null && !isDestroyed()) mediaView.tgx101PlayPause();
+    }
+
+    @Override
+    public String tgx101SoundTitle () {
+      MediaItem item = stack != null ? stack.getCurrent() : null;
+      TdApi.Document doc = item != null ? item.getSourceDocument() : null;
+      if (doc != null && doc.fileName != null && !doc.fileName.isEmpty()) return doc.fileName;
+      TdApi.Message msg = item != null ? item.getMessage() : null;
+      if (msg != null && msg.content instanceof TdApi.MessageVideo && ((TdApi.MessageVideo) msg.content).video.fileName != null) {
+        String name = ((TdApi.MessageVideo) msg.content).video.fileName;
+        if (!name.isEmpty()) return name;
+      }
+      return null;
+    }
+  };
+
+  @Override
+  public boolean tgx101SysPipKeepsSound () {
+    return tgx101SysPipSoundOnly;
+  }
+
+  /** back in the app after the headphones */
+  private void tgx101SoundOnlyOnReturn () {
+    if (!tgx101SysPipSoundOnly) return;
+    tgx101SysPipSoundOnly = false;
+    org.thunderdog.challegram.service.Tgx101VideoSoundService.stop(context);
+    // (user 2026-12-10 «окошко исчезает, но аудиодорожка продолжает работать, как будто оно просто свернуто»): back in
+    // the app the viewer is as it was when the window went
+  }
+
   @Override
   public void tgx101SysPipFailed () {
     if (mediaView != null) mediaView.onMediaActivityPause();
@@ -4285,6 +4357,34 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private FactorAnimator pipPositionAnimator;
   private float fromPipAddX, fromPipAddY, toPipAddX, toPipAddY;
   private float toPipXFactor, toPipYFactor;
+
+  /** TGx101 (user 2026-12-10 «кнопка, которая убирает мини-окно, но аудио продолжается… наушники, слева снизу»): the window
+   *  slides behind the nearer side as if thrown there — the sound goes on, the strip at the edge brings it back */
+  private void tgx101PipAudioOnly () {
+    if (pipFactor != 1f || mediaView == null || pipHidden) return;
+    int offsetX = Screen.dp(10f) / 2;
+    int fullX = mediaView.getMeasuredWidth() / 2 - pipWidth / 2 - offsetX;
+    float leftX = calculatePipPosition(offsetX, fullX, pipFactor, -1f);
+    float rightX = calculatePipPosition(offsetX, fullX, pipFactor, 1f);
+    boolean left = Math.abs(pipX - leftX) < Math.abs(pipX - rightX);
+    float targetX = left ? leftX - pipWidth - offsetX + Screen.dp(24f) : rightX + pipWidth + offsetX - Screen.dp(24f);
+    setPipHidden(true, left);
+    if (pipPositionAnimator == null) {
+      pipPositionAnimator = new FactorAnimator(ANIMATOR_PIP_POSITION, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 180);
+    } else {
+      tgx101DisarmPipSlide();
+    }
+    pipPositionAnimator.setDuration(240);
+    fromPipAddX = pipAddX;
+    fromPipAddY = pipAddY;
+    toPipAddX = targetX - (pipX - pipAddX);
+    toPipAddY = pipAddY;
+    toPipXFactor = left ? -2f : 2f;
+    toPipYFactor = pipYFactor;
+    tgx101PipFreeDrop = false;
+    org.thunderdog.challegram.Tgx101Diag.mark("pip: audio only — hides at the " + (left ? "left" : "right") + " edge");
+    pipPositionAnimator.animateTo(1f);
+  }
 
   private void dropPip (float velocityX, float velocityY) {
     setPipUp(false, velocityX, velocityY);
@@ -6064,6 +6164,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     isPlayingVideo = isPlaying;
     if (isPlaying) org.thunderdog.challegram.ui.Tgx101SystemPip.setHost(context, this); // TGx101: the system's video window
     else org.thunderdog.challegram.ui.Tgx101SystemPip.onPlayingChanged(context);
+    if (tgx101SysPipSoundOnly) org.thunderdog.challegram.service.Tgx101VideoSoundService.update(context);
     if (isPlaying) tgx101StateItem = stack != null ? stack.getCurrent() : null; // it plays: no more guessing (a pause in the first 0.8 s waits that out)
     // (user 2026-11-01) paused: the controls and the middle play button stay on screen until a tap elsewhere
     if (!isPlaying && !tgx101SysPip && mode == MODE_MESSAGES && !headerVisible.getValue() && !tgx101Locked() && item != null && item.isVideo() && !item.isGifType() && !isDestroyed()
@@ -8013,7 +8114,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     popupView.setActivityListener(new BaseActivity.ActivityListener() {
       @Override
       public void onActivityPause () {
-        if (org.thunderdog.challegram.ui.Tgx101SystemPip.isOn(context())) {
+        if (org.thunderdog.challegram.ui.Tgx101SystemPip.isOn(context()) || tgx101SysPipSoundOnly) {
           // TGx101 (user 2026-12-06): the app goes into the system's small window — the video plays on there
           org.thunderdog.challegram.Tgx101Diag.mark("pip: app paused for the system window — the video keeps playing");
         } else {
@@ -8028,6 +8129,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       @Override
       public void onActivityResume () {
         mediaView.onMediaActivityResume();
+        tgx101SoundOnlyOnReturn();
       }
 
       @Override
@@ -8648,6 +8750,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         tgx101PipMuteButton.setLayoutParams(fp);
         pipControlsWrap.addView(tgx101PipMuteButton);
 
+        // (user 2026-12-10 «внутри приложения эти наушники не нужны, убери их из мини-окна»): the headphones live in the
+        // system's picture-in-picture window only (Tgx101SystemPip)
+
         // (user 2026-11-27 22:15 «мини-окно современнее, со скруглёнными краями»): the window's controls round too
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
           pipControlsWrap.setOutlineProvider(new android.view.ViewOutlineProvider() {
@@ -8693,6 +8798,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             // TGx101: a tap outside links expands / collapses a long caption
             switch (event.getActionMasked()) {
               case MotionEvent.ACTION_DOWN:
+                // (user 2026-12-10 «тапаю снизу — сразу открывается превью с текстом на пол-экрана; оно всегда свёрнутое,
+                // раскрываю его сам»): a tap on the hidden caption only brings the controls back, it never unfolds the text
+                if (headerVisible != null && !headerVisible.getValue()) return false;
                 tapping = !handled && tgx101CaptionCollapsible();
                 downX = event.getX();
                 downY = event.getY();
@@ -9075,6 +9183,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public void destroy () {
+    if (tgx101SysPipSoundOnly) {
+      tgx101SysPipSoundOnly = false;
+      org.thunderdog.challegram.service.Tgx101VideoSoundService.stop(context);
+    }
     org.thunderdog.challegram.ui.Tgx101SystemPip.clearHost(context, this); // TGx101: no video for the system window any more
     Tgx101VideoResume.clearSkippedCovers(); // a video opened from the feed keeps its cover again in its channel
     context.tgx101SetPhotoNavDark(false);
@@ -11768,6 +11880,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       processEmojiClick();
     } else if (viewId == R.id.btn_inlineClose) {
       closePictureInPicture();
+    } else if (viewId == R.id.btn_tgx101PipAudioOnly) {
+      tgx101PipAudioOnly();
     } else if (viewId == R.id.btn_tgx101PipMute) {
       tgx101SetPipSilenced(!tgx101PipSilenced);
     } else if (viewId == R.id.btn_inlinePlayPause) {

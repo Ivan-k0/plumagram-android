@@ -374,7 +374,9 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     if (this.currentItem == mediaItem) {
       return;
     }
-    if (this.currentItem != null && player != null && !isDetached) {
+    if (this.currentItem != null && player != null) {
+      // (user 2026-12-10 «продолжение должно срабатывать, если я выхожу из видео любым способом»): kept in the
+      // background the player still knows where it was
       Tgx101VideoResume.save(this.currentItem, player.getCurrentPosition(), player.getDuration());
     }
     this.currentItem = mediaItem;
@@ -713,6 +715,10 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   }
 
   public void detach () {
+    if (!isDetached && player != null && currentItem != null) {
+      // (user 2026-12-10): leaving the app with a video open — «Досмотреть» knows it already
+      Tgx101VideoResume.save(currentItem, player.getCurrentPosition(), player.getDuration());
+    }
     if (org.thunderdog.challegram.player.Tgx101Cast.isCasting(tgx101CastSource)) {
       // TGx101: the video plays on the TV — leaving the app (or turning the screen off) doesn't pause it there
       org.thunderdog.challegram.Tgx101Diag.mark("player: to the background while casting — keeps playing");

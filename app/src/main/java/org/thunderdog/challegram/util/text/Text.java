@@ -2213,6 +2213,11 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
   }
 
   public int getLastLineWidth () {
+    // TGx101 (user 2026-12-10 «время наезжает на цитату»): a text ending in a quote — the time goes on a row of its own under
+    // it, as in the reference, not over the quote's last (or, folded, hidden) line
+    if (!quotes.isEmpty() && parts != null && !parts.isEmpty() && quotes.get(quotes.size() - 1).partEnd >= parts.size()) {
+      return Math.max(currentX, maxWidth);
+    }
     return currentX;
   }
 

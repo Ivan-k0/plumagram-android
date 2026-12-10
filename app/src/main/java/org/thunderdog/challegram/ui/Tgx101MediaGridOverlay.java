@@ -233,13 +233,19 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
 
   private void onListScrolled (int dy) {
     if (dy != 0 && !draggingThumb) {
-      float height = Screen.dp(BAND_HEIGHT);
-      if (hideAnimator != null && hideAnimator.isRunning()) hideAnimator.cancel();
-      hide = Math.max(0f, Math.min(1f, hide + dy / height));
-      // the profile scrolls the list with its own touches too, so the list's idle state doesn't always come:
-      // a half-gone segment settles a moment after the last move
-      list.removeCallbacks(settle);
-      list.postDelayed(settle, 160);
+      // TGx101 (user 2026-12-09 «плашка… чтобы подъезжала плавно и при этом не тормозила список»; video 12:31: it went
+      // 1:1 with the scroll and 0.16 s after the last move finished itself in 0.18 s while the list was still flying —
+      // it popped in a frame): the floating segment now goes by the direction only — a few dp towards the older media
+      // and it slides away, a few dp back and it slides in, each time with its own 220 ms glide over the grid
+      if ((dy > 0) != (tgx101DirAccum > 0)) tgx101DirAccum = 0;
+      tgx101DirAccum += dy;
+      float to = hide;
+      if (tgx101DirAccum > Screen.dp(12f)) to = 1f;
+      else if (tgx101DirAccum < -Screen.dp(6f)) to = 0f;
+      if (to != hideTarget) {
+        hideTarget = to;
+        animateHide(to);
+      }
     }
     boolean rowOnScreen = isRowOnScreen();
     if (dy != 0 && !rowOnScreen) {
@@ -267,15 +273,19 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
   private final Runnable settle = this::settleBand;
 
   private void settleBand () {
-    if (hide == 0f || hide == 1f) return;
+    if (hide == 0f || hide == 1f || (hideAnimator != null && hideAnimator.isRunning())) return;
     animateHide(hide < .5f ? 0f : 1f);
   }
 
+  private int tgx101DirAccum;
+  private float hideTarget;
+
   private void animateHide (float to) {
+    hideTarget = to;
     if (hideAnimator != null) hideAnimator.cancel();
     hideAnimator = ValueAnimator.ofFloat(hide, to);
-    hideAnimator.setDuration(180);
-    hideAnimator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+    hideAnimator.setDuration(Math.round(220 * Math.abs(to - hide)) + 40);
+    hideAnimator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f));
     hideAnimator.addUpdateListener(a -> {
       hide = (float) a.getAnimatedValue();
       checkFloatingShown();
@@ -325,8 +335,13 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
   }
 
   private float thumbHeight () {
-    return Screen.dp(44f);
+    return Screen.dp(KNOB);
   }
+
+  // TGx101 (user 2026-12-09, mockup «Медиа: пузырёк с датой и ручка», variant «А» — «как в эталоне»; «ручку более явную, а
+  // не просто серую полоску»): the thumb is a round knob with ⇅ by the right edge and a white capsule with the month
+  // beside it — both drawn while the grid scrolls, the knob is what the finger takes
+  private static final float KNOB = 36f;
 
   private float scrollFraction () {
     int range = list.computeVerticalScrollRange() - list.computeVerticalScrollExtent();
@@ -362,7 +377,7 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
     if (thumbAlpha > 0f) {
       int width = list.getMeasuredWidth();
-      Rect rect = new Rect(width - Screen.dp(28f), (int) thumbTop - Screen.dp(8f), width, (int) (thumbTop + thumbHeight()) + Screen.dp(8f));
+      Rect rect = new Rect(width - Screen.dp(KNOB + 12f), (int) thumbTop - Screen.dp(8f), width, (int) (thumbTop + thumbHeight()) + Screen.dp(8f));
       if (!rect.equals(lastExclusion)) {
         lastExclusion = rect;
         list.setSystemGestureExclusionRects(Collections.singletonList(rect));
@@ -578,32 +593,59 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
     int width = list.getMeasuredWidth();
     float top = tgx101SmoothTop(thumbTop());
     updateExclusion(top);
-    float thumbWidth = Screen.dp(draggingThumb ? 6f : 4f);
-    float right = width - Screen.dp(4f);
-    tmpRect.set(right - thumbWidth, top, right, top + thumbHeight());
+    float knob = Screen.dp(KNOB);
+    float right = width - Screen.dp(6f);
+    float cx = right - knob / 2f, cy = top + knob / 2f;
+    float r = knob / 2f * (draggingThumb ? 1.08f : 1f);
     int text = Theme.getColor(ColorId.text);
-    fill.setColor(ColorUtils.alphaColor(thumbAlpha * (draggingThumb ? .55f : .35f), text));
-    c.drawRoundRect(tmpRect, thumbWidth / 2f, thumbWidth / 2f, fill);
+    if (!Theme.isDark()) {
+      fill.setColor(ColorUtils.alphaColor(thumbAlpha * .16f, 0xff000000));
+      c.drawCircle(cx, cy + Screen.dp(1.5f), r + Screen.dp(.5f), fill);
+    }
+    fill.setColor(ColorUtils.alphaColor(thumbAlpha, thumbColor()));
+    c.drawCircle(cx, cy, r, fill);
+    // ⇅: two chevrons in the accent colour
+    if (knobPaint == null) {
+      knobPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+      knobPaint.setStyle(Paint.Style.STROKE);
+      knobPaint.setStrokeCap(Paint.Cap.ROUND);
+      knobPaint.setStrokeJoin(Paint.Join.ROUND);
+    }
+    knobPaint.setStrokeWidth(Screen.dp(2f));
+    knobPaint.setColor(ColorUtils.alphaColor(thumbAlpha, Theme.getColor(ColorId.textLink)));
+    float w = Screen.dp(5f), h = Screen.dp(3f), gap = Screen.dp(3.5f);
+    knobPath.reset();
+    knobPath.moveTo(cx - w, cy - gap);
+    knobPath.lineTo(cx, cy - gap - h * 1.4f);
+    knobPath.lineTo(cx + w, cy - gap);
+    knobPath.moveTo(cx - w, cy + gap);
+    knobPath.lineTo(cx, cy + gap + h * 1.4f);
+    knobPath.lineTo(cx + w, cy + gap);
+    c.drawPath(knobPath, knobPaint);
+    tmpRect.set(right - knob, top, right, top + knob);
 
     String month = host.monthAt(topVisiblePosition());
     if (month == null) return;
+    if (month.endsWith(" г.")) month = month.substring(0, month.length() - 3); // «Декабрь 2026», as the reference
     TextPaint paint = mediumPaint(13f);
     float textWidth = paint.measureText(month);
-    float bubbleHeight = Screen.dp(30f);
-    float bubbleRight = tmpRect.left - Screen.dp(10f);
-    float cy = tmpRect.centerY();
-    bubbleRect.set(bubbleRight - textWidth - Screen.dp(24f), cy - bubbleHeight / 2f, bubbleRight, cy + bubbleHeight / 2f);
+    float bubbleHeight = Screen.dp(32f);
+    float bubbleRight = right - knob - Screen.dp(8f);
+    bubbleRect.set(bubbleRight - textWidth - Screen.dp(26f), cy - bubbleHeight / 2f, bubbleRight, cy + bubbleHeight / 2f);
     if (!Theme.isDark()) {
-      bubbleRect.offset(0, Screen.dp(1f));
-      fill.setColor(ColorUtils.alphaColor(thumbAlpha * .12f, 0xff000000));
+      bubbleRect.offset(0, Screen.dp(1.5f));
+      fill.setColor(ColorUtils.alphaColor(thumbAlpha * .14f, 0xff000000));
       c.drawRoundRect(bubbleRect, bubbleHeight / 2f, bubbleHeight / 2f, fill);
-      bubbleRect.offset(0, -Screen.dp(1f));
+      bubbleRect.offset(0, -Screen.dp(1.5f));
     }
     fill.setColor(ColorUtils.alphaColor(thumbAlpha, thumbColor()));
     c.drawRoundRect(bubbleRect, bubbleHeight / 2f, bubbleHeight / 2f, fill);
     paint.setColor(ColorUtils.alphaColor(thumbAlpha, text));
-    c.drawText(month, bubbleRect.left + Screen.dp(12f), cy - (paint.descent() + paint.ascent()) / 2f, paint);
+    c.drawText(month, bubbleRect.left + Screen.dp(13f), cy - (paint.descent() + paint.ascent()) / 2f, paint);
   }
+
+  private Paint knobPaint;
+  private final android.graphics.Path knobPath = new android.graphics.Path();
 
   private int topVisiblePosition () {
     View view = list.findChildViewUnder(list.getMeasuredWidth() / 2f, host.itemsBound() + Screen.dp(BAND_HEIGHT) * (1f - hide) + Screen.dp(4f));
@@ -647,6 +689,7 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
   private int target = TARGET_NONE;
   private float downX, downY, lastY;
   private boolean dragging;
+  private int bandTapPending = TARGET_NONE;
 
   private int findTarget (float x, float y) {
     if (arrowAlpha > .5f) {
@@ -655,7 +698,7 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
       tmpRect.inset(-Screen.dp(6f), -Screen.dp(6f));
       if (tmpRect.contains(x, y)) return TARGET_ARROW;
     }
-    if (thumbAlpha > .3f && !isRowOnScreen() && x >= list.getMeasuredWidth() - Screen.dp(36f)) {
+    if (thumbAlpha > .3f && !isRowOnScreen() && x >= list.getMeasuredWidth() - Screen.dp(KNOB + 18f)) {
       float top = thumbTop();
       if (y >= top - Screen.dp(20f) && y <= top + thumbHeight() + Screen.dp(20f)) {
         thumbGrabOffset = Math.max(0f, Math.min(thumbHeight(), y - top));
@@ -682,11 +725,38 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
       target = TARGET_NONE;
       return false;
     }
+    // (user 2026-12-09 «область свайпа должна быть везде в профиле… свайпаю по плашке все/фото/видео — свайпа не
+    // происходит»): the band and the arrow no longer take the finger on the down — the drag goes on as anywhere in the
+    // profile (the header, the fling, the tabs' pager). Only a tap on them is theirs: it's taken on the up, which also
+    // cancels the media cell under it
+    if (bandTapPending != TARGET_NONE) {
+      switch (e.getActionMasked()) {
+        case MotionEvent.ACTION_MOVE:
+          if (Math.abs(e.getX() - downX) > touchSlop || Math.abs(e.getY() - downY) > touchSlop) bandTapPending = TARGET_NONE;
+          return false;
+        case MotionEvent.ACTION_UP: {
+          target = bandTapPending;
+          bandTapPending = TARGET_NONE;
+          performTap(e.getX(), e.getY());
+          target = TARGET_NONE;
+          return true;
+        }
+        case MotionEvent.ACTION_CANCEL:
+          bandTapPending = TARGET_NONE;
+          return false;
+      }
+    }
     if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
       target = findTarget(e.getX(), e.getY());
       downX = e.getX();
       downY = lastY = e.getY();
       dragging = false;
+      bandTapPending = TARGET_NONE;
+      if (target != TARGET_NONE && target != TARGET_THUMB) {
+        bandTapPending = target;
+        target = TARGET_NONE;
+        return false;
+      }
       if (target == TARGET_THUMB) {
         draggingThumb = true;
         dragThumbTop = thumbTop();

@@ -958,11 +958,32 @@ public class RecordAudioVideoController implements
         ((ViewGroup.MarginLayoutParams) lp).leftMargin = ((ViewGroup.MarginLayoutParams) lp).rightMargin = side;
         inputOverlayView.setLayoutParams(lp);
       }
-      setOverallTranslation((Views.getLocationInWindow(view)[1] - Views.getLocationInWindow(rootLayout)[1]) - voiceVideoButtonView.getTop());
+      // (user 2026-12-10 15:08 «голосовое наезжает на поле, на клавиатуру», journal: lp height 196 while the button stood
+      // with top 1312 in a 2097 root — still 785 high from the 4-line field): a height set while the root was being laid
+      // out (this runs from the button's onLayout) is dropped by Android, and the next call saw lp == want and did nothing.
+      // The bar and the button stayed 785 high, their content centred in them — under the keyboard. A view whose real
+      // height is not the wanted one is laid out again on the next frame, and the place is taken from the wanted height
+      boolean stale = false;
+      for (View v : new View[] {voiceVideoButtonView, durationView, inputOverlayView}) {
+        if (v != null && v.getHeight() != want) stale = true;
+      }
+      if (stale && !tgx101RelayoutPosted) {
+        tgx101RelayoutPosted = true;
+        rootLayout.post(() -> {
+          tgx101RelayoutPosted = false;
+          for (View v : new View[] {voiceVideoButtonView, durationView, inputOverlayView}) {
+            if (v != null) v.requestLayout();
+          }
+        });
+      }
+      int fieldY = Views.getLocationInWindow(view)[1];
+      int rootY = Views.getLocationInWindow(rootLayout)[1];
+      setOverallTranslation(fieldY - rootY - (rootLayout.getHeight() - want));
     }
   }
 
   private int overallTranslation;
+  private boolean tgx101RelayoutPosted;
   private boolean tgx101OverlayFloating;
   private MessagesController tgx101BarChat;
 
@@ -983,6 +1004,50 @@ public class RecordAudioVideoController implements
     } else {
       inputOverlayView.setBackgroundColor(Theme.fillingColor());
     }
+  }
+
+  /** (user 2026-12-10 «опять снизу появилась какая-то белая плашка… то появляется, то не появляется… черный ящик записывает?»):
+   *  after a voice is let go, what lies over the bottom of the screen — the recording bar's own views (shown, alpha, place)
+   *  and every layer over the field's band — at 0.06, 0.2, 0.4, 0.8 and 1.5 s. Only classes, numbers and colours */
+  private void tgx101WatchRelease (String how) {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG || rootLayout == null) return;
+    for (long at : new long[] {60, 200, 400, 800, 1500}) {
+      UI.post(() -> {
+        try {
+          StringBuilder b = new StringBuilder("voice " + how + " +" + at + " ms: bar");
+          for (View v : new View[] {rootLayout, inputOverlayView, recordBackground, voiceVideoButtonView, durationView, slideHintView, lockView, audioPreviewView}) {
+            if (v == null) continue;
+            int[] loc = Views.getLocationInWindow(v);
+            b.append(" | ").append(v.getClass().getSimpleName()).append(v.getVisibility() == View.VISIBLE ? "" : v.getVisibility() == View.GONE ? " gone" : " hidden")
+              .append(" a ").append(Math.round(v.getAlpha() * 100) / 100f).append(" at ").append(loc[1]).append("+").append(v.getHeight())
+              .append(v.getTranslationY() != 0f ? " ty " + Math.round(v.getTranslationY()) : "");
+            if (v.getBackground() instanceof android.graphics.drawable.ColorDrawable) b.append(" bg #").append(Integer.toHexString(((android.graphics.drawable.ColorDrawable) v.getBackground()).getColor()));
+            else if (v.getBackground() != null) b.append(" bg ").append(v.getBackground().getClass().getSimpleName());
+          }
+          b.append(", recording ").append(currentRecording).append(", animating ").append(recordAnimator.isAnimating() + " " + recordAnimator.getFloatValue());
+          org.thunderdog.challegram.Tgx101Diag.mark(b.toString());
+          View decor = context.getWindow().getDecorView();
+          int h = decor.getHeight();
+          org.thunderdog.challegram.Tgx101Diag.markLayersOver(decor, h - Screen.dp(260f), h, "voice " + how + " +" + at + " ms");
+          View overlayRoot = rootLayout.getRootView();
+          if (overlayRoot != decor) org.thunderdog.challegram.Tgx101Diag.markLayersOver(overlayRoot, overlayRoot.getHeight() - Screen.dp(260f), overlayRoot.getHeight(), "voice " + how + " +" + at + " ms (record window)");
+        } catch (Throwable ignored) { }
+      }, at);
+    }
+  }
+
+  private void tgx101MarkBarPlace () {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return;
+    ViewController<?> c = UI.getCurrentStackItem(context);
+    View field = c instanceof MessagesController ? ((MessagesController) c).getBottomWrap() : null;
+    if (field == null || rootLayout == null) return;
+    int[] f = Views.getLocationInWindow(field).clone(), r = Views.getLocationInWindow(rootLayout).clone(), b = Views.getLocationInWindow(voiceVideoButtonView).clone();
+    org.thunderdog.challegram.Tgx101Diag.mark("voice bar place: field at " + f[1] + " h " + field.getHeight() + " pad " + field.getPaddingBottom() + " ty " + field.getTranslationY() + " panels " + ((MessagesController) c).tgx101PanelsUnderInput()
+      + ", overlay root at " + r[1] + " h " + rootLayout.getHeight() + ", button top " + voiceVideoButtonView.getTop() + " h " + voiceVideoButtonView.getHeight() + " now at " + b[1] + ", bar wants " + (inputOverlayView != null ? inputOverlayView.getLayoutParams().height + " is " + inputOverlayView.getHeight() : "-") + ", translation " + overallTranslation);
+    UI.post(() -> {
+      int[] f2 = Views.getLocationInWindow(field).clone(), b2 = Views.getLocationInWindow(voiceVideoButtonView).clone();
+      org.thunderdog.challegram.Tgx101Diag.mark("voice bar place +300 ms: field at " + f2[1] + " h " + field.getHeight() + " pad " + field.getPaddingBottom() + ", button at " + b2[1] + " h " + voiceVideoButtonView.getHeight() + ", bar h " + inputOverlayView.getHeight() + ", translation " + overallTranslation);
+    }, 300);
   }
 
   private void setOverallTranslation (int translation) {
@@ -1269,6 +1334,7 @@ public class RecordAudioVideoController implements
     if (isRecording) {
       updatePositions();
       updateTranslations();
+      tgx101MarkBarPlace(); // (user 2026-12-10 video: after the field shrank from 4 lines the bar stood ~120 px low, under the keyboard's strip)
       recordAnimator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
     } else {
       recordAnimator.setInterpolator(AnimatorUtils.ACCELERATE_INTERPOLATOR);
@@ -1853,6 +1919,7 @@ public class RecordAudioVideoController implements
     if (currentRecording == RECORD_MODE_AUDIO) {
       org.thunderdog.challegram.Tgx101Diag.mark("voice: finger up — " + (closeMode == CLOSE_MODE_SEND ? "send" : closeMode == CLOSE_MODE_CANCEL ? "cancel" : "preview"));
       org.thunderdog.challegram.Tgx101FrameTrace.start(context, "voice-release");
+      tgx101WatchRelease(closeMode == CLOSE_MODE_SEND ? "send" : "close");
     }
     final boolean needResult = closeMode != CLOSE_MODE_CANCEL && hasValidOutputTarget();
     if (currentRecording == RECORD_MODE_AUDIO) {

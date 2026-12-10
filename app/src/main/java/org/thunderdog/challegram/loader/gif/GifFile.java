@@ -239,6 +239,7 @@ public class GifFile {
 
   public void setPlayOnce (boolean playOnce) {
     this.flags = BitwiseUtils.setFlag(flags, FLAG_PLAY_ONCE, playOnce);
+    repeatsCounter = -1; // TGx101: an explicit «once» (the category icons, reactions) drops the panel's three repeats
   }
 
   public void setPlayOnceId (String playOnceId) {

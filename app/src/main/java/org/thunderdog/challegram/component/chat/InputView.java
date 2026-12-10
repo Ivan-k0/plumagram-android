@@ -142,6 +142,16 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       && event.isCtrlPressed() && controller != null && getText() != null && getText().toString().trim().length() > 0) {
       if (controller.tgx101SendByKeyboard()) return true;
     }
+    // (Azrael via the user 2026-12-09 «Send и Enter разные кнопки… при включённой настройке Enter'ом отступ никак не
+    // сделать»): «Send by Enter» is the physical keyboard's Enter (Shift+Enter is a new line); the on-screen Enter key
+    // always makes a new line and the on-screen «Send» key always sends
+    if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+      && !event.isShiftPressed() && (event.getFlags() & android.view.KeyEvent.FLAG_SOFT_KEYBOARD) == 0
+      && event.getDeviceId() != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD
+      && Settings.instance().needSendByEnter() && controller != null && !isCaptionEditing()) {
+      if (getText() != null && getText().toString().trim().length() > 0) controller.tgx101SendByKeyboard();
+      return true;
+    }
     return super.onKeyDown(keyCode, event);
   }
 
@@ -1947,7 +1957,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   // на enter реагирует»): with «Send by Enter» on the keyboard is asked for its «Send» key (a multi-line field asks for none,
   // so the keyboard showed a plain Enter, and a «Send» key sent nothing) — it sends as the send button would
   private boolean tgx101KeyboardSendKey () {
-    return Settings.instance().needSendByEnter() && controller != null && !isCaptionEditing();
+    // (Azrael 2026-12-09 «при выключенной настройке отправить сообщение Send не работает… Send должно работать при
+    // редактировании»): the keyboard's «Send» key sends (or saves the edit) whatever «Send by Enter» says
+    return controller != null && !isCaptionEditing();
   }
 
   @Override
@@ -1965,6 +1977,8 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     if (tgx101KeyboardSendKey()) {
       editorInfo.imeOptions &= ~(EditorInfo.IME_FLAG_NO_ENTER_ACTION | EditorInfo.IME_MASK_ACTION);
       editorInfo.imeOptions |= EditorInfo.IME_ACTION_SEND;
+      // «Send by Enter» off: the keyboard's main key stays Enter (a new line); a keyboard with a «Send» key of its own sends
+      if (!Settings.instance().needSendByEnter()) editorInfo.imeOptions |= EditorInfo.IME_FLAG_NO_ENTER_ACTION;
     }
     if (isCaptionEditing()) {
       return ic;
@@ -2178,7 +2192,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   @Override
   public boolean needRemoveFinalNewLine (FinalNewLineFilter filter) {
-    return needSendByEnter();
+    return false; // TGx101 (Azrael 2026-12-09): a typed new line is a new line; sending is the «Send» key's or the physical Enter's
   }
 
   @Override

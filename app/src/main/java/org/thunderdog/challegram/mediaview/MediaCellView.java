@@ -1685,6 +1685,7 @@ public class MediaCellView extends ViewGroup implements
   private boolean inVideoSeekSeries;
   private long tgx101TapSeekFrom; // where the series of double-tap seeks began
   private Runnable pendingVideoTap;
+  private boolean tgx101FirstTapHid;
 
   private boolean isSeekableVideo () {
     return media != null && media.isVideo() && !media.isGifType() && Config.VIDEO_PLAYER_AVAILABLE && playerView != null && hideStaticView && timeTotal > 0;
@@ -1720,6 +1721,9 @@ public class MediaCellView extends ViewGroup implements
       inVideoSeekSeries = false;
       lastVideoTapZone = Integer.MIN_VALUE;
       playerView.playPause();
+      // the first tap already showed / hid the controls at once (see below): a pause keeps them in sight
+      if (tgx101FirstTapHid && getParent() instanceof MediaView) ((MediaView) getParent()).onMediaClick(x, y);
+      tgx101FirstTapHid = false;
       return true;
     }
     if (isQuickRepeat && !gestures) {
@@ -1742,13 +1746,15 @@ public class MediaCellView extends ViewGroup implements
       }
       return true;
     }
-    pendingVideoTap = () -> {
-      pendingVideoTap = null;
-      if (getParent() instanceof MediaView) {
-        ((MediaView) getParent()).onMediaClick(x, y);
-      }
-    };
-    postDelayed(pendingVideoTap, VIDEO_DOUBLE_TAP_TIMEOUT_MS);
+    // TGx101 (user 2026-12-10 «тапаешь по экрану — превью появляется как-то долго, нужна отзывчивость»): the controls show
+    // / hide at once, not 300 ms later after waiting for a second tap; a second tap still plays / pauses (and brings the
+    // controls back if the first one hid them)
+    if (getParent() instanceof MediaView) {
+      MediaView mv = (MediaView) getParent();
+      boolean wasShown = mv.tgx101ControlsShown();
+      mv.onMediaClick(x, y);
+      tgx101FirstTapHid = wasShown && !mv.tgx101ControlsShown();
+    }
     return true;
   }
 

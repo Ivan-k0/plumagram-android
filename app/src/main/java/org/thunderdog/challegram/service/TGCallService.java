@@ -870,6 +870,11 @@ public class TGCallService extends Service implements
   // Implementation
 
   /** TGx101: «Answer» from the notification, now that the app is on the screen */
+  /** TGx101: the call being answered is a video call */
+  public boolean tgx101IsVideoCall () {
+    return call != null && call.isVideo;
+  }
+
   public void tgx101AnswerFromActivity () {
     org.thunderdog.challegram.Tgx101Diag.mark("[call] answered from the notification, the app on the screen");
     acceptIncomingCall();

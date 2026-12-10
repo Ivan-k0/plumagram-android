@@ -1245,7 +1245,7 @@ public final class Tgx101MessageMenu {
       // curve, still stood almost full — then the screen lit up at once): the dim and the card go together, one curve
       final android.view.animation.Interpolator out = new android.view.animation.DecelerateInterpolator(1.4f);
       android.animation.ValueAnimator fadeOut = android.animation.ValueAnimator.ofInt(255, 0);
-      fadeOut.setDuration(200);
+      fadeOut.setDuration(150); // (user 2026-12-10 «слишком плавно уходит»: 200 → 150, as quick as the reference)
       fadeOut.setInterpolator(out);
       fadeOut.addUpdateListener(a -> {
         background.setAlpha((int) a.getAnimatedValue());
@@ -1259,7 +1259,7 @@ public final class Tgx101MessageMenu {
       });
       if (host.content != null) {
         host.content.animate().cancel();
-        host.content.animate().alpha(0f).scaleX(.96f).scaleY(.96f).setDuration(200).setInterpolator(out).start();
+        host.content.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(150).setInterpolator(out).start();
       }
       fadeOut.start();
     } else if (host.content != null) {
@@ -2109,9 +2109,9 @@ public final class Tgx101MessageMenu {
       host.dismissing = true;
       // the dim stays: the menu window (its card hidden at once) waits for a sheet opened by the action, which takes the
       // dim over and then closes it; with no sheet it fades out (user 2026-10-12 21:10, 2026-10-13 12:15)
-      if (host.content != null) tgx101FadeCard(host.content);
       PopupLayout.tgx101HandOff(host.popup);
       tgx101Act(delegate, v);
+      if (host.content != null) tgx101FadeCard(host.content); // after the action: a window it builds holds the thread before the fade's first frame, not in the middle of it
     });
     return row;
   }
@@ -2353,27 +2353,30 @@ public final class Tgx101MessageMenu {
    *  instead of going in one frame; the dim stays for the window the action opens */
   /** The action runs once the card has mostly melted: it holds the main thread ~100 ms (Xiaomi, «Copy» and «Reply»), and
    *  run at once it ate the fade's frames — the card went from full to 3 % in one frame */
-  private static final long TGX101_CARD_FADE_LEAD = 150;
 
   /** The action runs once the card (and, with no window to come, the dim too) has melted: it holds the main thread
    *  ~100 ms (Xiaomi, «Copy», «Reply»), and run at once it ate the frames — the card went in one frame, the dim in two */
   private static void tgx101Act (OptionDelegate delegate, View v) {
+    // (user 2026-12-10 recording «слишком плавно уходит и рывками… посмотри в эталоне»): the waits were real time while the
+    // fade follows the phone's animation scale — at 0.5× the card was gone in 75 ms and «Delete?» came 130 ms later onto an
+    // empty dim. Now both follow the scale, and a window starts while the card is still melting: they cross as in the reference
+    float scale = org.thunderdog.challegram.U.getAnimationScale(v.getContext());
     if (opensNoWindow(v.getId())) {
       PopupLayout.tgx101ReleaseDimAtOnce(); // nothing will take the dim over: it melts with the card
-      UI.post(() -> delegate.onOptionItemPressed(v, v.getId()), TGX101_DIM_FADE);
+      UI.post(() -> delegate.onOptionItemPressed(v, v.getId()), (long) (TGX101_DIM_FADE * scale));
     } else {
-      UI.post(() -> {
-        delegate.onOptionItemPressed(v, v.getId());
-        PopupLayout.tgx101ReleaseDim();
-      }, TGX101_CARD_FADE_LEAD);
+      // (user 2026-12-10 recording «стала ещё хуже»: run 20 ms into the fade, the window's ~50 ms build ate it — the card went
+      // in 2 frames) the window is built right away, before the fade starts; the card then melts over it
+      delegate.onOptionItemPressed(v, v.getId());
+      PopupLayout.tgx101ReleaseDim();
     }
   }
-  private static final long TGX101_DIM_FADE = 200;
+  private static final long TGX101_DIM_FADE = 140;
 
   private static void tgx101FadeCard (View content) {
     content.animate().cancel();
-    content.animate().alpha(0f).scaleX(.97f).scaleY(.97f).setDuration(150)
-      .setInterpolator(me.vkryl.android.AnimatorUtils.LINEAR_INTERPOLATOR)
+    content.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(120) // (user 2026-12-10: quick, as in the reference)
+      .setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR)
       .withEndAction(() -> content.setVisibility(View.INVISIBLE)).start();
   }
 
@@ -2381,9 +2384,9 @@ public final class Tgx101MessageMenu {
   private static void runItem (Host host, OptionDelegate delegate, View v) {
     if (host.dismissing) return;
     host.dismissing = true;
-    if (host.content != null) tgx101FadeCard(host.content);
     PopupLayout.tgx101HandOff(host.popup);
     tgx101Act(delegate, v);
+    if (host.content != null) tgx101FadeCard(host.content);
   }
 
   /** Actions done in the chat itself: nothing will take the dim over, it goes with the card */

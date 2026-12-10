@@ -122,6 +122,11 @@ public class MediaView extends FrameLayoutFix {
     }
   }
 
+  /** TGx101: the viewer's header and caption are in sight */
+  public boolean tgx101ControlsShown () {
+    return boundController == null || boundController.tgx101HeaderShown();
+  }
+
   public void onMediaClick (float x, float y) {
     if (boundController != null) {
       boundController.onMediaItemClick(this, x, y);

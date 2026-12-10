@@ -206,7 +206,7 @@ public class Tgx101GesturesController extends RecyclerViewController<Void> imple
   }
 
   public static String birdRingValue () {
-    int mask = Settings.instance().tgx101BirdRing();
+    int mask = Tgx101Bird.ringMask();
     StringBuilder b = new StringBuilder();
     for (int i = 0; i < Tgx101Bird.TITLES.length; i++) {
       if ((mask & (1 << i)) == 0) continue;
@@ -218,7 +218,7 @@ public class Tgx101GesturesController extends RecyclerViewController<Void> imple
 
   /** (user 2026-10-21) the bird lives in MagiX → «Features» now */
   public static void chooseBirdRing (org.thunderdog.challegram.navigation.ViewController<?> c, Runnable after) {
-    int mask = Settings.instance().tgx101BirdRing();
+    int mask = Tgx101Bird.ringMask();
     ListItem[] items = new ListItem[Tgx101Bird.TITLES.length];
     for (int i = 0; i < items.length; i++) {
       items[i] = new ListItem(ListItem.TYPE_CHECKBOX_OPTION, 2100000 + i, 0, Tgx101Bird.TITLES[i], (mask & (1 << i)) != 0);
@@ -226,7 +226,20 @@ public class Tgx101GesturesController extends RecyclerViewController<Void> imple
     c.showSettings(new SettingsWrapBuilder(R.id.btn_tgx101BirdRing)
       .addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, R.string.Tgx101BirdRingHint))
       .setRawItems(items)
-      .setSaveStr(R.string.Done)
+      .setSaveStr(Lang.getString(R.string.Done) + " · " + Integer.bitCount(mask) + "/" + Tgx101Bird.MAX)
+      // (user 2026-12-09 «начинаю выбирать больше 7, но оно не показывает, а показывает только в конце, когда нажал ОК»):
+      // the eighth tick is taken back at once with a word why, and the button counts as you go
+      .setOnSettingItemClick((view, settingsId, item, doneButton, adapter, window) -> {
+        int count = 0;
+        for (ListItem li : items) if (li.isSelected()) count++;
+        if (count > Tgx101Bird.MAX) {
+          adapter.processToggle(view);
+          count--;
+          UI.showToast(R.string.Tgx101BirdRingMax, android.widget.Toast.LENGTH_SHORT);
+          view.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30 ? android.view.HapticFeedbackConstants.REJECT : android.view.HapticFeedbackConstants.LONG_PRESS);
+        }
+        if (doneButton != null) { String t = Lang.getString(R.string.Done) + " · " + count + "/" + Tgx101Bird.MAX; doneButton.setText(window != null && doneButton.getText().toString().equals(doneButton.getText().toString().toUpperCase()) ? Lang.uppercase(t) : t); }
+      })
       .setIntDelegate((id, result) -> {
         int next = 0;
         for (int i = 0; i < items.length; i++) {

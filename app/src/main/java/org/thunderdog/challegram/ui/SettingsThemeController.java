@@ -324,6 +324,10 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
           v.getToggler().setRadioEnabled(Settings.instance().needHideChatKeyboardOnScroll(), isUpdate);
         } else if (itemId == R.id.btn_useInAppBrowser) {
           v.getToggler().setRadioEnabled(Settings.instance().useInAppBrowser(), isUpdate);
+        } else if (itemId == R.id.btn_tgx101BuiltinBrowser) {
+          v.getToggler().setRadioEnabled(Settings.instance().tgx101BuiltinBrowser(), isUpdate);
+        } else if (tgx101OpenWithKind(itemId) != null) {
+          v.setData(Tgx101OpenWith.choiceName(context(), tgx101OpenWithKind(itemId)));
         } else if (itemId == R.id.btn_switchRtl) {
           v.getToggler().setRadioEnabled(Lang.rtl(), isUpdate);
         } else if (itemId == R.id.btn_useHoldToPreview) {
@@ -535,6 +539,10 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       if (Config.IN_APP_BROWSER_AVAILABLE) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_useInAppBrowser, 0, R.string.UseInAppBrowser, Settings.instance().useInAppBrowser()));
+        if (Settings.instance().useInAppBrowser()) {
+          items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+          items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101BuiltinBrowser, 0, R.string.Tgx101BuiltinBrowser, Settings.instance().tgx101BuiltinBrowser()));
+        }
       }
       if (Config.FORCE_TOUCH_ENABLED && Config.HOLD_TO_PREVIEW_AVAILABLE) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
@@ -552,6 +560,18 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
         items.add(new SettingItem(SettingItem.TYPE_SEPARATOR_FULL));
         items.add(new SettingItem(SettingItem.TYPE_RADIO_SETTING, R.id.btn_systemEmoji, 0, R.string.AndroidEmoji));
       }*/
+      items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+
+      // TGx101 (user 2026-12-09, variant «В»): every remembered «open with» choice in one place
+      items.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101OpenWith));
+      items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101OpenWithLink, 0, R.string.Tgx101OpenWithLinks));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101OpenWithImage, 0, R.string.Tgx101OpenWithImage));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101OpenWithPdf, 0, R.string.Tgx101OpenWithPdf));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101OpenWithText, 0, R.string.Tgx101OpenWithText));
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
 
       // TGx101: updates come from the fork's GitHub releases, not Google Play or the Telegram X beta channel
@@ -1265,6 +1285,11 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       Settings.instance().setNeedOutboundCallsPrompt(adapter.toggleView(v));
     } else if (viewId == R.id.btn_useInAppBrowser) {
       Settings.instance().setUseInAppBrowser(adapter.toggleView(v));
+    } else if (viewId == R.id.btn_tgx101BuiltinBrowser) {
+      Settings.instance().setTgx101BuiltinBrowser(adapter.toggleView(v));
+    } else if (tgx101OpenWithKind(viewId) != null) {
+      String kind = tgx101OpenWithKind(viewId);
+      Tgx101OpenWith.pick(this, kind, ((ListItem) v.getTag()).getString().toString(), true, pkg -> adapter.updateValuedSettingById(viewId));
     } else if (viewId == R.id.btn_switchRtl) {
       Settings.instance().setNeedRtl(Lang.packId(), adapter.toggleView(v));
     } else if (viewId == R.id.btn_useHoldToPreview) {
@@ -1964,5 +1989,14 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       tdlib.settings().setChatStyle(newChatStyle);
       adapter.updateValuedSettingById(R.id.theme_chat);
     }
+  }
+
+  @androidx.annotation.Nullable
+  private static String tgx101OpenWithKind (int id) {
+    if (id == R.id.btn_tgx101OpenWithLink) return Tgx101OpenWith.KIND_LINK;
+    if (id == R.id.btn_tgx101OpenWithImage) return Tgx101OpenWith.KIND_IMAGE_SEARCH;
+    if (id == R.id.btn_tgx101OpenWithPdf) return Tgx101OpenWith.KIND_PDF;
+    if (id == R.id.btn_tgx101OpenWithText) return Tgx101OpenWith.KIND_TEXT;
+    return null;
   }
 }
