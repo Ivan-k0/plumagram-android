@@ -4171,7 +4171,7 @@ public class Settings {
   public void setTgx101AiAutoTags (boolean v) { pmc.putBoolean(KEY_TGX101_AI_AUTO_TAGS, v); }
 
   /** TGx101 (user 2026-11-14, Storage variant Б): a new record goes to a folder by itself — the phone's rules, then the AI when it's on */
-  public boolean tgx101StorageAutoFolders () { return pmc.getBoolean("tgx101_storage_auto_folders", false); }
+  public boolean tgx101StorageAutoFolders () { return org.thunderdog.challegram.data.Tgx101AutoFile.ENABLED && pmc.getBoolean("tgx101_storage_auto_folders", false); }
   public void setTgx101StorageAutoFolders (boolean v) { pmc.putBoolean("tgx101_storage_auto_folders", v); }
 
   /** {@link org.thunderdog.challegram.data.Tgx101AutoFile}: what went to a folder by itself, for «Вернуть» */

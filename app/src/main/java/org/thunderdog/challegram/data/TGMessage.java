@@ -181,6 +181,7 @@ import tgx.td.data.MessageWithProperties;
 public abstract class TGMessage implements InvalidateContentProvider, TdlibDelegate, FactorAnimator.Target, Comparable<TGMessage>, Counter.Callback, TGAvatars.Callback, TranslationsManager.Translatable, TdlibForumTopicManager.Observer {
   private static final int MAXIMUM_CHANNEL_MERGE_TIME_DIFF = 150;
   private static final int MAXIMUM_COMMON_MERGE_TIME_DIFF = 900;
+  private static final int TGX101_BUBBLE_MERGE_TIME_DIFF = 5 * 60; // Telegram's: neighbours at most 5 minutes apart
 
   protected static final long TEXT_CROSS_FADE_DURATION_MS = 200L;
 
@@ -844,8 +845,14 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       maxIndex = MAXIMUM_COMMON_MERGE_COUNT;
     }
 
+    // TGx101 (user 2026-12-10 23:30 «у них отступы от медиа, у нас прям вплотную»; an album at 23:19, a text at 23:27): Telegram
+    // groups a bubble with the one above only when they are at most 5 minutes apart, each with its neighbour — ours took
+    // 15 minutes from the group's first message, so messages sent 8 minutes apart stood glued together
+    final boolean tgx101InTime = useBubbles() && !isEventLog()
+      ? Math.abs(msg.date - top.msg.date) <= TGX101_BUBBLE_MERGE_TIME_DIFF
+      : msg.date - top.getMergeTime() < maxTimeDiff;
     if (!(useBubbles && isChannel && msg.forwardInfo != null && msg.forwardInfo.origin.getConstructor() == TdApi.MessageOriginUser.CONSTRUCTOR) &&
-      msg.date - top.getMergeTime() < maxTimeDiff && top.getMergeIndex() < maxIndex) {
+      tgx101InTime && top.getMergeIndex() < maxIndex) {
       flags &= ~FLAG_HEADER_ENABLED;
       mergeTime = top.getMergeTime();
       mergeIndex = top.getMergeIndex() + 1;
@@ -1627,7 +1634,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       return Screen.dp(7f);
     }
 
-    return (flags & FLAG_EXTRA_PADDING) != 0 ? Screen.dp(7f) + (messagesController().needExtraBigPadding() ? Screen.dp(48f) : 0) : 0;
+    // (user 2026-12-10 23:20, screenshots side by side: the newest message stood 16 dp above the field, Telegram's 10 dp;
+    // full-size shots 23:28: 1 dp gave 8 px less than theirs)
+    // the newest message's 7 dp were made for the docked panel; with the floating field (which keeps 4 dp of its own) 3 dp; chats without the field add the 4 dp to their air
+    final int tgx101Extra = messagesController() != null && messagesController().tgx101FloatingInput() ? Screen.dp(3f) : Screen.dp(7f);
+    return (flags & FLAG_EXTRA_PADDING) != 0 ? tgx101Extra + (messagesController().needExtraBigPadding() ? Screen.dp(48f) : 0) : 0;
   }
 
   public int computeHeight () {

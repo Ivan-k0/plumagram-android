@@ -612,5 +612,11 @@
 
     <item name="themeLavender" />
     <item name="themeNightViolet" />
+    <item name="themeGraphite" />
+    <item name="themeGraphiteLight" />
+    <item name="themeMoss" />
+    <item name="themeMossLight" />
+    <item name="themeTwilight" />
+    <item name="themeTwilightLight" />
   </colors>
 </xml>

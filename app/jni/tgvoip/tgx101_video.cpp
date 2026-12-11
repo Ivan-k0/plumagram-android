@@ -12,7 +12,8 @@
  */
 
 // TGx101: video in one-to-one calls. Java side: org.thunderdog.challegram.voip.Tgx101Video,
-// camera: org.telegram.messenger.voip.VideoCameraCapturer (the class name tgcalls expects).
+// camera: org.telegram.messenger.voip.VideoCapturerDevice (the class name tgcalls expects; it was VideoCameraCapturer before TGX 1838 — 2026-12-10 the camera button
+// crashed: FindClass found nothing).
 
 #ifndef DISABLE_TGCALLS
 
@@ -58,7 +59,7 @@ std::shared_ptr<tgcalls::VideoCaptureInterface> tgx101_capture (jlong ptr) {
 #define TGX101_VIDEO(RETURN_TYPE, NAME, ...) \
   extern "C" JNIEXPORT RETURN_TYPE JNICALL Java_org_thunderdog_challegram_voip_Tgx101Video_##NAME(JNIEnv *env, jclass clazz, ##__VA_ARGS__)
 
-// tgcalls defines VideoCameraCapturer.nativeGetJavaVideoCapturerObserver inside its static library,
+// tgcalls defines VideoCapturerDevice.nativeGetJavaVideoCapturerObserver inside its static library,
 // and --exclude-libs,ALL hides it from the JNI lookup, so the camera class's native method is bound here.
 static jobject getJavaVideoCapturerObserver (JNIEnv *env, jclass clazz, jlong ptr) {
   auto *capturer = reinterpret_cast<tgcalls::VideoCameraCapturer *>((intptr_t) ptr);
@@ -70,7 +71,7 @@ static bool registerCameraNatives (JNIEnv *env) {
   if (registered) {
     return true;
   }
-  jclass cameraClass = env->FindClass("org/telegram/messenger/voip/VideoCameraCapturer");
+  jclass cameraClass = env->FindClass("org/telegram/messenger/voip/VideoCapturerDevice");
   if (cameraClass == nullptr) {
     env->ExceptionClear();
     return false;
@@ -102,7 +103,7 @@ TGX101_VIDEO(jlong, nativeCreateCapture, jboolean front) {
 }
 
 // TGx101 (group call screen sharing): the Java capturer made by AndroidContext right here took the projection data
-// (VideoCameraCapturer.prepareScreen) and runs ScreenCapturerAndroid instead of a camera
+// (VideoCapturerDevice.prepareScreen) and runs ScreenCapturerAndroid instead of a camera
 TGX101_VIDEO(jlong, nativeCreateScreenCapture) {
   if (!tgcalls::initialize(env) || !registerCameraNatives(env)) {
     return 0;

@@ -29,18 +29,18 @@ import org.webrtc.SurfaceTextureHelper;
 
 /**
  * TGx101: camera for video calls. tgcalls' Android platform code (platform/android/AndroidContext.cpp,
- * VideoCameraCapturer.cpp) looks this class up by this exact name and calls init, onStateChanged,
+ * VideoCapturerDevice.cpp) looks this class up by this exact name and calls init, onStateChanged,
  * onAspectRatioRequested and onDestroy. Frames go to tgcalls through the native capturer observer.
  */
 @Keep
-public class VideoCameraCapturer {
+public class VideoCapturerDevice {
   private static final int FPS = 30;
   private static final int STATE_ACTIVE = 2; // tgcalls::VideoState::Active
 
   private static HandlerThread thread;
   private final Handler handler;
 
-  private static VideoCameraCapturer current;
+  private static VideoCapturerDevice current;
 
   // TGx101 (group call video, step 3 — screen sharing): the next capturer tgcalls makes is the screen, fed by this
   // MediaProjection permission (the Intent from the system's «Start recording?» dialog). Set just before the native
@@ -60,7 +60,7 @@ public class VideoCameraCapturer {
 
   /** Applies the SD/HD choice to the running camera without restarting it. */
   public static void applyQuality () {
-    VideoCameraCapturer capturer = current;
+    VideoCapturerDevice capturer = current;
     if (capturer != null) {
       capturer.handler.post(() -> {
         if (capturer.capturer != null && capturer.capturing) {
@@ -84,11 +84,16 @@ public class VideoCameraCapturer {
   private boolean destroyed;
   private int generation;
 
+  /** TGX 1838's tgcalls makes it with a screencast flag; ours takes the screen from {@link #prepareScreen} as before */
   @Keep
-  public VideoCameraCapturer () {
+  public VideoCapturerDevice (boolean screencast) {
+    this();
+  }
+
+  public VideoCapturerDevice () {
     screenData = nextScreenData;
     nextScreenData = null;
-    synchronized (VideoCameraCapturer.class) {
+    synchronized (VideoCapturerDevice.class) {
       if (thread == null) {
         thread = new HandlerThread("TGx101Camera");
         thread.start();
@@ -97,8 +102,13 @@ public class VideoCameraCapturer {
     handler = new Handler(thread.getLooper());
   }
 
-  /** Called again with a new pointer when the camera is switched. */
+  /** TGX 1838's tgcalls passes the device id ("front", "back", "screen", "" — the default, front) */
   @Keep
+  public void init (long ptr, String deviceId) {
+    init(ptr, deviceId == null || deviceId.isEmpty() || "default".equals(deviceId) || "front".equals(deviceId));
+  }
+
+  /** Called again with a new pointer when the camera is switched. */
   public void init (long ptr, boolean useFrontCamera) {
     // TGx101 (Huawei KOB2 crash 2026-10-03, SIGSEGV in libtgcallsjni on this thread): the native capturer behind ptr
     // may be gone by the time the posted block runs — take its observer now, while the caller keeps it alive,
@@ -156,7 +166,7 @@ public class VideoCameraCapturer {
         @Override public void onCameraOpening (String name) { android.util.Log.i("TGx101Video", "camera opening " + name); }
         @Override public void onFirstFrameAvailable () {
           android.util.Log.i("TGx101Video", "camera first frame");
-          if (tgx101TorchWanted) tgx101ApplyTorch(VideoCameraCapturer.this, true); // a new session (camera turned, SD/HD) starts dark
+          if (tgx101TorchWanted) tgx101ApplyTorch(VideoCapturerDevice.this, true); // a new session (camera turned, SD/HD) starts dark
         }
         @Override public void onCameraClosed () { android.util.Log.i("TGx101Video", "camera closed"); }
       });
@@ -229,7 +239,7 @@ public class VideoCameraCapturer {
   @Keep
   public static int tgx101Torch (boolean on) {
     if (!on) tgx101TorchWanted = false;
-    VideoCameraCapturer c = current;
+    VideoCapturerDevice c = current;
     if (c == null || c.screenData != null || !c.capturing || !(c.capturer instanceof org.webrtc.Camera2Capturer)) return 0;
     try {
       Object session = tgx101Field(c.capturer, "currentSession");
@@ -244,7 +254,7 @@ public class VideoCameraCapturer {
     }
   }
 
-  private static boolean tgx101ApplyTorch (VideoCameraCapturer c, boolean on) {
+  private static boolean tgx101ApplyTorch (VideoCapturerDevice c, boolean on) {
     try {
       Object session = tgx101Field(c.capturer, "currentSession");
       if (session == null) return false;

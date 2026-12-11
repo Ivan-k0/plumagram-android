@@ -38,6 +38,23 @@ public final class Tgx101RemoteMute {
     return muted && callId == forCallId;
   }
 
+  // (user 2026-12-11 «через пару секунд у собеседника пропала связь, а у меня никаких обозначений… должны были быть звуки
+  // переподключения»): tgcalls says «reconnecting» (state 5) — nobody listened, the call went silent with the timer running
+  private static int reconnectCallId;
+  private static boolean reconnecting;
+
+  public static void setReconnecting (int forCallId, boolean isReconnecting) {
+    if (reconnectCallId == forCallId && reconnecting == isReconnecting) return;
+    reconnectCallId = forCallId;
+    reconnecting = isReconnecting;
+    for (Runnable r : new ArrayList<>(listeners)) r.run();
+  }
+
+  /** the connection of this call is lost and being restored */
+  public static boolean isReconnecting (int forCallId) {
+    return reconnecting && reconnectCallId == forCallId;
+  }
+
   public static void addListener (Runnable r) {
     if (!listeners.contains(r)) listeners.add(r);
   }

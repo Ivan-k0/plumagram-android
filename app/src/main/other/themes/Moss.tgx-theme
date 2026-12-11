@@ -1,0 +1,72 @@
+!
+id: 17
+name: "Moss"
+time: 1790966522
+@
+dark, parentTheme, shadowDepth: 1
+wallpaperUsageId: 1
+#
+attachContact, attachFile, attachInlineBot, attachLocation, attachPhoto, bubble_mediaReply_noWallpaper, bubble_unread_noWallpaper, bubbleIn_background, circleButtonChat, circleButtonOverlay, filling, overlayFilling, unread: #242B26
+background, chatBackground, chatKeyboard, iv_chatLinkBackground, iv_preBlockBackground, iv_textCodeBackground, iv_textCodeBackgroundPressed: #1B201C
+background_icon, badgeMuted, bubbleIn_time, circleButtonChatIcon, circleButtonOverlayIcon, icon, iv_caption, iv_icon, iv_pageAuthor, iv_pageFooter, textLight, textPlaceholder: #868F88
+background_text, background_textLight: #828A84
+badge, bubbleOut_ticksRead, chatListAction, chatListVerify, checkActive, iconActive, seekDone, sliderActive, ticks, ticksRead, headerBadge: #81BA90
+badgeMutedText: #000000
+bubble_button_noWallpaper, bubble_buttonRipple_noWallpaper: #00000030
+bubble_chatSeparator, bubbleIn_outline, bubbleIn_separator, bubbleOut_outline, chatSeparator, inputInactive, iv_separator, separator, shareSeparator: #151916
+bubble_date, bubble_date_noWallpaper, bubble_overlay: #1B201C66
+bubble_messageSelection, bubbleIn_pressed: #00000020
+bubble_messageSelectionNoWallpaper: #0000002A
+bubbleIn_progress, chatSendButton, controlActive, inputActive, profileSectionActive, profileSectionActiveContent, progress, promo, textNeutral, textSearchQueryHighlight, togglerActive, togglerPositive: #90D19F
+bubbleIn_text, bubbleOut_text, drawerText, headerButtonIcon, headerLightIcon, headerLightText, introSectionActive, iv_blockQuoteLine, iv_header, iv_pageTitle, iv_text, iv_textCode, iv_textMarked, iv_textReference, playerButton, text, themeBlackWhite, unreadText: #EBEBEB
+bubbleIn_textLink, circleButtonActive, circleButtonRegular, circleButtonTheme, headerButton, iv_textLink, iv_textMarkedLink, messageAuthor, notificationLink, snackbarUpdate, textLink: #86BC94
+bubbleIn_textLinkPressHighlight, iv_textLinkPressHighlight, textLinkPressHighlight: #86BC9444
+bubbleOut_background, messageSwipeBackground: #5C7C65
+bubbleOut_chatCorrectChosenFilling, bubbleOut_chatCorrectFilling, bubbleOut_chatVerticalLine, bubbleOut_inlineIcon, bubbleOut_inlineOutline, bubbleOut_inlineText, bubbleOut_messageAuthor, bubbleOut_textLink, bubbleOut_ticks, messageCorrectChosenFilling, messageCorrectFilling: #A9DCB7
+bubbleOut_file, bubbleOut_waveformActive, file, bubbleIn_fillingPositive, bubbleIn_fillingPositive_overlay, bubbleOut_fillingPositive, bubbleOut_fillingPositive_overlay: #86BC95
+bubbleOut_progress, bubbleOut_separator, bubbleOut_time: #A4B5A9
+bubbleOut_textLinkPressHighlight: #A9DCB740
+bubbleOut_waveformInactive, waveformInactive: #829687
+chatKeyboardButton: #212121
+chatListIcon, chatListMute, togglerInactive: #858E87
+controlInactive, sliderInactive, togglerInactiveBackground: #535C56
+drawer, statusBar: #00000040
+fileAttach, playerCoverPlaceholder: #1C221E
+fillingPressed: #202020
+headerBackground, headerLightBackground, notification, notificationPlayer, passcode: #2B332D
+headerBadgeMuted: #868F88
+headerPlaceholder: #EBEBEB10
+iconLight: #595E5B
+inlineIcon, inlineOutline, inlineText: #83B891
+introSection: #818181
+iv_blockQuote: #EBEBEB
+iv_pageSubtitle: #8A938C
+iv_pullQuote: #EBEBEB
+iv_textReferenceBackground: #F2F2F22A
+iv_textReferenceBackgroundPressed: #E0E0E030
+iv_textReferenceOutline: #EBEBEB44
+iv_textReferenceOutlinePressed: #EBEBEB20
+messageSelection: #86BC9410
+messageVerticalLine: #729E7E
+nameInactive, lineInactive, themeNightBlack: #6A6A6A
+notificationSecure, textSecure: #97C399
+placeholder: #EBEBEB0C
+playerButtonActive: #7FB98F
+playerCoverIcon: #727974
+previewBackground: #00000070
+seekEmpty: #191E1A
+seekReady: #37413A
+textSelectionHighlight: #434F47
+togglerActiveBackground, togglerPositiveBackground: #5A7E63
+tooltip: #000000EE
+tooltip_outline: #5C7C6520
+waveformActive: #394A3D
+fillingActive: #868F8826
+fillingActiveContent: #EBEBEB
+bubbleIn_fillingActive: #868F8826
+bubbleIn_fillingActiveContent: #EBEBEB
+bubbleOut_fillingActive: #A4B5A926
+bubbleOut_fillingActiveContent: #EBEBEB
+blockQuoteText, blockQuoteLine: #B0B9B2
+bubbleIn_blockQuoteText, bubbleIn_blockQuoteLine: #98A29B
+bubbleOut_blockQuoteText, bubbleOut_blockQuoteLine: #B8D1BF

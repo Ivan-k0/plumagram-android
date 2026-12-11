@@ -231,7 +231,7 @@ public final class Tgx101StorageTools {
     }
     if (unfiled > 0) {
       final boolean ai = AI && org.thunderdog.challegram.unsorted.Settings.instance().tgx101AiSort() && org.thunderdog.challegram.unsorted.Settings.instance().tgx101Ai();
-      body.addView(Tgx101Sheet.row(c.context(), R.drawable.baseline_folder_24, 0, Lang.getString(R.string.Tgx101StorageWeekUnfiled), String.valueOf(unfiled), false, v -> {
+      body.addView(Tgx101Sheet.row(c.context(), R.drawable.baseline_folder_24, 0, Lang.getString(R.string.Tgx101StorageWeekUnfiled), String.valueOf(unfiled), false, !org.thunderdog.challegram.data.Tgx101AutoFile.ENABLED ? null : v -> {
         handle.dismiss();
         c.navigateTo(new Tgx101SavedAiSortController(c.context(), c.tdlib()).tgx101LocalOnly(!ai));
       }));
@@ -325,12 +325,12 @@ public final class Tgx101StorageTools {
       body.addView(Tgx101Sheet.title(c.context(), Lang.getString(R.string.Tgx101StorageOrder)));
       org.thunderdog.challegram.unsorted.Settings s = org.thunderdog.challegram.unsorted.Settings.instance();
       final boolean ai = AI && s.tgx101Ai() && s.tgx101AiSort();
-      body.addView(Tgx101Sheet.row(c.context(), ai ? R.drawable.baseline_stars_24 : R.drawable.baseline_folder_24, 0, Lang.getString(R.string.Tgx101StorageOrderSort),
+      if (org.thunderdog.challegram.data.Tgx101AutoFile.ENABLED) body.addView(Tgx101Sheet.row(c.context(), ai ? R.drawable.baseline_stars_24 : R.drawable.baseline_folder_24, 0, Lang.getString(R.string.Tgx101StorageOrderSort),
         AI ? Lang.getString(ai ? R.string.Tgx101StorageOrderByAi : R.string.Tgx101StorageOrderByRules) : null, false, v -> {
         h[0].dismiss();
         c.navigateTo(ai ? new Tgx101SavedAiSortController(c.context(), c.tdlib()) : new Tgx101SavedAiSortController(c.context(), c.tdlib()).tgx101LocalOnly(true));
       }));
-      body.addView(Tgx101Sheet.row(c.context(), R.drawable.baseline_history_24, 0, Lang.getString(R.string.Tgx101AutoFileLog), null, false, v -> {
+      if (org.thunderdog.challegram.data.Tgx101AutoFile.ENABLED) body.addView(Tgx101Sheet.row(c.context(), R.drawable.baseline_history_24, 0, Lang.getString(R.string.Tgx101AutoFileLog), null, false, v -> {
         h[0].dismiss();
         UI.post(() -> showAutoLog(c), 200);
       }));

@@ -1762,6 +1762,9 @@ public class TGCallService extends Service implements
     } else {
       callSound = call != null ? TD.getCallStateSound(call) : 0;
       setIsRinging(false);
+      if (callSound == 0 && call != null && call.state.getConstructor() == TdApi.CallStateReady.CONSTRUCTOR && org.thunderdog.challegram.voip.Tgx101RemoteMute.isReconnecting(call.id)) {
+        callSound = R.raw.voip_connecting; // TGx101 (user 2026-12-11): the connection is being restored — the connecting tone, looped
+      }
     }
     if (callSound != 0) {
       if (callSound == R.raw.voip_end || callSound == R.raw.voip_fail) {
@@ -2252,6 +2255,12 @@ public class TGCallService extends Service implements
       public void onConnectionStateChanged (VoIPInstance context, @CallState int newState) {
         long sinceNet = tgx101NetChangeAt != 0 ? android.os.SystemClock.elapsedRealtime() - tgx101NetChangeAt : -1;
         org.thunderdog.challegram.Tgx101Diag.mark("[call] connection state " + newState + " (" + org.thunderdog.challegram.Tgx101Diag.network() + ")" + (sinceNet >= 0 && sinceNet < 60000 ? ", " + sinceNet + " ms after the network change" : ""));
+        // TGx101 (user 2026-12-11): «reconnecting» shows on the screens and plays the connecting tone until it's back
+        final boolean tgx101Reconnecting = newState == CallState.RECONNECTING;
+        UI.post(() -> {
+          org.thunderdog.challegram.voip.Tgx101RemoteMute.setReconnecting(call.id, tgx101Reconnecting && !TD.isFinished(call));
+          if (TGCallService.this.call != null && TGCallService.this.call.id == call.id) updateCurrentSound();
+        });
         if (newState == CallState.ESTABLISHED) {
           org.thunderdog.challegram.voip.Tgx101Video.onConnectionEstablished(); // TGx101: the camera goes to the call now
           if (!vibratedOnConnect) { // TGx101: a short vibration when the call connects, as in the official app

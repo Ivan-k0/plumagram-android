@@ -15,6 +15,9 @@ package org.thunderdog.challegram.ui;
 import android.content.Context;
 import android.view.View;
 
+import androidx.annotation.Nullable;
+
+import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.base.SettingView;
 import org.thunderdog.challegram.core.Lang;
@@ -91,6 +94,8 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
           view.setData(pictureName());
         } else if (id == R.id.btn_tgx101GazetaFold) {
           view.setData(foldName(Tgx101Gazeta.fold()));
+        } else if (id == R.id.btn_tgx101GazetaChannelOrder) {
+          view.setData(sortName(sortMode()));
         } else if (id == R.id.btn_tgx101GazetaReactions) {
           view.getToggler().setRadioEnabled(Tgx101Gazeta.reactions(), isUpdate);
         } else if (id == R.id.btn_tgx101GazetaStars) {
@@ -114,6 +119,128 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
     Tgx101Gazeta.allChannels(tdlib, Tgx101Gazeta.withArchive(tdlib), all -> {
       if (isDestroyed()) return;
       channels = all;
+      render();
+    });
+  }
+
+  // (user 2026-12-11 «в газете нет поиска по каналам… добавь удобный поиск; выбранные каналы должны идти первыми, с
+  // галочками, чтобы было видно сразу»): a search in the header and in the list; the ticked channels go first — ordered
+  // when the screen is made or searched, not on each tick, so a row doesn't jump away from the finger
+  private @Nullable String searchQuery;
+
+  @Override
+  protected int getMenuId () {
+    return R.id.menu_search;
+  }
+
+  @Override
+  protected int getSearchMenuId () {
+    return R.id.menu_clear;
+  }
+
+  @Override
+  protected int getSearchHint () {
+    return R.string.Tgx101GazetaSearchHint;
+  }
+
+  @Override
+  public void fillMenuItems (int id, org.thunderdog.challegram.navigation.HeaderView header, android.widget.LinearLayout menu) {
+    if (id == R.id.menu_search) {
+      header.addSearchButton(menu, this);
+    } else if (id == R.id.menu_clear) {
+      header.addClearButton(menu, this);
+    }
+  }
+
+  @Override
+  public void onMenuItemPressed (int id, View view) {
+    if (id == R.id.menu_btn_search) {
+      if (headerView != null) headerView.openSearchMode();
+    } else if (id == R.id.menu_btn_clear) {
+      clearSearchInput();
+    }
+  }
+
+  @Override
+  protected void onSearchInputChanged (String query) {
+    super.onSearchInputChanged(query);
+    String q = query != null ? query.trim() : "";
+    searchQuery = q.isEmpty() ? null : q;
+    render();
+  }
+
+  @Override
+  protected void onLeaveSearchMode () {
+    searchQuery = null;
+    render();
+  }
+
+  private boolean matches (long chatId, String q) {
+    String title = tdlib.chatTitle(chatId);
+    if (title != null && title.toLowerCase().contains(q)) return true;
+    String username = tdlib.chatUsername(chatId);
+    return username != null && username.toLowerCase().contains(q.startsWith("@") ? q.substring(1) : q);
+  }
+
+  // (user 2026-12-11 «сортировку по алфавиту, сначала отмеченные, и можно по количеству подписчиков»): the order
+  // inside the ticked and the unticked; the subscriber counts TDLib doesn't know yet are asked once, then the list again
+  private static final int SORT_CHATS = 0, SORT_NAME = 1, SORT_SUBSCRIBERS = 2;
+  private final java.util.Set<Long> askedCounts = new java.util.HashSet<>();
+  private int countsPending;
+
+  private static int sortMode () {
+    return org.thunderdog.challegram.unsorted.Settings.instance().pmc().getInt("tgx101_gazeta_channel_sort", SORT_NAME);
+  }
+
+  private static String sortName (int mode) {
+    return Lang.getString(mode == SORT_SUBSCRIBERS ? R.string.Tgx101GazetaOrderSubscribers : mode == SORT_CHATS ? R.string.Tgx101GazetaOrderChats : R.string.Tgx101GazetaOrderName);
+  }
+
+  private int subscribers (long chatId) {
+    TdApi.Supergroup sg = tdlib.chatToSupergroup(chatId);
+    if (sg == null) return 0;
+    if (sg.memberCount > 0) return sg.memberCount;
+    TdApi.SupergroupFullInfo full = tdlib.cache().supergroupFull(sg.id, false);
+    if (full != null) return full.memberCount;
+    if (askedCounts.add(chatId)) {
+      countsPending++;
+      tdlib.client().send(new TdApi.GetSupergroupFullInfo(sg.id), result -> runOnUiThreadOptional(() -> {
+        if (--countsPending == 0 && sortMode() == SORT_SUBSCRIBERS) render();
+      }));
+    }
+    return 0;
+  }
+
+  private void sortChannels (List<Long> ids) {
+    int mode = sortMode();
+    if (mode == SORT_NAME) {
+      java.text.Collator collator = java.text.Collator.getInstance();
+      collator.setStrength(java.text.Collator.PRIMARY);
+      java.util.Map<Long, String> names = new java.util.HashMap<>();
+      for (long id : ids) names.put(id, sortableTitle(tdlib.chatTitle(id)));
+      java.util.Collections.sort(ids, (a, b) -> collator.compare(names.get(a), names.get(b)));
+    } else if (mode == SORT_SUBSCRIBERS) {
+      java.util.Map<Long, Integer> counts = new java.util.HashMap<>();
+      for (long id : ids) counts.put(id, subscribers(id));
+      java.util.Collections.sort(ids, (a, b) -> Integer.compare(counts.get(b), counts.get(a)));
+    }
+  }
+
+  // «🇺🇦 ОБМІН ВАЛЮТ» sorts by «О»: flags, emoji and quotes in front of a name don't count
+  private static String sortableTitle (String title) {
+    if (title == null) return "";
+    int i = 0;
+    while (i < title.length()) {
+      int cp = title.codePointAt(i);
+      if (Character.isLetterOrDigit(cp)) break;
+      i += Character.charCount(cp);
+    }
+    return i < title.length() ? title.substring(i) : title;
+  }
+
+  private void render () {
+    {
+      long[] all = channels;
       Set<Long> off = Tgx101Gazeta.excluded(tdlib);
       Tgx101Gazeta.Shelf editing = editingShelf();
       java.util.Set<Long> inShelf = new java.util.HashSet<>();
@@ -148,21 +275,53 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
         items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
         items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101GazetaTopicsHint));
       }
+      List<Long> on = new ArrayList<>(), rest = new ArrayList<>();
+      for (long chatId : all) ((editing != null ? inShelf.contains(chatId) : !off.contains(chatId)) ? on : rest).add(chatId);
+      sortChannels(on);
+      sortChannels(rest);
+      List<Long> order = new ArrayList<>(on);
+      order.addAll(rest);
+      if (searchQuery != null) {
+        // searching: only the channels found, ticked first
+        String q = searchQuery.toLowerCase();
+        List<ListItem> found = new ArrayList<>();
+        found.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
+        List<Long> hits = new ArrayList<>();
+        for (long chatId : order) if (matches(chatId, q)) hits.add(chatId);
+        if (hits.isEmpty()) {
+          found.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, Lang.getString(R.string.Tgx101GazetaSearchNone), false));
+        } else {
+          found.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, Lang.getString(R.string.Tgx101GazetaSearchFound, hits.size()), false));
+          found.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+          for (int i = 0; i < hits.size(); i++) {
+            long chatId = hits.get(i);
+            if (i > 0) found.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+            found.add(new ListItem(ListItem.TYPE_CHECKBOX_OPTION_WITH_AVATAR, R.id.btn_tgx101GazetaChannel, 0, tdlib.chatTitle(chatId), editing != null ? inShelf.contains(chatId) : !off.contains(chatId)).setLongId(chatId).setLongValue(chatId));
+          }
+          found.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+        }
+        adapter.setItems(found, false);
+        return;
+      }
       items.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, Lang.getString(R.string.Tgx101GazetaChannelsN, all.length)));
       // (user 2026-12-04 «там, где каналы, нашу сортировку с пузырями и плюсиком»): «Все» — the feed's channels; a
       // collection — the channels ticked are its own; «+» — a new one
       items.add(new ListItem(ListItem.TYPE_CUSTOM_SINGLE));
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+      items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaSearch, R.drawable.baseline_search_24, R.string.Tgx101GazetaSearch));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101GazetaChannelOrder, R.drawable.tgx101_sort_24, R.string.Tgx101GazetaOrder));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaSelectAll, R.drawable.baseline_done_all_24, R.string.Tgx101GazetaSelectAll));
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101GazetaSelectNone, R.drawable.baseline_remove_circle_24, R.string.Tgx101GazetaSelectNone));
-      for (long chatId : all) {
+      for (long chatId : order) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         items.add(new ListItem(ListItem.TYPE_CHECKBOX_OPTION_WITH_AVATAR, R.id.btn_tgx101GazetaChannel, 0, tdlib.chatTitle(chatId), editing != null ? inShelf.contains(chatId) : !off.contains(chatId)).setLongId(chatId).setLongValue(chatId));
       }
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
       adapter.setItems(items, false);
-    });
+    }
   }
 
   private void setAll (boolean on) {
@@ -209,7 +368,21 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
   @Override
   public void onClick (View v) {
     int id = v.getId();
-    if (id == R.id.btn_tgx101GazetaShelfNew) {
+    if (id == R.id.btn_tgx101GazetaSearch) {
+      if (headerView != null) headerView.openSearchMode();
+    } else if (id == R.id.btn_tgx101GazetaChannelOrder) {
+      int[] modes = {SORT_NAME, SORT_SUBSCRIBERS, SORT_CHATS};
+      String[] names = new String[modes.length];
+      int current = 0;
+      for (int i = 0; i < modes.length; i++) {
+        names[i] = sortName(modes[i]);
+        if (modes[i] == sortMode()) current = i;
+      }
+      choose(R.string.Tgx101GazetaOrder, names, current, which -> {
+        org.thunderdog.challegram.unsorted.Settings.instance().pmc().putInt("tgx101_gazeta_channel_sort", modes[which]);
+        render();
+      });
+    } else if (id == R.id.btn_tgx101GazetaShelfNew) {
       if (feed != null) feed.addShelf(this);
     } else if (id == R.id.btn_tgx101GazetaLook) {
       navigateTo(new Tgx101GazetaLookController(context, tdlib, feed));

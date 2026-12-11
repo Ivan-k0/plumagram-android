@@ -54,7 +54,9 @@ import me.vkryl.android.AnimatorUtils;
 public final class Tgx101Island {
   private Tgx101Island () { }
 
-  private static final long HIDE_MS = 4500, HIDE_EXPANDED_MS = 6000, SNOOZE_MS = 5 * 60 * 1000;
+  // (user 2026-12-11 «капсула держится секунды 3… увеличь на 1 секунду, сколько бы там сейчас ни было»): the journal
+  // showed 4.5 s from its call to the hide; part of it goes on the drop-in — half a second more each way (5.5 s was too long)
+  private static final long HIDE_MS = 5000, HIDE_EXPANDED_MS = 6500, SNOOZE_MS = 5 * 60 * 1000;
 
   private static final Map<Long, Long> snoozedUntil = new HashMap<>();
   private static long lastDismissedChatId;
@@ -201,7 +203,10 @@ public final class Tgx101Island {
       border.setStrokeWidth(Math.max(1, Screen.dp(.5f)));
     }
 
-    private final Runnable hide = () -> animateShown(false, this::showNext);
+    private final Runnable hide = () -> {
+      tgx101HideReason = "its timer";
+      animateShown(false, this::showNext);
+    };
 
     // (user 2026-10-27 17:00 «пишут несколько человек — капсула по очереди по 4 с, раньше времени не сворачивается»):
     // another chat while one is shown waits its turn; the same chat only refreshes its text
@@ -421,10 +426,12 @@ public final class Tgx101Island {
           } else if (dragAxis == 1 && (Math.abs(dragX) > getWidth() / 3f || (flung && Math.abs(dragX) > Screen.dp(24f)))) {
             // swiped sideways: flies out that way; counts like a swipe up
             if (tdlib != null) onDismissedBySwipe(tdlib, chatId, title);
+            tgx101HideReason = "swiped sideways";
             flyOutSideways();
           } else if (dragY < -Screen.dp(20f)) {
             // swiped up: away; twice in a row from one chat — that chat quiet for 5 minutes
             if (tdlib != null) onDismissedBySwipe(tdlib, chatId, title);
+            tgx101HideReason = "swiped up";
             animateShown(false, this::showNext);
           } else {
             settleDrag();
@@ -448,6 +455,7 @@ public final class Tgx101Island {
         lastDismissedChatId = 0;
         dismissedInRow = 0;
         queue.clear(); // into a chat — the rest waits in the shade
+        tgx101HideReason = "tapped — opens the chat";
         animateShown(false, null);
         if (top != null) t.ui().openChat(top, id, null);
       }
@@ -517,11 +525,14 @@ public final class Tgx101Island {
 
     // (user 2026-11-01 «висит 2-3 секунды, а нужно 4»): the timer is 4 s — the journal now says how long it really stayed
     private long tgx101ShownAt;
+    // (user 2026-12-11 «если не пишутся логи, почему капсула раньше уходит, — значит, должны писаться»): what took it away
+    private String tgx101HideReason;
 
     private void animateShown (boolean show, @Nullable Runnable after) {
       float to = show ? 1f : 0f;
       if (!show && shown > 0f && tgx101ShownAt != 0) {
-        org.thunderdog.challegram.Tgx101Diag.mark("island: hides after " + (SystemClock.uptimeMillis() - tgx101ShownAt) + " ms, expanded " + expanded + ", attached " + androidx.core.view.ViewCompat.isAttachedToWindow(this));
+        org.thunderdog.challegram.Tgx101Diag.mark("island: hides after " + (SystemClock.uptimeMillis() - tgx101ShownAt) + " ms — " + (tgx101HideReason != null ? tgx101HideReason : "asked by " + org.thunderdog.challegram.Tgx101Diag.caller(4)) + ", expanded " + expanded + ", attached " + androidx.core.view.ViewCompat.isAttachedToWindow(this));
+        tgx101HideReason = null;
         tgx101ShownAt = 0;
       }
       shownTarget = to;

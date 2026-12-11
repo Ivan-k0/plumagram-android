@@ -575,11 +575,10 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     int playerBottom = this.playerBottom - hide;
     float rectWidth;
 
-    if (restoreRect && restorePixels > 0) {
-      rectWidth = width - restorePixels;
-    } else {
-      rectWidth = width;
-    }
+    // (user 2026-12-11 «зелёная полоса во время звонка… почему она обрезана?»): the bar stopped where a sliding popup screen's
+    // restored strip began — the line under it and its fill ended short, the strip on the right stood in another colour.
+    // The bar is over the whole header: it takes the whole width
+    rectWidth = width;
 
     if (isCurrentSection(SECTION_CALL)) {
       drawOngoingCall(c, playerTop, rectWidth, playerBottom);
@@ -1194,6 +1193,9 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     invalidateOngoingBar();
   }
 
+  private boolean tgx101RemoteMicOff;
+  private Drawable tgx101MicOffIcon;
+
   private void buildCall () {
     if (call == null) {
       buildGroupCall();
@@ -1206,8 +1208,13 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     } else {
       callState = TD.getCallState(call, TdlibManager.instance().calls().getCallDuration(callTdlib, call.id), true);
     }
-    // (user 2026-11-27): the other side's microphone off — 🔇 before the time
-    if (!TD.isFinished(call) && org.thunderdog.challegram.voip.Tgx101RemoteMute.isMuted(call.id)) callState = "🔇 " + callState;
+    // (user 2026-11-27): the other side's microphone off — a sign before the time
+    // (user 2026-12-11 «значок того что человек без микрофона нужно переделать»: it was the 🔇 emoji, a crossed speaker —
+    // the muted chat's sign): a person with crossed speech waves (our own crossed microphone is on the left), drawn by drawOngoingCall
+    tgx101RemoteMicOff = !TD.isFinished(call) && org.thunderdog.challegram.voip.Tgx101RemoteMute.isMuted(call.id);
+    if (!TD.isFinished(call) && org.thunderdog.challegram.voip.Tgx101RemoteMute.isReconnecting(call.id)) {
+      callState = Lang.getString(R.string.Tgx101CallReconnecting); // (user 2026-12-11) instead of the timer while the connection is restored
+    }
     setText(TD.getUserName(user), "  " + callState, textLeft * 2);
     if (!TD.isFinished(call)) {
       CallSettings settings = callTdlib.cache().getCallSettings(call.id);
@@ -1540,11 +1547,40 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     // (user 2026-11-04 20:11 «мигающее сделать современным»): a soft breath, as on the call screen, not going out
     float textAlpha = ((float) 0xe0 / (float) 0xff) * (.775f + .225f * (float) Math.cos(2 * Math.PI * callFlashFactor));
     // TGx101 (user 2026-10-07 15:31 «по центру имя нужно отображать»): name and timer centred in the bar, never over the icons
-    int textWidth = getTitleWidth() + (trimmedSubtitle != null ? trimmedSubtitle.getWidth() : 0);
+    final boolean micOff = tgx101RemoteMicOff && call != null;
+    final int signSize = Screen.dp(16f), signRoom = micOff ? signSize + Screen.dp(3f) : 0; // the subtitle starts with two spaces: the sign stands in them
+    int textWidth = getTitleWidth() + signRoom + (trimmedSubtitle != null ? trimmedSubtitle.getWidth() : 0);
     int rightLimit = width - Screen.dp(12f) - hangIcon.getMinimumWidth() - Screen.dp(8f);
     int centeredLeft = (int) ((rectWidth - textWidth) / 2f);
     int callTextLeft = Math.max(textLeft, Math.min(centeredLeft, rightLimit - textWidth));
-    drawOngoingText(c, playerTop, rectWidth, playerBottom, callTextLeft, onHeader ? (TextColorSet) () -> fg : TextColorSets.WHITE, 1f, textAlpha);
+    TextColorSet textTheme = onHeader ? (TextColorSet) () -> fg : TextColorSets.WHITE;
+    if (!micOff) {
+      drawOngoingText(c, playerTop, rectWidth, playerBottom, callTextLeft, textTheme, 1f, textAlpha);
+      return;
+    }
+    int textTop = Screen.dp(9f);
+    if (trimmedTitle != null) {
+      trimmedTitle.draw(c, callTextLeft, playerTop + textTop, textTheme, dropShadowAlpha);
+    }
+    if (tgx101MicOffIcon == null) {
+      tgx101MicOffIcon = Drawables.get(R.drawable.tgx101_voice_over_off_24); // (user 2026-12-11 «перечёркнутый микрофон уже есть слева — это наш, у собеседника должен быть другой»)
+    }
+    if (tgx101MicOffIcon != null) {
+      int signLeft = callTextLeft + getTitleWidth() + Screen.dp(6f);
+      int signTop = playerTop + (HeaderView.getPlayerSize() - signSize) / 2;
+      Paint signPaint = Paints.getPorterDuffPaint(fg);
+      signPaint.setAlpha((int) (255f * textAlpha * dropShadowAlpha));
+      c.save();
+      c.translate(signLeft, signTop);
+      float scale = signSize / (float) tgx101MicOffIcon.getMinimumWidth();
+      c.scale(scale, scale);
+      Drawables.draw(c, tgx101MicOffIcon, 0, 0, signPaint);
+      c.restore();
+      signPaint.setAlpha(0xff);
+    }
+    if (trimmedSubtitle != null) {
+      trimmedSubtitle.draw(c, callTextLeft + getTitleWidth() + signRoom, playerTop + textTop, textTheme, textAlpha * dropShadowAlpha);
+    }
   }
 
   // Show/hide ongoing bar

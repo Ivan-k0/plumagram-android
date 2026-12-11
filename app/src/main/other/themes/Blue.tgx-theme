@@ -190,6 +190,12 @@ themeOrange: #FB8C00
 themePink: #F06292
 themeLavender: #8774E1
 themeNightViolet: #5B4BA8
+themeGraphite: #78A3C3
+themeGraphiteLight: #4F6378
+themeMoss: #81BA90
+themeMossLight: #4E7A5A
+themeTwilight: #6CA5CF
+themeTwilightLight: #3F78AD
 themeRed: #E52929
 themeWhiteBlack: #B0BEC5
 togglerActiveBackground, togglerPositiveBackground: #A1D5F7

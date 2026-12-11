@@ -1131,6 +1131,12 @@ public class TGMessageMedia extends TGMessage {
     return 0;
   }
 
+  /** (user 2026-12-11) the viewer's last frame the bubble of this video stands on, or null */
+  public @Nullable android.graphics.Bitmap tgx101HeldFrame (long messageId) {
+    MediaWrapper wrapper = mosaicWrapper != null ? mosaicWrapper.findMediaWrapperByMessageId(messageId) : null;
+    return wrapper != null ? wrapper.tgx101HeldFrame() : null;
+  }
+
   /** (user video 2026-11-10 11:18) the frame the video of this message plays by itself in the bubble now, or null */
   public @Nullable android.graphics.Bitmap tgx101PlayingFrame (long messageId) {
     MediaWrapper wrapper = mosaicWrapper != null ? mosaicWrapper.findMediaWrapperByMessageId(messageId) : null;

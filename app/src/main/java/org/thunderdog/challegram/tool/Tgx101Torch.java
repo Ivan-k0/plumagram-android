@@ -73,7 +73,7 @@ public final class Tgx101Torch {
   private static int callCameraTorch (boolean enable) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return 0;
     try {
-      Object r = Class.forName("org.telegram.messenger.voip.VideoCameraCapturer").getMethod("tgx101Torch", boolean.class).invoke(null, enable);
+      Object r = Class.forName("org.telegram.messenger.voip.VideoCapturerDevice").getMethod("tgx101Torch", boolean.class).invoke(null, enable);
       return r instanceof Integer ? (Integer) r : 0;
     } catch (Throwable t) {
       return 0;

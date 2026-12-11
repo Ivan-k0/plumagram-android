@@ -196,6 +196,11 @@ public final class Tgx101VideoResume {
     }
   }
 
+  /** where this video was left in the viewer (it'll go on from there), 0 if nowhere or that's turned off */
+  public static long resumeAt (@Nullable MediaItem item) {
+    return org.thunderdog.challegram.unsorted.Settings.instance().tgx101PlayerResume() ? get(item) : 0;
+  }
+
   static long get (@Nullable MediaItem item) {
     String key = key(item);
     if (key == null) {

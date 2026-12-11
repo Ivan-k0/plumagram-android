@@ -313,12 +313,12 @@ public final class Tgx101Video {
 
   /** the screen for a group call's screen sharing (the MediaProjection permission data), 0 — failed */
   static long groupScreenCaptureCreate (android.content.Intent projectionData) {
-    org.telegram.messenger.voip.VideoCameraCapturer.prepareScreen(projectionData);
+    org.telegram.messenger.voip.VideoCapturerDevice.prepareScreen(projectionData);
     long ptr;
     try {
       ptr = nativeCreateScreenCapture();
     } finally {
-      org.telegram.messenger.voip.VideoCameraCapturer.prepareScreen(null);
+      org.telegram.messenger.voip.VideoCapturerDevice.prepareScreen(null);
     }
     if (ptr == 0) return 0;
     nativeSetCaptureActive(ptr, true);

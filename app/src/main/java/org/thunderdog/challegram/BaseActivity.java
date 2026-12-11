@@ -1502,11 +1502,15 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   // to the old one: it goes right away (no held frames waiting for it, not restored on resume, the window stops asking
   // for it), so it never slides down over the new chat. Returns whether it was open (the old chat gets it back later).
   protected boolean tgx101Visible;
+  /** Started, not resumed yet: an intent that arrives now is the one bringing the app up (Android calls onStart before
+   *  onNewIntent) — log 2026-12-10 23:39: «Answer» on a voice call while the app was hidden counted it as on the screen */
+  protected boolean tgx101StartedNotResumed;
 
   @Override
   protected void onStart () {
     super.onStart();
     tgx101Visible = true;
+    tgx101StartedNotResumed = true;
     org.thunderdog.challegram.ui.Tgx101CallBubble.onAppShown(); // TGx101: the floating call button goes when the app is back
   }
 
@@ -1800,6 +1804,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
     setOnline(true);
     TdlibManager.instance().checkLocalNetworkAccess();
+    tgx101StartedNotResumed = false;
     try {
       super.onResume();
     tgx101AskHighRefreshRate();

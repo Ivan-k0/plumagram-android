@@ -248,7 +248,13 @@ public class TGBackground {
       case ThemeId.NIGHT_BLUE:
       case ThemeId.NIGHT_DEEP:
       case ThemeId.NIGHT_VIOLET:
-        return 0; // Disabled by default
+      case ThemeId.GRAPHITE:
+      case ThemeId.GRAPHITE_LIGHT:
+      case ThemeId.MOSS:
+      case ThemeId.MOSS_LIGHT:
+      case ThemeId.TWILIGHT:
+      case ThemeId.TWILIGHT_LIGHT:
+        return 0; // Disabled by default (TGx101: our themes — a plain background of the theme's colour)
 
       case ThemeId.BLUE:
       case ThemeId.CLASSIC:

@@ -102,6 +102,18 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
         return R.string.Tgx101ThemeNightDeep;
       case ThemeId.NIGHT_VIOLET:
         return R.string.Tgx101ThemeNightViolet;
+      case ThemeId.GRAPHITE:
+        return R.string.Tgx101ThemeGraphite;
+      case ThemeId.GRAPHITE_LIGHT:
+        return R.string.Tgx101ThemeGraphiteLight;
+      case ThemeId.MOSS:
+        return R.string.Tgx101ThemeMoss;
+      case ThemeId.MOSS_LIGHT:
+        return R.string.Tgx101ThemeMossLight;
+      case ThemeId.TWILIGHT:
+        return R.string.Tgx101ThemeTwilight;
+      case ThemeId.TWILIGHT_LIGHT:
+        return R.string.Tgx101ThemeTwilightLight;
       case ThemeId.BLACK_WHITE:
         return R.string.ThemeBlackWhite;
       case ThemeId.CUSTOM:
@@ -122,8 +134,9 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
     throw Theme.newError(themeId, "themeId");
   }
 
-  // TGx101 (user 2026-11-28 «в следующих версиях убери темы из приложения, я их запощу в ТГ»): «Глубокая ночь»,
-  // «Фиолетовая ночь» and «Лаванда» are no longer offered — they go out as theme files; one already chosen keeps working
+  // TGx101 (user 2026-11-28 «убери темы из приложения, я их запощу в ТГ» — then 2026-12-11 «все наши новые темы, кроме
+  // Blood, — сразу в приложение»): «Лаванда», the light Graphite / Moss / Twilight, «Глубокая ночь», «Фиолетовая ночь» and
+  // the dark Graphite / Moss / Twilight are offered with the built-in ones again (the three BlackBlood stay theme files)
   public List<ThemeInfo> getAccentThemes () {
     int[] accentThemeIds = new int[] {
       ThemeId.BLUE,
@@ -149,6 +162,15 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       ThemeId.GREEN,
       ThemeId.PINK,
       ThemeId.CYAN,
+      ThemeId.LAVENDER,
+      ThemeId.GRAPHITE_LIGHT,
+      ThemeId.MOSS_LIGHT,
+      ThemeId.TWILIGHT_LIGHT,
+      ThemeId.NIGHT_DEEP,
+      ThemeId.NIGHT_VIOLET,
+      ThemeId.GRAPHITE,
+      ThemeId.MOSS,
+      ThemeId.TWILIGHT,
       ThemeId.NIGHT_BLUE,
       ThemeId.NIGHT_BLACK,
       ThemeId.BLACK_WHITE,
@@ -161,6 +183,15 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       ThemeId.GREEN,
       ThemeId.PINK,
       ThemeId.CYAN,
+      ThemeId.LAVENDER,
+      ThemeId.GRAPHITE_LIGHT,
+      ThemeId.MOSS_LIGHT,
+      ThemeId.TWILIGHT_LIGHT,
+      ThemeId.NIGHT_DEEP,
+      ThemeId.NIGHT_VIOLET,
+      ThemeId.GRAPHITE,
+      ThemeId.MOSS,
+      ThemeId.TWILIGHT,
       ThemeId.NIGHT_BLUE,
       ThemeId.NIGHT_BLACK
     };
@@ -509,6 +540,12 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       case ThemeId.NIGHT_BLUE:
       case ThemeId.NIGHT_DEEP:
       case ThemeId.NIGHT_VIOLET:
+      case ThemeId.GRAPHITE:
+      case ThemeId.GRAPHITE_LIGHT:
+      case ThemeId.MOSS:
+      case ThemeId.MOSS_LIGHT:
+      case ThemeId.TWILIGHT:
+      case ThemeId.TWILIGHT_LIGHT:
       case ThemeId.BLUE:
       case ThemeId.CYAN:
       case ThemeId.GREEN:
@@ -640,6 +677,12 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       case ThemeId.NIGHT_BLUE:
       case ThemeId.NIGHT_DEEP:
       case ThemeId.NIGHT_VIOLET:
+      case ThemeId.GRAPHITE:
+      case ThemeId.GRAPHITE_LIGHT:
+      case ThemeId.MOSS:
+      case ThemeId.MOSS_LIGHT:
+      case ThemeId.TWILIGHT:
+      case ThemeId.TWILIGHT_LIGHT:
       case ThemeId.BLACK_WHITE:
       case ThemeId.WHITE_BLACK:
       case ThemeId.RED:

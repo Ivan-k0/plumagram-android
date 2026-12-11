@@ -27,6 +27,12 @@ import org.thunderdog.challegram.theme.builtin.ThemeNightBlue;
 import org.thunderdog.challegram.theme.builtin.ThemeNightDeep;
 import org.thunderdog.challegram.theme.builtin.ThemeLavender;
 import org.thunderdog.challegram.theme.builtin.ThemeNightViolet;
+import org.thunderdog.challegram.theme.builtin.ThemeGraphite;
+import org.thunderdog.challegram.theme.builtin.ThemeGraphiteLight;
+import org.thunderdog.challegram.theme.builtin.ThemeMoss;
+import org.thunderdog.challegram.theme.builtin.ThemeMossLight;
+import org.thunderdog.challegram.theme.builtin.ThemeTwilight;
+import org.thunderdog.challegram.theme.builtin.ThemeTwilightLight;
 import org.thunderdog.challegram.theme.builtin.ThemeOrange;
 import org.thunderdog.challegram.theme.builtin.ThemePink;
 import org.thunderdog.challegram.theme.builtin.ThemeRed;
@@ -116,6 +122,18 @@ public class ThemeSet {
         return new ThemeNightDeep();
       case ThemeId.NIGHT_VIOLET: // TGx101 (user 2026-11-26 «тёмную тему фиолетовую тоже нужно сделать»)
         return new ThemeNightViolet();
+      case ThemeId.GRAPHITE: // TGx101 (user 2026-12-11 «все наши новые темы, кроме Blood, — сразу в приложение»)
+        return new ThemeGraphite();
+      case ThemeId.GRAPHITE_LIGHT:
+        return new ThemeGraphiteLight();
+      case ThemeId.MOSS:
+        return new ThemeMoss();
+      case ThemeId.MOSS_LIGHT:
+        return new ThemeMossLight();
+      case ThemeId.TWILIGHT:
+        return new ThemeTwilight();
+      case ThemeId.TWILIGHT_LIGHT:
+        return new ThemeTwilightLight();
       case ThemeId.NIGHT_BLACK:
         return new ThemeNightBlack();
       case ThemeId.BLACK_WHITE:

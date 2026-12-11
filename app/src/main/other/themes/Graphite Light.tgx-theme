@@ -1,0 +1,24 @@
+!
+id: 16
+name: "Graphite Light"
+time: 1791065010
+tinted: true
+@
+parentTheme: 1
+wallpaperUsageId: 0
+#
+badge, bubbleIn_textLink, bubbleOut_inlineOutline, bubbleOut_textLink, bubbleOut_ticks, bubbleOut_ticksRead, chatListAction, checkActive, iconActive, inlineOutline, iv_textLink, iv_textMarkedLink, messageSwipeBackground, profileSectionActiveContent, textLink, ticks, ticksRead, togglerActive, unreadText, bubbleOut_fillingPositive, bubbleIn_fillingPositive: #3D5F80
+bubbleIn_progress, bubbleOut_chatCorrectChosenFilling, bubbleOut_chatCorrectFilling, bubbleOut_chatVerticalLine, chatListVerify, circleButtonActive, circleButtonRegular, circleButtonTheme, controlActive, headerBarCallActive, inputActive, messageCorrectChosenFilling, messageCorrectFilling, messageVerticalLine, progress, seekDone, sliderActive, snackbarUpdate, textNeutral: #4F6378
+bubbleIn_textLinkPressHighlight, bubbleOut_textLinkPressHighlight, iv_textLinkPressHighlight, iv_textMarkedLinkPressHighlight, textLinkPressHighlight, tooltip_textLinkPressHighlight: #4F637840
+bubbleOut_background: #DBE4EE
+bubbleOut_file, file, playerButtonActive, bubbleOut_waveformActive, waveformActive: #4F6378
+bubbleOut_inlineIcon, bubbleOut_inlineText, bubbleOut_messageAuthor, chatSendButton, headerBackground, inlineIcon, inlineText, messageAuthor, notification, notificationLink, notificationPlayer, passcode, profileSectionActive, fillingPositive: #4F6378
+bubbleOut_progress, bubbleOut_separator, bubbleOut_time: #71849A
+bubbleOut_waveformInactive, textSelectionHighlight, waveformInactive, togglerActiveBackground: #CDD6E0
+online: #5B86AE
+messageSelection: #4F637810
+promo, textSearchQueryHighlight, tooltip_textLink, avatarArchive, avatarSavedMessages, avatarSavedMessages_big, avatarReplies, avatarReplies_big: #4F6378
+unread, seekReady: #E8ECF1
+bubble_messageSelection, bubble_messageSelectionNoWallpaper: #4F637833
+background, chatBackground: #E9EBEE
+bubbleIn_fillingPositive_overlay, bubbleOut_fillingPositive_overlay: #4F6378

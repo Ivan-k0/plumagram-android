@@ -29,7 +29,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.drinkless.tdlib.TdApi;
-import org.telegram.messenger.voip.VideoCameraCapturer;
+import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.tool.Screen;
@@ -257,7 +257,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     qualityButton.setOnClickListener(v -> {
       Settings settings = Settings.instance();
       settings.setCallVideoQuality(settings.getCallVideoQuality() == Settings.CALL_VIDEO_HD ? Settings.CALL_VIDEO_SD : Settings.CALL_VIDEO_HD);
-      VideoCameraCapturer.applyQuality(); // takes effect during the call
+      VideoCapturerDevice.applyQuality(); // takes effect during the call
       update();
     });
     FrameLayout.LayoutParams qualityParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP);

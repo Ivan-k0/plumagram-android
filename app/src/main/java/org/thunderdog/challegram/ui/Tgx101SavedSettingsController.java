@@ -60,6 +60,11 @@ public class Tgx101SavedSettingsController extends RecyclerViewController<Void> 
   protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
     adapter = new SettingsAdapter(this) {
       @Override
+      protected SettingHolder initCustom (android.view.ViewGroup parent) {
+        return new SettingHolder(new Tgx101SavedIntroView(parent.getContext()));
+      }
+
+      @Override
       protected void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
         Tgx101SavedStore s = store();
         int id = item.getId();
@@ -98,6 +103,10 @@ public class Tgx101SavedSettingsController extends RecyclerViewController<Void> 
     };
     List<ListItem> items = new ArrayList<>();
     items.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
+    // (user 2026-12-11): what the Storage is — a small drawing and four lines
+    items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+    items.add(new ListItem(ListItem.TYPE_CUSTOM_SINGLE));
+    items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     // (approved mockup 8 Г, user 2026-10-16)
     items.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101SavedStorageSection));
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
@@ -107,8 +116,10 @@ public class Tgx101SavedSettingsController extends RecyclerViewController<Void> 
       items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101AiAutoTags, 0, R.string.Tgx101AiAutoTags));
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     }
-    items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101StorageAutoFolders, 0, R.string.Tgx101AutoFileSetting));
-    items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+    if (org.thunderdog.challegram.data.Tgx101AutoFile.ENABLED) {
+      items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101StorageAutoFolders, 0, R.string.Tgx101AutoFileSetting));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+    }
     items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101StorageRow, 0, R.string.Tgx101StorageRowSetting));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SwipeToStorage, 0, R.string.Tgx101SwipeToStorage)); // (user 2026-10-24 21:26)
@@ -120,12 +131,18 @@ public class Tgx101SavedSettingsController extends RecyclerViewController<Void> 
     items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101SavedQuickReactions, 0, R.string.Tgx101SavedQuickReactions));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101SavedOpen, 0, R.string.Tgx101SavedOpenSetting));
-    items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+    items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101SavedStorageDesc));
+
+    // (user 2026-12-11 «не кнопка чат ↔ хранилище, а плавающая кнопка; „вернуть на место“ — выдели их отдельно»):
+    // the floating button and its reset, a section of their own
+    items.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101SavedFloatSection));
+    items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
     items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SavedSwitch, 0, R.string.Tgx101SavedSwitchSetting));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101SavedSwitchReset, 0, R.string.Tgx101SavedSwitchReset));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
-    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101SavedStorageDesc));
+    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101SavedFloatDesc));
 
     items.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101SavedBannerSection));
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));

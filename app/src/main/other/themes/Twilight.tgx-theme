@@ -1,0 +1,72 @@
+!
+id: 19
+name: "Twilight"
+time: 1790966522
+@
+dark, parentTheme, shadowDepth: 1
+wallpaperUsageId: 1
+#
+attachContact, attachFile, attachInlineBot, attachLocation, attachPhoto, bubble_mediaReply_noWallpaper, bubble_unread_noWallpaper, bubbleIn_background, circleButtonChat, circleButtonOverlay, filling, overlayFilling, unread: #1D2630
+background, chatBackground, chatKeyboard, iv_chatLinkBackground, iv_preBlockBackground, iv_textCodeBackground, iv_textCodeBackgroundPressed: #161D24
+background_icon, badgeMuted, bubbleIn_time, circleButtonChatIcon, circleButtonOverlayIcon, icon, iv_caption, iv_icon, iv_pageAuthor, iv_pageFooter, textLight, textPlaceholder: #7F8D96
+background_text, background_textLight: #7C8990
+badge, bubbleOut_ticksRead, chatListAction, chatListVerify, checkActive, iconActive, seekDone, sliderActive, ticks, ticksRead, headerBadge: #6CA5CF
+badgeMutedText: #020202
+bubble_button_noWallpaper, bubble_buttonRipple_noWallpaper: #02020230
+bubble_chatSeparator, bubbleIn_outline, bubbleIn_separator, bubbleOut_outline, chatSeparator, inputInactive, iv_separator, separator, shareSeparator: #11171D
+bubble_date, bubble_date_noWallpaper, bubble_overlay: #161D2466
+bubble_messageSelection, bubbleIn_pressed: #02020220
+bubble_messageSelectionNoWallpaper: #0202022A
+bubbleIn_progress, chatSendButton, controlActive, inputActive, profileSectionActive, profileSectionActiveContent, progress, promo, textNeutral, textSearchQueryHighlight, togglerActive, togglerPositive: #79C6E8
+bubbleIn_text, bubbleOut_text, drawerText, headerButtonIcon, headerLightIcon, headerLightText, introSectionActive, iv_blockQuoteLine, iv_header, iv_pageTitle, iv_text, iv_textCode, iv_textMarked, iv_textReference, playerButton, text, themeBlackWhite, unreadText: #EBEBEB
+bubbleIn_textLink, circleButtonActive, circleButtonRegular, circleButtonTheme, headerButton, iv_textLink, iv_textMarkedLink, messageAuthor, notificationLink, snackbarUpdate, textLink: #73A7CF
+bubbleIn_textLinkPressHighlight, iv_textLinkPressHighlight, textLinkPressHighlight: #73A7CF44
+bubbleOut_background, messageSwipeBackground: #506B88
+bubbleOut_chatCorrectChosenFilling, bubbleOut_chatCorrectFilling, bubbleOut_chatVerticalLine, bubbleOut_inlineIcon, bubbleOut_inlineOutline, bubbleOut_inlineText, bubbleOut_messageAuthor, bubbleOut_textLink, bubbleOut_ticks, messageCorrectChosenFilling, messageCorrectFilling: #97C8EE
+bubbleOut_file, bubbleOut_waveformActive, file, bubbleIn_fillingPositive, bubbleIn_fillingPositive_overlay, bubbleOut_fillingPositive, bubbleOut_fillingPositive_overlay: #73A6CF
+bubbleOut_progress, bubbleOut_separator, bubbleOut_time: #95AFC4
+bubbleOut_textLinkPressHighlight: #97C8EE40
+bubbleOut_waveformInactive, waveformInactive: #7090A8
+chatKeyboardButton: #212121
+chatListIcon, chatListMute, togglerInactive: #7C8D97
+controlInactive, sliderInactive, togglerInactiveBackground: #4B5964
+drawer, statusBar: #02020240
+fileAttach, playerCoverPlaceholder: #171F26
+fillingPressed: #202020
+headerBackground, headerLightBackground, notification, notificationPlayer, passcode: #232D38
+headerBadgeMuted: #7F8D96
+headerPlaceholder: #EBEBEB10
+iconLight: #555B62
+inlineIcon, inlineOutline, inlineText: #70A5CB
+introSection: #818181
+iv_blockQuote: #EBEBEB
+iv_pageSubtitle: #83919A
+iv_pullQuote: #EBEBEB
+iv_textReferenceBackground: #F2F2F22A
+iv_textReferenceBackgroundPressed: #E0E0E030
+iv_textReferenceOutline: #EBEBEB44
+iv_textReferenceOutlinePressed: #EBEBEB20
+messageSelection: #73A7CF10
+messageVerticalLine: #628CAE
+nameInactive, lineInactive, themeNightBlack: #6A6A6A
+notificationSecure, textSecure: #87D38B
+placeholder: #EBEBEB0C
+playerButtonActive: #6BA3CD
+playerCoverIcon: #6B7880
+previewBackground: #02020270
+seekEmpty: #141B23
+seekReady: #2D3E4B
+textSelectionHighlight: #38475A
+togglerActiveBackground, togglerPositiveBackground: #4D728B
+tooltip: #020202EE
+tooltip_outline: #506B8820
+waveformActive: #294A5A
+fillingActive: #7F8D9626
+fillingActiveContent: #EBEBEB
+bubbleIn_fillingActive: #7F8D9626
+bubbleIn_fillingActiveContent: #EBEBEB
+bubbleOut_fillingActive: #95AFC426
+bubbleOut_fillingActiveContent: #EBEBEB
+blockQuoteText, blockQuoteLine: #A6B8C3
+bubbleIn_blockQuoteText, bubbleIn_blockQuoteLine: #8FA0AB
+bubbleOut_blockQuoteText, bubbleOut_blockQuoteLine: #AFC7DA

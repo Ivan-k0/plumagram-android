@@ -1519,6 +1519,9 @@ public class CallController extends ViewController<CallController.Arguments> imp
         }
       }
     }
+    if (call.state.getConstructor() == TdApi.CallStateReady.CONSTRUCTOR && org.thunderdog.challegram.voip.Tgx101RemoteMute.isReconnecting(call.id)) {
+      str = Lang.getString(R.string.Tgx101CallReconnecting); // (user 2026-12-11) the connection is lost and being restored — instead of the timer
+    }
     if (call.state.getConstructor() == TdApi.CallStateReady.CONSTRUCTOR && org.thunderdog.challegram.voip.Tgx101RemoteMute.isMuted(call.id)) {
       str = str + "\n" + Lang.getString(R.string.Tgx101CallRemoteMuted); // (user 2026-11-27) the other side's microphone is off
     }

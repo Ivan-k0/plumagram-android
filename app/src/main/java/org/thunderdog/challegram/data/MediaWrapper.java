@@ -1096,11 +1096,12 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
   // TGx101 (user video 2026-11-10 11:18 «обложка мелькает в конце», «и для чатов»): back from the viewer a video that plays
   // by itself starts again where the viewer left it — until its first frame the viewer's last frame stands in the bubble
   // instead of the cover
-  private @Nullable android.graphics.Bitmap tgx101Hold;
-  private long tgx101HoldSince;
+  private final org.thunderdog.challegram.mediaview.Tgx101InlineVideo.Hold tgx101Hold = new org.thunderdog.challegram.mediaview.Tgx101InlineVideo.Hold("chat bubble");
 
-  private long tgx101HoldFrameNo;
-  private long tgx101HoldTarget; // where the viewer left the video, ms (0 — not known)
+  /** the viewer's last frame this bubble stands on now, or null */
+  public @Nullable android.graphics.Bitmap tgx101HeldFrame () {
+    return video != null ? tgx101Hold.heldFrame(video.video.id) : null;
+  }
 
   // TGx101 (user 2026-11-12 «секунды в превью считаются в реальном времени», as in the reference recording): a video
   // playing by itself in its post counts down what is left of it in the corner — the plain «0:27» there stood still;
@@ -1132,43 +1133,16 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
     durationWidthFull = durationWidthShort = durationWidth = width;
   }
 
+  // the common rules of a video shown by itself in a list (mediaview.Tgx101InlineVideo): after the viewer closed into the
+  // bubble, its last frame stands here until the bubble's own video is there, for good if it doesn't play by itself
   private void tgx101DrawHold (View view, Canvas c, Receiver receiver) {
     if (!(receiver instanceof GifReceiver) || video == null) return;
-    org.thunderdog.challegram.mediaview.Tgx101VideoResume.markInline(video.video.id);
     GifReceiver gif = (GifReceiver) receiver;
-    long frameNo = gif.needPlaceholder() ? -2 : gif.tgx101FrameNo();
-    if (tgx101Hold == null) {
-      tgx101Hold = org.thunderdog.challegram.mediaview.Tgx101VideoResume.takeBackFrame(video.video.id);
-      if (tgx101Hold == null) return;
-      // the bubble may still show its old frame from before the viewer: held until the video shows a new one
-      tgx101HoldSince = android.os.SystemClock.uptimeMillis();
-      tgx101HoldFrameNo = frameNo;
-      tgx101HoldTarget = org.thunderdog.challegram.loader.gif.GifActor.tgx101Position(video.video.id);
-      org.thunderdog.challegram.Tgx101Diag.mark("chat bubble: holds the viewer's frame until its video plays (frame " + frameNo + ")");
-    }
-    android.graphics.Bitmap hold = tgx101Hold;
-    // (user 2026-11-19 «то обложка мигнёт, то последний кадр не так встанет», recording 20:37): the bubble's own copy went
-    // on with its old place for a frame or two before it jumped to the viewer's — the hold let go at its first new frame
-    // and that old picture flashed in. It lets go only once the video shows the place the viewer left it at
-    boolean arrived = frameNo != tgx101HoldFrameNo && frameNo >= 0
-      && !org.thunderdog.challegram.loader.gif.GifActor.tgx101JumpPending(video.video.id)
-      && (tgx101HoldTarget <= 0 || Math.abs(frameNo - tgx101HoldTarget) <= 400);
-    long held = android.os.SystemClock.uptimeMillis() - tgx101HoldSince;
-    if (hold.isRecycled() || arrived || held > 3000) {
-      org.thunderdog.challegram.Tgx101Diag.mark("chat bubble: lets the viewer's frame go — " + (arrived ? "its video is at " + frameNo + " ms (left at " + tgx101HoldTarget + ")" : hold.isRecycled() ? "recycled" : "3 s passed, video at " + frameNo + " ms (left at " + tgx101HoldTarget + ")") + " after " + held + " ms");
-      tgx101Hold = null;
-      return;
-    }
-    float l = receiver.getLeft(), t = receiver.getTop(), w = receiver.getWidth(), h = receiver.getHeight();
-    if (w <= 0 || h <= 0) return;
-    float scale = Math.max(w / hold.getWidth(), h / hold.getHeight()); // as the bubble crops its video
-    float bw = hold.getWidth() * scale, bh = hold.getHeight() * scale;
-    RectF dst = new RectF(l + (w - bw) / 2f, t + (h - bh) / 2f, l + (w + bw) / 2f, t + (h + bh) / 2f);
-    int save = c.save();
-    c.clipRect(l, t, l + w, t + h);
-    c.drawBitmap(hold, null, dst, Paints.getBitmapPaint());
-    c.restoreToCount(save);
-    view.postInvalidateDelayed(32); // looks again for the video's own frame
+    long frameNo = gif.needPlaceholder() ? org.thunderdog.challegram.mediaview.Tgx101InlineVideo.NO_FRAME : gif.tgx101FrameNo();
+    android.graphics.Bitmap hold = tgx101Hold.update(video.video.id, frameNo);
+    if (hold == null) return;
+    org.thunderdog.challegram.mediaview.Tgx101InlineVideo.draw(c, hold, receiver.getLeft(), receiver.getTop(), receiver.getWidth(), receiver.getHeight(), false);
+    if (tgx101Hold.needsRedraw()) view.postInvalidateDelayed(32);
   }
 
   // TGx101 (user 2026-11-16 15:28, chat with a friend: an own photo sent at 15:07 stays an empty plate in the bubble — no

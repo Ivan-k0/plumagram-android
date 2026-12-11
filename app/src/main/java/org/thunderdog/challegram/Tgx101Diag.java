@@ -925,6 +925,11 @@ public final class Tgx101Diag {
       ", top " + topScreen + ", by " + callers(3));
   }
 
+  /** who asked, short — for a journal line without its own reason */
+  public static String caller (int count) {
+    return callers(count);
+  }
+
   /** The nearest callers outside the diagnostics and the message's own layout, short */
   private static String callers (int count) {
     StringBuilder b = new StringBuilder();

@@ -2561,6 +2561,12 @@ public class ThemeListController extends RecyclerViewController<ThemeListControl
       ColorId.themeCyan,
       ColorId.themeNightBlue,
       ColorId.themeNightViolet,
+      ColorId.themeGraphite,
+      ColorId.themeGraphiteLight,
+      ColorId.themeMoss,
+      ColorId.themeMossLight,
+      ColorId.themeTwilight,
+      ColorId.themeTwilightLight,
       ColorId.themeNightBlack,
 
       ColorId.themeBlackWhite,

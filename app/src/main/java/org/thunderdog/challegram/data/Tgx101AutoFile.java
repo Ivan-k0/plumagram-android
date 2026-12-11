@@ -37,6 +37,11 @@ import java.util.regex.Pattern;
 public final class Tgx101AutoFile {
   private Tgx101AutoFile () { }
 
+  // (user 2026-12-11 «сортировку „само“ вообще убрать из хранилища: работает криво, людей пугает, что записи куда-то
+  // уходят; сортировка только ручками, без помощи»): turned off with everything that sorts for the user — the setting,
+  // «Разложено само», «Разложить по папкам»; the code stays
+  public static final boolean ENABLED = false;
+
   private static final long WAIT_MS = 15000; // the sheet of «Saved» may still be choosing a folder
   private static final int BATCH = 10, LOG_MAX = 40, LINE_MAX = 110;
   private static final List<TdApi.Message> queue = new ArrayList<>();

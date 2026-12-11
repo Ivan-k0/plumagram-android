@@ -13969,7 +13969,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       int nav = insets != null ? insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom : 0;
       // (user 2026-11-06, «Ответы» «чат сильно низко, подними»): with no field the last message sat on the very edge —
       // it now stands 16 dp above whatever is at the bottom
-      final int air = Screen.dp(16f);
+      // (2026-12-10: the newest message's own extra padding went 7 → 3 dp under the floating field — the 4 dp come back here)
+      final int air = Screen.dp(16f) + Screen.dp(4f);
       padding = Math.max(padding, air);
       if (nav > 0) {
         int[] list = new int[2];

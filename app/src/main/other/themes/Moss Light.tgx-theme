@@ -1,0 +1,24 @@
+!
+id: 18
+name: "Moss Light"
+time: 1791065010
+tinted: true
+@
+parentTheme: 1
+wallpaperUsageId: 0
+#
+badge, bubbleIn_textLink, bubbleOut_inlineOutline, bubbleOut_textLink, bubbleOut_ticks, bubbleOut_ticksRead, chatListAction, checkActive, iconActive, inlineOutline, iv_textLink, iv_textMarkedLink, messageSwipeBackground, profileSectionActiveContent, textLink, ticks, ticksRead, togglerActive, unreadText, bubbleOut_fillingPositive, bubbleIn_fillingPositive: #3F6B4B
+bubbleIn_progress, bubbleOut_chatCorrectChosenFilling, bubbleOut_chatCorrectFilling, bubbleOut_chatVerticalLine, chatListVerify, circleButtonActive, circleButtonRegular, circleButtonTheme, controlActive, headerBarCallActive, inputActive, messageCorrectChosenFilling, messageCorrectFilling, messageVerticalLine, progress, seekDone, sliderActive, snackbarUpdate, textNeutral: #4E7A5A
+bubbleIn_textLinkPressHighlight, bubbleOut_textLinkPressHighlight, iv_textLinkPressHighlight, iv_textMarkedLinkPressHighlight, textLinkPressHighlight, tooltip_textLinkPressHighlight: #4E7A5A40
+bubbleOut_background: #D6EAD5
+bubbleOut_file, file, playerButtonActive, bubbleOut_waveformActive, waveformActive: #4E7A5A
+bubbleOut_inlineIcon, bubbleOut_inlineText, bubbleOut_messageAuthor, chatSendButton, headerBackground, inlineIcon, inlineText, messageAuthor, notification, notificationLink, notificationPlayer, passcode, profileSectionActive, fillingPositive: #4E7A5A
+bubbleOut_progress, bubbleOut_separator, bubbleOut_time: #6F8F76
+bubbleOut_waveformInactive, textSelectionHighlight, waveformInactive, togglerActiveBackground: #C9DCC9
+online: #5D9B6C
+messageSelection: #4E7A5A10
+promo, textSearchQueryHighlight, tooltip_textLink, avatarArchive, avatarSavedMessages, avatarSavedMessages_big, avatarReplies, avatarReplies_big: #4E7A5A
+unread, seekReady: #E8F1E6
+bubble_messageSelection, bubble_messageSelectionNoWallpaper: #4E7A5A33
+background, chatBackground: #E7EDE5
+bubbleIn_fillingPositive_overlay, bubbleOut_fillingPositive_overlay: #4E7A5A

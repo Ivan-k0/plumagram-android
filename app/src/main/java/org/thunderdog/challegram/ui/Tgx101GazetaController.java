@@ -2881,12 +2881,27 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       super.dispatchDraw(c);
       if (!inRun) return;
       float x = pad + Screen.dp(.75f);
-      float top = runPrev ? 0 : header.getVisibility() == VISIBLE ? header.getTop() + quoteBar.getBottom() + Screen.dp(5f) : 0;
+      // (user 2026-12-11 «тонкая линия должна плавно перетекать в толстенькую коротенькую слева от аватарки, сейчас там
+      // разрыв»): the thread starts inside the bar's rounded end, not 5 dp under it, and goes from the bar's full colour to
+      // its own lighter one over a short way — one line, not two
+      boolean fromBar = !runPrev && header.getVisibility() == VISIBLE;
+      float top = fromBar ? header.getTop() + quoteBar.getBottom() - Screen.dp(1.5f) : 0;
       float bottom = runNext ? getHeight() : reactions.getVisibility() == VISIBLE ? reactions.getBottom() - reactions.getPaddingBottom() : getHeight() - Screen.dp(10f);
       if (bottom <= top) return;
       threadPaint.setStrokeWidth(Screen.dp(1.5f));
+      if (fromBar) {
+        float blend = Math.min(bottom, top + Screen.dp(24f));
+        threadBlendPaint.setStrokeWidth(Screen.dp(1.5f));
+        threadBlendPaint.setShader(new android.graphics.LinearGradient(0, top, 0, blend, quoteBarColor, threadPaint.getColor(), android.graphics.Shader.TileMode.CLAMP));
+        c.drawLine(x, top, x, blend, threadBlendPaint);
+        top = blend;
+        if (bottom <= top) return;
+      }
       c.drawLine(x, top, x, bottom, threadPaint);
     }
+
+    final android.graphics.Paint threadBlendPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    int quoteBarColor;
 
     Card (Context context) {
       super(context);
@@ -3210,6 +3225,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       } catch (Throwable ignored) { }
       title.setTextColor(nameColor);
       quoteBar.setColor(nameColor);
+      quoteBarColor = nameColor;
       threadPaint.setColor(me.vkryl.core.ColorUtils.alphaColor(.55f, nameColor));
       title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, font);
       if (!samePrev) {
@@ -3396,7 +3412,13 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         if (playFile != null && tallWhole) playFile.setScaleType(org.thunderdog.challegram.loader.gif.GifFile.FIT_CENTER);
       }
       player.setFile(playFile);
-      player.setVisibility(playFile != null ? VISIBLE : GONE);
+      // (user 2026-12-11 «в газете, в журнале, в блоках везде одинаковый принцип работы с видео»): a single video that doesn't
+      // play by itself still gets the player's layer, empty over its cover — the viewer's last frame stays there after
+      // closing (as in a chat's bubble) instead of melting into the cover, and the next opening starts on it
+      int stillVideo = playFile == null && visual != null && !thumbs && !sample && visuals == 1 && visual.content.getConstructor() == TdApi.MessageVideo.CONSTRUCTOR
+        ? ((TdApi.MessageVideo) visual.content).video.video.id : 0;
+      if (playFile == null) player.setStillFile(stillVideo);
+      player.setVisibility(playFile != null || stillVideo != 0 ? VISIBLE : GONE);
 
       // the text; beside a thumbnail only as many lines as its height, the rest goes on under it at full width
       int fold = Tgx101Gazeta.fold();
@@ -3827,17 +3849,11 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       if (m.content.getConstructor() == TdApi.MessageVideo.CONSTRUCTOR) org.thunderdog.challegram.mediaview.Tgx101VideoResume.skipCover(((TdApi.MessageVideo) m.content).video.video.id);
       org.thunderdog.challegram.mediaview.data.MediaItem item = org.thunderdog.challegram.mediaview.data.MediaItem.valueOf(context(), tdlib, m);
       if (item != null) items.add(item);
-      // (user 2026-10-30 «в офф клиенте видео продолжается, а у нас заново»): the viewer starts where the feed's video stands
+      // (user 2026-10-30 → 2026-12-11 «и журнал тоже», «везде одинаковый принцип»): the common opening rules (Tgx101InlineVideo)
       if (item != null && m.content.getConstructor() == TdApi.MessageVideo.CONSTRUCTOR) {
-        long at = org.thunderdog.challegram.loader.gif.GifActor.tgx101Position(((TdApi.MessageVideo) m.content).video.video.id);
-        if (at > 0) {
-          org.thunderdog.challegram.mediaview.Tgx101VideoResume.startAt(item, at);
-          // (user video 2026-11-10 11:18 «обложка мелькает в начале»): the viewer opens on the frame the feed shows now,
-          // not on the post's cover, until its player has the same frame
-          android.graphics.Bitmap frame = feedFrame(post, ((TdApi.MessageVideo) m.content).video.video.id);
-          org.thunderdog.challegram.mediaview.Tgx101VideoResume.startFrame(item, frame);
-          org.thunderdog.challegram.Tgx101Diag.mark("gazeta viewer: the video starts at " + at + " ms, where the feed stands" + (frame != null ? ", on the feed's frame " + frame.getWidth() + "x" + frame.getHeight() : ", no frame of the feed"));
-        }
+        int videoId = ((TdApi.MessageVideo) m.content).video.video.id;
+        Card heldCard = cardOf(post);
+        org.thunderdog.challegram.mediaview.Tgx101InlineVideo.prepareOpen("gazeta", item, videoId, heldCard != null ? heldCard.player.heldFrame(videoId) : null);
       }
     }
     if (items.isEmpty()) {
@@ -4264,7 +4280,16 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       int id = file != null ? file.getFileId() : 0;
       if (id == fileId) return;
       fileId = id;
+      hold.reset(); // another post's video: a frame kept for the old one is not its picture
       receiver.requestFile(file);
+    }
+
+    /** a video of the post that doesn't play here: nothing is loaded, only the viewer's frame may stand over the cover */
+    void setStillFile (int videoFileId) {
+      if (videoFileId == fileId && receiver.getCurrentFile() == null) return;
+      fileId = videoFileId;
+      hold.reset();
+      receiver.requestFile(null);
     }
 
     @Override
@@ -4285,48 +4310,28 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       receiver.detach();
     }
 
-    // (user video 2026-11-10 11:18 «обложка мелькает в конце»): back from the viewer the video starts again where the
-    // viewer left it — until it shows a new frame (it may still have its old one from before the viewer), the viewer's
-    // last frame stands here instead of the cover or that old frame
-    private @Nullable android.graphics.Bitmap hold;
-    private long holdSince, holdFrameNo, holdTarget;
+    // the common rules of a video shown by itself in a list (mediaview.Tgx101InlineVideo), the same as a chat's bubble:
+    // after the viewer closed into the post, its last frame stands here until the post's own video is there, for good if
+    // it doesn't play by itself
+    private final org.thunderdog.challegram.mediaview.Tgx101InlineVideo.Hold hold = new org.thunderdog.challegram.mediaview.Tgx101InlineVideo.Hold("gazeta post");
+
+    /** the viewer's last frame this post stands on for this video, or null */
+    @Nullable android.graphics.Bitmap heldFrame (int forFileId) {
+      return hold.heldFrame(forFileId);
+    }
 
     @Override
     protected void onDraw (android.graphics.Canvas c) {
-      long frameNo = receiver.needPlaceholder() ? -2 : receiver.tgx101FrameNo();
-      if (fileId != 0) org.thunderdog.challegram.mediaview.Tgx101VideoResume.markInline(fileId);
-      if (hold == null) {
-        hold = org.thunderdog.challegram.mediaview.Tgx101VideoResume.takeBackFrame(fileId);
-        holdSince = android.os.SystemClock.uptimeMillis();
-        holdFrameNo = frameNo;
-        holdTarget = org.thunderdog.challegram.loader.gif.GifActor.tgx101Position(fileId);
-        if (hold != null) org.thunderdog.challegram.Tgx101Diag.mark("gazeta post: holds the viewer's frame until its video plays (frame " + frameNo + ")");
-      }
-      // (user 2026-11-19 «то обложка мигнёт, то последний кадр не так встанет»): the post's own copy showed its old place
-      // for a frame or two before it jumped to the viewer's — held until the video is at the place the viewer left it
-      if (hold != null) {
-        boolean arrived = frameNo != holdFrameNo && frameNo >= 0
-          && !org.thunderdog.challegram.loader.gif.GifActor.tgx101JumpPending(fileId)
-          && (holdTarget <= 0 || Math.abs(frameNo - holdTarget) <= 400);
-        if (hold.isRecycled() || arrived || android.os.SystemClock.uptimeMillis() - holdSince > 3000) {
-          hold = null;
-        }
-      }
-      if (hold == null) {
-        if (frameNo != -2) receiver.draw(c); // until the first frame the cover under it shows
+      long frameNo = receiver.needPlaceholder() ? org.thunderdog.challegram.mediaview.Tgx101InlineVideo.NO_FRAME : receiver.tgx101FrameNo();
+      android.graphics.Bitmap frame = hold.update(fileId, frameNo);
+      if (frame == null) {
+        if (frameNo != org.thunderdog.challegram.mediaview.Tgx101InlineVideo.NO_FRAME) receiver.draw(c); // until the first frame the cover under it shows
         return;
       }
       org.thunderdog.challegram.loader.gif.GifFile file = receiver.getCurrentFile();
       boolean fit = file != null && file.getScaleType() == org.thunderdog.challegram.loader.gif.GifFile.FIT_CENTER;
-      float w = getWidth(), h = getHeight();
-      float scale = fit ? Math.min(w / hold.getWidth(), h / hold.getHeight()) : Math.max(w / hold.getWidth(), h / hold.getHeight());
-      float bw = hold.getWidth() * scale, bh = hold.getHeight() * scale;
-      android.graphics.RectF dst = new android.graphics.RectF((w - bw) / 2f, (h - bh) / 2f, (w + bw) / 2f, (h + bh) / 2f);
-      int save = c.save();
-      c.clipRect(0, 0, w, h);
-      c.drawBitmap(hold, null, dst, org.thunderdog.challegram.tool.Paints.getBitmapPaint());
-      c.restoreToCount(save);
-      postInvalidateDelayed(32); // looks again for the video's own frame
+      org.thunderdog.challegram.mediaview.Tgx101InlineVideo.draw(c, frame, 0, 0, getWidth(), getHeight(), fit);
+      if (hold.needsRedraw()) postInvalidateDelayed(32);
     }
   }
 

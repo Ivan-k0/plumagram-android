@@ -250,6 +250,18 @@ public class Theme {
         return ColorId.themeNightBlue;
       case ThemeId.NIGHT_VIOLET:
         return ColorId.themeNightViolet;
+      case ThemeId.GRAPHITE:
+        return ColorId.themeGraphite;
+      case ThemeId.GRAPHITE_LIGHT:
+        return ColorId.themeGraphiteLight;
+      case ThemeId.MOSS:
+        return ColorId.themeMoss;
+      case ThemeId.MOSS_LIGHT:
+        return ColorId.themeMossLight;
+      case ThemeId.TWILIGHT:
+        return ColorId.themeTwilight;
+      case ThemeId.TWILIGHT_LIGHT:
+        return ColorId.themeTwilightLight;
       case ThemeId.ORANGE:
         return ColorId.themeOrange;
       case ThemeId.PINK:
