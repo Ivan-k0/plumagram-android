@@ -270,7 +270,7 @@ public class RecordAudioVideoController implements
           ViewController<?> c = UI.getCurrentStackItem(context);
           if (c instanceof MessagesController) {
             View field = ((MessagesController) c).getBottomWrap();
-            if (field != null && field.isAttachedToWindow()) {
+            if (field != null && androidx.core.view.ViewCompat.isAttachedToWindow(field)) {
               int fy = Views.getLocationInWindow(field)[1], ry = Views.getLocationInWindow(rootLayout)[1];
               int key = fy * 31 + ry * 17 + field.getHeight() * 7 + rootLayout.getHeight();
               if (key != tgx101PlacedKey) {
@@ -1056,7 +1056,7 @@ public class RecordAudioVideoController implements
     if (c instanceof MessagesController) {
       View view = ((MessagesController) c).getBottomWrap();
       // (user 2026-12-11 video): a chat still coming in has no field in place — the bar was put at the screen's top
-      if (view == null || !view.isAttachedToWindow() || view.getHeight() == 0) {
+      if (view == null || !androidx.core.view.ViewCompat.isAttachedToWindow(view) || view.getHeight() == 0) {
         tgx101PlacedKey = 0;
         return;
       }
@@ -1525,7 +1525,7 @@ public class RecordAudioVideoController implements
     if (recordMode == RECORD_MODE_AUDIO_EDIT && targetController != null && !targetController.isDestroyed()) {
       View v = targetController.getWrapUnchecked();
       View parent = rootLayout.getParent() instanceof View ? (View) rootLayout.getParent() : null;
-      if (v != null && v.isAttachedToWindow() && parent != null) {
+      if (v != null && androidx.core.view.ViewCompat.isAttachedToWindow(v) && parent != null) {
         x = Views.getLocationInWindow(v)[0] - Views.getLocationInWindow(parent)[0];
         if (tgx101OffChat) { // the chat's screen is in: the bar comes with it
           tgx101OffChat = false;
@@ -2923,7 +2923,7 @@ public class RecordAudioVideoController implements
         if (audioPreviewView != null) audioPreviewView.setAlpha(0f);
         barShot = android.graphics.Bitmap.createBitmap(inputOverlayView.getWidth(), inputOverlayView.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas bc = new android.graphics.Canvas(barShot);
-        bc.saveLayerAlpha(0, 0, inputOverlayView.getWidth(), inputOverlayView.getHeight(), (int) (255 * inputOverlayView.getAlpha()));
+        bc.saveLayerAlpha(0, 0, inputOverlayView.getWidth(), inputOverlayView.getHeight(), (int) (255 * inputOverlayView.getAlpha()), android.graphics.Canvas.ALL_SAVE_FLAG); // the flags form: Android 4 has no other
         inputOverlayView.draw(bc);
         bc.restore();
         // (user 2026-12-12 «после удаления вверху, в строке состояния, что-то мигает белым»): a copy — the tool hands out one

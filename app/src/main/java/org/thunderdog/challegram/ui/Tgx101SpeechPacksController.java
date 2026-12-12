@@ -429,7 +429,7 @@ public class Tgx101SpeechPacksController extends RecyclerViewController<Void> im
         case "maghrebi": return name + " (Магриб)";
       }
     }
-    String extra = p[1].length() == 4 ? new java.util.Locale.Builder().setLanguage(p[0]).setScript(p[1]).build().getDisplayScript(ui)
+    String extra = p[1].length() == 4 && android.os.Build.VERSION.SDK_INT >= 21 ? new java.util.Locale.Builder().setLanguage(p[0]).setScript(p[1]).build().getDisplayScript(ui)
       : new java.util.Locale(p[0], p[1]).getDisplayCountry(ui);
     return extra == null || extra.isEmpty() || extra.equalsIgnoreCase(p[1]) && p[1].length() > 3 ? name + " (" + p[1] + ")" : name + " (" + extra + ")";
   }

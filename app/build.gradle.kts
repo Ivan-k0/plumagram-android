@@ -1172,6 +1172,7 @@ dependencies {
   flavorImplementation(
     libs.google.firebase.messaging.legacy,
     libs.google.firebase.messaging.lollipop,
+    libs.google.firebase.messaging.marshmallow, // TGx101: 26.0.2 wants Android 7 — the android6 build failed on it
     libs.google.firebase.messaging.latest
   ) {
     exclude(group = "com.google.firebase", module = "firebase-core")

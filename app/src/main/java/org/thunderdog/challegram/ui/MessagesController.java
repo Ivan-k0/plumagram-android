@@ -341,7 +341,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
    * cursor handle are hidden (user's video 2026-10-05 18:01) */
   /** the chat's own field takes the focus (the keyboard stays up, now for it); false if there is none */
   public boolean tgx101FocusInput () {
-    if (inputView == null || !inputView.isAttachedToWindow()) return false;
+    if (inputView == null || !androidx.core.view.ViewCompat.isAttachedToWindow(inputView)) return false;
     return inputView.requestFocus();
   }
 
@@ -14142,7 +14142,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       public void onScrolled (@NonNull RecyclerView recyclerView, int dx, int dy) {
         if (dx == 0 && dy == 0) return;
         for (View v : new java.util.ArrayList<>(tgx101BlurViews)) {
-          if (v.isAttachedToWindow() && v.isShown()) v.invalidate();
+          if (androidx.core.view.ViewCompat.isAttachedToWindow(v) && v.isShown()) v.invalidate();
         }
       }
     });
@@ -14367,7 +14367,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** the emoji button's centre in the window now, or null */
   public @Nullable int[] tgx101EmojiCenter () {
-    if (emojiButton == null || emojiButton.getWidth() == 0 || !emojiButton.isAttachedToWindow()) return null;
+    if (emojiButton == null || emojiButton.getWidth() == 0 || !androidx.core.view.ViewCompat.isAttachedToWindow(emojiButton)) return null;
     int[] p = Views.getLocationInWindow(emojiButton);
     return new int[] {p[0] + emojiButton.getWidth() / 2, p[1] + emojiButton.getHeight() / 2};
   }
