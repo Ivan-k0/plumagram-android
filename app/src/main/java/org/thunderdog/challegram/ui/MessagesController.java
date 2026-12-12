@@ -339,6 +339,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** TGx101: while our in-bubble text selection is shown the input's system popup («Paste / Clipboard») and its
    * cursor handle are hidden (user's video 2026-10-05 18:01) */
+  /** the chat's own field takes the focus (the keyboard stays up, now for it); false if there is none */
+  public boolean tgx101FocusInput () {
+    if (inputView == null || !inputView.isAttachedToWindow()) return false;
+    return inputView.requestFocus();
+  }
+
   public void tgx101SetInputQuiet (boolean quiet) {
     if (inputView == null) return;
     inputView.setCursorVisible(!quiet);
@@ -5001,7 +5007,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** TGx101: the journal — which of canSlideBackFrom's rules refuses the back swipe at this point */
   public String tgx101WhyNoSlideBack (NavigationController navigationController, float x, float y) {
-    if (context().getRecordAudioVideoController().isOpen()) return "recording open";
+    if (context().getRecordAudioVideoController().tgx101Blocks()) return "recording open";
     if (pagerScrollOffset > 0f) return "pager offset " + pagerScrollOffset;
     if (hasAttachedFiles()) return "attached files";
     if (hasEditedChanges()) return "edited changes";
@@ -5019,7 +5025,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public boolean canSlideBackFrom (NavigationController navigationController, float x, float y) {
-    if (context().getRecordAudioVideoController().isOpen()) {
+    if (context().getRecordAudioVideoController().tgx101Blocks()) {
       return false;
     }
 
@@ -7786,6 +7792,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (tgx101SelectBar.getVisibility() != View.GONE) {
         tgx101SelectBar.setVisibility(View.GONE);
         bottomWrap.setAlpha(1f);
+        tgx101FadeFieldParts(1f);
         if (replyBarView != null) syncFloatingReplyBar();
       }
       return;
@@ -7806,6 +7813,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // full width, flat, the panel's colour with its hairline on top, exactly the field's height in the field's place; only
     // the field's content and the buttons trade places
     boolean classic = !floatingLook;
+    tgx101SelectBar.setCompact(!classic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q); // older: the full bar covers the field's buttons
     int wantHeight = classic ? Math.max(Screen.dp(TGX101_FIELD_HEIGHT), Math.round(fieldHeight)) : Screen.dp(Tgx101SelectBar.HEIGHT);
     ViewGroup.MarginLayoutParams barParams = (ViewGroup.MarginLayoutParams) tgx101SelectBar.getLayoutParams();
     int wantSide = classic ? 0 : Screen.dp(FLOATING_INPUT_SIDE);
@@ -7838,13 +7846,26 @@ public class MessagesController extends ViewController<MessagesController.Argume
       float fa = MathUtils.clamp((t - .3f) / .5f);
       fieldAlpha = 1f - (float) Math.pow(1f - fa, 3);
     } else {
+      // (user 2026-12-11, the reference filmed): the field fades while the buttons come in over it, rising a little — no
+      // empty capsule between them (ours: the field's content went at 40 %, the buttons began at 35 %, one frame empty)
       float height = fieldHeight + (barHeight - fieldHeight) * f;
-      float content = MathUtils.clamp((f - .35f) / .65f);
+      float content = MathUtils.clamp((f - .1f) / .7f);
       tgx101SelectBar.setReveal(barHeight - height, content);
-      if (tgx101SelectBar.getAlpha() != 1f) tgx101SelectBar.setAlpha(1f);
-      fieldAlpha = 1f - MathUtils.clamp(f / .4f);
+      float barAlpha = MathUtils.clamp(f / .3f);
+      if (tgx101SelectBar.getAlpha() != barAlpha) tgx101SelectBar.setAlpha(barAlpha);
+      tgx101SelectBar.setTranslationY(y + Screen.dp(8f) * (1f - content) * (1f - content));
+      fieldAlpha = 1f - MathUtils.clamp(f / .55f);
     }
     if (bottomWrap.getAlpha() != fieldAlpha) bottomWrap.setAlpha(fieldAlpha);
+    tgx101FadeFieldParts(fieldAlpha);
+  }
+
+  /** the field's buttons stand beside it, not in it: they go with it under the selection capsule (it no longer covers them) */
+  private void tgx101FadeFieldParts (float alpha) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+    for (View v : new View[] {emojiButton, tgx101LeftClip, tgx101MenuPill, attachButtons, sendButton, messageSenderButton}) {
+      if (v != null && v.getTransitionAlpha() != alpha) v.setTransitionAlpha(alpha);
+    }
   }
 
 
@@ -13187,7 +13208,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (Tgx101Bird.closeRing(context, commit)) {
       return true;
     }
-    if (context.getRecordAudioVideoController().isOpen()) {
+    if (context.getRecordAudioVideoController().tgx101Blocks()) {
       if (commit) {
         context.getRecordAudioVideoController().finishRecording(true);
       }
@@ -14078,6 +14099,63 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return tgx101FieldAlpha(blurred);
   }
 
+  // (user 2026-12-12 «при возврате в чат окна без прозрачности», log 00:56:58): leaving the chat, the message list is taken
+  // off the screen for a moment while the voice's card and bar draw once more — their glass then holds the wallpaper only,
+  // and nothing redraws them after coming back. Those views are kept and drawn again once the list is back
+  private final java.util.Set<View> tgx101BlurStale = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+  private boolean tgx101BlurStaleListening;
+
+  private void tgx101MarkBlurStale (View view) {
+    tgx101BlurStale.add(view);
+    if (tgx101BlurStaleListening || messagesView == null) return;
+    tgx101BlurStaleListening = true;
+    messagesView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      @Override
+      public void onViewAttachedToWindow (@NonNull View v) {
+        Runnable redraw = () -> {
+          for (View stale : new java.util.ArrayList<>(tgx101BlurStale)) tgx101InvalidateTree(stale);
+        };
+        v.post(redraw);
+        v.postDelayed(() -> {
+          redraw.run();
+          tgx101BlurStale.clear();
+        }, 300);
+      }
+
+      @Override
+      public void onViewDetachedFromWindow (@NonNull View v) { }
+    });
+  }
+
+  // (user 2026-12-12 «посвайпай по чату с открытым полем»): the glass over the list (the voice's card, its chips, the bar)
+  // draws again as the list scrolls — it held the messages of the place it was drawn at
+  private final java.util.Set<View> tgx101BlurViews = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+  private boolean tgx101BlurScrollListening;
+
+  private void tgx101TrackBlurView (View view) {
+    if (view == bottomWrap || view == replyBarView) return; // these follow the list already
+    tgx101BlurViews.add(view);
+    if (tgx101BlurScrollListening || messagesView == null) return;
+    tgx101BlurScrollListening = true;
+    messagesView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+      @Override
+      public void onScrolled (@NonNull RecyclerView recyclerView, int dx, int dy) {
+        if (dx == 0 && dy == 0) return;
+        for (View v : new java.util.ArrayList<>(tgx101BlurViews)) {
+          if (v.isAttachedToWindow() && v.isShown()) v.invalidate();
+        }
+      }
+    });
+  }
+
+  private static void tgx101InvalidateTree (View v) {
+    v.invalidate();
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) tgx101InvalidateTree(g.getChildAt(i));
+    }
+  }
+
   /** TGx101: the wallpaper and messages under a floating control, blurred (Android 12+) — the field, its reply bar, the arrow */
   private final class FloatingBlur {
     private final int[] loc = new int[2], contentLoc = new int[2];
@@ -14100,7 +14178,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (messagesView == null || wallpaperView == null) { note(view, "off: no content"); return false; }
       int w = (int) rect.width(), h = (int) rect.height();
       if (w <= 0 || h <= 0) { note(view, "off: empty " + w + "x" + h); return false; }
-      note(view, "on " + w + "x" + h + (wallpaperView.getVisibility() != View.VISIBLE ? ", no wallpaper" : ""));
+      if (!messagesView.isAttachedToWindow()) tgx101MarkBlurStale(view);
+      tgx101TrackBlurView(view);
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+        // (user 2026-12-12 «при возврате в чат окна без прозрачности»): whether the list under the glass is there
+        note(view, "on " + w + "x" + h + (wallpaperView.getVisibility() != View.VISIBLE ? ", no wallpaper" : "")
+          + (messagesView.isAttachedToWindow() ? "" : ", list off the screen (drawn again once back)"));
+      } else {
+        note(view, "on " + w + "x" + h);
+      }
       android.graphics.RenderNode node = (android.graphics.RenderNode) this.node;
       if (node == null) {
         node = new android.graphics.RenderNode("tgx101InputBlur");
@@ -14253,6 +14339,54 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** TGx101 (user 2026-12-07): the voice recording bar over the floating field, drawn as the field — the glass behind,
    *  the same density and hairline, its top corners square while a quote or files sit on top */
+  /**
+   * TGx101 (user 2026-12-11 «корзинка открывается… крышка закрывается»): the trash can of a thrown-away voice stands
+   * where the emoji button is — the button steps away while it plays. Returns the button's centre in the window, or null.
+   */
+  /**
+   * TGx101 (user 2026-12-11 «почему корзина не крутится назад в смайл?»): the voice bar goes in 180 ms and took the
+   * trash with it — the field's own smiley now turns back out of the trash where it stands
+   */
+  public void tgx101TurnEmojiBack () {
+    if (emojiButton == null || emojiButton.getVisibility() != View.VISIBLE || Settings.instance().getEmojiPosition() != 0) return;
+    final org.thunderdog.challegram.player.Tgx101SwapIcon icon = new org.thunderdog.challegram.player.Tgx101SwapIcon();
+    icon.setMorph(0f);
+    emojiButton.setImageDrawable(icon);
+    android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    a.setDuration(440);
+    a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+    a.addUpdateListener(v -> icon.setMorph((float) v.getAnimatedValue()));
+    a.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (emojiButton.getDrawable() == icon) emojiButton.setImageResource(EmojiLayout.getTargetIcon(true));
+      }
+    });
+    a.start();
+  }
+
+  /** the emoji button's centre in the window now, or null */
+  public @Nullable int[] tgx101EmojiCenter () {
+    if (emojiButton == null || emojiButton.getWidth() == 0 || !emojiButton.isAttachedToWindow()) return null;
+    int[] p = Views.getLocationInWindow(emojiButton);
+    return new int[] {p[0] + emojiButton.getWidth() / 2, p[1] + emojiButton.getHeight() / 2};
+  }
+
+  public @Nullable int[] tgx101StepEmojiAside (long holdMs) {
+    if (emojiButton == null || emojiButton.getVisibility() != View.VISIBLE || emojiButton.getWidth() == 0) return null;
+    int[] p = Views.getLocationInWindow(emojiButton);
+    emojiButton.animate().cancel();
+    emojiButton.animate().alpha(0f).setStartDelay(0).setDuration(100).withEndAction(() ->
+      emojiButton.animate().alpha(1f).setStartDelay(Math.max(0, holdMs - 100)).setDuration(0).start() // the can has turned into it
+    ).start();
+    return new int[] {p[0] + emojiButton.getWidth() / 2, p[1] + emojiButton.getHeight() / 2};
+  }
+
+  /** TGx101 (user 2026-12-11 «пузырёк должен быть такой же формы, как наше поле ввода»): the field's glass, round all around */
+  public android.graphics.drawable.Drawable tgx101FieldBackground (View view) {
+    return tgx101RecordBarBackground(view, false);
+  }
+
   public android.graphics.drawable.Drawable tgx101RecordBarBackground (View view) {
     return tgx101RecordBarBackground(view, true);
   }

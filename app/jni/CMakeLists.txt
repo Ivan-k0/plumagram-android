@@ -314,6 +314,19 @@ target_link_libraries(${NATIVE_LIB}
 
 # TGx101: our gif.cpp and FFmpeg build have no decoder limits of TGX 1838 (their --wrap hooks)
 
+# TGx101 (user 2026-12-11 «перенести их языки по 35 мегабайт… делать так, как у них»): on-device dictation and voice
+# message transcription — tinyasr (speech recognition) and tinylid (spoken language), Rust, prebuilt by
+# tgx101-rust/build.sh; their JNI bridges after the reference's. Not in the Android 4 build (no Rust there).
+set(TGX101_RUST_LIB "${PROJECT_SOURCE_DIR}/tgx101-rust/lib/${ANDROID_ABI}/libtgx101rust.a")
+if (NOT ${TGX_FLAVOR} STREQUAL "legacy" AND EXISTS "${TGX101_RUST_LIB}")
+  target_sources(${NATIVE_LIB} PRIVATE tinyasr_jni.c tinylid_jni.c)
+  target_include_directories(${NATIVE_LIB} PRIVATE
+    "${THIRDPARTY_DIR}/tinyasr/include"
+    "${THIRDPARTY_DIR}/tinylid/include"
+  )
+  target_link_libraries(${NATIVE_LIB} "${TGX101_RUST_LIB}")
+endif()
+
 target_link_options(${NATIVE_LIB} PRIVATE
   "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,--gc-sections,--icf=safe>"
   "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-Wl,--exclude-libs,ALL>"

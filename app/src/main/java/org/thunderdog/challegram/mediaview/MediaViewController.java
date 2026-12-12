@@ -2095,6 +2095,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   @Override
   public void onMediaChanged (int index, int estimatedTotalSize, MediaItem currentItem, boolean itemCountChanged) {
     context().checkDisallowScreenshots();
+    if (popupView != null && popupView.getParent() != null) tgx101ApplyOrientation(); // a photo and a video each have their own
     switch (mode) {
       case MODE_GALLERY: {
         checkView.setChecked(selectDelegate != null && selectDelegate.isMediaItemSelected(index, currentItem));
@@ -5867,13 +5868,15 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         break;
       }
       case PAGE_ORIENTATION: {
-        int current = settings.tgx101PlayerOrientation();
+        final boolean photo = tgx101CurrentIsPhoto();
+        int current = photo ? settings.tgx101PhotoOrientation() : settings.tgx101PlayerOrientation();
         int[] modes = {Settings.PLAYER_ORIENTATION_SYSTEM, Settings.PLAYER_ORIENTATION_AUTO, Settings.PLAYER_ORIENTATION_PORTRAIT};
         int[] names = {R.string.Tgx101OrientationSystem, R.string.Tgx101OrientationAuto, R.string.Tgx101OrientationPortrait};
         for (int i = 0; i < modes.length; i++) {
           final int mode = modes[i];
           tgx101ChoiceRow(rows, Lang.getString(names[i]), mode == current, () -> {
-            settings.setTgx101PlayerOrientation(mode);
+            if (photo) settings.setTgx101PhotoOrientation(mode);
+            else settings.setTgx101PlayerOrientation(mode);
             org.thunderdog.challegram.Tgx101Diag.mark("player settings: orientation " + mode);
             tgx101ApplyOrientation();
             tgx101SettingsPage = tgx101ParentPage(tgx101SettingsPage);
@@ -6303,7 +6306,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         tgx101RefreshSettings();
       });
     }
-    tgx101SettingsRow(rows, R.drawable.baseline_screen_rotation_24, Lang.getString(R.string.Tgx101Orientation), Lang.getString(settings.tgx101PlayerOrientation() == Settings.PLAYER_ORIENTATION_AUTO ? R.string.Tgx101OrientationAutoShort : settings.tgx101PlayerOrientation() == Settings.PLAYER_ORIENTATION_PORTRAIT ? R.string.Tgx101OrientationPortraitShort : R.string.Tgx101OrientationSystemShort), -1, () -> tgx101OpenSettingsPage(PAGE_ORIENTATION));
+    final int tgx101Orient = tgx101CurrentIsPhoto() ? settings.tgx101PhotoOrientation() : settings.tgx101PlayerOrientation();
+    tgx101SettingsRow(rows, R.drawable.baseline_screen_rotation_24, Lang.getString(R.string.Tgx101Orientation), Lang.getString(tgx101Orient == Settings.PLAYER_ORIENTATION_AUTO ? R.string.Tgx101OrientationAutoShort : tgx101Orient == Settings.PLAYER_ORIENTATION_PORTRAIT ? R.string.Tgx101OrientationPortraitShort : R.string.Tgx101OrientationSystemShort), -1, () -> tgx101OpenSettingsPage(PAGE_ORIENTATION));
         break;
       }
       case PAGE_SUBTITLES: {
@@ -9441,6 +9445,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       tgx101LockView = null;
       context.setTgx101ImmersiveLock(false);
     }
+    tgx101RotatedManually = false;
+    tgx101AppliedOrientation = Integer.MIN_VALUE;
     if (tgx101OrientationSet) {
       context.setOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); // TGx101: the app's own orientation back
       tgx101OrientationSet = false;
@@ -12381,9 +12387,20 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private boolean tgx101OrientationSet;
 
+  /** (user 2026-12-12 «ориентация фото, ориентация видео»): what is shown now is a photo (its own orientation setting) */
+  private boolean tgx101CurrentIsPhoto () {
+    MediaItem item = stack != null ? stack.getCurrent() : null;
+    return item != null && !item.isVideo() && !item.isGif();
+  }
+
+  private boolean tgx101RotatedManually;
+  private int tgx101AppliedOrientation = Integer.MIN_VALUE;
+
   private void tgx101ApplyOrientation () {
     if (mode != MODE_MESSAGES && mode != MODE_SIMPLE) return;
-    int setting = Settings.instance().tgx101PlayerOrientation();
+    if (tgx101RotatedManually) return; // the rotate button holds until the viewer closes
+    boolean photo = tgx101CurrentIsPhoto();
+    int setting = photo ? Settings.instance().tgx101PhotoOrientation() : Settings.instance().tgx101PlayerOrientation();
     int orientation;
     switch (setting) {
       case Settings.PLAYER_ORIENTATION_AUTO:
@@ -12397,9 +12414,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           context.setOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
           tgx101OrientationSet = false;
         }
+        tgx101AppliedOrientation = Integer.MIN_VALUE;
         return;
     }
+    if (tgx101OrientationSet && tgx101AppliedOrientation == orientation) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("viewer orientation: " + (photo ? "photo" : "video") + " → " + setting);
     context.setOrientation(orientation);
+    tgx101AppliedOrientation = orientation;
     tgx101OrientationSet = true;
   }
 
@@ -12437,6 +12458,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     org.thunderdog.challegram.Tgx101Diag.mark("player: rotate → " + (landscape ? "portrait" : "landscape"));
     context.setOrientation(landscape ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     tgx101OrientationSet = true;
+    tgx101RotatedManually = true;
   }
 
   private void tgx101ChooseOrientation () {

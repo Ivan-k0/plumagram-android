@@ -33,11 +33,34 @@ public class Tgx101SelectBar extends LinearLayout {
   }
 
   /** ~30% over the field's 45 dp (user 2026-12-07 «сделать больше… процентов на 30») */
-  public static final float HEIGHT = 58f;
+  // (user 2026-12-11 «меню громоздкое и стоит вплотную к пузырю… давай 3 кнопки без подписей, но компактнее, ближе к
+  // центру, но так, чтобы нельзя было по ним промахнуться. Переслать, копировать и удалить. Корзину можешь не красить»):
+  // the field's own height in the field's place (the newest message keeps the field's air), three icons in a capsule on the
+  // middle, each a wide target
+  public static final float HEIGHT = 45f; // MessagesController.TGX101_FIELD_HEIGHT
+  private static final float CELL = 76f, CAPSULE_PAD = 6f;
 
-  public static final int[] IDS = {R.id.menu_btn_delete, R.id.menu_btn_reply, R.id.menu_btn_copy, R.id.menu_btn_forward};
-  private static final int[] ICONS = {R.drawable.baseline_delete_24, R.drawable.baseline_reply_24, R.drawable.baseline_content_copy_24, R.drawable.baseline_forward_24};
-  private static final int[] LABELS = {R.string.Tgx101SelDelete, R.string.Tgx101SelReply, R.string.Tgx101SelCopy, R.string.Tgx101SelForward};
+  // (user: «справа переслать»): delete on the left, copy in the middle, forward on the right
+  public static final int[] IDS = {R.id.menu_btn_delete, R.id.menu_btn_copy, R.id.menu_btn_forward};
+  private static final int[] ICONS = {R.drawable.baseline_delete_24, R.drawable.baseline_content_copy_24, R.drawable.baseline_forward_24};
+  private static final int[] LABELS = {R.string.Tgx101SelDelete, R.string.Tgx101SelCopy, R.string.Tgx101SelForward};
+
+  private boolean compact = true;
+  private float insetFactor = 1f;
+
+  /** floating look: the glass narrows to the buttons' capsule; the classic panel stays full width */
+  public void setCompact (boolean compact) {
+    if (this.compact == compact) return;
+    this.compact = compact;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) invalidateOutline();
+    invalidate();
+  }
+
+  private int inset () {
+    if (!compact) return 0;
+    int capsule = Screen.dp(CELL) * IDS.length + Screen.dp(CAPSULE_PAD) * 2;
+    return (int) (Math.max(0, (getWidth() - capsule) / 2) * insetFactor);
+  }
 
   private final Cell[] cells = new Cell[IDS.length];
   private @Nullable Drawable glass;
@@ -47,7 +70,8 @@ public class Tgx101SelectBar extends LinearLayout {
     super(context);
     setOrientation(HORIZONTAL);
     for (int i = 0; i < IDS.length; i++) {
-      final Cell cell = new Cell(context, IDS[i], ICONS[i], LABELS[i], i == 0);
+      final Cell cell = new Cell(context, IDS[i], ICONS[i], LABELS[i], false);
+      cell.setContentDescription(cell.label);
       cell.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
       RippleSupport.setTransparentSelector(cell);
       cell.setOnClickListener(v -> {
@@ -61,11 +85,12 @@ public class Tgx101SelectBar extends LinearLayout {
       setOutlineProvider(new ViewOutlineProvider() {
         @Override
         public void getOutline (View view, Outline outline) {
+          int in = inset();
           if (glass != null) {
-            glass.setBounds(0, (int) revealTop, view.getWidth(), view.getHeight());
+            glass.setBounds(in, (int) revealTop, view.getWidth() - in, view.getHeight());
             glass.getOutline(outline);
           } else {
-            outline.setRect(0, (int) revealTop, view.getWidth(), view.getHeight());
+            outline.setRect(in, (int) revealTop, view.getWidth() - in, view.getHeight());
           }
         }
       });
@@ -79,16 +104,13 @@ public class Tgx101SelectBar extends LinearLayout {
   @Override
   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
     int width = MeasureSpec.getSize(widthMeasureSpec);
-    float sum = 0;
-    for (Cell cell : cells) sum += cell.contentWidth();
-    float gap = (width - sum) / (cells.length + 1);
-    boolean even = gap >= Screen.dp(8f);
-    int pad = even ? Math.round(gap / 2f) : 0;
+    int cellWidth = Math.min(Screen.dp(CELL), width / IDS.length);
+    int pad = Math.max(0, (width - cellWidth * IDS.length) / 2);
     if (getPaddingLeft() != pad || getPaddingRight() != pad) setPadding(pad, getPaddingTop(), pad, getPaddingBottom());
     for (Cell cell : cells) {
       LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) cell.getLayoutParams();
-      lp.width = even ? Math.round(cell.contentWidth() + gap) : 0;
-      lp.weight = even ? 0f : 1f;
+      lp.width = cellWidth;
+      lp.weight = 0f;
     }
     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
   }
@@ -109,6 +131,8 @@ public class Tgx101SelectBar extends LinearLayout {
     }
     if (this.contentFactor != content) {
       this.contentFactor = content;
+      this.insetFactor = content; // the field's width narrows to the capsule as the buttons come
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) invalidateOutline();
       float dy = Screen.dp(6f) * (1f - content);
       for (Cell cell : cells) {
         cell.setTranslationY(dy);
@@ -133,6 +157,8 @@ public class Tgx101SelectBar extends LinearLayout {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) invalidateOutline();
     }
     this.contentFactor = -1f; // the next setReveal sets the buttons again
+    this.insetFactor = 1f - me.vkryl.core.MathUtils.clamp((t - .2f) / .6f); // widens back to the field
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) invalidateOutline();
     for (int i = 0; i < cells.length; i++) {
       float k = me.vkryl.core.MathUtils.clamp((t - i * .06f) / .35f);
       float e = k < .5f ? 4f * k * k * k : 1f - (float) Math.pow(-2f * k + 2f, 3) / 2f;
@@ -147,9 +173,15 @@ public class Tgx101SelectBar extends LinearLayout {
   }
 
   @Override
+  public boolean onTouchEvent (android.view.MotionEvent event) {
+    return getVisibility() == View.VISIBLE && getAlpha() > 0f; // the bar's whole place is its own: nothing reaches the field under it
+  }
+
+  @Override
   protected void onDraw (Canvas c) {
     if (glass != null) {
-      glass.setBounds(0, (int) revealTop, getWidth(), getHeight());
+      int in = inset();
+      glass.setBounds(in, (int) revealTop, getWidth() - in, getHeight());
       glass.draw(c);
     }
   }
@@ -158,7 +190,8 @@ public class Tgx101SelectBar extends LinearLayout {
     for (Cell cell : cells) {
       if (cell.id() != id || cell.enabled == available) continue;
       cell.enabled = available;
-      cell.setClickable(available);
+      // (user 2026-12-11 «жму на копировать, а у меня открывается поле ввода»): a greyed button stays clickable and does
+      // nothing — unclickable, the tap went through to the hidden field under the bar
       float alpha = available ? 1f : .35f;
       if (animated) {
         cell.animate().alpha(alpha).setDuration(150).start();
@@ -172,7 +205,7 @@ public class Tgx101SelectBar extends LinearLayout {
   /** (user 2026-12-07 «за место «Ответить», если выбрано медиа, появляется кнопочка «Сохранить»»): with several messages and
    *  media among them the Reply place quietly becomes Save */
   public void setReplySave (boolean save, boolean animated) {
-    cells[1].setAlt(save, animated);
+    // three buttons now: no Reply place to turn into Save
   }
 
   private static class Cell extends View {
@@ -248,30 +281,14 @@ public class Tgx101SelectBar extends LinearLayout {
     }
 
     private void drawContent (Canvas c, Drawable icon, String label, float alpha, float rotation) {
-      int color = negative ? Theme.getColor(ColorId.textNegative) : Theme.iconColor();
-      float cx = getMeasuredWidth() / 2f;
-      float h = getMeasuredHeight();
-      // the icon and the caption make one block on the bar's middle
-      float iconSize = Screen.dp(24f);
-      TextPaint paint = Paints.getRegularTextPaint(12f, color);
-      Paint.FontMetrics fm = paint.getFontMetrics();
-      float textHeight = fm.descent - fm.ascent;
-      float block = iconSize + Screen.dp(2f) + textHeight;
-      float top = (h - block) / 2f;
+      int color = Theme.iconColor();
       float a = contentAlpha * alpha;
       if (a < 1f) color = me.vkryl.core.ColorUtils.alphaColor(a, color);
-      paint = Paints.getRegularTextPaint(12f, color);
       c.save();
-      c.translate(cx, top + iconSize / 2f);
+      c.translate(getMeasuredWidth() / 2f, getMeasuredHeight() / 2f);
       if (rotation != 0f) c.rotate(rotation);
       Drawables.drawCentered(c, icon, 0, 0, Paints.getPorterDuffPaint(color));
       c.restore();
-      String text = label;
-      float maxWidth = getMeasuredWidth() - Screen.dp(4f);
-      if (paint.measureText(text) > maxWidth) {
-        text = android.text.TextUtils.ellipsize(text, paint, maxWidth, android.text.TextUtils.TruncateAt.END).toString();
-      }
-      c.drawText(text, cx - paint.measureText(text) / 2f, top + iconSize + Screen.dp(2f) - fm.ascent, paint);
     }
   }
 }

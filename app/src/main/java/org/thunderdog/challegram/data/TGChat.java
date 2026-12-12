@@ -943,7 +943,8 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
 
   public boolean showDraft () {
     // TODO rich message
-    return !tgx101Storage && !isArchive() && chat.unreadCount == 0 && chat.draftMessage != null && chat.draftMessage.content.getConstructor() == TdApi.DraftMessageContentText.CONSTRUCTOR;
+    // TGx101 (user 2026-12-11, the reference's list: «Черновик: Голосовое сообщение»): a paused voice left in the chat too
+    return !tgx101Storage && !isArchive() && chat.unreadCount == 0 && chat.draftMessage != null && (chat.draftMessage.content.getConstructor() == TdApi.DraftMessageContentText.CONSTRUCTOR || chat.draftMessage.content.getConstructor() == TdApi.DraftMessageContentVoiceNote.CONSTRUCTOR);
   }
 
   public boolean isUnread () {
@@ -1554,7 +1555,7 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
       if (showDraft()) {
         TdApi.DraftMessage draftMessage = chat.draftMessage;
         Td.assertDraftMessageContent_f690069b();
-        needSuffix = draftMessage != null && draftMessage.content.getConstructor() == TdApi.DraftMessageContentText.CONSTRUCTOR && !Td.isEmpty(((TdApi.DraftMessageContentText) draftMessage.content).text);
+        needSuffix = draftMessage != null && ((draftMessage.content.getConstructor() == TdApi.DraftMessageContentText.CONSTRUCTOR && !Td.isEmpty(((TdApi.DraftMessageContentText) draftMessage.content).text)) || draftMessage.content.getConstructor() == TdApi.DraftMessageContentVoiceNote.CONSTRUCTOR);
         prefix = Lang.getString(R.string.Draft);
         flags |= FLAG_CONTENT_STRING;
       } else if (isOutgoing()) {
@@ -1684,6 +1685,11 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
       flags |= FLAG_TEXT_DRAFT | FLAG_HAS_PREFIX;
       // TODO rich message
       Td.assertDraftMessageContent_f690069b();
+      if (chat.draftMessage.content.getConstructor() == TdApi.DraftMessageContentVoiceNote.CONSTRUCTOR) {
+        setTextValue(Lang.getString(R.string.ChatContentVoice), (TdApi.TextEntity[]) null, false);
+        setPrefix();
+        return;
+      }
       TdApi.FormattedText text = ((TdApi.DraftMessageContentText) chat.draftMessage.content).text;
       setTextValue(text.text, text.entities, false);
       setPrefix();

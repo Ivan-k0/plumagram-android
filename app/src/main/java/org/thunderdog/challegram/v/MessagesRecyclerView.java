@@ -751,7 +751,10 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
                 // selects, selected → the drag unselects, whatever the previous drag did
                 // (user 2026-12-09 «если начинаю проводить по уже выделенному, выделение не должно уходить… в чатах тоже»):
                 // a drag always selects now
-                tgx101DragTarget = true;
+                // (user 2026-12-11 «вожу пальцем, не могу снять выделение» → «решает первое»): back to the first message
+                // deciding — from an unselected one the drag selects (the selected ones on its way stay), from a selected
+                // one it unselects. The drag that goes on from the long press opening select mode still always selects
+                tgx101DragTarget = !msg.isCompletelySelected();
                 tgx101DragTouched.clear();
                 tgx101DragLastY = e.getY();
                 org.thunderdog.challegram.Tgx101Diag.mark("select: drag " + (tgx101DragTarget ? "select" : "unselect"));

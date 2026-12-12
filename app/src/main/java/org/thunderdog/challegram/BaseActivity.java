@@ -587,6 +587,9 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     contentView.addView(navigation.getValue());
     org.thunderdog.challegram.ui.Tgx101Bird.install(this, contentView, navigation.getValue()); // TGx101 (user 2026-10-26): one bird for all screens
     contentView.addView(recordAudioVideoController.prepareViews());
+    // TGx101 (journal 2026-12-11 18:08/18:23): the window gets the keyboard's height at once while the chat's field slides up
+    // from under the keyboard for ~200 ms — the voice bar slides with it, and must not be cut at the layer's new bottom
+    contentView.setClipChildren(false);
     if (drawer != null) {
       contentView.addView(drawer.getValue());
     }
@@ -2193,7 +2196,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       }
       return BackPressMode.CUSTOM_ACTION_PERFORMED;
     }
-    if (recordAudioVideoController.isOpen()) {
+    if (recordAudioVideoController.tgx101Blocks()) { // TGx101: a paused voice stays behind as the chat's draft
       if (commit) {
         recordAudioVideoController.onBackPressed();
       }
@@ -2436,6 +2439,14 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     if (!tgx101KeyboardAtPause || tgx101HoldingDraw)
       return;
     tgx101KeyboardAtPause = false;
+    if (tgx101HeldInput != null && tgx101HeldInput.get() != null) {
+      // (user 2026-12-11 «возвращаюсь в плюму — первую секунду не могу ей пользоваться, ничего не двигается, надо 2–3 свайпа»;
+      // journal 14:14:24: first frame +863 ms, focus +882 ms): the keyboard comes back only once the window has focus, and
+      // the window gets focus only once a frame is drawn — holding the frames for the keyboard waited out the whole 800 ms
+      // with the app frozen. The chat keeps its keyboard room meanwhile (above), so it draws at once without a jump
+      Tgx101Diag.mark("keyboard: frames not held — its room is kept");
+      return;
+    }
     View decor = getWindow().getDecorView();
     tgx101HoldingDraw = true;
     decor.getViewTreeObserver().addOnPreDrawListener(tgx101HoldDraw);
@@ -4243,7 +4254,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   }
 
   public boolean isNavigationBusy () {
-    return recordAudioVideoController.isOpen() || hasAnimatingWindow() || navigation.isAnimating() || navigation.getHeaderView().isAnimating();
+    return recordAudioVideoController.tgx101Blocks() || hasAnimatingWindow() || navigation.isAnimating() || navigation.getHeaderView().isAnimating();
   }
 
   private boolean openCameraByPermissionRequest (ViewController.CameraOpenOptions options) {

@@ -4867,6 +4867,8 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     c.restoreToCount(save);
   }
 
+  private long tgx101TickFrom; // -1: drawn as sending; > 0: when its clock turned to the tick
+
   protected void drawBubbleTimePart (Canvas c, MessageView view) {
     boolean isTransparent = !useBubble() || useCircleBubble();
     boolean isWhite = isTransparent || (drawBubbleTimeOverContent() && !useForward());
@@ -5021,6 +5023,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       if (isFailed) {
         tgx101DrawFailure(c, startX - Screen.dp(Icons.TICKS_SHIFT_X) + Screen.dp(12f), top - Screen.dp(Icons.TICKS_SHIFT_Y) + Screen.dp(12f));
       } else if (isSending) {
+        tgx101TickFrom = -1;
         Icons.drawBitmap(
           c,
           R.drawable.deproko_baseline_clock_24,
@@ -5029,16 +5032,43 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
           iconPaint
         );
       } else {
+        // TGx101 (user 2026-12-11 «посмотри, как голосовое отправляется… время отправки… плавнее, подведи к эталону»): the
+        // clock went and the tick came in one frame — now the clock fades and shrinks as the tick grows in
+        long now = android.os.SystemClock.uptimeMillis();
+        if (tgx101TickFrom == -1) tgx101TickFrom = now;
+        float k = tgx101TickFrom > 0 ? Math.min(1f, (now - tgx101TickFrom) / 260f) : 1f;
+        if (k >= 1f) tgx101TickFrom = 0;
+        float e = 1f - (1f - k) * (1f - k);
         boolean unread = isUnread() && !noUnread();
-        Icons.drawBitmap(
-          c,
-          unread ?
-            R.drawable.deproko_baseline_check_single_24 :
-            R.drawable.deproko_baseline_check_double_24,
-          startX - Screen.dp(Icons.TICKS_SHIFT_X),
-          top - Screen.dp(Icons.TICKS_SHIFT_Y),
-          unread ? ticksPaint : ticksReadPaint
-        );
+        Paint tickPaint = unread ? ticksPaint : ticksReadPaint;
+        if (k < 1f) {
+          int clockAlpha = iconPaint.getAlpha();
+          float cxClock = startX + Screen.dp(6f), cyClock = top + Screen.dp(6f);
+          c.save();
+          c.scale(1f - .5f * e, 1f - .5f * e, cxClock, cyClock);
+          iconPaint.setAlpha((int) (clockAlpha * (1f - e)));
+          Icons.drawBitmap(c, R.drawable.deproko_baseline_clock_24, startX - Screen.dp(Icons.CLOCK_SHIFT_X), top - Screen.dp(Icons.CLOCK_SHIFT_Y), iconPaint);
+          iconPaint.setAlpha(clockAlpha);
+          c.restore();
+          int tickAlpha = tickPaint.getAlpha();
+          c.save();
+          c.scale(.6f + .4f * e, .6f + .4f * e, cxClock, cyClock);
+          tickPaint.setAlpha((int) (tickAlpha * e));
+          Icons.drawBitmap(c, unread ? R.drawable.deproko_baseline_check_single_24 : R.drawable.deproko_baseline_check_double_24, startX - Screen.dp(Icons.TICKS_SHIFT_X), top - Screen.dp(Icons.TICKS_SHIFT_Y), tickPaint);
+          tickPaint.setAlpha(tickAlpha);
+          c.restore();
+          view.invalidate();
+        } else {
+          Icons.drawBitmap(
+            c,
+            unread ?
+              R.drawable.deproko_baseline_check_single_24 :
+              R.drawable.deproko_baseline_check_double_24,
+            startX - Screen.dp(Icons.TICKS_SHIFT_X),
+            top - Screen.dp(Icons.TICKS_SHIFT_Y),
+            tickPaint
+          );
+        }
       }
       startX += Icons.getSingleTickWidth();
     }
@@ -7686,6 +7716,8 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return height - getExtraPadding();
   }
 
+  private static final Paint tgx101SelectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
   private void drawSelection (View view, Canvas c) {
     drawSelection(view, c, getSelectionColor(1f));
   }
@@ -7696,9 +7728,22 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       return;
     }
     if (selection != null) {
+      // TGx101 (user 2026-12-11 «смотри как появляется фон выделения пузырей, у них он плавнее и мягче… чтобы никуда не
+      // вылазило и не налазило»; the reference filmed): its wave is soft — it comes in by its strength as it spreads, with a
+      // blurred edge, and never leaves its own row. Ours was a hard-edged circle of full strength, its first frames over
+      // the message above
+      final float f = selectionFactor;
+      final float r = selection.expectedRadius * (float) Math.pow(f, .7f);
+      if (r <= 0f) return;
       c.save();
-      c.clipRect(0, selection.startY, view.getMeasuredWidth(), findBottomEdge());
-      c.drawCircle(selection.pivotX + selection.diffX * selectionFactor, selection.pivotY + selection.diffY * selectionFactor, selection.expectedRadius * selectionFactor, Paints.fillingPaint(color));
+      c.clipRect(0, Math.max(selection.startY, findTopEdge()), view.getMeasuredWidth(), findBottomEdge());
+      float cx = selection.pivotX + selection.diffX * f, cy = selection.pivotY + selection.diffY * f;
+      int strong = ColorUtils.alphaColor(Math.min(1f, .25f + f), color);
+      float[] stops = {0f, Math.max(.01f, .55f + .4f * f), 1f};
+      int[] colors = {strong, strong, ColorUtils.alphaColor(0f, color)};
+      tgx101SelectionPaint.setShader(new android.graphics.RadialGradient(cx, cy, r, colors, stops, android.graphics.Shader.TileMode.CLAMP));
+      c.drawCircle(cx, cy, r, tgx101SelectionPaint);
+      tgx101SelectionPaint.setShader(null);
       c.restore();
     }
   }
@@ -7944,7 +7989,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         selectionAnimators = new LongSparseArray<>();
       }
       if (targetAnimator == null) {
-        targetAnimator = new FactorAnimator(ANIMATOR_SELECT, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 200l);
+        targetAnimator = new FactorAnimator(ANIMATOR_SELECT, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 280l); // TGx101: softer, as the reference
         targetAnimator.setLongValue(messageId);
         selectionAnimators.put(messageId, targetAnimator);
         onAnimatorAttachedToMessage(messageId, targetAnimator);

@@ -106,6 +106,25 @@ public class VoiceWaveformView extends View implements FactorAnimator.Target, Tg
     invalidate();
   }
 
+  /** TGx101: the voice is kept as a draft — its edit goes with it, not released */
+  public @Nullable Tgx101VoiceEdit tgx101DetachEdit () {
+    Tgx101VoiceEdit e = edit;
+    if (e != null) {
+      e.stop();
+      e.removeListener(this);
+    }
+    edit = null;
+    ++loadGeneration;
+    return e;
+  }
+
+  /** TGx101: a draft's edit comes back — the next processRecord takes its trims */
+  public void tgx101AdoptEdit (@Nullable Tgx101VoiceEdit e) {
+    if (edit != null) edit.release();
+    edit = e;
+    if (e != null) e.addListener(this);
+  }
+
   /** stops listening (sending, deleting, recording again) */
   public void stopPlayback () {
     if (edit != null) edit.stop();
@@ -159,9 +178,13 @@ public class VoiceWaveformView extends View implements FactorAnimator.Target, Tg
     invalidate();
   }
 
+  /** TGx101: told of every change of the edit (the dictation card shortens its text by the trim) */
+  public @Nullable Runnable tgx101OnEditChanged;
+
   @Override
   public void onVoiceEditChanged () {
     invalidate();
+    if (tgx101OnEditChanged != null) tgx101OnEditChanged.run();
   }
 
   private int calculateWaveformWidth () {
@@ -228,6 +251,13 @@ public class VoiceWaveformView extends View implements FactorAnimator.Target, Tg
   private final Path path = new Path();
   private final RectF rect = new RectF();
 
+  private final RectF lastPill = new RectF();
+
+  /** TGx101: the wave's rounded bar alone (no scissors) — what is thrown into the trash; null without an edit */
+  public @Nullable RectF tgx101PillRect () {
+    return lastPill.isEmpty() ? null : new RectF(lastPill);
+  }
+
   @Override
   protected void onDraw (@NonNull Canvas c) {
     int width = getMeasuredWidth();
@@ -252,6 +282,7 @@ public class VoiceWaveformView extends View implements FactorAnimator.Target, Tg
     float bl = barLeft(), br = barRight();
     float bh = Screen.dp(36f);
     rect.set(bl, centerY - bh / 2f, br, centerY + bh / 2f);
+    lastPill.set(rect);
     c.drawRoundRect(rect, bh / 2f, bh / 2f, Paints.fillingPaint(ColorUtils.alphaColor(.22f, primary)));
     int len = edit.shownLength();
     int ts = edit.trimStartShown(), te = edit.trimEndShown();

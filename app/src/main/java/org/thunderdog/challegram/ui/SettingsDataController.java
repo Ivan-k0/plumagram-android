@@ -482,6 +482,9 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(Settings.instance().tgx101VoiceAnim() == Settings.TGX101_VOICE_ANIM_STANDARD ? R.string.Tgx101VoiceAnimStandard : R.string.Tgx101VoiceAnimWave);
         } else if (itemId == R.id.btn_tgx101VoiceQueue) {
           view.setData(Settings.instance().skipOwnVoiceInQueue() ? R.string.Tgx101VoiceQueueSkipOwn : R.string.Tgx101VoiceQueueAll);
+        } else if (itemId == R.id.btn_tgx101PhotoOrientation || itemId == R.id.btn_tgx101VideoOrientation) {
+          int m = itemId == R.id.btn_tgx101PhotoOrientation ? Settings.instance().tgx101PhotoOrientation() : Settings.instance().tgx101PlayerOrientation();
+          view.setData(m == Settings.PLAYER_ORIENTATION_AUTO ? R.string.Tgx101OrientationAuto : m == Settings.PLAYER_ORIENTATION_PORTRAIT ? R.string.Tgx101OrientationPortrait : R.string.Tgx101OrientationSystem);
         } else if (itemId == R.id.btn_tgx101VoiceMic) {
           int m = Settings.instance().tgx101VoiceMic();
           view.setData(m == Settings.TGX101_VOICE_MIC_EXTERNAL ? R.string.Tgx101VoiceMicExternal : m == Settings.TGX101_VOICE_MIC_PHONE ? R.string.Tgx101VoiceMicPhone : R.string.Tgx101VoiceMicAuto);
@@ -627,6 +630,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101CameraInAttach, 0, R.string.Tgx101CameraInAttach),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ZoomPullClose, 0, R.string.Tgx101ZoomPullClose),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101PhotoOrientation, 0, R.string.Tgx101PhotoOrientation),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101VideoOrientation, 0, R.string.Tgx101VideoOrientation),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Snooze, 0, R.string.Tgx101SnoozeSetting),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -1296,7 +1303,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       || id == R.id.btn_tgx101MenuOutlinedIcons || id == R.id.btn_tgx101MessageMenuOrder || id == R.id.btn_tgx101EmojiEffects || id == R.id.btn_tgx101MenuBlur
       || id == R.id.btn_tgx101MenuHidesKeyboard || id == R.id.btn_tgx101LongPressMenu || id == R.id.btn_tgx101MenuAtFinger) return TGX101_SUB_MENU;
     if (id == R.id.btn_tgx101PinnedHeader || id == R.id.btn_tgx101ChatMenuOrder || id == R.id.btn_tgx101Gestures || id == R.id.btn_tgx101SwipeActions || id == R.id.btn_tgx101TapMode) return TGX101_SUB_CHAT;
-    if (id == R.id.btn_tgx101ViewerBar || id == R.id.btn_tgx101ZoomPullClose) return TGX101_SUB_VIEWER;
+    if (id == R.id.btn_tgx101ViewerBar || id == R.id.btn_tgx101ZoomPullClose || id == R.id.btn_tgx101PhotoOrientation || id == R.id.btn_tgx101VideoOrientation) return TGX101_SUB_VIEWER;
     return -1;
   }
   /** the order of the sections on MagiX's first screen */
@@ -1547,7 +1554,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (id == R.id.btn_tgx101NoAnimation || id == R.id.btn_tgx101MediaDots || id == R.id.btn_tgx101SaveFolder) return 4; // «Media»
     if (id == R.id.btn_tgx101HideAllReactions || id == R.id.btn_tgx101HideChannelReactions || id == R.id.btn_tgx101NextChannelSwipe || id == R.id.btn_tgx101NextChannelBackToList || id == R.id.btn_showDiscussButton || id == R.id.btn_showCommentsButton
       || id == R.id.btn_showChannelMuteButton || id == R.id.btn_tgx101ChannelMuteBell || id == R.id.btn_hideSubscribeLink || id == R.id.btn_separateChannelPosts || id == R.id.btn_tgx101TypeMedia) return 3;
-    if (id == R.id.btn_tgx101VoiceQueue || id == R.id.btn_tgx101VoiceMic || id == R.id.btn_tgx101CameraInAttach || id == R.id.btn_tgx101ZoomPullClose || id == R.id.btn_roundVideoQuality
+    if (id == R.id.btn_tgx101VoiceQueue || id == R.id.btn_tgx101VoiceMic || id == R.id.btn_tgx101CameraInAttach || id == R.id.btn_tgx101ZoomPullClose || id == R.id.btn_tgx101PhotoOrientation || id == R.id.btn_tgx101VideoOrientation || id == R.id.btn_roundVideoQuality
       || id == R.id.btn_roundStabilization) return 4;
     if (id == R.id.btn_tgx101Snooze || id == R.id.btn_tgx101ForegroundNotif || id == R.id.btn_tgx101KeepHighRate || id == R.id.btn_tgx101IdleCut) return 5;
     if (id == R.id.btn_tgx101AppIcon || id == R.id.btn_tgx101NotificationPlane) return 9; // user 2026-10-14: the plane icon goes with the app icon
@@ -1993,6 +2000,23 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         .setIntDelegate((resultId, result) -> {
           Settings.instance().setTgx101VoiceAnim(result.get(R.id.btn_tgx101VoiceAnim) == 2 ? Settings.TGX101_VOICE_ANIM_STANDARD : Settings.TGX101_VOICE_ANIM_WAVE);
           adapter.updateValuedSettingById(R.id.btn_tgx101VoiceAnim);
+        }));
+    } else if (id == R.id.btn_tgx101PhotoOrientation || id == R.id.btn_tgx101VideoOrientation) {
+      final boolean photo = id == R.id.btn_tgx101PhotoOrientation;
+      final int sid = id;
+      int m = photo ? Settings.instance().tgx101PhotoOrientation() : Settings.instance().tgx101PlayerOrientation();
+      showSettings(new SettingsWrapBuilder(sid)
+        .setRawItems(new ListItem[] {
+          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.PLAYER_ORIENTATION_SYSTEM + 1, 0, R.string.Tgx101OrientationSystem, sid, m == Settings.PLAYER_ORIENTATION_SYSTEM),
+          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.PLAYER_ORIENTATION_AUTO + 1, 0, R.string.Tgx101OrientationAuto, sid, m == Settings.PLAYER_ORIENTATION_AUTO),
+          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.PLAYER_ORIENTATION_PORTRAIT + 1, 0, R.string.Tgx101OrientationPortrait, sid, m == Settings.PLAYER_ORIENTATION_PORTRAIT)
+        })
+        .setIntDelegate((resultId, result) -> {
+          int r = result.get(sid) - 1;
+          if (r < 0) return;
+          if (photo) Settings.instance().setTgx101PhotoOrientation(r);
+          else Settings.instance().setTgx101PlayerOrientation(r);
+          adapter.updateValuedSettingById(sid);
         }));
     } else if (id == R.id.btn_tgx101VoiceMic) {
       int m = Settings.instance().tgx101VoiceMic();
@@ -2742,14 +2766,14 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   };
 
   private String tgx101SpeechModelStatus () {
-    for (org.thunderdog.challegram.data.Tgx101SpeechModels.Model model : org.thunderdog.challegram.data.Tgx101SpeechModels.ALL) {
-      int percent = org.thunderdog.challegram.data.Tgx101SpeechModels.downloadProgress(model);
-      if (percent >= 0) {
-        return Lang.getString(R.string.Tgx101SpeechModelDownloading, percent);
-      }
+    java.util.List<String> packs = org.thunderdog.challegram.dictation.Tgx101Asr.downloadedPacks();
+    for (String name : packs) {
+      if (org.thunderdog.challegram.data.Tgx101SpeechModels.packProgress(name) >= 0) return Lang.getString(R.string.Tgx101SpeechModelDownloading, org.thunderdog.challegram.data.Tgx101SpeechModels.packProgress(name));
     }
-    org.thunderdog.challegram.data.Tgx101SpeechModels.Model active = org.thunderdog.challegram.data.Tgx101SpeechModels.active();
-    return active != null ? Lang.getString(active.nameRes) : Lang.getString(R.string.Tgx101SpeechModelNone);
+    if (packs.isEmpty()) return Lang.getString(R.string.Tgx101SpeechModelNone);
+    if (packs.size() > 1) return Lang.getString(R.string.Tgx101SpeechPacksCount, packs.size());
+    String[] codes = org.thunderdog.challegram.dictation.Tgx101Asr.packCodes(packs.get(0));
+    return codes != null ? org.thunderdog.challegram.dictation.Tgx101Asr.packTitle(codes) : packs.get(0);
   }
 
   // TGx101: on-device translation dictionaries with their size (user 2026-10-03)
@@ -2806,47 +2830,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (!org.thunderdog.challegram.data.Tgx101SpeechModels.isSupported()) {
       return;
     }
-    org.thunderdog.challegram.data.Tgx101SpeechModels.Model[] models = org.thunderdog.challegram.data.Tgx101SpeechModels.ALL;
-    org.thunderdog.challegram.data.Tgx101SpeechModels.Model active = org.thunderdog.challegram.data.Tgx101SpeechModels.active();
-    int[] ids = new int[models.length];
-    String[] names = new String[models.length];
-    int[] icons = new int[models.length];
-    for (int i = 0; i < models.length; i++) {
-      org.thunderdog.challegram.data.Tgx101SpeechModels.Model model = models[i];
-      ids[i] = i + 1;
-      int percent = org.thunderdog.challegram.data.Tgx101SpeechModels.downloadProgress(model);
-      String status = percent >= 0 ? Lang.getString(R.string.Tgx101SpeechModelDownloading, percent) :
-        model == active ? Lang.getString(R.string.Tgx101SpeechModelInUse) :
-        org.thunderdog.challegram.data.Tgx101SpeechModels.isDownloaded(model) ? Lang.getString(R.string.Tgx101SpeechModelUse) :
-        Lang.getString(R.string.Tgx101SpeechModelDownload);
-      names[i] = Lang.getString(model.nameRes) + " · " + status;
-      icons[i] = model == active ? R.drawable.baseline_check_24 : org.thunderdog.challegram.data.Tgx101SpeechModels.isDownloaded(model) ? R.drawable.baseline_mic_24 : R.drawable.baseline_file_download_24;
-    }
-    showOptions(Lang.getString(R.string.Tgx101SpeechModelHint), ids, names, null, icons, (itemView, optionId) -> {
-      org.thunderdog.challegram.data.Tgx101SpeechModels.Model model = models[optionId - 1];
-      if (org.thunderdog.challegram.data.Tgx101SpeechModels.downloadProgress(model) >= 0) {
-        return true;
-      }
-      if (!org.thunderdog.challegram.data.Tgx101SpeechModels.isDownloaded(model)) {
-        org.thunderdog.challegram.data.Tgx101SpeechModels.download(model);
-      } else {
-        boolean inUse = model == org.thunderdog.challegram.data.Tgx101SpeechModels.active();
-        showOptions(Lang.getString(model.nameRes),
-          inUse ? new int[] {R.id.btn_delete} : new int[] {R.id.btn_done, R.id.btn_delete},
-          inUse ? new String[] {Lang.getString(R.string.Tgx101SpeechModelDelete)} : new String[] {Lang.getString(R.string.Tgx101SpeechModelUse), Lang.getString(R.string.Tgx101SpeechModelDelete)},
-          inUse ? new int[] {OptionColor.RED} : new int[] {OptionColor.NORMAL, OptionColor.RED},
-          inUse ? new int[] {R.drawable.baseline_delete_24} : new int[] {R.drawable.baseline_check_24, R.drawable.baseline_delete_24},
-          (v, id) -> {
-            if (id == R.id.btn_done) {
-              org.thunderdog.challegram.data.Tgx101SpeechModels.select(model);
-            } else if (id == R.id.btn_delete) {
-              org.thunderdog.challegram.data.Tgx101SpeechModels.delete(model);
-            }
-            return true;
-          });
-      }
-      return true;
-    });
+    navigateTo(new Tgx101SpeechPacksController(context, tdlib)); // (user 2026-12-11 «должно быть списком»)
   }
 
   private static int callCardModeName (int mode) {

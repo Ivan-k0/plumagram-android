@@ -546,7 +546,7 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
           pickShelf(at);
         }
       }, v -> {
-        openShelf(at);
+        shelfMenu(at); // (group 2026-12-12 «нет возможности удалить подборку — по долгому удержанию в меню добавь»)
         return true;
       }));
     }
@@ -558,6 +558,33 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
         openShelf(-1);
       }
     }, null));
+  }
+
+  private void shelfMenu (int at) {
+    List<Tgx101Gazeta.Shelf> shelves = Tgx101Gazeta.shelves(tdlib);
+    if (at < 0 || at >= shelves.size()) return;
+    showOptions(shelves.get(at).title(), new int[] {R.id.btn_edit, R.id.btn_delete},
+      new String[] {Lang.getString(R.string.Tgx101GazetaShelfEdit), Lang.getString(R.string.Delete)},
+      new int[] {OptionColor.NORMAL, OptionColor.RED},
+      new int[] {R.drawable.baseline_edit_24, R.drawable.baseline_delete_24}, (v, id) -> {
+        if (id == R.id.btn_edit) {
+          openShelf(at);
+        } else if (id == R.id.btn_delete) {
+          List<Tgx101Gazeta.Shelf> now = Tgx101Gazeta.shelves(tdlib);
+          if (at >= now.size()) return true;
+          int active = Tgx101Gazeta.activeShelf(tdlib);
+          now.remove(at);
+          Tgx101Gazeta.setShelves(tdlib, now);
+          Tgx101Gazeta.setActiveShelf(tdlib, active == at ? -1 : active > at ? active - 1 : active);
+          org.thunderdog.challegram.Tgx101Diag.mark("gazeta settings: collection deleted, " + now.size() + " left");
+          if (editing == at) editing = -1;
+          else if (editing > at) editing--;
+          fillShelfRow();
+          build();
+          if (feed != null) feed.shelfChanged(active == at);
+        }
+        return true;
+      });
   }
 
   private void openShelf (int at) {

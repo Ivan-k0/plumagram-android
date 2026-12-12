@@ -168,10 +168,43 @@ public class RecordDurationView extends View {
     draw(c, getMeasuredHeight() / 2);
   }
 
-  public void draw (Canvas c, float centerY) {
-    c.drawCircle(circleCenterX, centerY, circleRadius, Paints.fillingPaint(ColorUtils.alphaColor((float) alpha / 255f * circleAlpha, 0xffff3b36)));
+  // TGx101 (user 2026-12-11 «во время записи корзинки быть не должно, должна мигать красная кнопка»; the reference): a voice
+  // has its blinking dot first, where the field's smiley stands, and the digits after it
+  private boolean tgx101DotFirst;
 
-    float cx = textLeft, cy = centerY + textOffset;
+  public void tgx101SetDotFirst (boolean dotFirst) {
+    if (tgx101DotFirst == dotFirst) return;
+    tgx101DotFirst = dotFirst;
+    ViewGroup.LayoutParams lp = getLayoutParams();
+    if (lp != null) {
+      lp.width = dotFirst ? tgx101DotCx() + Screen.dp(TGX101_DIGITS_AFTER_DOT) + (int) Math.ceil(tgx101TextWidth) + Screen.dp(4f) : width();
+      setLayoutParams(lp);
+    }
+    invalidate();
+  }
+
+  public boolean tgx101DotFirst () {
+    return tgx101DotFirst;
+  }
+
+  private static final float TGX101_DIGITS_AFTER_DOT = 26f; // the reference: the digits start 26–27 dp after the dot's centre
+
+  /** the dot's centre from the view's left, when it comes first */
+  public static int tgx101DotCx () {
+    if (circleRadius == 0) initSizes();
+    return circleRadius + Screen.dp(4f);
+  }
+
+  /** where the drawn things end, from the view's left */
+  public int tgx101ContentRight () {
+    return tgx101DotFirst ? tgx101DotCx() + Screen.dp(TGX101_DIGITS_AFTER_DOT) + (int) Math.ceil(tgx101TextWidth) : circleCenterX + circleRadius;
+  }
+
+  public void draw (Canvas c, float centerY) {
+    int dotX = tgx101DotFirst ? tgx101DotCx() : circleCenterX;
+    c.drawCircle(dotX, centerY, circleRadius, Paints.fillingPaint(ColorUtils.alphaColor((float) alpha / 255f * circleAlpha, 0xffff3b36)));
+
+    float cx = tgx101DotFirst ? tgx101DotCx() + Screen.dp(TGX101_DIGITS_AFTER_DOT) : textLeft, cy = centerY + textOffset;
     for (Cell cell : cells) {
       cell.draw(c, cx, cy, alpha);
       cx += cell.width;
@@ -308,6 +341,7 @@ public class RecordDurationView extends View {
 
   private static int circleRadius, circleCenterX, textLeft, textOffset;
   private static float textShift;
+  private static float tgx101TextWidth;
 
   private static void initSizes () {
     circleRadius = Screen.dp(5f) - 1;
@@ -317,6 +351,7 @@ public class RecordDurationView extends View {
     float digit = 0;
     for (int i = 0; i < 10; i++) digit = Math.max(digit, U.measureText(String.valueOf(i), paint));
     float textWidth = digit * 5 + U.measureText(":", paint) + U.measureText(",", paint);
+    tgx101TextWidth = textWidth;
     circleCenterX = (int) (textLeft + textWidth + Screen.dp(9f) + circleRadius);
     textOffset = Screen.dp(5f);
     textShift = Screen.dp(17f);

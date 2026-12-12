@@ -121,6 +121,11 @@ public final class TranslationsManager {
   }
 
   private void requestTranslationImpl (TdApi.FormattedText originalText, String toLanguage, Client.ResultHandler callback) {
+    translateWithChosenEngine(tdlib, originalText, toLanguage, callback);
+  }
+
+  /** TGx101: one text with the translator chosen in MagiX (the dictation card's «Translate» uses it too) */
+  public static void translateWithChosenEngine (Tdlib tdlib, TdApi.FormattedText originalText, String toLanguage, Client.ResultHandler callback) {
     int engine = org.thunderdog.challegram.unsorted.Settings.instance().tgx101TranslateEngine();
     if (engine == org.thunderdog.challegram.unsorted.Settings.TGX101_TRANSLATE_GOOGLE) {
       // TGx101: Google online; if it doesn't answer — Telegram, then the phone

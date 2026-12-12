@@ -9,10 +9,47 @@ import java.util.Map;
 
 /**
  * TGx101: remembers where a video was left off in the media viewer, so reopening it
- * continues from there instead of starting over. In-memory only, lives while the process does.
+ * continues from there instead of starting over. Kept on disk for the last 90 videos (user 2026-12-11).
  */
 public final class Tgx101VideoResume {
-  private static final int MAX_ENTRIES = 32;
+  // (user 2026-12-11 «вчера длинное видео сбилось» → «90 последних видео будет достаточно»): the places were kept in
+  // memory only — the phone unloads the app in the background dozens of times a day, and every place but the last video's
+  // was gone. Now the last 90 are kept on disk, under the file's lasting id (the file's number changes between starts)
+  private static final int MAX_ENTRIES = 90;
+  private static boolean loaded;
+
+  private static android.content.SharedPreferences placesPrefs () {
+    return org.thunderdog.challegram.unsorted.AppContext.get().getSharedPreferences("tgx101_video_places", android.content.Context.MODE_PRIVATE);
+  }
+
+  /** under positions' lock */
+  private static void loadPlaces () {
+    if (loaded) return;
+    loaded = true;
+    try {
+      String all = placesPrefs().getString("places", null);
+      if (all == null || all.isEmpty()) return;
+      for (String line : all.split("\n")) {
+        int tab = line.lastIndexOf('\t');
+        if (tab <= 0) continue;
+        try {
+          positions.put(line.substring(0, tab), Long.parseLong(line.substring(tab + 1)));
+        } catch (NumberFormatException ignored) { }
+      }
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("video resume: places not read — " + t);
+    }
+  }
+
+  /** under positions' lock; the map goes oldest first, so the order of use stays */
+  private static void storePlaces () {
+    StringBuilder b = new StringBuilder();
+    for (Map.Entry<String, Long> e : positions.entrySet()) {
+      if (b.length() > 0) b.append('\n');
+      b.append(e.getKey()).append('\t').append(e.getValue());
+    }
+    placesPrefs().edit().putString("places", b.toString()).apply();
+  }
   private static final long MIN_POSITION_MS = 3000;
   private static final long END_MARGIN_MS = 3000;
 
@@ -70,7 +107,9 @@ public final class Tgx101VideoResume {
     if (item == null || item.getType() != MediaItem.TYPE_VIDEO || item.isSecret() || item.tdlib() == null) {
       return null;
     }
-    return item.tdlib().id() + ":" + item.getFileId();
+    org.drinkless.tdlib.TdApi.File file = item.getTargetFile();
+    String lasting = file != null && file.remote != null && file.remote.uniqueId != null && !file.remote.uniqueId.isEmpty() ? file.remote.uniqueId : null;
+    return item.tdlib().id() + ":" + (lasting != null ? lasting : "f" + item.getFileId());
   }
 
   static void save (@Nullable MediaItem item, long positionMs, long durationMs) {
@@ -82,10 +121,14 @@ public final class Tgx101VideoResume {
     // (user 2026-10-31): back in the feed or the post, the video goes on from where the viewer left it
     if (positionMs > 0) org.thunderdog.challegram.loader.gif.GifActor.tgx101SetPosition(item.getFileId(), positionMs);
     synchronized (positions) {
+      loadPlaces();
+      Long before;
       if (positionMs < MIN_POSITION_MS || (durationMs > 0 && positionMs > durationMs - END_MARGIN_MS)) {
-        positions.remove(key);
+        before = positions.remove(key);
+        if (before != null) storePlaces();
       } else {
-        positions.put(key, positionMs);
+        before = positions.put(key, positionMs);
+        if (before == null || before != positionMs) storePlaces();
       }
     }
   }
@@ -207,6 +250,7 @@ public final class Tgx101VideoResume {
       return 0;
     }
     synchronized (positions) {
+      loadPlaces();
       Long position = positions.get(key);
       return position != null ? position : 0;
     }

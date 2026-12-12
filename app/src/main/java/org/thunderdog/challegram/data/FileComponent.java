@@ -273,6 +273,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     this.waveform.setWebStyle(true);
     this.unreadFactor = playPauseFile != context.getMessage() || context.isContentRead() ? 0f : 1f;
 
+    final FileProgressComponent tgx101Old = this.progress;
     this.progress = new FileProgressComponent(context.context(), context.tdlib(), TdlibFilesManager.DOWNLOAD_FLAG_VOICE, false,message != null ? message.chatId : context.getChatId(), message != null ? message.id : context.getId());
     this.progress.setBackgroundColorProvider(context);
     this.progress.setSimpleListener(this);
@@ -290,6 +291,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       this.progress.setCurrentState(TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED, false);
       this.progress.setDownloadedIconRes(R.drawable.baseline_pause_24);
     }
+    this.progress.tgx101TakeOver(tgx101Old); // the sent voice's button goes on changing as it was
   }
 
   public void onContentOpened () {

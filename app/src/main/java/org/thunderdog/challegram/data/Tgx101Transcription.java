@@ -114,6 +114,8 @@ public final class Tgx101Transcription {
     if (result != null) {
       return result;
     }
+    result = takeExpected(tdlib, message, key);
+    if (result != null) return result;
     TdApi.SpeechRecognitionResult server = serverResult(message.content);
     if (server instanceof TdApi.SpeechRecognitionResultText) {
       result = new Result(STATE_DONE, ((TdApi.SpeechRecognitionResultText) server).text, isFolded(key));
@@ -169,6 +171,62 @@ public final class Tgx101Transcription {
   public static String doneText (Tdlib tdlib, TdApi.Message message) {
     Result result = get(tdlib, message);
     return result != null && result.state == STATE_DONE && !result.text.isEmpty() ? result.text : null;
+  }
+
+  private static org.thunderdog.challegram.telegram.GlobalMessageListener sentListener;
+
+  private static final Map<String, Object[]> expected = new ConcurrentHashMap<>(); // tdlib_chat → {text, seconds, uptime}
+
+  /** the voice about to be sent has this text: its bubble shows it from its first frame (see get) */
+  public static void expectDictated (Tdlib tdlib, long chatId, int seconds, String text) {
+    ensureSentListener();
+    expected.put(tdlib.id() + "_" + chatId, new Object[] {text, seconds, android.os.SystemClock.uptimeMillis()});
+  }
+
+  @Nullable
+  private static Result takeExpected (Tdlib tdlib, TdApi.Message message, String key) {
+    // (user 2026-12-11 «пузырь появился нормально, но через долю секунды подпрыгнул»): the message sent comes back with the
+    // server's id and is built again — it finds the text here too, before the key is moved
+    if (expected.isEmpty() || !message.isOutgoing || !(message.content instanceof TdApi.MessageVoiceNote)) return null;
+    if (message.sendingState == null && System.currentTimeMillis() / 1000 - message.date > 60) return null;
+    String k = tdlib.id() + "_" + message.chatId;
+    Object[] e = expected.get(k);
+    if (e == null) return null;
+    int seconds = ((TdApi.MessageVoiceNote) message.content).voiceNote.duration;
+    if (Math.abs(seconds - (Integer) e[1]) > 1 || android.os.SystemClock.uptimeMillis() - (Long) e[2] > 30000) return null;
+    // (user 2026-12-11 «пусть будет расшифрованное, но скрытое»): ready under the «A», folded
+    Result r = new Result(STATE_DONE, (String) e[0], true);
+    results.put(key, r);
+    prefs().edit().putString(key, r.text).apply();
+    setFolded(key, true);
+    return r;
+  }
+
+  /**
+   * TGx101 (user 2026-12-11, the reference's voice input): the text dictated while the voice was recorded, under the
+   * voice at once. The message is still being sent: its key moves to the server's id when it arrives.
+   */
+  public static void putDictated (Tdlib tdlib, long chatId, long messageId, String text) {
+    ensureSentListener();
+    Result had = results.get(key(tdlib, chatId, messageId));
+    if (had != null && had.state == STATE_DONE && had.text.equals(text)) return; // already there (expectDictated)
+    set(key(tdlib, chatId, messageId), chatId, messageId, new Result(STATE_DONE, text, had == null || had.collapsed));
+  }
+
+  private static synchronized void ensureSentListener () {
+    if (sentListener == null) {
+      sentListener = new org.thunderdog.challegram.telegram.GlobalMessageListener() {
+        @Override
+        public void onMessageSendSucceeded (Tdlib t, TdApi.Message message, long oldMessageId) {
+          String old = key(t, message.chatId, oldMessageId);
+          Result r = results.remove(old);
+          if (r == null) return;
+          prefs().edit().remove(old).apply();
+          set(key(t, message.chatId, message.id), message.chatId, message.id, r);
+        }
+      };
+      org.thunderdog.challegram.telegram.TdlibManager.instance().global().addMessageListener(sentListener);
+    }
   }
 
   /** The "A" button: starts transcription, or hides / shows the finished text. */
@@ -367,7 +425,7 @@ public final class Tgx101Transcription {
       });
     }
 
-    // Own model (sherpa-onnx), downloaded in MagiX
+    // Own model (the reference's tinyasr, from Telegram's server), downloaded in MagiX
 
     void recognizeWithModel (Tgx101SpeechModels.Model model) {
       enqueueDevice(() -> tdlib.client().send(new TdApi.DownloadFile(file.id, 32, 0, 0, true), result -> {
@@ -381,8 +439,27 @@ public final class Tgx101Transcription {
           String text = null;
           long start = android.os.SystemClock.elapsedRealtime();
           try {
+            org.thunderdog.challegram.dictation.Tgx101Asr.ensureLid(tdlib);
             byte[] pcm = decodeToPcm16kMono(path);
-            text = Tgx101SpeechEngine.recognize(model, Tgx101SpeechModels.dir(model), pcm);
+            String[] elsewhere = new String[1];
+            text = org.thunderdog.challegram.dictation.Tgx101Asr.transcribeAuto(pcm, elsewhere);
+            if (elsewhere[0] != null) {
+              // (user 2026-12-11 «если язык неизвестный, оно должно предлагать скачать даже из чата») the voice is clearly
+              // in a language no pack on the phone has: its pack is offered (when the server has one), the text waits
+              TdApi.SpeechRecognitionModels list = org.thunderdog.challegram.dictation.Tgx101Asr.list(tdlib);
+              TdApi.SpeechRecognitionModel pack = org.thunderdog.challegram.dictation.Tgx101Asr.find(list, elsewhere[0]);
+              if (pack != null) {
+                final String lang = elsewhere[0];
+                UI.post(() -> {
+                  fail(Lang.getString(R.string.Tgx101SpeechPackMissing, org.thunderdog.challegram.dictation.Tgx101Asr.languageName(lang).toLowerCase()));
+                  deviceDone();
+                  offerPack(tdlib, chatId, messageId, lang, list, pack);
+                });
+                return;
+              }
+              text = org.thunderdog.challegram.dictation.Tgx101Asr.transcribeAuto(pcm, null);
+            }
+            if (text == null) text = "";
             org.thunderdog.challegram.Tgx101Diag.mark("transcription: model " + model.id + ", " + (pcm.length / 32000) + " s of audio in " + (android.os.SystemClock.elapsedRealtime() - start) + " ms, " + text.length() + " chars");
           } catch (Throwable t) {
             Log.e("Speech model recognition failed", t);
@@ -399,6 +476,26 @@ public final class Tgx101Transcription {
           });
         }, "VoiceTranscriptionModel").start();
       }));
+    }
+
+    private static void offerPack (Tdlib tdlib, long chatId, long messageId, String lang, TdApi.SpeechRecognitionModels list, TdApi.SpeechRecognitionModel pack) {
+      org.thunderdog.challegram.navigation.ViewController<?> c = UI.getCurrentStackItem();
+      if (c == null || c.isDestroyed()) return;
+      TdApi.File f = pack.document.document;
+      String size = Math.max(1, Math.round((f.size != 0 ? f.size : f.expectedSize) / 1048576f)) + " " + Lang.getString(R.string.Tgx101Megabytes);
+      String title = org.thunderdog.challegram.dictation.Tgx101Asr.packTitle(pack.languageCodes);
+      c.showOptions(Lang.getString(R.string.Tgx101SpeechPackOffer, org.thunderdog.challegram.dictation.Tgx101Asr.languageName(lang).toLowerCase(), title, size),
+        new int[] {R.id.btn_done, R.id.btn_cancel},
+        new String[] {Lang.getString(R.string.Tgx101SpeechPackOfferDownload), Lang.getString(R.string.Cancel)},
+        null, new int[] {R.drawable.baseline_file_download_24, R.drawable.baseline_cancel_24}, (v, id) -> {
+          if (id == R.id.btn_done) {
+            UI.showToast(Lang.getString(R.string.Tgx101SpeechModelDownloading, 0), android.widget.Toast.LENGTH_SHORT);
+            Tgx101SpeechModels.downloadPack(tdlib, list, pack, () -> tdlib.client().send(new TdApi.GetMessage(chatId, messageId), m -> {
+              if (m instanceof TdApi.Message) UI.post(() -> start(tdlib, (TdApi.Message) m, tgx.td.ChatId.isSecret(chatId)));
+            }));
+          }
+          return true;
+        });
     }
 
     // Cloudflare Workers AI (Whisper), with the user's own account; if it fails — Telegram, then the phone

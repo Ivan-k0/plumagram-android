@@ -1,0 +1,27 @@
+# TGx101: the Rust part of libtgxjni as one static library — tinyasr (speech recognition) and tinylid (spoken
+# language identification) over a single copy of the Rust standard library. Built by build.sh into
+# tgx101-rust/lib/<abi>/libtgx101rust.a; CMake links it into tgxjni (not in the Android 4 build).
+[package]
+name = "tgx101rust"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[workspace]
+
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+tinyasr = { path = "../third_party/tinyasr", default-features = false, features = ["std", "c-api"] }
+tinylid = { path = "../third_party/tinylid", default-features = false, features = ["std", "c-api"] }
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+debug = false
+incremental = false

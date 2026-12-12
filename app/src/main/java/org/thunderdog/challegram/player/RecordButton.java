@@ -240,7 +240,12 @@ public class RecordButton extends View implements FactorAnimator.Target, ClickHe
       c.drawCircle(0, 0, hazeBase, tgx101Haze);
       c.restore();
       pulse = 1f + .06f * tgx101Pulse;
-      postInvalidateDelayed(16);
+      // (journal 2026-12-11: on pause, with the voice silent, it was still drawn 120 times a second) — only while it moves
+      if (Math.abs(loud - tgx101Slow) > .003f || Math.abs(loud - tgx101Pulse) > .003f) {
+        postInvalidateDelayed(16);
+      } else {
+        tgx101LastFrame = 0;
+      }
     } else {
       tgx101LastFrame = 0;
       tgx101Slow = 0f;

@@ -19,6 +19,8 @@ import android.graphics.Path;
 import android.os.SystemClock;
 import android.view.View;
 
+import androidx.annotation.Nullable;
+
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Screen;
@@ -60,6 +62,10 @@ public class Tgx101RecordBirds extends View {
   private final java.util.Random random = new java.util.Random();
 
   private boolean active;
+  // (user 2026-12-11 15:51 «во время паузы птички не должны улетать, а легонько парить на месте»): on pause they stay,
+  // circle slower and glide — wings nearly still, a slow rise and fall
+  private boolean calm;
+  private float calmF;
   private float cx, cy, radius;
   private float level, slow, cancel;
   private long lastFrame;
@@ -89,6 +95,58 @@ public class Tgx101RecordBirds extends View {
     this.level = Math.max(0f, Math.min(1f, level));
   }
 
+  // (user 2026-12-11 «птичка должна быть за стеклом, за пузырём, и её должно быть видно там»): the flock stays where it
+  // circles, behind the dictation card; over the card's glass a faint soft copy of it is drawn (see Ghost), as seen
+  // through frosted glass
+  private final float[] dAlpha = new float[MAX], dFlap = new float[MAX], dTilt = new float[MAX];
+  private final int[] dColor = new int[MAX];
+  private @Nullable Ghost ghost;
+
+  /** the view drawn over the card: the birds behind its glass */
+  public View ghost (Context context) {
+    if (ghost == null) ghost = new Ghost(context);
+    return ghost;
+  }
+
+  /** the glass the birds are seen through, in this view's place; null: none */
+  public void setGlass (@Nullable android.graphics.RectF rect, float radius) {
+    if (ghost == null) return;
+    if (rect == null) {
+      if (ghost.has) { ghost.has = false; ghost.invalidate(); }
+      return;
+    }
+    if (!ghost.has || !ghost.rect.equals(rect) || ghost.radius != radius) {
+      ghost.has = true;
+      ghost.rect.set(rect);
+      ghost.radius = radius;
+      ghost.invalidate();
+    }
+  }
+
+  private final class Ghost extends View {
+    final android.graphics.RectF rect = new android.graphics.RectF();
+    final Path clip = new Path();
+    float radius;
+    boolean has;
+
+    Ghost (Context context) {
+      super(context);
+    }
+
+    @Override
+    protected void onDraw (Canvas c) {
+      if (!has || count == 0) return;
+      c.save();
+      clip.rewind();
+      clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
+      c.clipPath(clip);
+      // soft: a wide faint stroke under a thin one
+      drawBirds(c, .16f, 2.6f);
+      drawBirds(c, .30f, 1f);
+      c.restore();
+    }
+  }
+
   public void setCancel (float cancel) {
     this.cancel = cancel;
   }
@@ -110,6 +168,7 @@ public class Tgx101RecordBirds extends View {
 
   /** the recording ended: sent (or kept for a look) — a wedge flying off to the right; cancelled — down a little, red, fading */
   public void release (boolean cancelled) {
+    calm = false;
     int n = 0;
     float sx = 0f, sy = 0f;
     for (int i = 0; i < count; i++) {
@@ -144,10 +203,25 @@ public class Tgx101RecordBirds extends View {
     if (count > 0) wake();
   }
 
+  /** paused into the preview: the birds stay and soar */
+  public void hover () {
+    calm = true;
+    level = 0f;
+    if (count > 0) wake();
+  }
+
+  /** the recording goes on after a pause */
+  public void unhover () {
+    calm = false;
+    if (count > 0) wake();
+  }
+
   /** a new recording: no birds left over */
   public void reset () {
     count = 0;
     released = 0;
+    calm = false;
+    calmF = 0f;
     catchUp = false;
     level = slow = cancel = 0f;
     lastFrame = 0;
@@ -178,6 +252,26 @@ public class Tgx101RecordBirds extends View {
     }
   }
 
+  private void drawBirds (Canvas c, float alphaMul, float strokeMul) {
+    for (int i = 0; i < count; i++) {
+      float s = size[i], flap = dFlap[i];
+      paint.setColor(ColorUtils.alphaColor(dAlpha[i] * alphaMul, dColor[i]));
+      paint.setStrokeWidth(Math.max(Screen.dp(1.2f), s * .28f) * strokeMul);
+      c.save();
+      c.translate(x[i], y[i]);
+      c.rotate((float) Math.toDegrees(dTilt[i]));
+      path.rewind();
+      path.moveTo(-s, -s * .55f * flap);
+      path.quadTo(-s * .45f, -s * .6f * flap - s * .25f, 0, 0);
+      path.quadTo(s * .45f, -s * .6f * flap - s * .25f, s, -s * .55f * flap);
+      c.drawPath(path, paint);
+      paint.setStyle(Paint.Style.FILL);
+      c.drawCircle(0, s * .05f, Math.max(Screen.dp(1f), s * .17f) * (strokeMul > 1f ? 1.4f : 1f), paint);
+      paint.setStyle(Paint.Style.STROKE);
+      c.restore();
+    }
+  }
+
   @Override
   protected void onDraw (Canvas c) {
     if (count == 0) {
@@ -188,6 +282,8 @@ public class Tgx101RecordBirds extends View {
     float dt = lastFrame == 0 ? FRAME_MS / 1000f : Math.max(.001f, Math.min(.064f, (now - lastFrame) / 1000f));
     lastFrame = now;
     slow += (level - slow) * (1f - (float) Math.exp(-dt / .26f));
+    calmF += ((calm ? 1f : 0f) - calmF) * (1f - (float) Math.exp(-dt / .5f));
+    float bottom = cy - radius - Screen.dp(14f);
 
     int base = ColorUtils.fromToArgb(Theme.getColor(ColorId.circleButtonRegular), Theme.textAccentColor(), .12f);
     float redness = Math.min(1f, cancel * 1.25f);
@@ -206,17 +302,18 @@ public class Tgx101RecordBirds extends View {
       float a = angle[i], l = age[i] + dt, f = wing[i];
       int st = state[i];
       if (st == CIRCLE) {
-        a += speed[i] * dt;
+        a += speed[i] * dt * (1f - .65f * calmF);
         float tx = centerX + (float) Math.cos(a) * rx[i];
-        float ty = cy - radius - Screen.dp(14f) - Screen.dp(80f) * slow - lift[i] + cancel * Screen.dp(40f);
+        float ty = bottom - Screen.dp(80f) * slow - lift[i] + cancel * Screen.dp(40f);
         ty += (float) Math.sin(a) * ry[i];
+        ty += (float) Math.sin(l * 1.4f + lift[i]) * Screen.dp(5f) * calmF; // soaring: a slow rise and fall
         float e = l < 1f ? easeFirst : ease;
         float nx = px + (tx - px) * e, ny = py + (ty - py) * e;
         pvx = (nx - px) / dt;
         pvy = (ny - py) / dt;
         px = nx;
         py = ny;
-        f += 11f * dt;
+        f += 11f * dt * (1f - .6f * calmF);
       } else if (st == UP) {
         float tx = flockX + slotX[i], ty = flockY + slotY[i];
         float nx = px + (tx - px) * follow, ny = py + (ty - py) * follow;
@@ -239,27 +336,15 @@ public class Tgx101RecordBirds extends View {
       slotX[w] = slotX[i]; slotY[w] = slotY[i]; gone[w] = g;
       w++;
 
-      int color = st == DOWN ? RED : ColorUtils.fromToArgb(base, RED, redness);
-      float alpha = Math.min(1f, l / .15f) * (st == DOWN ? 1f - g / FALL_S : 1f);
-      float s = size[i];
-      float flap = (float) Math.sin(f) * (st == DOWN ? .3f : 1f);
-      float tilt = st == UP ? .35f : Math.max(-.5f, Math.min(.5f, pvx / Screen.dp(500f)));
-      paint.setColor(ColorUtils.alphaColor(alpha, color));
-      paint.setStrokeWidth(Math.max(Screen.dp(1.2f), s * .28f));
-      c.save();
-      c.translate(px, py);
-      c.rotate((float) Math.toDegrees(tilt));
-      path.rewind();
-      path.moveTo(-s, -s * .55f * flap);
-      path.quadTo(-s * .45f, -s * .6f * flap - s * .25f, 0, 0);
-      path.quadTo(s * .45f, -s * .6f * flap - s * .25f, s, -s * .55f * flap);
-      c.drawPath(path, paint);
-      paint.setStyle(Paint.Style.FILL);
-      c.drawCircle(0, s * .05f, Math.max(Screen.dp(1f), s * .17f), paint);
-      paint.setStyle(Paint.Style.STROKE);
-      c.restore();
+      int k = w - 1;
+      dColor[k] = st == DOWN ? RED : ColorUtils.fromToArgb(base, RED, redness);
+      dAlpha[k] = Math.min(1f, l / .15f) * (st == DOWN ? 1f - g / FALL_S : 1f);
+      dFlap[k] = (float) Math.sin(f) * (st == DOWN ? .3f : st == CIRCLE ? 1f - .65f * calmF : 1f);
+      dTilt[k] = st == UP ? .35f : Math.max(-.5f, Math.min(.5f, pvx / Screen.dp(500f)));
     }
     count = w;
+    drawBirds(c, 1f, 1f);
+    if (ghost != null && ghost.has) ghost.invalidate();
     if (count > 0) {
       postInvalidateOnAnimation();
     } else {

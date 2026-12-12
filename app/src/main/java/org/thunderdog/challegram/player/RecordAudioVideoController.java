@@ -256,6 +256,43 @@ public class RecordAudioVideoController implements
         }
       };
       this.rootLayout.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      // (journal 2026-12-11 18:08, «voice place»: the window got the keyboard's height at once, the field slid up from under it
+      // over 200 ms — the bar went with it, but below this layer's new bottom it was cut off: no bar, the card one line high
+      // for 3 frames). The chat's field is not cut there either
+      this.rootLayout.setClipChildren(false);
+      // (user 2026-12-11 «поле появляется вместе с клавиатурой резко», a recording at 60 fps: the bar was placed from the
+      // button's onLayout, before the chat's field had its new place — for 3 frames it stood a keyboard's height lower, under
+      // the keyboard, and the chat's own field showed through). Before every frame the field's place is checked again
+      this.rootLayout.getViewTreeObserver().addOnPreDrawListener(() -> {
+        tgx101CheckDraftPlace();
+        tgx101PlaceGlass();
+        if (inputOverlayView != null && Math.max(recordFactor, editFactor) > 0f && !tgx101Parked) {
+          ViewController<?> c = UI.getCurrentStackItem(context);
+          if (c instanceof MessagesController) {
+            View field = ((MessagesController) c).getBottomWrap();
+            if (field != null && field.isAttachedToWindow()) {
+              int fy = Views.getLocationInWindow(field)[1], ry = Views.getLocationInWindow(rootLayout)[1];
+              int key = fy * 31 + ry * 17 + field.getHeight() * 7 + rootLayout.getHeight();
+              if (key != tgx101PlacedKey) {
+                tgx101PlacedKey = key;
+                updatePositions();
+              }
+              if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+                // where the bar and the card stand frame by frame while the keyboard comes or goes
+                String place = "field " + fy + "+" + field.getHeight() + " root " + ry + "+" + rootLayout.getHeight()
+                  + " bar " + inputOverlayView.getTop() + "+" + inputOverlayView.getHeight() + " ty " + (int) inputOverlayView.getTranslationY()
+                  + " a " + inputOverlayView.getAlpha() + " vis " + inputOverlayView.getVisibility()
+                  + (tgx101Card != null ? " card " + tgx101Card.getTop() + "+" + tgx101Card.getHeight() + " ty " + (int) tgx101Card.getTranslationY() + " box " + tgx101Card.textBox().getHeight() : "");
+                if (!place.equals(tgx101LastPlace)) {
+                  tgx101LastPlace = place;
+                  org.thunderdog.challegram.Tgx101Diag.mark("voice place: " + place);
+                }
+              }
+            }
+          }
+        }
+        return true;
+      });
 
       this.videoBackgroundView = new RecordBackgroundView(context);
       this.videoBackgroundView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -294,6 +331,32 @@ public class RecordAudioVideoController implements
       };
       this.inputOverlayView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(49f), Gravity.BOTTOM));
       this.rootLayout.addView(inputOverlayView);
+
+      // TGx101 (user 2026-12-11, the reference's voice input): the dictated text above the bar
+      this.tgx101Card = new Tgx101DictationCard(context, new Tgx101DictationCard.Callback() {
+        @Override
+        public void onSendAsText (String text) {
+          tgx101SendAsText(text);
+        }
+
+        @Override
+        public void translate (String text, String to, me.vkryl.core.lambda.RunnableData<String> done) {
+          if (tdlib == null) {
+            done.runWithData(null);
+            return;
+          }
+          org.thunderdog.challegram.data.TranslationsManager.translateWithChosenEngine(tdlib, new TdApi.FormattedText(text, new TdApi.TextEntity[0]), to, result ->
+            UI.post(() -> done.runWithData(result instanceof TdApi.FormattedText ? ((TdApi.FormattedText) result).text : null)));
+        }
+      });
+      FrameLayoutFix.LayoutParams cardParams = FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+      cardParams.leftMargin = Screen.dp(8f);
+      cardParams.rightMargin = Screen.dp(8f); // the text box itself keeps clear of the pause button
+      this.tgx101Card.setLayoutParams(cardParams);
+      this.tgx101Card.setVisibility(View.GONE);
+      View.OnLayoutChangeListener placeCard = (v, l, t, r, b, ol, ot, or, ob) -> tgx101PlaceCard();
+      this.inputOverlayView.addOnLayoutChangeListener(placeCard);
+      this.tgx101Card.addOnLayoutChangeListener(placeCard);
 
       this.slideHintView = new NoScrollTextView(context) {
         private int prevWidth;
@@ -419,6 +482,12 @@ public class RecordAudioVideoController implements
 
       this.lockView = new RecordLockView(context);
       Views.setSimpleStateListAnimator(lockView);
+      rootLayout.addView(tgx101Card); // over the birds and the wave, under the lock / pause
+      View tgx101BirdsGhost = tgx101Birds.ghost(context); // the birds behind the card, seen through its glass
+      tgx101BirdsGhost.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      rootLayout.addView(tgx101BirdsGhost);
+      this.tgx101Trash = new Tgx101TrashView(context);
+      this.tgx101Trash.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
       rootLayout.addView(lockView);
       this.lockView.setOnClickListener(v -> {
         if (recordMode == RECORD_MODE_AUDIO_EDIT) {
@@ -522,10 +591,12 @@ public class RecordAudioVideoController implements
         }
       };
       this.deleteButton.setScaleType(ImageView.ScaleType.CENTER);
-      this.deleteButton.setImageResource(R.drawable.baseline_delete_24);
+      this.deleteButton.setImageDrawable(tgx101Swap = new Tgx101SwapIcon());
       Views.setClickable(deleteButton);
       this.deleteButton.setOnClickListener(v -> {
-        if (recordMode == RECORD_MODE_VIDEO_EDIT) {
+        if (recordMode == RECORD_MODE_AUDIO && isReleased) {
+          stopRecording(CLOSE_MODE_CANCEL, false); // the trash in front of the timer: thrown away while recording
+        } else if (recordMode == RECORD_MODE_VIDEO_EDIT) {
           closeVideoEditMode(null);
         } else if (recordMode == RECORD_MODE_AUDIO_EDIT) {
           // (user 2026-11-12: the confirmation asked before is not wanted with the bar of the reference) — at once, as before
@@ -609,6 +680,7 @@ public class RecordAudioVideoController implements
         }
       });
       this.inputOverlayView.addView(audioPreviewView);
+      this.rootLayout.addView(tgx101Trash); // over everything: the thrown things go into it
 
       this.videoPreviewView = new SimpleVideoPlayer(context);
       this.videoPreviewView.setMuted(true);
@@ -674,6 +746,49 @@ public class RecordAudioVideoController implements
     return Screen.dp(tgx101WaveLook ? 110f : 50f);
   }
 
+  private Tgx101SwapIcon tgx101Swap;
+  private boolean tgx101SwapThrown; // thrown into the can: the trash goes as before, the can stands at the smiley
+  private final int[] tgx101SwapAt = new int[2];
+  private float tgx101SwapDy;
+
+  private android.animation.ValueAnimator tgx101SwapAnim;
+  private boolean tgx101SwapToTrash;
+
+  private void tgx101TurnSwap (boolean toTrash) {
+    if (tgx101SwapToTrash == toTrash && (tgx101SwapAnim != null || tgx101Swap.getMorph() == (toTrash ? 0f : 1f))) return;
+    tgx101SwapToTrash = toTrash;
+    if (!toTrash && !tgx101SwapThrown && tgx101Swap.getMorph() < .5f && targetController != null && !targetController.isDestroyed()) {
+      targetController.tgx101TurnEmojiBack(); // the bar goes at once: the field's smiley turns out of the trash
+    }
+    if (tgx101SwapAnim != null) tgx101SwapAnim.cancel();
+    float from = tgx101Swap.getMorph(), to = toTrash ? 0f : 1f;
+    android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(from, to);
+    a.setDuration((long) (440 * Math.abs(to - from)));
+    a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+    a.addUpdateListener(v -> tgx101Swap.setMorph((float) v.getAnimatedValue()));
+    a.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (tgx101SwapAnim == animation) tgx101SwapAnim = null;
+      }
+    });
+    tgx101SwapAnim = a;
+    a.start();
+  }
+
+  /** the trash stands exactly where the field's smiley is */
+  private void tgx101AlignSwap () {
+    MessagesController chat = targetController;
+    int[] emoji = chat != null && !chat.isDestroyed() ? chat.tgx101EmojiCenter() : null;
+    if (emoji == null || deleteButton.getWidth() == 0) return;
+    deleteButton.getLocationInWindow(tgx101SwapAt);
+    float center = tgx101SwapAt[0] - deleteButton.getTranslationX() + deleteButton.getWidth() / 2f;
+    deleteButton.setTranslationX(emoji[0] - center);
+    float middle = tgx101SwapAt[1] - deleteButton.getTranslationY() + deleteButton.getHeight() / 2f;
+    tgx101SwapDy = emoji[1] - middle; // (2026-12-11 video: the can stood ~10 dp higher than the bar's trash — it jumped)
+    deleteButton.setTranslationY(tgx101SwapDy);
+  }
+
   private void updateMiddle () {
     float actualX = Math.max(-tgx101SlidePx(), getActualTranslateX());
     float closeFactor = MathUtils.clamp(-actualX / (float) tgx101SlidePx());
@@ -696,8 +811,27 @@ public class RecordAudioVideoController implements
 
     float editDy = -dy + addDy;
     sendButton.setAlpha(this.editFactor);
-    deleteButton.setAlpha(editFactor);
-    deleteButton.setTranslationY(editDy);
+    if (tgx101SwapThrown || recordMode == RECORD_MODE_VIDEO_EDIT) {
+      tgx101Swap.setMorph(0f);
+      deleteButton.setRotation(0f);
+      deleteButton.setTranslationX(0f);
+      deleteButton.setAlpha(tgx101SwapThrown && !recordingVideo ? 0f : editFactor); // the can stands in its place
+      deleteButton.setTranslationY(editDy);
+    } else {
+      // the smiley of the field turns into the trash where it stands, and back when the preview goes — a turn of its own
+      // (the preview opens in 180 ms: the turn was over in a frame or two, user's video 2026-12-11 19:13)
+      // (user 2026-12-11 «корзина должна быть всегда видна перед цифрами»): it turns in as the recording starts and stays
+      // in front of the timer, through the pause, until the voice is sent or thrown away
+      // (user 2026-12-11 later: «во время записи корзинки быть не должно… появляется, когда на паузе стоит») — the blinking
+      // dot stands there while recording; the can only on the pause
+      float shown = editFactor;
+      tgx101TurnSwap(editAnimator.getValue());
+      deleteButton.setAlpha(Math.min(1f, shown * 4f));
+      // (user 2026-12-11 22:30 screenshot «корзина не по центру поля ввода»: it kept the smiley's height, ~4 dp above the
+      // bar's middle where the scissors and send stand): it turns where the smiley is and settles to the bar's middle
+      deleteButton.setTranslationY(tgx101SwapDy * (1f - shown));
+      if (shown > 0f && shown < 1f) tgx101AlignSwap();
+    }
     videoTimelineView.setAlpha(editFactor);
     videoTimelineView.setTranslationY(editDy);
     audioPreviewView.setAlpha(editFactor);
@@ -730,6 +864,14 @@ public class RecordAudioVideoController implements
       float btnLeft = btn[0] - tgx101AppliedShift + recordBackground.getMeasuredWidth() * .5f - Screen.dp(40f); // where the button stands at rest
       hintShift = Math.min(0f, btnLeft - Screen.dp(16f) - hintRight /* 16:06 «слова со стрелкой слегка вправо» */);
       hintShift = Math.max(hintShift, -slideHintView.getLeft() + Screen.dp(96f) - (slideHintView.getMeasuredWidth() / 2f));
+      if (durationView != null && durationView.getMeasuredWidth() > 0) {
+        // (2026-12-11, the timer after the trash where the reference has its digits): «‹» never stands on the timer's dot
+        int[] dur = new int[2];
+        durationView.getLocationOnScreen(dur);
+        float timerRight = dur[0] - durationView.getTranslationX() + durationView.tgx101ContentRight();
+        float hintLeft = hint[0] - slideHintView.getTranslationX();
+        hintShift = Math.max(hintShift, timerRight + Screen.dp(34f) + cornerView.getMeasuredWidth() - hintLeft); // the reference's air (user 2026-12-11 «чтобы не было так близко к цифрам»)
+      }
     }
     float cornerX = -slideHintView.getMeasuredWidth() / 2 + actualX + hintShift - cornerView.getMeasuredWidth();
     slideHintView.setTranslationX(actualX + hintShift);
@@ -742,7 +884,7 @@ public class RecordAudioVideoController implements
     // (user 2026-12-07 «секунды не идут… через раз»): counted while the hint was not laid out yet the timer went past the
     // left edge and stayed there while the finger held still — it never goes off the bar now, and a re-layout counts again
     float durationX = Math.min(0, cornerX - (tgx101WaveLook ? actualX : 0f) - durationView.getMeasuredWidth() - Screen.dp(8f));
-    durationView.setTranslationX(Math.max(durationX, -durationView.getLeft()));
+    durationView.setTranslationX(durationView.tgx101DotFirst() ? 0f : Math.max(durationX, -durationView.getLeft())); // a voice's dot stays on the smiley's place
 
     updateVideoY();
     updateDuration();
@@ -894,6 +1036,7 @@ public class RecordAudioVideoController implements
   private void setReleased (boolean isReleased, boolean animated) {
     if (this.isReleased != isReleased) {
       this.isReleased = isReleased;
+      tgx101UpdateCard();
       if (isReleased && animated) org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK); // TGx101: locked hands-free
       releaseAnimator.setValue(isReleased, animated);
     }
@@ -912,6 +1055,11 @@ public class RecordAudioVideoController implements
     ViewController<?> c = UI.getCurrentStackItem(context);
     if (c instanceof MessagesController) {
       View view = ((MessagesController) c).getBottomWrap();
+      // (user 2026-12-11 video): a chat still coming in has no field in place — the bar was put at the screen's top
+      if (view == null || !view.isAttachedToWindow() || view.getHeight() == 0) {
+        tgx101PlacedKey = 0;
+        return;
+      }
       // TGx101 (user 2026-10-05): our input row is taller than the 49dp recording bar — its lower part stayed visible
       // under the bar as a grey strip. The bar now has the row's height (without the bottom gap below it).
       // (user 2026-12-04 10:32 snapshots + «делай как в эталоне»): with the emoji panel open the wrap holds the panel too
@@ -936,7 +1084,14 @@ public class RecordAudioVideoController implements
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) inputOverlayView.invalidateOutline(); // a quote above: square top
       // user 2026-10-08 10:3x «во время записи время слишком смещено влево поля ввода — смести правее»: inside the capsule
       ViewGroup.LayoutParams dlp = durationView != null ? durationView.getLayoutParams() : null;
-      int durationLeft = floating ? Screen.dp(20f) : 0; // where it stood with the 10 dp bar
+      int durationLeft = (floating ? Screen.dp(20f) : 0); // where it stood with the 10 dp bar
+      if (durationView != null) durationView.tgx101SetDotFirst(!recordingVideo);
+      if (!recordingVideo) {
+        // a voice: the blinking dot stands where the field's smiley is (the reference), the digits after it
+        int[] emoji = c instanceof MessagesController && !c.isDestroyed() ? ((MessagesController) c).tgx101EmojiCenter() : null;
+        int rootX = Views.getLocationInWindow(rootLayout)[0];
+        durationLeft = Math.max(0, (emoji != null ? emoji[0] - rootX : side + Screen.dp(30f)) - RecordDurationView.tgx101DotCx());
+      }
       if (dlp instanceof ViewGroup.MarginLayoutParams && ((ViewGroup.MarginLayoutParams) dlp).leftMargin != durationLeft) {
         ((ViewGroup.MarginLayoutParams) dlp).leftMargin = durationLeft;
         durationView.setLayoutParams(dlp);
@@ -983,12 +1138,18 @@ public class RecordAudioVideoController implements
   }
 
   private int overallTranslation;
+  private int tgx101PlacedKey;
+  private String tgx101LastPlace;
   private boolean tgx101RelayoutPosted;
   private boolean tgx101OverlayFloating;
   private MessagesController tgx101BarChat;
 
   private void tgx101UpdateOverlayBackground () {
     if (inputOverlayView == null) return;
+    if (tgx101Card != null) {
+      final MessagesController chat = tgx101BarChat;
+      tgx101Card.setFieldLook(tgx101OverlayFloating && chat != null && !chat.isDestroyed() ? chat::tgx101FieldBackground : null);
+    }
     if (tgx101OverlayFloating && tgx101BarChat != null && !tgx101BarChat.isDestroyed()) {
       // (user 2026-12-07 «цитата выезжает из поля не равномерно… во время записи поле ввода тоже должно быть прозрачным»):
       // the bar is drawn as the field itself — the same glass, density and corners, square on top under a quote
@@ -1054,10 +1215,15 @@ public class RecordAudioVideoController implements
     if (this.overallTranslation != translation) {
       this.overallTranslation = translation;
       updateTranslations();
+      tgx101PlaceCard();
     }
   }
 
   private void resetViews () {
+    tgx101BarGone = false;
+    if (lockView != null) lockView.setVisibility(View.VISIBLE);
+    tgx101SwapThrown = false;
+    tgx101Restored = false;
     lastDuration = 0;
     tgx101WaveLook = Settings.instance().tgx101VoiceAnim() != Settings.TGX101_VOICE_ANIM_STANDARD; // MagiX → «Voice recording animation»
     tgx101ResetShift();
@@ -1155,7 +1321,273 @@ public class RecordAudioVideoController implements
   // State
 
   public boolean isOpen () {
-    return recordMode != RECORD_MODE_NONE || Math.max(recordFactor, editFactor) > 0f;
+    return !tgx101Parked && (recordMode != RECORD_MODE_NONE || Math.max(recordFactor, editFactor) > 0f);
+  }
+
+  // TGx101 (user 2026-12-11 «голосовое на паузе разве как черновик нельзя оставить? … в эталоне работает черновик, всё
+  // сохраняется»): a paused voice (its preview, the text, the recorder ready to go on) no longer holds the chat — Back,
+  // the back swipe, a chat opened from a notification all go. Leaving, it is put aside for its chat; coming back to that
+  // chat, it is there again as it was
+
+  private boolean tgx101Parked;
+  private long tgx101ParkedChatId;
+  private @Nullable TdApi.MessageTopic tgx101ParkedTopic;
+
+  /** true: the open recording is a paused voice that may stay behind as the chat's draft */
+  public boolean tgx101CanLeave () {
+    return !tgx101Parked && recordMode == RECORD_MODE_AUDIO_EDIT && editFactor >= 1f && voiceRecord != null && targetChatId != 0;
+  }
+
+  /** the recording keeps the user here (a live one, a round, a preview still opening) */
+  public boolean tgx101Blocks () {
+    return isOpen() && !tgx101CanLeave();
+  }
+
+  /**
+   * (user 2026-12-11 video, the reference's list: «Черновик: Голосовое сообщение»): the paused voice left in a chat is the
+   * chat's draft for TDLib too — the list shows it as the reference does. Gone again when the voice comes back in its chat
+   * or ends; only a voice draft is taken away, never a typed one
+   */
+  private void tgx101VoiceDraft (long chatId, @Nullable TdApi.MessageTopic topic, @Nullable TGRecord record) {
+    if (chatId == 0) return;
+    if (record != null) {
+      TdApi.DraftMessage draft = new TdApi.DraftMessage(null, (int) (System.currentTimeMillis() / 1000L),
+        new TdApi.DraftMessageContentVoiceNote(record.getPath(), record.getDuration(), record.getWaveform(), null), 0, null);
+      tdlib.send(new TdApi.SetChatDraftMessage(chatId, topic, draft), tdlib.typedOkHandler());
+      org.thunderdog.challegram.Tgx101Diag.mark("voice draft: listed as the chat's draft, " + record.getDuration() + " s");
+    } else {
+      TdApi.Chat chat = tdlib.chat(chatId);
+      if (chat != null && chat.draftMessage != null && chat.draftMessage.content instanceof TdApi.DraftMessageContentVoiceNote) {
+        tdlib.send(new TdApi.SetChatDraftMessage(chatId, topic, null), tdlib.typedOkHandler());
+        org.thunderdog.challegram.Tgx101Diag.mark("voice draft: taken off the chat list");
+      }
+    }
+  }
+
+  private long tgx101DraftCheckedChat;
+  private boolean tgx101OffChat;
+
+  private void tgx101Park () {
+    if (!tgx101CanLeave()) return;
+    tgx101Parked = true;
+    tgx101ParkedChatId = targetChatId;
+    tgx101ParkedTopic = targetMessageTopicId;
+    tgx101VoiceDraft(targetChatId, targetMessageTopicId, voiceRecord);
+    if (audioPreviewView != null) audioPreviewView.stopPlayback();
+    if (tgx101Card != null) tgx101Card.clearFocus();
+    org.thunderdog.challegram.Tgx101Diag.mark("voice draft: put aside for chat " + targetChatId + ", gone with the chat " + rootLayout.getTranslationX());
+    rootLayout.animate().cancel();
+    // the chat is gone already (it went with the chat's screen): hidden at once — a fade showed it over the list
+    rootLayout.setAlpha(0f);
+    rootLayout.setVisibility(View.INVISIBLE);
+    rootLayout.setTranslationX(0f);
+  }
+
+  private void tgx101Unpark (MessagesController c) {
+    tgx101Parked = false;
+    targetController = c;
+    tgx101VoiceDraft(targetChatId, targetMessageTopicId, null);
+    // (user 2026-12-11 video: the second time back the bar stood at the screen's top, the card gone): the chat was still
+    // coming in — its field not in place yet — and the bar was placed by it; the same place later was not taken again
+    tgx101PlacedKey = 0;
+    org.thunderdog.challegram.Tgx101Diag.mark("voice draft: back in chat " + targetChatId);
+    tgx101FadeInCard();
+    rootLayout.animate().cancel();
+    rootLayout.setVisibility(View.VISIBLE);
+    updatePositions();
+    tgx101PlaceCard();
+    tgx101OffChat = false;
+    tgx101FollowChat();
+    if (tgx101OffChat) {
+      // the chat is not in yet: unseen, it comes with the chat's screen
+    } else if (context.navigation().isAnimating() || rootLayout.getTranslationX() != 0f) {
+      rootLayout.setAlpha(1f); // it comes in with the chat's screen
+    } else {
+      rootLayout.setAlpha(0f);
+      rootLayout.animate().alpha(1f).setDuration(180).start();
+    }
+  }
+
+  /** a paused voice kept for its chat while another one is recorded elsewhere: its file (finished), trims, text */
+  private static class Tgx101Draft {
+    long chatId;
+    @Nullable TdApi.MessageTopic topic;
+    TGRecord record;
+    @Nullable Tgx101VoiceEdit edit;
+    @Nullable org.thunderdog.challegram.dictation.Tgx101LiveDictation dictation;
+    @Nullable String typed;
+  }
+
+  private final java.util.ArrayList<Tgx101Draft> tgx101Drafts = new java.util.ArrayList<>();
+  private boolean tgx101Restored; // the preview is a kept draft: its recorder is done, it can't go on
+
+  private void tgx101FreezeParked () {
+    Tgx101Draft d = new Tgx101Draft();
+    d.chatId = tgx101ParkedChatId;
+    d.topic = tgx101ParkedTopic;
+    d.record = voiceRecord;
+    d.edit = audioPreviewView.tgx101DetachEdit();
+    d.dictation = tgx101Dictation;
+    d.typed = tgx101Dictation != null && tgx101Dictation.isEdited() && tgx101Card != null ? tgx101Card.typedText() : null;
+    if (!tgx101Restored) Recorder.instance().finish(false); // the file is complete now: it waits as it is
+    tgx101Drafts.add(d);
+    org.thunderdog.challegram.Tgx101Diag.mark("voice draft: kept for chat " + d.chatId + ", " + d.record.getDuration() + " s, drafts " + tgx101Drafts.size());
+    tgx101Dictation = null;
+    Recorder.tgx101Tap = null;
+    voiceRecord = null;
+    tgx101Parked = false;
+    tgx101Restored = false;
+    audioPreviewView.tgx101OnEditChanged = null;
+    if (tgx101Card != null) {
+      tgx101Card.setDictation(null);
+      tgx101Card.setKept(null);
+    }
+    setRecordModeImpl(RECORD_MODE_NONE);
+    editAnimator.setValue(false, false);
+    rootLayout.animate().cancel();
+    rootLayout.setAlpha(1f);
+    rootLayout.setVisibility(View.VISIBLE);
+  }
+
+  private void tgx101RestoreDraft (MessagesController m, Tgx101Draft d) {
+    tgx101Drafts.remove(d);
+    tgx101VoiceDraft(d.chatId, d.topic, null);
+    tgx101PlacedKey = 0;
+    org.thunderdog.challegram.Tgx101Diag.mark("voice draft: shown again in chat " + d.chatId);
+    targetController = m;
+    targetChatId = d.chatId;
+    targetMessageTopicId = d.topic;
+    resetViews();
+    recordingVideo = false;
+    voiceCloseMode = CLOSE_MODE_PREVIEW;
+    tgx101Restored = true;
+    tgx101Dictation = d.dictation;
+    if (tgx101Card != null) {
+      tgx101Card.setDictation(d.dictation);
+      if (d.typed != null) tgx101Card.tgx101SetTyped(d.typed);
+      else tgx101Card.update();
+      tgx101Card.setEditable(true);
+    }
+    voiceRecord = d.record;
+    audioPreviewView.tgx101AdoptEdit(d.edit);
+    isReleased = true;
+    releaseAnimator.setValue(true, false);
+    lockView.setCollapseFactor(1f);
+    if (sendButton != null) sendButton.getSlowModeCounterController(tdlib).setCurrentChat(targetChatId);
+    rootLayout.animate().cancel();
+    rootLayout.setAlpha(1f);
+    rootLayout.setVisibility(View.VISIBLE);
+    setRecordMode(RECORD_MODE_AUDIO_EDIT, false);
+    editAnimator.setValue(true, true);
+    audioPreviewView.processRecord(d.record);
+    audioPreviewView.tgx101OnEditChanged = this::tgx101SyncKept;
+    lockView.setVisibility(View.INVISIBLE); // nothing to go on with: its recording is closed
+    updatePositions();
+    tgx101FadeInCard();
+  }
+
+  /** (user 2026-12-11 video, the reference: back in the chat the bar is there at once, the card's text comes up softly) */
+  private void tgx101FadeInCard () {
+    if (tgx101Card == null || tgx101Card.getVisibility() != View.VISIBLE) return;
+    tgx101Card.animate().cancel();
+    tgx101Card.setAlpha(0f);
+    tgx101Card.animate().alpha(1f).setStartDelay(60).setDuration(240)
+      .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f)).start();
+  }
+
+  private final int[] tgx101GlassAt = new int[2], tgx101BirdsAt = new int[2];
+  private final android.graphics.RectF tgx101Glass = new android.graphics.RectF();
+
+  /** where the card's glass (its text box) stands over the birds */
+  private void tgx101PlaceGlass () {
+    if (tgx101Birds == null) return;
+    View box = tgx101Card != null && tgx101Card.getVisibility() == View.VISIBLE && tgx101Card.getAlpha() > 0f ? tgx101Card.textBox() : null;
+    if (box == null || box.getHeight() == 0 || !box.isShown()) {
+      tgx101Birds.setGlass(null, 0);
+      return;
+    }
+    box.getLocationInWindow(tgx101GlassAt);
+    tgx101Birds.getLocationInWindow(tgx101BirdsAt);
+    float l = tgx101GlassAt[0] - tgx101BirdsAt[0], t = tgx101GlassAt[1] - tgx101BirdsAt[1];
+    tgx101Glass.set(l, t, l + box.getWidth() * box.getScaleX(), t + box.getHeight() * box.getScaleY());
+    tgx101Birds.setGlass(tgx101Glass, Math.min(Screen.dp(19f), box.getHeight() / 2f));
+  }
+
+  /** before every frame: the chat on screen decides whether the draft is shown */
+  /**
+   * (user 2026-12-11 «смотри как пропадает голосовое и становится на место… нет анимаций и пропадает поздно… и появляется
+   * тоже рывком», filmed: a back swipe with a paused voice — the chat went, its bar and card stayed over the chat list and
+   * went in a fade after it): the paused voice is the chat's — it goes with the chat's screen, in and out
+   */
+  private void tgx101FollowChat () {
+    if (tgx101Parked) return;
+    float x = 0f;
+    if (recordMode == RECORD_MODE_AUDIO_EDIT && targetController != null && !targetController.isDestroyed()) {
+      View v = targetController.getWrapUnchecked();
+      View parent = rootLayout.getParent() instanceof View ? (View) rootLayout.getParent() : null;
+      if (v != null && v.isAttachedToWindow() && parent != null) {
+        x = Views.getLocationInWindow(v)[0] - Views.getLocationInWindow(parent)[0];
+        if (tgx101OffChat) { // the chat's screen is in: the bar comes with it
+          tgx101OffChat = false;
+          rootLayout.setAlpha(1f);
+        }
+      } else {
+        // (user 2026-12-11 23:3x «поле ввода мигает на весь экран при возврате назад», and 23:4x «при возврате внизу мигает
+        // поле ввода»): no chat's screen in place — taken off going back, not put up yet coming in. The bar stood over the
+        // chat list for some frames. Unseen until its chat is there
+        tgx101OffChat = true;
+        rootLayout.setAlpha(0f);
+        return;
+      }
+    }
+    if (rootLayout.getTranslationX() != x) rootLayout.setTranslationX(x);
+  }
+
+  /** a voice draft whose recording is no more (the app was closed): the chat's list line would promise what isn't there */
+  private void tgx101DropStaleVoiceDraft (@Nullable ViewController<?> c) {
+    if (!(c instanceof MessagesController) || c.isDestroyed() || !c.isFocused() || recordMode != RECORD_MODE_NONE || tgx101Parked) return;
+    long chatId = ((MessagesController) c).getChatId();
+    if (chatId == 0 || chatId == tgx101DraftCheckedChat) return;
+    tgx101DraftCheckedChat = chatId;
+    for (Tgx101Draft d : tgx101Drafts) {
+      if (d.chatId == chatId) return;
+    }
+    tgx101VoiceDraft(chatId, null, null);
+  }
+
+  private void tgx101CheckDraftPlace () {
+    tgx101FollowChat();
+    if (recordMode == RECORD_MODE_NONE && !tgx101Drafts.isEmpty() && !isOpen() && !context.navigation().isAnimating()) {
+      ViewController<?> c = UI.getCurrentStackItem(context);
+      if (c instanceof MessagesController && !c.isDestroyed() && c.isFocused()) {
+        MessagesController m = (MessagesController) c;
+        for (Tgx101Draft d : tgx101Drafts) {
+          if (m.compareChat(d.chatId, d.topic)) {
+            tgx101RestoreDraft(m, d);
+            break;
+          }
+        }
+      }
+      tgx101DropStaleVoiceDraft(c);
+      return;
+    }
+    if (recordMode != RECORD_MODE_AUDIO_EDIT) {
+      if (tgx101Parked) { // ended somehow while away (deleted, sent)
+        tgx101Parked = false;
+        tgx101VoiceDraft(tgx101ParkedChatId, tgx101ParkedTopic, null);
+        rootLayout.animate().cancel();
+        rootLayout.setAlpha(1f);
+        rootLayout.setVisibility(View.VISIBLE);
+      }
+      return;
+    }
+    ViewController<?> c = UI.getCurrentStackItem(context);
+    if (!tgx101Parked) {
+      if (c != targetController && tgx101CanLeave()) tgx101Park();
+    } else if (c instanceof MessagesController && !c.isDestroyed()) {
+      MessagesController m = (MessagesController) c;
+      if (m.compareChat(tgx101ParkedChatId, tgx101ParkedTopic)) tgx101Unpark(m); // also while the chat slides in: it rides along
+    }
   }
 
   private final List<Runnable> actsOnceClosed = new ArrayList<>();
@@ -1308,6 +1740,7 @@ public class RecordAudioVideoController implements
       updateMainAlphas();
       updateButtons();
       updateMiddle();
+      updateDuration();
       updateLockY();
       if (isOpen() != wasOpen) {
         context.notifyBackPressAvailabilityChanged();
@@ -1339,6 +1772,11 @@ public class RecordAudioVideoController implements
 
   private void setRecordModeImpl (int mode) {
     this.recordMode = mode;
+    if (mode != RECORD_MODE_NONE && tgx101BarGone) {
+      tgx101BarGone = false;
+      updateMainAlphas();
+    }
+    tgx101UpdateCard();
     context.notifyBackPressAvailabilityChanged();
     checkClosed();
   }
@@ -1373,6 +1811,11 @@ public class RecordAudioVideoController implements
 
     videoTimelineView.setVisibility(mode == RECORD_MODE_VIDEO_EDIT ? View.VISIBLE : View.GONE);
     audioPreviewView.setVisibility(mode == RECORD_MODE_AUDIO_EDIT ? View.VISIBLE : View.GONE);
+    if (mode == RECORD_MODE_AUDIO_EDIT) {
+      audioPreviewView.animate().cancel();
+      audioPreviewView.setScaleX(1f); // after a throw into the trash
+      audioPreviewView.setScaleY(1f);
+    }
 
     if (wasRecording != isRecording) {
       notifyRecordStateChanged(isRecording);
@@ -1407,6 +1850,11 @@ public class RecordAudioVideoController implements
 
   public boolean startRecording (View view, boolean inRaiseMode) {
     tgx101ConfirmPending = false; // TGx101: a question left from a recording that never reached its preview
+    if (this.recordMode == RECORD_MODE_AUDIO_EDIT && tgx101Parked) {
+      // (user 2026-12-11 «в эталоне черновик остаётся в чате. Я иду в другой чат, записываю голосовое, и оно там
+      // отправляется»): the voice waiting in another chat is kept there as its draft, this one is recorded as usual
+      tgx101FreezeParked();
+    }
     if (this.recordMode != RECORD_MODE_NONE) {
       return false;
     }
@@ -1706,7 +2154,8 @@ public class RecordAudioVideoController implements
     float range = MathUtils.clamp(recordFactor);
     float editDyTotal = inputOverlayView.getMeasuredHeight() / 2;
     float editDy = editFactor * (1f - recordFactor) * editDyTotal;
-    durationView.setAlpha(range);
+    // the timer gives the place to the turning smiley at once
+    durationView.setAlpha(tgx101SwapThrown ? range : range * (1f - MathUtils.clamp(editFactor * 3f)));
     durationView.setTranslationY(overallTranslation + editDy);
   }
 
@@ -1716,7 +2165,7 @@ public class RecordAudioVideoController implements
     float range = MathUtils.clamp(recordFactor);
     float editRange = Math.max(range, editFactor);
     voiceVideoButtonView.setAlpha(range);
-    inputOverlayView.setAlpha(editRange);
+    inputOverlayView.setAlpha(tgx101BarGone ? 0f : editRange);
     lockView.setAlpha(editRange);
 
     float videoRange = recordingVideo ? editRange : 0f;
@@ -1882,6 +2331,13 @@ public class RecordAudioVideoController implements
     switch (mode) {
       case RECORD_MODE_AUDIO:
         if (tdlib != null) {
+          tgx101DropDictation();
+          tgx101Dictation = org.thunderdog.challegram.dictation.Tgx101LiveDictation.start(d -> {
+            if (tgx101Card != null && tgx101Card.dictation() == d) tgx101Card.update();
+          });
+          Recorder.tgx101Tap = tgx101Dictation;
+          if (tgx101Card != null) tgx101Card.setDictation(tgx101Dictation);
+          tgx101UpdateCard();
           Recorder.instance().record(tdlib, ChatId.isSecret(targetChatId), this);
         }
         break;
@@ -1897,6 +2353,15 @@ public class RecordAudioVideoController implements
     if (mode == RECORD_MODE_AUDIO) {
       currentRecording = mode;
       if (tdlib != null) {
+        if (tgx101Dictation != null) {
+          tgx101Dictation.resume(tgx101Dictation.isEdited() && tgx101Card != null ? tgx101Card.typedText() : null);
+          Recorder.tgx101Tap = tgx101Dictation;
+          if (tgx101Card != null) {
+            tgx101Card.setEditable(false);
+            tgx101Card.setKept(null); // recording again: the whole of it
+          }
+          if (audioPreviewView != null) audioPreviewView.tgx101OnEditChanged = null;
+        }
         Recorder.instance().resume(tdlib, ChatId.isSecret(targetChatId), this);
       }
     } else if (mode == RECORD_MODE_VIDEO) {
@@ -1933,6 +2398,7 @@ public class RecordAudioVideoController implements
     // could only be left with Back. A resumed recording is a locked (hands-free) one: send, pause and delete work.
     setReleased(true, true);
     lockView.setCollapseFactor(1f);
+    tgx101Birds.unhover();
     org.thunderdog.challegram.Tgx101Diag.mark("record: resumed (locked)");
   }
 
@@ -1951,11 +2417,27 @@ public class RecordAudioVideoController implements
     }
     final boolean needResult = closeMode != CLOSE_MODE_CANCEL && hasValidOutputTarget();
     if (currentRecording == RECORD_MODE_AUDIO) {
-      tgx101Birds.release(!needResult); // TGx101 «Волна и стая»: sent — away up; cancelled — down, red
+      if (needResult && closeMode != CLOSE_MODE_SEND && !tgx101SentAsText) {
+        tgx101Birds.hover(); // paused into the preview: they stay and soar until it's sent or thrown away
+      } else {
+        tgx101Birds.release(!needResult && !tgx101SentAsText); // TGx101 «Волна и стая»: sent (as a voice or as text) — away up; cancelled — down, red
+      }
     }
     switch (currentRecording) {
       case RECORD_MODE_AUDIO:
         voiceCloseMode = closeMode;
+        if (!needResult) {
+          tgx101PlayTrash();
+          tgx101CardExit = CARD_EXIT_TRASH;
+          tgx101DropDictation();
+        } else if (closeMode == CLOSE_MODE_SEND) {
+          tgx101HandOverDictation(null);
+        } else if (tgx101Dictation != null) {
+          Recorder.tgx101Tap = null;
+          tgx101Dictation.pause(); // paused into the preview: what's said is final, the text can be changed
+          if (tgx101Card != null) tgx101Card.setEditable(true);
+          if (audioPreviewView != null) audioPreviewView.tgx101OnEditChanged = RecordAudioVideoController.this::tgx101SyncKept;
+        }
         if (needResult) {
           Recorder.instance().save(closeMode == CLOSE_MODE_PREVIEW || closeMode == CLOSE_MODE_PREVIEW_SCHEDULE);
         } else {
@@ -2226,8 +2708,319 @@ public class RecordAudioVideoController implements
     cleanupVideoRecording();
   }
 
+  // TGx101 (user 2026-12-11, the reference's voice input): the text dictated while recording
+
+  private Tgx101DictationCard tgx101Card;
+  private org.thunderdog.challegram.dictation.Tgx101LiveDictation tgx101Dictation;
+  // what the next voice sent takes along
+  private org.thunderdog.challegram.dictation.Tgx101LiveDictation tgx101SendDictation;
+  private String tgx101SendTyped;
+  private java.util.List<int[]> tgx101SendKept;
+  private boolean tgx101CardShown;
+
+  private static final int CARD_EXIT_FADE = 0, CARD_EXIT_TRASH = 1, CARD_EXIT_TEXT = 2;
+  private int tgx101CardExit;
+  private float tgx101CardOffset;
+  private android.animation.ValueAnimator tgx101CardAnim;
+
+  /**
+   * (user 2026-12-11 «сильно резко поднимается… удаление пускай без пыли, но плавно, в корзинку»): the card rises out of
+   * the bar fading in (as the reference's), and leaves by how the recording ended — shrinking into the trash on the
+   * left, flying up as a text sent, or sinking into the bar with the voice.
+   */
+  private void tgx101UpdateCard () {
+    if (tgx101Card == null) return;
+    boolean show = tgx101Dictation != null && ((recordMode == RECORD_MODE_AUDIO && isReleased) || recordMode == RECORD_MODE_AUDIO_EDIT);
+    if (show == tgx101CardShown) return;
+    tgx101CardShown = show;
+    if (tgx101CardAnim != null) tgx101CardAnim.cancel();
+    final View card = tgx101Card;
+    final int exit = tgx101CardExit;
+    tgx101CardExit = CARD_EXIT_FADE;
+    tgx101CardAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    if (show) {
+      card.setVisibility(View.VISIBLE);
+      card.setPivotX(card.getWidth() / 2f);
+      card.setPivotY(card.getHeight() > 0 ? card.getHeight() : Screen.dp(120f));
+      // the card itself stands still; its text box grows out of the bar (Tgx101DictationCard.playIntro)
+      card.animate().cancel(); // a fade into the can may still run
+      card.setAlpha(1f);
+      card.setScaleX(1f);
+      card.setScaleY(1f);
+      tgx101CardOffset = 0;
+      tgx101PlaceCard();
+      tgx101CardAnim.setDuration(1);
+      tgx101Card.playIntro(Screen.dp(4f) + (inputOverlayView != null ? inputOverlayView.getHeight() * .7f : Screen.dp(34f)));
+    } else {
+      final float startAlpha = card.getAlpha(), startScale = card.getScaleX(), startOffset = tgx101CardOffset;
+      if (exit == CARD_EXIT_TRASH) {
+        // into the can (Tgx101TrashView) while its lid is open
+        card.setPivotX(tgx101TrashX - card.getLeft());
+        card.setPivotY(tgx101TrashY - (card.getTop() + card.getTranslationY()));
+        tgx101CardAnim.setStartDelay((long) (Tgx101TrashView.DURATION * Tgx101TrashView.IN_FROM));
+        tgx101CardAnim.setDuration((long) (Tgx101TrashView.DURATION * (Tgx101TrashView.IN_TO - Tgx101TrashView.IN_FROM)));
+        tgx101CardAnim.setInterpolator(new android.view.animation.AccelerateInterpolator(1.4f));
+        // (user 2026-12-11 23:3x, filmed with the keyboard open: the card stood bright a quarter of a second while the
+        // keyboard went, and faded only by the can): its fading starts at the tap, on its own, and is over in 200 ms
+        card.animate().cancel();
+        card.animate().alpha(0f).setStartDelay(0).setDuration(200)
+          .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f)).start();
+      } else if (exit == CARD_EXIT_TEXT) {
+        tgx101CardAnim.setDuration(240);
+        tgx101CardAnim.setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f));
+      } else {
+        card.setPivotY(card.getHeight());
+        tgx101CardAnim.setDuration(200);
+        tgx101CardAnim.setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f));
+      }
+      tgx101CardAnim.addUpdateListener(a -> {
+        float f = (float) a.getAnimatedValue();
+        float fade = f;
+        if (exit == CARD_EXIT_TRASH) {
+          // the alpha is the separate fade's (above, from the tap); here only the flight into the can
+          float sc = startScale * (1f - .97f * f);
+          card.setScaleX(sc);
+          card.setScaleY(sc);
+          tgx101CardOffset = startOffset;
+          tgx101PlaceCard();
+          return;
+        }
+        card.setAlpha(startAlpha * (1f - fade));
+        if (exit == CARD_EXIT_TRASH) {
+          float sc = startScale * (1f - .97f * f);
+          card.setScaleX(sc);
+          card.setScaleY(sc);
+          tgx101CardOffset = startOffset;
+        } else if (exit == CARD_EXIT_TEXT) {
+          tgx101CardOffset = startOffset - f * Screen.dp(56f);
+        } else {
+          card.setScaleY(startScale * (1f - .08f * f));
+          tgx101CardOffset = startOffset + f * Screen.dp(24f);
+        }
+        tgx101PlaceCard();
+      });
+      tgx101CardAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+        boolean cancelled;
+        @Override
+        public void onAnimationCancel (android.animation.Animator animation) {
+          cancelled = true;
+        }
+        @Override
+        public void onAnimationEnd (android.animation.Animator animation) {
+          if (cancelled || tgx101CardShown) return;
+          card.setVisibility(View.GONE);
+          card.setScaleX(1f);
+          card.setScaleY(1f);
+          tgx101CardOffset = 0;
+          tgx101Card.setDictation(null);
+        }
+      });
+      // (user 2026-12-11 «с открытой клавиатурой… текст подпрыгивает снизу»): the keyboard goes only if it was the card's
+      // (user 2026-12-11 23:4x «когда клавиатура открыта и я удаляю… зачем прятать клавиатуру? пусть остаётся»): thrown away,
+      // the keyboard stays — the chat's own field takes it over
+      if (tgx101Card.findFocus() != null && exit == CARD_EXIT_TRASH && targetController != null && !targetController.isDestroyed()
+        && targetController.tgx101FocusInput()) {
+        org.thunderdog.challegram.Tgx101Diag.mark("voice delete: the keyboard stays, the chat's field has it");
+      } else if (tgx101Card.findFocus() != null) {
+        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(tgx101Card.getWindowToken(), 0);
+        tgx101Card.findFocus().clearFocus();
+      }
+    }
+    tgx101CardAnim.start();
+  }
+
+  /** right above the bar, wherever the bar stands (keyboard, a quote above, the floating bar) */
+  private void tgx101PlaceCard () {
+    if (tgx101Card == null || inputOverlayView == null || tgx101Card.getHeight() == 0) return;
+    float barTop = inputOverlayView.getTop() + inputOverlayView.getTranslationY();
+    tgx101Card.setTranslationY(barTop - tgx101Card.getBottom() - Screen.dp(4f) + tgx101CardOffset);
+
+  }
+
+  /** the card's text follows the trim of the voice in its preview */
+  private void tgx101SyncKept () {
+    if (tgx101Card == null || audioPreviewView == null) return;
+    Tgx101VoiceEdit e = audioPreviewView.getEdit();
+    if (e == null || !e.isEdited()) {
+      tgx101Card.setKept(null);
+      return;
+    }
+    java.util.ArrayList<int[]> kept = new java.util.ArrayList<>();
+    for (int[] r : e.keptRanges()) kept.add(new int[] {r[0] / (Tgx101VoiceEdit.RATE / 1000), r[1] / (Tgx101VoiceEdit.RATE / 1000)});
+    tgx101Card.setKept(kept);
+  }
+
+  private Tgx101TrashView tgx101Trash;
+  private boolean tgx101BarGone; // thrown away: the bar itself is a fading picture in the can's view
+  private float tgx101TrashX, tgx101TrashY;
+
+  /**
+   * (user 2026-12-11 «корзинка открывается, туда всё пропадает, и сверху крышка закрывается» — classic, wave and the
+   * card alike): the can pops up where the bar's left end is, and the voice's waveform (in its preview) shrinks into it
+   */
+  /** nothing but the recording's red dot goes into the can: no preview pill, no dictation card */
+  private boolean tgx101TrashDot () {
+    boolean pill = audioPreviewView != null && audioPreviewView.getVisibility() == View.VISIBLE && audioPreviewView.getAlpha() > 0f;
+    boolean card = tgx101Card != null && tgx101Card.getVisibility() == View.VISIBLE && tgx101Card.getAlpha() > 0f;
+    return !pill && !card;
+  }
+
+  private void tgx101PlayTrash () {
+    tgx101SwapThrown = true;
+    if (tgx101Trash == null || inputOverlayView == null || tgx101SentAsText) return;
+    tgx101TrashX = Screen.dp(46f); // where the preview's delete button stands
+    tgx101TrashY = inputOverlayView.getTop() + inputOverlayView.getTranslationY() + inputOverlayView.getHeight() / 2f;
+    // the bar's trash: where the can starts (it then follows the smiley's place as the field settles), hidden at once
+    float startDx = 0f, startDy = 0f;
+    int[] trashAt = deleteButton.getAlpha() > 0f && deleteButton.getWidth() > 0 ? Views.getLocationInWindow(deleteButton).clone() : null; // a copy: the tool hands out one shared array
+    deleteButton.setAlpha(0f);
+    MessagesController chat = targetController != null ? targetController : tgx101BarChat;
+    if (chat != null && !chat.isDestroyed()) {
+      // the chat's own bar comes back under it at once: the can takes the emoji button's place
+      int[] at = chat.tgx101StepEmojiAside(tgx101TrashDot() ? Tgx101TrashView.DURATION_DOT : Tgx101TrashView.DURATION);
+      if (at != null) {
+        int[] me = Views.getLocationInWindow(tgx101Trash);
+        tgx101TrashX = at[0] - me[0];
+        tgx101TrashY = at[1] - me[1];
+        if (trashAt != null) {
+          startDx = trashAt[0] + deleteButton.getWidth() / 2f - at[0];
+          startDy = trashAt[1] + deleteButton.getHeight() / 2f - at[1];
+        }
+      }
+    }
+    // the voice's pill (in its preview) is thrown in: a snapshot, as the bar itself goes at once
+    android.graphics.Bitmap shot = null;
+    android.graphics.RectF from = null;
+    android.graphics.RectF pill = audioPreviewView != null && audioPreviewView.getVisibility() == View.VISIBLE && audioPreviewView.getAlpha() > 0f ? audioPreviewView.tgx101PillRect() : null;
+    org.thunderdog.challegram.Tgx101Diag.mark("trash: pill " + pill + ", mode " + recordMode);
+    if (pill != null && pill.width() > 0 && pill.height() > 0) {
+      try {
+        // the wave's bar alone: the scissors beside it stay out
+        shot = android.graphics.Bitmap.createBitmap((int) Math.ceil(pill.width()), (int) Math.ceil(pill.height()), android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas sc = new android.graphics.Canvas(shot);
+        sc.translate(-pill.left, -pill.top);
+        audioPreviewView.draw(sc);
+        int[] a = Views.getLocationInWindow(audioPreviewView).clone(), b = Views.getLocationInWindow(tgx101Trash);
+        from = new android.graphics.RectF(pill);
+        from.offset(a[0] - b[0], 0);
+        // (user 2026-12-11 «удаление откуда-то сверху вниз… пусть просто исчезает, не надо чтобы сверху летела»; the clip
+        // showed the pill start at the chat's header — its window place was read after the bar had moved): the pill lies in
+        // the bar, on the can's own line — it only closes in sideways
+        from.offsetTo(from.left, tgx101TrashY - from.height() / 2f);
+      } catch (Throwable t) {
+        shot = null;
+        from = null;
+      }
+    }
+    // (user 2026-12-11 «вариант 3… самый лёгкий»): the bar fades and shrinks a little where it stands, the field under it
+    // shows at once — a picture of it (without what goes into the can), the bar itself is gone
+    android.graphics.Bitmap barShot = null;
+    android.graphics.RectF barAt = null;
+    if (inputOverlayView.getWidth() > 0 && inputOverlayView.getHeight() > 0 && inputOverlayView.getAlpha() > 0f) {
+      float pillAlpha = audioPreviewView != null ? audioPreviewView.getAlpha() : 0f;
+      try {
+        if (audioPreviewView != null) audioPreviewView.setAlpha(0f);
+        barShot = android.graphics.Bitmap.createBitmap(inputOverlayView.getWidth(), inputOverlayView.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas bc = new android.graphics.Canvas(barShot);
+        bc.saveLayerAlpha(0, 0, inputOverlayView.getWidth(), inputOverlayView.getHeight(), (int) (255 * inputOverlayView.getAlpha()));
+        inputOverlayView.draw(bc);
+        bc.restore();
+        // (user 2026-12-12 «после удаления вверху, в строке состояния, что-то мигает белым»): a copy — the tool hands out one
+        // shared array, so a and b were the same and the bar's picture was drawn at the screen's top-left corner
+        int[] a = Views.getLocationInWindow(inputOverlayView).clone(), b = Views.getLocationInWindow(tgx101Trash);
+        barAt = new android.graphics.RectF(a[0] - b[0], a[1] - b[1], a[0] - b[0] + inputOverlayView.getWidth(), a[1] - b[1] + inputOverlayView.getHeight());
+      } catch (Throwable t) {
+        barShot = null;
+        barAt = null;
+      } finally {
+        if (audioPreviewView != null) audioPreviewView.setAlpha(pillAlpha);
+      }
+    }
+    if (barShot != null) {
+      tgx101BarGone = true;
+      inputOverlayView.setAlpha(0f);
+    }
+    tgx101Trash.setBar(barShot, barAt);
+    final MessagesController anchorChat = chat;
+    tgx101Trash.setStart(0f, 0f); // (measured start put it far off, 2026-12-11 19:50 clip — it starts at the smiley's place)
+    final boolean dot = shot == null && tgx101TrashDot();
+    tgx101Trash.play(tgx101TrashX, tgx101TrashY, shot, from, out -> {
+      if (anchorChat == null || anchorChat.isDestroyed()) return false;
+      int[] e = anchorChat.tgx101EmojiCenter();
+      if (e == null) return false;
+      int[] me = Views.getLocationInWindow(tgx101Trash);
+      out[0] = e[0] - me[0];
+      out[1] = e[1] - me[1];
+      return true;
+    }, dot);
+    org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
+  }
+
+  private void tgx101DropDictation () {
+    org.thunderdog.challegram.dictation.Tgx101LiveDictation d = tgx101Dictation;
+    tgx101Dictation = null;
+    Recorder.tgx101Tap = null;
+    if (d != null) d.cancel();
+    tgx101UpdateCard();
+    tgx101CardExit = CARD_EXIT_FADE;
+  }
+
+  /** the voice is being sent: its dictation goes along (see sendAudioNote) */
+  private void tgx101HandOverDictation (@Nullable java.util.List<int[]> keptMs) {
+    org.thunderdog.challegram.dictation.Tgx101LiveDictation d = tgx101Dictation;
+    tgx101Dictation = null;
+    Recorder.tgx101Tap = null;
+    if (tgx101SendDictation != null) tgx101SendDictation.cancel();
+    tgx101SendDictation = d;
+    tgx101SendTyped = null;
+    tgx101SendKept = keptMs;
+    if (d != null) {
+      d.pause();
+      if (d.isEdited() && tgx101Card != null) tgx101SendTyped = tgx101Card.typedText();
+    }
+    tgx101UpdateCard();
+  }
+
+  /** «Send» on the card: the text goes instead of the voice, the recording is thrown away */
+  private void tgx101SendAsText (String text) {
+    if (!hasValidOutputTarget() || text.isEmpty()) return;
+    targetController.pickDateOrProceed(Td.newSendOptions(), (modifiedSendOptions, disableMarkdown) -> {
+      long chatId = targetController.getChatId();
+      MessagesController.ReplyInfo replyInfo = targetController.obtainReplyTo();
+      TdApi.InputMessageReplyTo replyTo = replyInfo != null ? replyInfo.toInputMessageReply() : null;
+      TdApi.MessageTopic topicId = targetController.getMessageTopicId(replyInfo);
+      TdApi.MessageSendOptions sendOptions = Td.newSendOptions(modifiedSendOptions, targetController.getInputSuggestedPostInfo(replyInfo), targetController.obtainSilentMode());
+      tdlib.sendMessage(chatId, topicId, replyTo, sendOptions, new TdApi.InputMessageText(new TdApi.FormattedText(text, new TdApi.TextEntity[0]), null, false), null);
+      org.thunderdog.challegram.Tgx101Diag.mark("dictation: sent as text, " + text.length() + " chars");
+    });
+    tgx101CardExit = CARD_EXIT_TEXT;
+    tgx101DropDictation();
+    // (user 2026-12-11 «голосовое удаляется в корзину вместе с птичками, а текст уходит — здесь нужна другая логика»):
+    // the voice isn't thrown away, it became the text — no trash, and the birds fly off as with a sent voice
+    tgx101SentAsText = true;
+    try {
+      if (recordMode == RECORD_MODE_AUDIO_EDIT) {
+        closeAudioEditMode(null);
+      } else {
+        stopRecording(CLOSE_MODE_CANCEL, false);
+      }
+    } finally {
+      tgx101SentAsText = false;
+    }
+  }
+
+  private boolean tgx101SentAsText;
+
   private void sendAudioNote (TdApi.InputMessageVoiceNote voiceNote, TdApi.MessageSendOptions initialSendOptions) {
     org.thunderdog.challegram.Tgx101FrameTrace.start(context, "voice"); // (user 2026-10-30, a blink after sending a voice at 11:52) diagnostics builds: the first frames
+    final org.thunderdog.challegram.dictation.Tgx101LiveDictation dictation = tgx101SendDictation;
+    final String typed = tgx101SendTyped;
+    final java.util.List<int[]> kept = tgx101SendKept;
+    tgx101SendDictation = null;
+    tgx101SendTyped = null;
+    tgx101SendKept = null;
+    if (dictation != null && !hasValidOutputTarget()) dictation.cancel();
     if (hasValidOutputTarget()) {
       targetController.pickDateOrProceed(initialSendOptions, (modifiedSendOptions, disableMarkdown) -> {
         long chatId = targetController.getChatId();
@@ -2239,8 +3032,26 @@ public class RecordAudioVideoController implements
           targetController.getInputSuggestedPostInfo(replyInfo),
           targetController.obtainSilentMode()
         );
-        tdlib.sendMessage(chatId, topicId, replyTo, sendOptions, voiceNote, null);
+        if (dictation != null) {
+          // (user 2026-12-11 «текст подпрыгивает снизу»): the text is there before the bubble is drawn, not a moment after
+          String now = typed != null ? typed : dictation.textFor(kept);
+          if (!now.isEmpty()) org.thunderdog.challegram.data.Tgx101Transcription.expectDictated(tdlib, chatId, voiceNote.voiceNote.duration, now);
+        }
+        tdlib.sendMessage(chatId, topicId, replyTo, sendOptions, voiceNote, dictation == null ? null : message -> {
+          // the voice's text is under it at once (the session's last words come within a moment)
+          if (message == null) {
+            dictation.cancel();
+            return;
+          }
+          dictation.whenFinished(() -> {
+            String text = typed != null ? typed : dictation.textFor(kept);
+            dictation.cancel();
+            if (!text.isEmpty()) org.thunderdog.challegram.data.Tgx101Transcription.putDictated(tdlib, message.chatId, message.id, text);
+          });
+        });
       });
+    } else if (dictation != null) {
+      dictation.cancel();
     }
 
     voiceCloseMode = CLOSE_MODE_CANCEL;
@@ -2463,6 +3274,20 @@ public class RecordAudioVideoController implements
 
     audioPreviewView.stopPlayback(); // TGx101
     final Tgx101VoiceEdit tgx101Edit = audioPreviewView.getEdit();
+    tgx101Birds.release(initialSendOptions == null && !tgx101SentAsText); // the soaring birds: sent — away up, deleted — down
+    if (initialSendOptions != null) {
+      // the text goes with the voice: a trimmed / cut one keeps the words said in what's left (unless the text was changed)
+      java.util.ArrayList<int[]> keptMs = null;
+      if (tgx101Edit != null && tgx101Edit.isEdited()) {
+        keptMs = new java.util.ArrayList<>();
+        for (int[] r : tgx101Edit.keptRanges()) keptMs.add(new int[] {r[0] / (Tgx101VoiceEdit.RATE / 1000), r[1] / (Tgx101VoiceEdit.RATE / 1000)});
+      }
+      tgx101HandOverDictation(keptMs);
+    } else {
+      tgx101PlayTrash();
+      tgx101CardExit = CARD_EXIT_TRASH;
+      tgx101DropDictation();
+    }
     setRecordModeImpl(RECORD_MODE_NONE);
 
     final var record = voiceRecord;

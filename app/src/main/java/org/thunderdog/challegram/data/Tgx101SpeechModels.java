@@ -12,78 +12,45 @@
  */
 package org.thunderdog.challegram.data;
 
-import android.os.Build;
-
 import androidx.annotation.Nullable;
 
-import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.Tgx101Diag;
+import org.thunderdog.challegram.dictation.DictationAsr;
+import org.thunderdog.challegram.dictation.Tgx101Asr;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.unsorted.Settings;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * TGx101: speech recognition models for {@link Tgx101SpeechEngine}, downloaded file by file into the app's files
- * (no archive unpacking) and chosen in MagiX. Models: sherpa-onnx exports (k2-fsa), mirrored on Hugging Face.
+ * TGx101: the model voice messages are recognized with on the phone, chosen in MagiX.
+ *
+ * (user 2026-12-11 «перенести их языки по 35 мегабайт… тогда нам не нужен простой на 29 мегабайт», then, the two read
+ * side by side, «можно отказываться от GigaAM — эти 200 плюс мегабайтов того не стоит»): only the reference's model from
+ * Telegram's server is left ({@link Tgx101Asr}); the light model, GigaAM and sherpa-onnx under them are gone, and their
+ * files are deleted from the phone ({@link #cleanUpOld}).
  */
 public final class Tgx101SpeechModels {
-  public static final int KIND_ONLINE_TRANSDUCER = 0; // streaming zipformer
-  public static final int KIND_OFFLINE_NEMO_CTC = 1; // GigaAM CTC
+  public static final int KIND_TINYASR = 2;
 
   public static final class Model {
     public final String id;
     public final int nameRes;
     public final int kind;
-    public final String repository; // huggingface.co/csukuangfj/<repository>
-    public final String[] files;
-    public final long[] sizes; // bytes, to check the download and show progress
-    public final String[] sha256; // security audit 2026-10-06 #5: the files must be exactly these (mirror and Hugging Face alike)
 
-    Model (String id, int nameRes, int kind, String repository, String[] files, long[] sizes, String[] sha256) {
-      this.sha256 = sha256;
+    Model (String id, int nameRes, int kind) {
       this.id = id;
       this.nameRes = nameRes;
       this.kind = kind;
-      this.repository = repository;
-      this.files = files;
-      this.sizes = sizes;
-    }
-
-    public long totalSize () {
-      long total = 0;
-      for (long size : sizes) total += size;
-      return total;
     }
   }
 
-  public static final Model LIGHT = new Model("ru-light", R.string.Tgx101SpeechModelLight, KIND_ONLINE_TRANSDUCER,
-    "sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16",
-    new String[] {"encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt"},
-    new long[] {26214060, 2093080, 259417, 6388},
-    new String[] {
-      "e0db705e94ec35d803b1df4f40cda23d064e1142977c80ab288430b109777a9d",
-      "89b3088a9e20e1ef7f2e85ce1a3478afe6a9c4ac57369cabcc4beb8e95328ea0",
-      "b55784b071ab7512eab4c7c44e4f5478284ef33c83562cc6a249b972515a31e5",
-      "93bbbc0bae6b78c0bbb743d4aa9fded3bb5ff3aac5f0200e3a769a5a05e0fdf6"});
+  public static final Model TELEGRAM = new Model("tg-ru", R.string.Tgx101SpeechModelTelegram, KIND_TINYASR);
 
-  public static final Model ACCURATE = new Model("ru-gigaam", R.string.Tgx101SpeechModelAccurate, KIND_OFFLINE_NEMO_CTC,
-    "sherpa-onnx-nemo-ctc-punct-giga-am-v3-russian-2025-12-16",
-    new String[] {"model.int8.onnx", "tokens.txt"},
-    new long[] {224893661, 2007},
-    new String[] {
-      "d5fea8df94263c285e54b21e5774b707c707192d3bdbeffd7b1eb07fb6743b35",
-      "142de7570b3de5b3035ce111a89c228e80e6085273731d944093ddf24fa539cd"});
-
-  public static final Model[] ALL = {LIGHT, ACCURATE};
+  public static final Model[] ALL = {TELEGRAM};
 
   public interface Listener {
     void onSpeechModelChanged (Model model);
@@ -93,7 +60,12 @@ public final class Tgx101SpeechModels {
   private static final java.util.Map<String, Integer> progress = new java.util.HashMap<>(); // id → percent while downloading
 
   public static boolean isSupported () {
-    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP;
+    return DictationAsr.isAvailable();
+  }
+
+  /** A pack is on the phone (Tgx101Asr.downloadedPacks). */
+  public static boolean hasPack () {
+    return isSupported() && !Tgx101Asr.downloadedPacks().isEmpty();
   }
 
   public static void addListener (Listener listener) {
@@ -125,17 +97,8 @@ public final class Tgx101SpeechModels {
     return null;
   }
 
-  public static File dir (Model model) {
-    return new File(new File(org.thunderdog.challegram.unsorted.AppContext.get().getFilesDir(), "speech"), model.id);
-  }
-
   public static boolean isDownloaded (Model model) {
-    File dir = dir(model);
-    for (int i = 0; i < model.files.length; i++) {
-      File file = new File(dir, model.files[i]);
-      if (!file.exists() || file.length() != model.sizes[i]) return false;
-    }
-    return true;
+    return hasPack();
   }
 
   /** -1 when not downloading */
@@ -148,141 +111,130 @@ public final class Tgx101SpeechModels {
 
   /** The model voice messages are recognized with: the chosen one if it's on the phone */
   public static @Nullable Model active () {
-    if (!isSupported()) return null;
-    Model model = find(Settings.instance().tgx101SpeechModel());
-    return model != null && isDownloaded(model) ? model : null;
+    return hasPack() ? TELEGRAM : null; // (2026-12-11) one engine, its packs chosen by the spoken language
   }
 
   public static void select (Model model) {
     Settings.instance().setTgx101SpeechModel(model.id);
-    Tgx101SpeechEngine.release();
     notifyChanged(model);
   }
 
   public static void delete (Model model) {
-    Tgx101SpeechEngine.release();
-    File dir = dir(model);
-    File[] files = dir.listFiles();
-    if (files != null) {
-      for (File file : files) {
-        //noinspection ResultOfMethodCallIgnored
-        file.delete();
-      }
-    }
-    //noinspection ResultOfMethodCallIgnored
-    dir.delete();
+    Tgx101Asr.delete();
     if (model.id.equals(Settings.instance().tgx101SpeechModel())) {
       Settings.instance().setTgx101SpeechModel(null);
     }
     notifyChanged(model);
   }
 
-  /** Downloads the model's files (resuming none: a broken file is fetched again); selects it when done */
+  /** Downloads the model through TDLib; selects it when done */
   public static void download (Model model) {
     synchronized (progress) {
       if (progress.containsKey(model.id)) return;
       progress.put(model.id, 0);
     }
     notifyChanged(model);
+    org.thunderdog.challegram.telegram.Tdlib tdlib = org.thunderdog.challegram.telegram.TdlibManager.instance().current();
     new Thread(() -> {
-      boolean ok = false;
-      try {
-        File dir = dir(model);
-        if (!dir.exists() && !dir.mkdirs()) throw new IOException("mkdirs");
-        long total = model.totalSize(), done = 0;
-        for (int i = 0; i < model.files.length; i++) {
-          File file = new File(dir, model.files[i]);
-          if (file.exists() && file.length() == model.sizes[i]) {
-            done += model.sizes[i];
-            continue;
-          }
-          File part = new File(dir, model.files[i] + ".part");
-          long before = done;
-          IOException lastError = null;
-          boolean fetched = false;
-          for (String address : new String[] {
-            // own mirror first, then the original export on Hugging Face
-            "https://github.com/Ivan-k0/plumagram-android/releases/download/speech-models/" + model.id + "-" + model.files[i],
-            "https://huggingface.co/csukuangfj/" + model.repository + "/resolve/main/" + model.files[i]
-          }) {
-            done = before;
-            try {
-              done = fetch(model, address, part, done, total);
-              fetched = true;
-              break;
-            } catch (IOException e) {
-              lastError = e;
-              Tgx101Diag.mark("speech model " + model.id + ": " + model.files[i] + " from " + new URL(address).getHost() + " failed " + e.getClass().getSimpleName());
-            }
-          }
-          if (!fetched) throw lastError != null ? lastError : new IOException("no source");
-          if (part.length() != model.sizes[i] || !model.sha256[i].equals(sha256(part)) || !part.renameTo(file)) {
-            //noinspection ResultOfMethodCallIgnored
-            part.delete();
-            Tgx101Diag.mark("speech model " + model.id + ": " + model.files[i] + " failed the size / SHA-256 check");
-            throw new IOException("checksum mismatch: " + model.files[i]);
-          }
+      String name = Tgx101Asr.download(tdlib, "ru", percent -> {
+        synchronized (progress) {
+          progress.put(model.id, percent);
         }
-        ok = true;
-      } catch (Throwable t) {
-        Log.w("Speech model download failed", t);
-        Tgx101Diag.mark("speech model " + model.id + ": download failed " + t.getClass().getSimpleName());
+        notifyChanged(model);
+      });
+      synchronized (progress) {
+        progress.remove(model.id);
       }
-      finishDownload(model, ok);
+      if (name != null) {
+        Tgx101Diag.mark("speech model " + model.id + ": downloaded");
+        UI.post(() -> select(model));
+      } else {
+        notifyChanged(model);
+        UI.showToast(R.string.Tgx101SpeechModelDownloadFailed, android.widget.Toast.LENGTH_SHORT);
+      }
     }, "SpeechModelDownload").start();
   }
 
-  private static String sha256 (File file) throws IOException {
-    try (InputStream in = new java.io.FileInputStream(file)) {
-      java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-      byte[] buffer = new byte[64 * 1024];
-      int read;
-      while ((read = in.read(buffer)) != -1) digest.update(buffer, 0, read);
-      StringBuilder hex = new StringBuilder();
-      for (byte b : digest.digest()) hex.append(String.format("%02x", b));
-      return hex.toString();
-    } catch (java.security.NoSuchAlgorithmException e) {
-      throw new IOException(e);
+  /** (user 2026-12-11, the reference's voice input) the text shown while a voice message is recorded */
+  public static boolean liveDictation () {
+    return Settings.instance().pmc().getBoolean("tgx101_live_dictation", true);
+  }
+
+  public static void setLiveDictation (boolean on) {
+    Settings.instance().pmc().putBoolean("tgx101_live_dictation", on);
+  }
+
+  // ---------------------------------------------------------------- packs (user 2026-12-11 «должно быть списком»)
+
+  private static final java.util.Map<String, Integer> packProgress = new java.util.HashMap<>();
+
+  /** -1 when the pack isn't downloading */
+  public static int packProgress (String name) {
+    synchronized (packProgress) {
+      Integer v = packProgress.get(name);
+      return v != null ? v : -1;
     }
   }
 
-  private static long fetch (Model model, String address, File part, long done, long total) throws IOException {
-    URL url = new URL(address);
-    HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-    connection.setConnectTimeout(20000);
-    connection.setReadTimeout(30000);
-    connection.setInstanceFollowRedirects(true);
-    try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(part)) {
-      byte[] buffer = new byte[64 * 1024];
-      int read, lastPercent = -1;
-      while ((read = in.read(buffer)) != -1) {
-        out.write(buffer, 0, read);
-        done += read;
-        int percent = (int) Math.min(99, done * 100 / total);
-        if (percent != lastPercent) {
-          lastPercent = percent;
-          synchronized (progress) {
-            progress.put(model.id, percent);
-          }
-          notifyChanged(model);
+  public static void downloadPack (org.thunderdog.challegram.telegram.Tdlib tdlib, org.drinkless.tdlib.TdApi.SpeechRecognitionModels list, org.drinkless.tdlib.TdApi.SpeechRecognitionModel pack) {
+    downloadPack(tdlib, list, pack, null);
+  }
+
+  /** {@code after}: on the main thread once the pack is on the phone */
+  public static void downloadPack (org.thunderdog.challegram.telegram.Tdlib tdlib, org.drinkless.tdlib.TdApi.SpeechRecognitionModels list, org.drinkless.tdlib.TdApi.SpeechRecognitionModel pack, @Nullable Runnable after) {
+    final String name = android.text.TextUtils.join("-", pack.languageCodes);
+    synchronized (packProgress) {
+      if (packProgress.containsKey(name)) return;
+      packProgress.put(name, 0);
+    }
+    notifyChanged(TELEGRAM);
+    new Thread(() -> {
+      String done = Tgx101Asr.downloadPack(tdlib, list, pack, percent -> {
+        synchronized (packProgress) {
+          packProgress.put(name, percent);
         }
+        notifyChanged(TELEGRAM);
+      });
+      synchronized (packProgress) {
+        packProgress.remove(name);
       }
-    } finally {
-      connection.disconnect();
-    }
-    return done;
+      if (done != null) {
+        Tgx101Diag.mark("speech pack " + name + ": downloaded");
+        Settings.instance().setTgx101SpeechModel(TELEGRAM.id);
+        if (after != null) UI.post(after);
+      } else {
+        UI.showToast(R.string.Tgx101SpeechModelDownloadFailed, android.widget.Toast.LENGTH_SHORT);
+      }
+      notifyChanged(TELEGRAM);
+    }, "SpeechPackDownload").start();
   }
 
-  private static void finishDownload (Model model, boolean ok) {
-    synchronized (progress) {
-      progress.remove(model.id);
+  public static void deletePack (String name) {
+    Tgx101Asr.deletePack(name);
+    notifyChanged(TELEGRAM);
+  }
+
+  /** Once, on a background thread: the light model's and GigaAM's files (up to ~250 MB) off the phone. */
+  public static void cleanUpOld () {
+    // (11.12: the list's first opening loaded the model on the main thread for a pack of the morning, 199 ms) its codes ahead
+    for (String pack : Tgx101Asr.downloadedPacks()) Tgx101Asr.packCodes(pack);
+    if (Settings.instance().pmc().getBoolean("tgx101_speech_old_cleaned", false)) return;
+    File speech = new File(org.thunderdog.challegram.unsorted.AppContext.get().getFilesDir(), "speech");
+    long freed = 0;
+    for (String old : new String[] {"ru-light", "ru-gigaam"}) {
+      File dir = new File(speech, old);
+      File[] files = dir.listFiles();
+      if (files != null) for (File f : files) {
+        freed += f.length();
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+      }
+      //noinspection ResultOfMethodCallIgnored
+      dir.delete();
     }
-    if (ok) {
-      Tgx101Diag.mark("speech model " + model.id + ": downloaded");
-      UI.post(() -> select(model));
-    } else {
-      notifyChanged(model);
-      UI.showToast(R.string.Tgx101SpeechModelDownloadFailed, android.widget.Toast.LENGTH_SHORT);
-    }
+    String chosen = Settings.instance().tgx101SpeechModel();
+    if ("ru-light".equals(chosen) || "ru-gigaam".equals(chosen)) Settings.instance().setTgx101SpeechModel(null);
+    Settings.instance().pmc().putBoolean("tgx101_speech_old_cleaned", true);
+    if (freed > 0) Tgx101Diag.mark("speech models: the light model and GigaAM deleted, " + (freed / 1024 / 1024) + " MB freed");
   }
 }

@@ -1659,6 +1659,8 @@
   <item name="btn_tgx101VoiceQueue" type="id"/>
   <item name="btn_tgx101CameraInAttach" type="id"/>
   <item name="btn_tgx101ZoomPullClose" type="id"/>
+  <item name="btn_tgx101PhotoOrientation" type="id"/>
+  <item name="btn_tgx101VideoOrientation" type="id"/>
   <item name="btn_tgx101Snooze" type="id"/>
   <item name="btn_tgx101ForegroundNotif" type="id"/>
   <item name="btn_tgx101UiText" type="id"/>
@@ -1981,6 +1983,12 @@
   <item name="btn_tgx101FgVibrate" type="id"/>
   <item name="btn_tgx101AiOpen" type="id"/>
   <item name="controller_tgx101BirdSettings" type="id"/>
+  <item name="controller_tgx101SpeechPacks" type="id"/>
+  <item name="btn_tgx101SpeechPack" type="id"/>
+  <item name="btn_tgx101SpeechAuto" type="id"/>
+  <item name="btn_tgx101SpeechAbout" type="id"/>
+  <item name="btn_tgx101SpeechPacksRetry" type="id"/>
+  <item name="btn_tgx101LiveDictation" type="id"/>
   <item name="controller_tgx101AiSettings" type="id"/>
   <item name="controller_tgx101SettingsSearch" type="id"/>
   <item name="btn_tgx101Gazeta" type="id"/>

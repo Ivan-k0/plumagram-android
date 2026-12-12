@@ -333,6 +333,16 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
         buildLayout(MeasureSpec.getSize(widthMeasureSpec), getCurrentHeight());
       }
       super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(getCurrentHeight(), MeasureSpec.EXACTLY));
+    } else if (allowMultiLineName && (type == TYPE_RADIO || type == TYPE_SETTING)) {
+      // TGx101 (user 2026-12-12 «должно помещаться полностью. если нужно размести на две строки»): the row grows by the
+      // name's extra lines, the first line stays where a one-line name stands
+      int width = MeasureSpec.getSize(widthMeasureSpec);
+      int base = Screen.dp(55f);
+      if (lastMeasuredWidth != width || lastMeasuredHeight == 0) {
+        buildLayout(width, Math.max(base, lastMeasuredHeight));
+      }
+      int extra = displayItemNameText != null ? Math.max(0, displayItemNameText.getHeight() - displayItemNameText.getLineHeight()) : 0;
+      super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(base + extra, MeasureSpec.EXACTLY));
     } else {
       super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
@@ -400,7 +410,9 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
   public boolean performLongClick () {
     if (super.performLongClick()) return true;
     if (isNameEllipsized() && getContext() instanceof org.thunderdog.challegram.BaseActivity) {
-      ((org.thunderdog.challegram.BaseActivity) getContext()).tooltipManager().builder(this).show(tdlib, itemName.toString()).hideDelayed();
+      // (user 2026-12-12, the choice window: the hint stood under the window) — inside a window, the window's own hints
+      org.thunderdog.challegram.widget.PopupLayout popup = org.thunderdog.challegram.widget.PopupLayout.parentOf(this);
+      (popup != null ? popup.tooltipManager() : ((org.thunderdog.challegram.BaseActivity) getContext()).tooltipManager()).builder(this).show(tdlib, itemName.toString()).hideDelayed();
       return true;
     }
     return false;

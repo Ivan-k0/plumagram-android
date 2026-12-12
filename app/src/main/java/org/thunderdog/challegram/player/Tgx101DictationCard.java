@@ -1,0 +1,707 @@
+/*
+ * This file is a part of TGx101, a modification of Telegram X
+ * Copyright © 2026 1vank0 (https://github.com/Ivan-k0/plumagram-android)
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package org.thunderdog.challegram.player;
+
+import android.content.Context;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import androidx.annotation.Nullable;
+
+import org.thunderdog.challegram.R;
+import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.dictation.Tgx101Asr;
+import org.thunderdog.challegram.dictation.Tgx101LiveDictation;
+import org.thunderdog.challegram.theme.Theme;
+import org.thunderdog.challegram.tool.Fonts;
+import org.thunderdog.challegram.tool.Screen;
+
+/**
+ * TGx101 (user 2026-12-11, the reference's voice input): above the bar of a locked voice recording — the text being
+ * dictated (the words that may still change in the link color), the language of speech and «Send» as text. While the
+ * recording is paused the text can be changed by hand.
+ */
+public final class Tgx101DictationCard extends LinearLayout {
+  public interface Callback {
+    void onSendAsText (String text);
+    /** the text in {@code to}; {@code done} gets the translation (null: failed) on the main thread */
+    void translate (String text, String to, me.vkryl.core.lambda.RunnableData<String> done);
+  }
+
+  /** the languages «Translate» offers (user 2026-12-11: translation is its own button, the language pill doesn't translate) */
+  private static final String[] TRANSLATE_TO = {"en", "ru", "uk", "de", "fr", "es", "it", "pl", "tr", "pt"};
+
+  private final LinearLayout chips;
+  private final FrameLayout langRow; // (user 2026-12-11 «язык… плавная анимация выезжания или вообще лучше списком»): a list
+  private final ScrollView langScroll;
+  private final LinearLayout langList;
+  private final TextView langChip, translateChip, sendChip;
+  private String translateTo, translatedFrom = "", translation;
+  private boolean translating;
+  private boolean listForTranslation;
+  private final ScrollView scroll;
+  private final EditText field;
+  private final Callback callback;
+  private Tgx101LiveDictation dictation;
+  private boolean setting, editable;
+
+  public Tgx101DictationCard (Context context, Callback callback) {
+    super(context);
+    this.callback = callback;
+    setOrientation(VERTICAL);
+    setClipToPadding(false);
+    setClipChildren(false);
+    setPadding(0, Screen.dp(4f), 0, Screen.dp(6f));
+
+    chips = new LinearLayout(context);
+    chips.setOrientation(HORIZONTAL);
+    chips.setClipToPadding(false);
+    chips.setPadding(0, Screen.dp(2f), 0, Screen.dp(6f));
+    langChip = chip(context, R.drawable.baseline_language_24);
+    langChip.setOnClickListener(v -> showLanguages(true, false));
+    translateChip = chip(context, R.drawable.baseline_translate_24);
+    translateChip.setPadding(Screen.dp(9f), 0, Screen.dp(9f), 0);
+    translateChip.setCompoundDrawablePadding(0);
+    translateChip.setOnClickListener(v -> showLanguages(true, true));
+    sendChip = chip(context, R.drawable.tgx101_send_text_24);
+    sendChip.setVisibility(GONE);
+    sendChip.setText(Lang.getString(R.string.Tgx101DictationSend));
+    sendChip.setOnClickListener(v -> {
+      String text = typedText();
+      if (!text.isEmpty()) callback.onSendAsText(text);
+    });
+    chips.addView(langChip);
+    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    tp.leftMargin = Screen.dp(8f);
+    chips.addView(translateChip, tp);
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    sp.leftMargin = Screen.dp(8f);
+    chips.addView(sendChip, sp);
+    // (11.12: «Отправить» was cut off at the card's width) the chips may go on over the pause button's column
+    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    addView(chips, cp);
+
+    // the list stands where the chips were, in one glass box like theirs, and grows up from the chip's line
+    langRow = new FrameLayout(context);
+    langRow.setVisibility(GONE);
+    langRow.setClipChildren(false);
+    langRow.setPadding(0, Screen.dp(2f), 0, Screen.dp(6f));
+    langScroll = new ScrollView(context) {
+      @Override
+      protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+        // five and a half rows at most: the half shows there is more
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Screen.dp(44f * 5.5f + 8f), MeasureSpec.AT_MOST));
+      }
+    };
+    langScroll.setVerticalScrollBarEnabled(false);
+    langScroll.setOverScrollMode(OVER_SCROLL_NEVER);
+    langList = new LinearLayout(context);
+    langList.setOrientation(VERTICAL);
+    langList.setPadding(0, Screen.dp(4f), 0, Screen.dp(4f));
+    langScroll.addView(langList);
+    langRow.addView(langScroll, new FrameLayout.LayoutParams(Screen.dp(220f), ViewGroup.LayoutParams.WRAP_CONTENT));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    addView(langRow, lp);
+
+    scroll = new ScrollView(context) {
+      private int shown = -1, from, to;
+      private android.animation.ValueAnimator grow;
+
+      // (user 2026-12-11 «сильно резко поднимается… должно так же плавно раскрываться»): a new line opens the box over
+      // 180 ms instead of at once
+      @Override
+      protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Screen.dp(168f), MeasureSpec.AT_MOST));
+        int target = getMeasuredHeight();
+        if (shown < 0 || getVisibility() != VISIBLE || !isShown()) {
+          shown = target;
+        } else if (target != to || grow == null) {
+          if (target != shown) {
+            if (grow != null) grow.cancel();
+            from = shown;
+            to = target;
+            grow = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            // (user 2026-12-11 «в эталоне намного всё мягче»: there a new line opens over ~9 frames, here it took 3)
+            grow.setDuration(320);
+            grow.setInterpolator(new android.view.animation.DecelerateInterpolator(1.3f));
+            grow.addUpdateListener(a -> {
+              shown = Math.round(from + (to - from) * (float) a.getAnimatedValue());
+              requestLayout();
+            });
+            grow.start();
+          }
+          to = target;
+        }
+        setMeasuredDimension(getMeasuredWidth(), shown);
+      }
+    };
+    scroll.setVerticalScrollBarEnabled(false);
+    // (user 2026-12-11 «куда там текст уходит выше?») the lines scrolled away fade out under the top edge
+    scroll.setVerticalFadingEdgeEnabled(true);
+    scroll.setFadingEdgeLength(Screen.dp(22f));
+    scroll.setOverScrollMode(OVER_SCROLL_NEVER);
+    scroll.setBackground(round(Screen.dp(20f)));
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      scroll.setElevation(Screen.dp(2f));
+      scroll.setClipToOutline(true);
+    }
+    field = new EditText(context);
+    field.setBackground(null);
+    field.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f);
+    field.setTypeface(Fonts.getRobotoRegular());
+    field.setTextColor(Theme.textAccentColor());
+    field.setHintTextColor(Theme.textDecentColor());
+    field.setHint(Lang.getString(R.string.Tgx101DictationHint));
+    field.setPadding(Screen.dp(16f), Screen.dp(11f), Screen.dp(16f), Screen.dp(11f));
+    field.setMinHeight(Screen.dp(44f));
+    field.setGravity(Gravity.TOP | Gravity.LEFT);
+    field.setLineSpacing(Screen.dp(1f), 1f);
+    setEditable(false);
+    field.setOnTouchListener((v, e) -> {
+      if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && editable) touched = true;
+      return false;
+    });
+    field.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged (CharSequence s, int start, int count, int after) { }
+      @Override public void onTextChanged (CharSequence s, int start, int before, int count) { }
+      @Override
+      public void afterTextChanged (Editable s) {
+        if (!setting && dictation != null) dictation.setEdited();
+        updateSend();
+      }
+    });
+    scroll.addView(field, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    fp.rightMargin = Screen.dp(60f); // the pause button stands there
+    addView(scroll, fp);
+    updateSend();
+  }
+
+  private static GradientDrawable round (int radius) {
+    GradientDrawable d = new GradientDrawable();
+    d.setCornerRadius(radius);
+    // (memory «окна не цвета фона») a step off the chat's filling, as the input bar
+    d.setColor(Theme.fillingColor());
+    return d;
+  }
+
+  private TextView chip (Context context, int icon) {
+    TextView v = new TextView(context);
+    v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+    v.setTypeface(Fonts.getRobotoMedium());
+    v.setTextColor(Theme.textAccentColor());
+    v.setGravity(Gravity.CENTER_VERTICAL);
+    v.setSingleLine(true);
+    v.setMinHeight(Screen.dp(38f));
+    v.setPadding(Screen.dp(icon != 0 ? 10f : 14f), 0, Screen.dp(14f), 0);
+    v.setBackground(round(Screen.dp(19f)));
+    if (icon != 0) {
+      Drawable d = context.getResources().getDrawable(icon).mutate();
+      int s = Screen.dp(20f);
+      d.setBounds(0, 0, s, s);
+      d.setColorFilter(new PorterDuffColorFilter(Theme.iconColor(), PorterDuff.Mode.SRC_IN));
+      v.setCompoundDrawables(d, null, null, null);
+      v.setCompoundDrawablePadding(Screen.dp(6f));
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) v.setElevation(Screen.dp(2f));
+    v.setClickable(true);
+    pressable(v);
+    return v;
+  }
+
+  /** (user 2026-12-11 «красивая анимация нажатия») pressed in, springs back */
+  @SuppressWarnings("ClickableViewAccessibility")
+  private static void pressable (View v) {
+    v.setOnTouchListener((view, e) -> {
+      switch (e.getActionMasked()) {
+        case android.view.MotionEvent.ACTION_DOWN:
+          view.animate().scaleX(.92f).scaleY(.92f).setDuration(90).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+          break;
+        case android.view.MotionEvent.ACTION_UP:
+        case android.view.MotionEvent.ACTION_CANCEL:
+          view.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(2.5f)).start();
+          break;
+      }
+      return false;
+    });
+  }
+
+  /**
+   * (user 2026-12-11 «как будто из нашего поля появляется ещё одно поле»): the text box grows up out of the bar —
+   * {@code fromBelow}: how far below its place the bar's top is — and the chips come after it, one by one.
+   */
+  public void playIntro (float fromBelow) {
+    scroll.animate().cancel();
+    scroll.setPivotX(scroll.getWidth() / 2f);
+    scroll.setPivotY(scroll.getHeight() > 0 ? scroll.getHeight() : Screen.dp(44f));
+    scroll.setTranslationY(fromBelow);
+    scroll.setScaleY(.3f);
+    scroll.setScaleX(.97f);
+    scroll.setAlpha(0f);
+    scroll.animate().translationY(0f).scaleY(1f).scaleX(1f).alpha(1f).setStartDelay(0).setDuration(340)
+      .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, .9f, .25f, 1f)).start();
+    field.setAlpha(0f);
+    field.animate().alpha(1f).setStartDelay(140).setDuration(200).start();
+    playChips(150);
+  }
+
+  private void playChips (long delay) {
+    View[] v = {langChip, translateChip, sendChip};
+    for (int i = 0; i < v.length; i++) {
+      v[i].animate().cancel();
+      v[i].setAlpha(0f);
+      v[i].setTranslationY(Screen.dp(10f));
+      v[i].setScaleX(.9f);
+      v[i].setScaleY(.9f);
+      v[i].animate().alpha(v[i] == sendChip && !hasText() ? 0f : 1f).translationY(0f).scaleX(1f).scaleY(1f)
+        .setStartDelay(delay + i * 50L).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).start();
+    }
+  }
+
+  private boolean hasText () {
+    return typedText().length() > 0;
+  }
+
+  /**
+   * (user 2026-12-11 «пузырёк такой же формы, как наше поле ввода; если классика — оставляю таким же»): with the
+   * floating field the text box is the field's own glass and shape ({@code fieldLook}); null — the classic round box
+   */
+  public interface Look {
+    android.graphics.drawable.Drawable make (View view);
+  }
+
+  private @Nullable Look look;
+
+  public void setFieldLook (@Nullable Look look) {
+    this.look = look;
+    styleBox(scroll, Screen.dp(20f), 2f);
+    // (user 2026-12-11 «если включено стекло… как и кнопки, которые вверху — всё в едином стиле поля ввода») the chips too
+    styleBox(langChip, Screen.dp(19f), 2f);
+    styleBox(translateChip, Screen.dp(19f), 2f);
+    styleBox(sendChip, Screen.dp(19f), 2f);
+    styleBox(langScroll, Screen.dp(19f), 2f);
+  }
+
+  // (user 2026-12-12 «кнопка текстом не была прозрачной», log 01:02:05): a glass box draws what lies under it when it
+  // draws — «As text» came in while the keyboard was up, the card then went down with the keyboard, and the chip kept the
+  // glass of its old place (only alpha and scale animate, nothing drew it again). Before each frame: a box that moved draws again
+  private final int[] glassLoc = new int[2];
+  private final java.util.WeakHashMap<View, Long> glassPlaces = new java.util.WeakHashMap<>();
+  private final android.view.ViewTreeObserver.OnPreDrawListener glassFollow = this::followGlass;
+
+  private boolean followGlass () {
+    if (look == null) return true;
+    for (View v : new View[] {scroll, langChip, translateChip, sendChip, langScroll}) {
+      if (v.getVisibility() != VISIBLE || v.getWidth() == 0) continue;
+      v.getLocationInWindow(glassLoc);
+      long place = ((long) glassLoc[0] << 32) | (glassLoc[1] & 0xffffffffL);
+      Long was = glassPlaces.put(v, place);
+      if (was == null || was != place) v.invalidate();
+    }
+    return true;
+  }
+
+  @Override
+  protected void onAttachedToWindow () {
+    super.onAttachedToWindow();
+    getViewTreeObserver().addOnPreDrawListener(glassFollow);
+  }
+
+  @Override
+  protected void onDetachedFromWindow () {
+    getViewTreeObserver().removeOnPreDrawListener(glassFollow);
+    glassPlaces.clear();
+    super.onDetachedFromWindow();
+  }
+
+  private void styleBox (View v, int classicRadius, float classicElevation) {
+    v.setBackground(look != null ? look.make(v) : round(classicRadius));
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      v.setElevation(look != null ? 0 : Screen.dp(classicElevation));
+      v.setClipToOutline(true);
+      v.invalidateOutline();
+    }
+  }
+
+  public View textBox () {
+    return scroll;
+  }
+
+  private @Nullable java.util.List<int[]> keptMs;
+  private int keptKey;
+
+  /**
+   * (user 2026-12-11 «обрезаю аудио, а текст не укоротился»): the pieces of the voice left after trimming, in ms —
+   * the text shows only the words said in them (unless the text was changed by hand); null: all of it
+   */
+  public void setKept (@Nullable java.util.List<int[]> kept) {
+    int key = 0;
+    if (kept != null) for (int[] r : kept) key = key * 31 + java.util.Arrays.hashCode(r);
+    if (kept == null ? keptMs == null : (keptMs != null && key == keptKey)) return;
+    keptMs = kept;
+    keptKey = key;
+    update();
+  }
+
+  private static final String PARTIAL_DOTS = "...";
+  private boolean partialShown;
+
+  private boolean dictationPartialEndsWithDot () {
+    Tgx101LiveDictation d = dictation;
+    String p = d != null ? d.partialText() : "";
+    return p.endsWith(".") || p.endsWith("…");
+  }
+
+  /**
+   * (user 2026-12-11 16:30, a dark-theme screenshot «чёрный на чёрном»): the colours were taken once, when the card was
+   * made — after a theme change the box went dark and the text stayed black. Taken again on every showing
+   */
+  private void applyTheme () {
+    field.setTextColor(Theme.textAccentColor());
+    field.setHintTextColor(Theme.textDecentColor());
+    TextView[] cs = {langChip, translateChip, sendChip};
+    for (TextView c : cs) {
+      c.setTextColor(Theme.textAccentColor());
+      Drawable[] ds = c.getCompoundDrawables();
+      if (ds[0] != null) ds[0].setColorFilter(new PorterDuffColorFilter(Theme.iconColor(), PorterDuff.Mode.SRC_IN));
+    }
+    setFieldLook(look); // the classic boxes take the filling colour anew too
+  }
+
+  public void setDictation (@Nullable Tgx101LiveDictation d) {
+    if (d != null) applyTheme();
+    this.dictation = d;
+    keptMs = null;
+    translateTo = null;
+    translation = null;
+    translatedFrom = "";
+    showLanguages(false, false);
+    setEditable(false);
+    update();
+  }
+
+  @Nullable
+  public Tgx101LiveDictation dictation () {
+    return dictation;
+  }
+
+  /** paused into the preview: the text can be changed */
+  private boolean touched; // the finger was on the text since it became editable
+
+  public void setEditable (boolean editable) {
+    this.editable = editable;
+    if (!editable) touched = false;
+    field.setFocusable(editable);
+    field.setFocusableInTouchMode(editable);
+    field.setCursorVisible(editable);
+    if (!editable) field.clearFocus();
+  }
+
+  /** a kept draft's text as the user left it */
+  public void tgx101SetTyped (String text) {
+    setting = true;
+    field.setText(text);
+    setting = false;
+    partialShown = false;
+    updateSend();
+  }
+
+  public String typedText () {
+    String t = field.getText().toString();
+    if (partialShown && t.endsWith(PARTIAL_DOTS) && !dictationPartialEndsWithDot()) t = t.substring(0, t.length() - PARTIAL_DOTS.length());
+    return t.trim();
+  }
+
+  /** «As text» shows once there is text (as in the reference), popping in */
+  private void updateSend () {
+    boolean has = hasText();
+    if (has == (sendChip.getVisibility() == VISIBLE)) return;
+    sendChip.animate().cancel();
+    if (has) {
+      sendChip.setVisibility(VISIBLE);
+      sendChip.setAlpha(0f);
+      sendChip.setScaleX(.7f);
+      sendChip.setScaleY(.7f);
+      sendChip.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(240).setInterpolator(new android.view.animation.OvershootInterpolator(1.6f)).start();
+    } else {
+      sendChip.setVisibility(GONE);
+    }
+  }
+
+  private String languageTitle () {
+    Tgx101LiveDictation d = dictation;
+    if (d == null) return "";
+    String lang = d.language();
+    if (Tgx101LiveDictation.AUTO.equals(lang)) {
+      // (user 2026-12-11 «если стоит автоопределение, зачем прям целое слово писать»): the language heard, one word
+      String heard = d.heardLanguage();
+      return heard != null ? Tgx101Asr.languageName(heard) : Lang.getString(R.string.Tgx101DictationAuto);
+    }
+    return Tgx101Asr.languageName(lang);
+  }
+
+  /** the text and the chips as the dictation has them now (main thread) */
+  public void update () {
+    Tgx101LiveDictation d = dictation;
+    langChip.setText(languageTitle() + (d != null && d.languages().length > 1 ? "  ▴" : ""));
+    langChip.setEnabled(d != null && d.languages().length > 1);
+    translateChip.setText(translateTo != null ? Tgx101Asr.languageName(translateTo) : "");
+    translateChip.setCompoundDrawablePadding(translateTo != null ? Screen.dp(6f) : 0);
+    translateChip.setPadding(Screen.dp(translateTo != null ? 10f : 9f), 0, Screen.dp(translateTo != null ? 14f : 9f), 0);
+    translateChip.setContentDescription(Lang.getString(R.string.Tgx101DictationTranslate));
+    translateChip.setTextColor(translateTo != null ? Theme.textLinkColor() : Theme.textAccentColor());
+    // (user 2026-12-11 «пытаешься двигать ручки, а оно сбивается… меню висит и блымает»): the text is never replaced under
+    // the finger — once the box is being edited (focused) what the dictation still gives stays out
+    if (d == null || (editable && (d.isEdited() || touched))) return;
+    if (translateTo != null) {
+      String source = d.text();
+      if (!source.equals(translatedFrom)) translateLater();
+      setField(translation != null ? translation : "");
+      return;
+    }
+    if (keptMs != null) {
+      partialShown = false;
+      setField(d.textFor(keptMs));
+      return;
+    }
+    String c = d.committedText(), p = d.partialText();
+    partialShown = !p.isEmpty();
+    SpannableStringBuilder b = new SpannableStringBuilder(c);
+    if (!p.isEmpty()) {
+      if (b.length() > 0) b.append(' ');
+      int start = b.length();
+      // (user 2026-12-11 «три точки почему-то вверху, а не внизу»): «…» stands mid-line in this font — plain dots sit on the line
+      b.append(p);
+      if (!p.endsWith(".") && !p.endsWith("…")) b.append(PARTIAL_DOTS); // no «сверху....»
+      b.setSpan(new ForegroundColorSpan(Theme.textLinkColor()), start, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    setField(b);
+  }
+
+  private void setField (CharSequence b) {
+    if (b.toString().equals(field.getText().toString())) {
+      // (2026-12-11: the open words came as final with the same letters — the box kept them blue) only the colours change,
+      // the caret and the selection stay
+      setting = true;
+      Editable e = field.getText();
+      for (ForegroundColorSpan old : e.getSpans(0, e.length(), ForegroundColorSpan.class)) e.removeSpan(old);
+      if (b instanceof Spanned) {
+        Spanned sb = (Spanned) b;
+        for (ForegroundColorSpan span : sb.getSpans(0, sb.length(), ForegroundColorSpan.class)) {
+          e.setSpan(new ForegroundColorSpan(span.getForegroundColor()), sb.getSpanStart(span), sb.getSpanEnd(span), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+      }
+      setting = false;
+      return;
+    }
+    setting = true;
+    field.setText(b);
+    if (editable) field.setSelection(field.length());
+    setting = false;
+    updateSend();
+    scroll.post(this::glideToEnd);
+  }
+
+  // (user 2026-12-11 «посмотри, как поднимается текст — так же плавно, как в эталоне?»): with the card at its full
+  // height a new line jumped up in a frame (the scroll's own smooth scroll goes instant when asked again within 250 ms).
+  // It glides to the end now; a new line on the way only moves the goal
+  private android.animation.ValueAnimator glide;
+  private int glideFrom, glideTo;
+
+  private void glideToEnd () {
+    View child = scroll.getChildCount() > 0 ? scroll.getChildAt(0) : null;
+    if (child == null) return;
+    int end = Math.max(0, child.getHeight() - (scroll.getHeight() - scroll.getPaddingTop() - scroll.getPaddingBottom()));
+    if (end == scroll.getScrollY() || (glide != null && glide.isRunning() && glideTo == end)) return;
+    if (scroll.getHeight() == 0 || !scroll.isShown()) {
+      scroll.scrollTo(0, end);
+      return;
+    }
+    if (glide != null) glide.cancel();
+    glideFrom = scroll.getScrollY();
+    glideTo = end;
+    glide = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    glide.setDuration(320);
+    glide.setInterpolator(new android.view.animation.DecelerateInterpolator(1.3f)); // as the card grows
+    glide.addUpdateListener(a -> scroll.scrollTo(0, Math.round(glideFrom + (glideTo - glideFrom) * (float) a.getAnimatedValue())));
+    glide.start();
+  }
+
+  private Runnable pendingTranslation;
+
+  /** the dictated text grew: translated again a moment later (not on every word) */
+  private void translateLater () {
+    if (pendingTranslation != null || translating) return;
+    pendingTranslation = () -> {
+      pendingTranslation = null;
+      translateNow();
+    };
+    postDelayed(pendingTranslation, translation == null ? 0 : 700);
+  }
+
+  private void translateNow () {
+    Tgx101LiveDictation d = dictation;
+    final String to = translateTo;
+    if (d == null || to == null) return;
+    final String source = d.text();
+    if (source.isEmpty()) {
+      translatedFrom = source;
+      return;
+    }
+    translating = true;
+    callback.translate(source, to, result -> {
+      translating = false;
+      if (dictation != d || !to.equals(translateTo)) return;
+      translatedFrom = source;
+      if (result != null) translation = result;
+      update();
+    });
+  }
+
+  private void showLanguages (boolean show, boolean forTranslation) {
+    Tgx101LiveDictation d = dictation;
+    listForTranslation = forTranslation;
+    if (!show || d == null) {
+      if (langRow.getVisibility() == VISIBLE && isShown()) {
+        // folds down into the chip's line, the chips come back
+        langScroll.animate().cancel();
+        langScroll.setPivotY(langScroll.getHeight());
+        langScroll.setPivotX(Screen.dp(30f));
+        langScroll.animate().alpha(0f).scaleY(.6f).scaleX(.92f).setStartDelay(0).setDuration(150)
+          .setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f)).withEndAction(() -> {
+            langRow.setVisibility(GONE);
+            chips.setVisibility(VISIBLE);
+            playChips(0);
+          }).start();
+      } else {
+        langScroll.animate().cancel();
+        langRow.setVisibility(GONE);
+        chips.setVisibility(VISIBLE);
+      }
+      return;
+    }
+    langList.removeAllViews();
+    String[] all;
+    if (forTranslation) {
+      all = new String[TRANSLATE_TO.length + 1];
+      all[0] = "";
+      System.arraycopy(TRANSLATE_TO, 0, all, 1, TRANSLATE_TO.length);
+    } else {
+      String[] codes = d.languages();
+      all = new String[codes.length + 1];
+      all[0] = Tgx101LiveDictation.AUTO;
+      System.arraycopy(codes, 0, all, 1, codes.length);
+    }
+    int chosenAt = -1;
+    for (String code : all) {
+      TextView c = new TextView(getContext());
+      c.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+      c.setTypeface(Fonts.getRobotoMedium());
+      c.setTextColor(Theme.textAccentColor());
+      c.setGravity(Gravity.CENTER_VERTICAL);
+      c.setSingleLine(true);
+      c.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      c.setPadding(Screen.dp(16f), 0, Screen.dp(12f), 0);
+      boolean chosen;
+      if (forTranslation) {
+        c.setText(code.isEmpty() ? Lang.getString(R.string.Tgx101DictationNoTranslation) : Tgx101Asr.languageName(code));
+        chosen = code.isEmpty() ? translateTo == null : code.equals(translateTo);
+      } else {
+        boolean auto = Tgx101LiveDictation.AUTO.equals(code);
+        c.setText(auto ? Lang.getString(R.string.Tgx101DictationAuto) : Tgx101Asr.languageName(code));
+        chosen = code.equals(d.language());
+      }
+      if (chosen) {
+        chosenAt = langList.getChildCount();
+        c.setTextColor(Theme.textLinkColor());
+        Drawable check = getContext().getResources().getDrawable(R.drawable.baseline_check_24).mutate();
+        int sz = Screen.dp(20f);
+        check.setBounds(0, 0, sz, sz);
+        check.setColorFilter(new PorterDuffColorFilter(Theme.textLinkColor(), PorterDuff.Mode.SRC_IN));
+        c.setCompoundDrawables(null, null, check, null);
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        c.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(
+          me.vkryl.core.ColorUtils.alphaColor(.12f, Theme.textAccentColor())), null, new android.graphics.drawable.ColorDrawable(0xffffffff)));
+      }
+      c.setOnClickListener(v -> {
+        if (forTranslation) {
+          String to = code.isEmpty() ? null : code;
+          if (to == null ? translateTo != null : !to.equals(translateTo)) {
+            translateTo = to;
+            translation = null;
+            translatedFrom = "";
+            if (d.isEdited() && editable) {
+              // the text changed by hand: it is translated once, the translation stays as if typed
+              if (to != null) {
+                String typed = typedText();
+                callback.translate(typed, to, r -> {
+                  if (r != null && dictation == d) setField(r);
+                });
+              }
+            } else {
+              setting = true;
+              field.setText("");
+              setting = false;
+            }
+          }
+        } else if (!code.equals(d.language())) {
+          d.setLanguage(code);
+        }
+        showLanguages(false, false);
+        update();
+      });
+      langList.addView(c, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
+    }
+    chips.setVisibility(GONE);
+    langRow.setVisibility(VISIBLE);
+    final int at = chosenAt;
+    langScroll.post(() -> langScroll.scrollTo(0, Math.max(0, at * Screen.dp(44f) - Screen.dp(44f) * 2)));
+    // grows up out of the chip's line: from its bottom left corner, the rows come in one after another
+    langScroll.animate().cancel();
+    langScroll.setAlpha(0f);
+    langScroll.setScaleY(.6f);
+    langScroll.setScaleX(.92f);
+    langScroll.post(() -> {
+      langScroll.setPivotY(langScroll.getHeight());
+      langScroll.setPivotX(Screen.dp(30f));
+      langScroll.animate().alpha(1f).scaleY(1f).scaleX(1f).setStartDelay(0).setDuration(240)
+        .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, .9f, .25f, 1f)).start();
+    });
+    for (int i = 0; i < langList.getChildCount(); i++) {
+      View row = langList.getChildAt(i);
+      row.setAlpha(0f);
+      row.setTranslationY(Screen.dp(8f));
+      row.animate().alpha(1f).translationY(0f).setStartDelay(60 + Math.min(i, 6) * 25L).setDuration(200)
+        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).start();
+    }
+  }
+}

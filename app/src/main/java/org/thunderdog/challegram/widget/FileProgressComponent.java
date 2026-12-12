@@ -1004,6 +1004,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
   private FactorAnimator bitmapAnimator;
 
   private static final long CHANGE_DURATION = 210l;
+  private static final long TGX101_SENT_DURATION = 460l; // 2026-12-11: as the reference — the cross shrinks away, the play grows from a dot
   private static final long ALPHA_DURATION = 240l;
   private static final long PROGRESS_DURATION = 210l;
 
@@ -1020,6 +1021,9 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
   }
 
   private void setIcon (int iconRes, boolean animated) {
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && currentBitmapRes != iconRes && (isTrack || playPauseFile != null)) {
+      org.thunderdog.challegram.Tgx101Diag.mark("file button: icon " + currentBitmapRes + " → " + iconRes + ", animated " + animated + ", can " + shouldAnimate() + ", alpha " + alpha + ", msg " + messageId);
+    }
     if (animated && shouldAnimate() && currentBitmapRes != iconRes && alpha == 1f) {
       this.pendingBitmapRes = iconRes;
       this.tgx101OldBitmapRes = currentBitmapRes;
@@ -1030,6 +1034,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
         bitmapAnimator.forceFactor(0f);
         this.bitmapChangeFactor = 0f;
       }
+      bitmapAnimator.setDuration(iconRes == PLAY_ICON ? TGX101_SENT_DURATION : CHANGE_DURATION);
       bitmapAnimator.animateTo(1f);
     } else {
       if (bitmapAnimator != null) {
@@ -1040,6 +1045,38 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
       this.currentBitmapRes = iconRes;
       invalidate();
     }
+  }
+
+  /**
+   * TGx101 (2026-12-11, the send of a voice filmed: the play stood full at once): the sent message's new content makes a
+   * new button 70 ms into the old one's cross → play change — the new one goes on with that change from where it was
+   */
+  public void tgx101TakeOver (@Nullable FileProgressComponent old) {
+    if (old != null && old != this && old.progressFactor > 0f && !isInProgress && alpha > 0f && currentState == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED) {
+      // the cross (and its ring) turning into the play is the progress factor going to 0 — it goes on from the old button's
+      final float from = 1f; // the whole turn: the old one's was cut 70 ms in
+      currentProgress = visualProgress = 1f;
+      setInProgress(true, false);
+      progressAnimator = new FactorAnimator(ANIMATOR_PROGRESS, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 420L, from);
+      setProgressFactor(from);
+      setInProgress(false, true);
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("file button: new button goes on with cross → play from " + from);
+    }
+    if (old != null && old != this && (old.progressFactor > 0f || old.tgx101OldBitmapRes != 0 || old.isSendingMessage || old.isUploading())) {
+      tgx101FromSend = true; // went up from here: no «download» cloud flashing in its corner (2026-12-11 «мигнуло справа»)
+      completeCloud(false);
+    }
+    if (old == null || old == this || old.bitmapAnimator == null || !old.bitmapAnimator.isAnimating() || old.tgx101OldBitmapRes == 0) return;
+    int oldTarget = old.pendingBitmapRes != 0 ? old.pendingBitmapRes : old.currentBitmapRes;
+    if (oldTarget != currentBitmapRes || pendingBitmapRes != 0) return;
+    float f = old.bitmapChangeFactor;
+    if (f <= 0f || f >= 1f) return;
+    tgx101OldBitmapRes = old.tgx101OldBitmapRes;
+    bitmapChangeFactor = f;
+    bitmapAnimator = new FactorAnimator(ANIMATOR_BITMAP, this, DECELERATE_INTERPOLATOR, Math.max(60L, (long) (TGX101_SENT_DURATION * (1f - f))), f);
+    bitmapAnimator.animateTo(1f);
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("file button: new button goes on with the icon change from " + f);
+    invalidate();
   }
 
   private <T extends View & DrawableProvider> void tgx101DrawIcon (Canvas c, T view, int res, int cx, int cy, float iconAlpha, float scale) {
@@ -1128,6 +1165,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
         if (progressAnimator == null) {
           progressAnimator = new FactorAnimator(ANIMATOR_PROGRESS, this, AnimatorUtils.DECELERATE_INTERPOLATOR, PROGRESS_DURATION, progressFactor);
         }
+        if (inProgress) progressAnimator.setDuration(PROGRESS_DURATION);
         progressAnimator.animateTo(inProgress ? 1f : 0f);
       } else {
         if (progressAnimator != null) {
@@ -1167,6 +1205,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
   }
 
   private @TdlibFilesManager.FileDownloadState int currentState;
+  private boolean tgx101RingWait;
 
   public void setCurrentState (@TdlibFilesManager.FileDownloadState int state, boolean animated) {
     boolean needResetFile = false;
@@ -1174,7 +1213,19 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
       vsOnDownloadedAnimator.setValue(state == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED, animated && !isVideoStreamingCloudNeeded);
     }
     if (this.currentState == TdlibFilesManager.STATE_IN_PROGRESS && state == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED) {
+      boolean ringBehind = visualProgress < .97f && animated && shouldAnimate() && alpha > 0f;
       setProgress(1f, 1f);
+      if (ringBehind && !tgx101RingWait) {
+        // (2026-12-11 the reference's send: its ring runs to the full circle, then the button changes; ours jumped at once)
+        tgx101RingWait = true;
+        final int want = state;
+        UI.post(() -> {
+          tgx101RingWait = false;
+          if (this.currentState == TdlibFilesManager.STATE_IN_PROGRESS) setCurrentState(want, true);
+        }, 180);
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("file button: ring runs to full first, file " + (file != null ? file.id : 0));
+        return;
+      }
     } else if (
         (this.currentState != TdlibFilesManager.STATE_IN_PROGRESS && state == TdlibFilesManager.STATE_IN_PROGRESS) ||
         (this.currentState == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED && state == TdlibFilesManager.STATE_PAUSED)
@@ -1201,6 +1252,11 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
         tgx101Uploaded = false;
         if (downloadedIconRes != 0) {
           setIcon(downloadedIconRes, animated);
+          if (animated && playPauseFile != null && isInProgress) {
+            // (2026-12-11, the reference's send filmed: its cross turns into the play over ~0.4 s, ours over 0.2 s)
+            if (progressAnimator == null) progressAnimator = new FactorAnimator(ANIMATOR_PROGRESS, this, AnimatorUtils.DECELERATE_INTERPOLATOR, PROGRESS_DURATION, progressFactor);
+            progressAnimator.setDuration(420L);
+          }
           setInProgress(false, animated);
         } else {
           setAlpha(0f, animated);
@@ -1319,6 +1375,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
   }
 
   private float cloudReverseHideFactor;
+  private boolean tgx101FromSend; // made in place of the sending button: its file is ours, no cloud while it stays downloaded
   private boolean tgx101Uploaded; // the file went up from here: its «done» is a sent file, not a downloaded one
   private FactorAnimator cloudHideAnimator;
   private static final int ANIMATOR_CLOUD_HIDE = 4;
@@ -1369,7 +1426,11 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
     // (user 2026-11-24 «зачем облако, если в кнопке и так бежит бегунок с крестиком»): a voice note or track being sent
     // shows its progress in the button itself — the cloud only for a file coming down (a sent one whose copy is gone
     // is downloaded again: there the cloud alone says so, it stays)
-    if (isSendingMessage || isUploading() || (tgx101Uploaded && currentState != TdlibFilesManager.STATE_PAUSED)) {
+    if (isSendingMessage || isUploading() || (tgx101Uploaded && currentState != TdlibFilesManager.STATE_PAUSED) || (tgx101FromSend && currentState != TdlibFilesManager.STATE_PAUSED)
+      // (user 2026-12-11 22:1x «что там снизу появляется на иконке плэй после отправки?», filmed: the button is made once
+      // more after the send, without the mark above — the cloud ran its «done» in the corner): our own sent voice whose
+      // file lies on the phone never needs the cloud
+      || (playPauseFile != null && playPauseFile.isOutgoing && file != null && file.local.isDownloadingCompleted)) {
       return;
     }
 
@@ -1639,7 +1700,18 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
         c.drawCircle(cx, cy, getRadius(), Paints.fillingPaint(fillingColor));
       }
 
-      if (cloudPlayback) {
+      if (cloudPlayback && tgx101OldBitmapRes != 0 && bitmapChangeFactor > 0f && bitmapChangeFactor < 1f) {
+        // (2026-12-11, the send filmed: the play stood full at once — this way draws it, not the icon change) the cross
+        // shrinks away, the play grows from a dot, as the reference
+        float out = Math.min(1f, bitmapChangeFactor / .6f), in = Math.max(0f, (bitmapChangeFactor - .3f) / .7f);
+        tgx101DrawIcon(c, view, tgx101OldBitmapRes, cx, cy, playPauseAlpha * (1f - out), 1f - .8f * out);
+        int save = Views.save(c);
+        float sc = .2f + .8f * in;
+        c.scale(sc, sc, cx, cy);
+        drawPlayPause(c, cx, cy, playPauseAlpha * Math.min(1f, in * 1.5f), true);
+        Views.restore(c, save);
+        invalidate();
+      } else if (cloudPlayback) {
         drawPlayPause(c, cx, cy, playPauseAlpha, true);
       } else if (currentBitmapRes != 0 && (currentBitmapRes != downloadedIconRes || !hideDownloadedIcon) && !(isVideoStreaming() && isVideoStreamingCloudNeeded)) {
         boolean ignoreScale = isVideoStreaming() && !isVideoStreamingSmallUi() && vsOnDownloadedAnimator != null && vsOnDownloadedAnimator.isAnimating();
@@ -1650,8 +1722,10 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
         if (crossFade) {
           // old icon: out; new icon: in — overlapping, so the button is never empty
           int newRes = pendingBitmapRes != 0 ? pendingBitmapRes : currentBitmapRes;
-          tgx101DrawIcon(c, view, tgx101OldBitmapRes, cx, cy, alpha * (1f - bitmapChangeFactor), ignoreScale ? 1f : 1f - (1f - MIN_SCALE) * bitmapChangeFactor);
-          tgx101DrawIcon(c, view, newRes, cx, cy, alpha * bitmapChangeFactor, ignoreScale ? 1f : MIN_SCALE + (1f - MIN_SCALE) * bitmapChangeFactor);
+          // (2026-12-11 the reference's send: the cross shrinks to nothing first, the play grows from a dot after it)
+          float out = Math.min(1f, bitmapChangeFactor / .6f), in = Math.max(0f, (bitmapChangeFactor - .3f) / .7f);
+          tgx101DrawIcon(c, view, tgx101OldBitmapRes, cx, cy, alpha * (1f - out), ignoreScale ? 1f : 1f - .8f * out);
+          tgx101DrawIcon(c, view, newRes, cx, cy, alpha * Math.min(1f, in * 1.5f), ignoreScale ? 1f : .2f + .8f * in);
         } else {
         final float scaleFactor = (ignoreScale) ? 0f : initScaleFactor;
         final float bitmapAlpha = alpha * (1f - initScaleFactor);

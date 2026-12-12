@@ -457,6 +457,9 @@ public class Recorder implements Runnable {
     } catch (Throwable ignored) { }
   }
 
+  /** TGx101: the live text of the voice message being recorded gets the microphone's samples */
+  public static volatile org.thunderdog.challegram.dictation.Tgx101LiveDictation tgx101Tap;
+
   // Recording internal
 
   private void dispatchRecord () {
@@ -492,6 +495,8 @@ public class Recorder implements Runnable {
     final boolean flush = length != buffer.capacity();
 
     calculateMaxAmplitude(buffer, length);
+    org.thunderdog.challegram.dictation.Tgx101LiveDictation tap = tgx101Tap;
+    if (tap != null) tap.push48k(buffer, length); // TGx101: the voice's text while it is recorded (absolute reads only)
 
     encodeThread.post(() -> processBuffer(finalBuffer, flush), 0);
 

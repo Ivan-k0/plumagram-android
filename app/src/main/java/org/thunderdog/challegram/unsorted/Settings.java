@@ -2506,6 +2506,13 @@ public class Settings {
     }
     // (user 2026-12-07 «стекло по умолчанию… у тех, кто впервые скачивает»): the default turned to the glass; who had
     // the app since 2026-11-20 without touching the switch had no glass and keeps it so
+    // (user 2026-12-12 «у новых ориентация видео — системная, у старых — как стояла до этого»): the videos' default became
+    // the system's; who had the app keeps the turn with the phone they had by default (an own choice is kept anyway)
+    final String markerVideoOrient = "tgx101_defaults_2026_12_12_video_orientation";
+    if (!pmc.getBoolean(markerVideoOrient, false)) {
+      if (!freshInstall && !pmc.contains(KEY_TGX101_PLAYER_ORIENTATION)) pmc.putInt(KEY_TGX101_PLAYER_ORIENTATION, PLAYER_ORIENTATION_AUTO);
+      pmc.putBoolean(markerVideoOrient, true);
+    }
     final String markerGlass = "tgx101_defaults_2026_12_07_glass";
     if (!pmc.getBoolean(markerGlass, false)) {
       if (!freshInstall && !pmc.contains("tgx101_solid_controls")) pmc.putBoolean("tgx101_solid_controls", true);
@@ -5093,7 +5100,19 @@ public class Settings {
 
   /** TGx101 player: screen orientation in the viewer — as the system, always turning with the phone, or portrait only */
   public int tgx101PlayerOrientation () {
-    return pmc.getInt(KEY_TGX101_PLAYER_ORIENTATION, PLAYER_ORIENTATION_AUTO); // new installs: turns with the phone (user 2026-11-02)
+    return pmc.getInt(KEY_TGX101_PLAYER_ORIENTATION, PLAYER_ORIENTATION_SYSTEM); // as the system, like photos (user 2026-12-12 «по умолчанию у людей стоит система. как фото так и видео»)
+  }
+
+  // (user 2026-12-12 «ориентация фото, ориентация видео — дать людям на выбор»): photos have their own; by default as the
+  // system (a locked rotation keeps a photo upright); the player's own setting above is the videos'
+  private static final String KEY_TGX101_PHOTO_ORIENTATION = "tgx101_photo_orientation";
+
+  public int tgx101PhotoOrientation () {
+    return pmc.getInt(KEY_TGX101_PHOTO_ORIENTATION, PLAYER_ORIENTATION_SYSTEM);
+  }
+
+  public void setTgx101PhotoOrientation (int mode) {
+    pmc.putInt(KEY_TGX101_PHOTO_ORIENTATION, mode);
   }
 
   public void setTgx101PlayerOrientation (int mode) {
