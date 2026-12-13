@@ -150,7 +150,9 @@ public final class Tgx101DictationCard extends LinearLayout {
             to = target;
             grow = android.animation.ValueAnimator.ofFloat(0f, 1f);
             // (user 2026-12-11 «в эталоне намного всё мягче»: there a new line opens over ~9 frames, here it took 3)
-            grow.setDuration(320);
+            // (2026-12-13, frames of the official app on the same phone): the same curve, a line opens over ~280 ms on a
+            // 0.5× animation scale (3 px a frame at the start), ours took ~140 — twice the time
+            grow.setDuration(560);
             grow.setInterpolator(new android.view.animation.DecelerateInterpolator(1.3f));
             grow.addUpdateListener(a -> {
               shown = Math.round(from + (to - from) * (float) a.getAnimatedValue());
@@ -173,7 +175,7 @@ public final class Tgx101DictationCard extends LinearLayout {
       scroll.setElevation(Screen.dp(2f));
       scroll.setClipToOutline(true);
     }
-    field = new EditText(context);
+    field = new SelectableField(context);
     field.setBackground(null);
     field.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f);
     field.setTypeface(Fonts.getRobotoRegular());
@@ -184,6 +186,8 @@ public final class Tgx101DictationCard extends LinearLayout {
     field.setMinHeight(Screen.dp(44f));
     field.setGravity(Gravity.TOP | Gravity.LEFT);
     field.setLineSpacing(Screen.dp(1f), 1f);
+    org.thunderdog.challegram.widget.Tgx101CursorDrawable.apply(field); // the app's cursor, as in the message field
+    ((SelectableField) field).setUp();
     setEditable(false);
     field.setOnTouchListener((v, e) -> {
       if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && editable) touched = true;
@@ -522,12 +526,226 @@ public final class Tgx101DictationCard extends LinearLayout {
       setting = false;
       return;
     }
+    String before = field.getText().toString(), after = b.toString();
+    int same = 0, max = Math.min(before.length(), after.length());
+    while (same < max && before.charAt(same) == after.charAt(same)) same++;
     setting = true;
     field.setText(b);
     if (editable) field.setSelection(field.length());
     setting = false;
     updateSend();
     scroll.post(this::glideToEnd);
+    if (after.length() > same) fadeIn(same);
+  }
+
+  // (user 2026-12-13 «текст у них появляется плавно… как бы из дымки… и это не бросается в глаза»; the official app's
+  // frames of 04.12 21:07): new words come blurred and see-through and become sharp in ~0.2 s. Here the words after the
+  // part that stayed the same come through a span that blurs and fades them, the span is set again each frame so the
+  // field redraws them (a span's own change isn't seen by the field's cached text)
+  // (frames 2026-12-13: at 360 ms the words were sharp in ~70 ms on screen, the reference takes ~200) — the blur goes slower
+  private static final long FADE_MS = 760;
+  private android.animation.ValueAnimator fade;
+  private FadeSpan fadeSpan;
+
+  private void fadeIn (int start) {
+    Editable e = field.getText();
+    float from = 0f;
+    if (fade != null) {
+      // more words while the last ones still come through: they go on together, not from the start again
+      int oldStart = fadeSpan != null ? e.getSpanStart(fadeSpan) : -1;
+      if (oldStart < 0 && fadeSpan != null) oldStart = fadeSpan.start;
+      if (oldStart >= 0 && oldStart < start) start = oldStart;
+      from = Math.min(fadeSpan != null ? fadeSpan.progress : 0f, .35f);
+      android.animation.ValueAnimator old = fade;
+      fade = null;
+      old.cancel();
+    }
+    if (start >= e.length()) return;
+    FadeSpan span = new FadeSpan(start);
+    span.progress = from;
+    fadeSpan = span;
+    e.setSpan(span, start, e.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(from, 1f);
+    a.setDuration(Math.max(1, Math.round(FADE_MS * (1f - from))));
+    a.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.25f, .1f, .25f, 1f)); // softer start than decelerate: the haze stays a moment
+    a.addUpdateListener(v -> {
+      if (fade != v) return;
+      Editable t = field.getText();
+      int s = t.getSpanStart(span), end = t.getSpanEnd(span);
+      if (s < 0) { v.cancel(); return; }
+      span.progress = (float) v.getAnimatedValue();
+      setting = true;
+      t.setSpan(span, s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); // the field redraws this part
+      setting = false;
+    });
+    a.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (fade != animation) return;
+        fade = null;
+        fadeSpan = null;
+        setting = true;
+        field.getText().removeSpan(span);
+        setting = false;
+      }
+    });
+    fade = a;
+    a.start();
+  }
+
+  private static final class FadeSpan extends android.text.style.CharacterStyle implements android.text.style.UpdateAppearance {
+    final int start;
+    float progress;
+    private static final android.graphics.BlurMaskFilter[] BLURS = new android.graphics.BlurMaskFilter[8];
+
+    FadeSpan (int start) {
+      this.start = start;
+    }
+
+    @Override
+    public void updateDrawState (android.text.TextPaint tp) {
+      float p = Math.max(0f, Math.min(1f, progress));
+      tp.setAlpha(Math.round(tp.getAlpha() * (.15f + .85f * p)));
+      int step = Math.round((1f - p) * (BLURS.length - 1)); // 0: sharp
+      if (step > 0) {
+        if (BLURS[step] == null) BLURS[step] = new android.graphics.BlurMaskFilter(Screen.dp(1.1f) * step, android.graphics.BlurMaskFilter.Blur.NORMAL);
+        tp.setMaskFilter(BLURS[step]);
+      }
+    }
+  }
+
+  /**
+   * TGx101 (user 2026-12-12 «выделение текста с ползунками, как в обычном поле ввода, перенести в карточку»): the text of
+   * the card is selected as in the message field — the system handles with the app's own bar over the selection instead
+   * of the system toolbar (Cut / Copy / Paste / Select all, then the other apps' items), the bar fades while a handle is
+   * dragged (the magnifier) and comes back once it is let go, and goes when the selection does
+   */
+  private static final class SelectableField extends EditText {
+    private @Nullable org.thunderdog.challegram.component.chat.Tgx101SelectionBar bar;
+    private @Nullable android.view.ActionMode selectionMode;
+    private boolean inTouch;
+
+    SelectableField (Context context) {
+      super(context);
+    }
+
+    void setUp () {
+      setCustomSelectionActionModeCallback(new android.view.ActionMode.Callback() {
+        @Override
+        public boolean onCreateActionMode (android.view.ActionMode mode, android.view.Menu menu) {
+          selectionMode = mode;
+          return true;
+        }
+
+        @Override
+        public boolean onPrepareActionMode (android.view.ActionMode mode, android.view.Menu menu) {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (bar == null) bar = new org.thunderdog.challegram.component.chat.Tgx101SelectionBar(SelectableField.this, false, null);
+            bar.update(menu);
+          }
+          return true;
+        }
+
+        @Override
+        public boolean onActionItemClicked (android.view.ActionMode mode, android.view.MenuItem item) {
+          return false;
+        }
+
+        @Override
+        public void onDestroyActionMode (android.view.ActionMode mode) {
+          if (selectionMode == mode) selectionMode = null;
+          if (bar != null) {
+            bar.onHandleReleased(); // never left invisible
+            bar.dismiss();
+          }
+        }
+      });
+    }
+
+    @Override
+    public boolean dispatchTouchEvent (android.view.MotionEvent event) {
+      int action = event.getActionMasked();
+      if (action == android.view.MotionEvent.ACTION_DOWN) {
+        inTouch = true;
+      } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+        inTouch = false;
+      }
+      return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public android.view.ActionMode startActionMode (android.view.ActionMode.Callback callback, int type) {
+      android.view.ActionMode mode = super.startActionMode(callback, type);
+      if (mode == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || type != android.view.ActionMode.TYPE_FLOATING) {
+        return mode;
+      }
+      return new HandleWatchingMode(mode);
+    }
+
+    @Override
+    protected void onSelectionChanged (int selStart, int selEnd) {
+      super.onSelectionChanged(selStart, selEnd);
+      if (bar == null) return;
+      if (selStart == selEnd && selectionMode == null) {
+        bar.dismiss(); // the bar goes with the selection
+      } else if (bar.isShowing()) {
+        bar.onSelectionChanging(); // hidden while a handle is dragged (the magnifier), back above the selection after
+      }
+    }
+
+    @Override
+    protected void onFocusChanged (boolean focused, int direction, @Nullable android.graphics.Rect previouslyFocusedRect) {
+      super.onFocusChanged(focused, direction, previouslyFocusedRect);
+      if (!focused && bar != null) bar.dismiss();
+    }
+
+    @Override
+    protected void onDetachedFromWindow () {
+      super.onDetachedFromWindow();
+      if (bar != null) bar.dismiss(); // its own window goes with the card
+    }
+
+    /** as the message field's: the system hides its (empty) toolbar while a handle moves — the bar fades then */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.M)
+    private final class HandleWatchingMode extends android.view.ActionMode {
+      private final android.view.ActionMode mode;
+
+      HandleWatchingMode (android.view.ActionMode mode) {
+        this.mode = mode;
+        setType(mode.getType());
+      }
+
+      @Override
+      public void hide (long duration) {
+        mode.hide(duration);
+        if (bar == null || !bar.isShowing()) return;
+        if (duration != 0) {
+          if (!inTouch && hasSelection()) bar.onHandleDragging();
+        } else {
+          bar.onHandleReleased();
+        }
+      }
+
+      @Override public void setTitle (CharSequence title) { mode.setTitle(title); }
+      @Override public void setTitle (int resId) { mode.setTitle(resId); }
+      @Override public void setSubtitle (CharSequence subtitle) { mode.setSubtitle(subtitle); }
+      @Override public void setSubtitle (int resId) { mode.setSubtitle(resId); }
+      @Override public void setCustomView (View view) { mode.setCustomView(view); }
+      @Override public void invalidate () { mode.invalidate(); }
+      @Override public void invalidateContentRect () { mode.invalidateContentRect(); }
+      @Override public void finish () { mode.finish(); }
+      @Override public android.view.Menu getMenu () { return mode.getMenu(); }
+      @Override public CharSequence getTitle () { return mode.getTitle(); }
+      @Override public CharSequence getSubtitle () { return mode.getSubtitle(); }
+      @Override public View getCustomView () { return mode.getCustomView(); }
+      @Override public android.view.MenuInflater getMenuInflater () { return mode.getMenuInflater(); }
+      @Override public void setTitleOptionalHint (boolean titleOptional) { mode.setTitleOptionalHint(titleOptional); }
+      @Override public boolean getTitleOptionalHint () { return mode.getTitleOptionalHint(); }
+      @Override public boolean isTitleOptional () { return mode.isTitleOptional(); }
+      @Override public void setTag (Object tag) { mode.setTag(tag); }
+      @Override public Object getTag () { return mode.getTag(); }
+      @Override public void onWindowFocusChanged (boolean hasWindowFocus) { mode.onWindowFocusChanged(hasWindowFocus); }
+    }
   }
 
   // (user 2026-12-11 «посмотри, как поднимается текст — так же плавно, как в эталоне?»): with the card at its full
@@ -549,7 +767,7 @@ public final class Tgx101DictationCard extends LinearLayout {
     glideFrom = scroll.getScrollY();
     glideTo = end;
     glide = android.animation.ValueAnimator.ofFloat(0f, 1f);
-    glide.setDuration(320);
+    glide.setDuration(560);
     glide.setInterpolator(new android.view.animation.DecelerateInterpolator(1.3f)); // as the card grows
     glide.addUpdateListener(a -> scroll.scrollTo(0, Math.round(glideFrom + (glideTo - glideFrom) * (float) a.getAnimatedValue())));
     glide.start();

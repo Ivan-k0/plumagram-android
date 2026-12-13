@@ -922,6 +922,8 @@ public class DrawerController extends ViewController<Void> implements
       } else {
         org.thunderdog.challegram.service.Tgx101Updates.install(context);
       }
+    } else if (viewId == R.id.btn_tgx101Create) {
+      close(0f, this::tgx101ShowCreate);
     } else if (viewId == R.id.btn_tgx101NewStory) {
       close(0f, () -> org.thunderdog.challegram.ui.Tgx101StoryEditor.pickAndOpen(context, context.currentTdlib()));
     } else if (viewId == R.id.btn_tgx101Gazeta) {
@@ -1169,6 +1171,32 @@ public class DrawerController extends ViewController<Void> implements
 
   private void openSettings () {
     openController(new SettingsController(context, context.currentTdlib()));
+  }
+
+  /** TGx101 (user 2026-12-13): «Create» — a new group, channel or contact, on the screen the drawer was over */
+  private void tgx101ShowCreate () {
+    ViewController<?> c = context.navigation().getCurrentStackItem();
+    if (c == null) return;
+    org.thunderdog.challegram.telegram.Tdlib tdlib = context.currentTdlib();
+    c.showOptions(null,
+      new int[] {R.id.btn_float_newGroup, R.id.btn_float_newChannel, R.id.btn_newContact},
+      new String[] {Lang.getString(R.string.NewGroup), Lang.getString(R.string.NewChannel), Lang.getString(R.string.Tgx101NewContact)},
+      null,
+      new int[] {R.drawable.baseline_group_24, R.drawable.baseline_bullhorn_24, R.drawable.baseline_person_add_24},
+      (itemView, id) -> {
+        if (id == R.id.btn_float_newGroup) {
+          org.thunderdog.challegram.ui.ContactsController g = new org.thunderdog.challegram.ui.ContactsController(context, tdlib);
+          g.initWithMode(org.thunderdog.challegram.ui.ContactsController.MODE_NEW_GROUP);
+          c.navigateTo(g);
+        } else if (id == R.id.btn_float_newChannel) {
+          c.navigateTo(new org.thunderdog.challegram.ui.CreateChannelController(context, tdlib));
+        } else if (id == R.id.btn_newContact) {
+          org.thunderdog.challegram.ui.PhoneController p = new org.thunderdog.challegram.ui.PhoneController(context, tdlib);
+          p.setMode(org.thunderdog.challegram.ui.PhoneController.MODE_ADD_CONTACT);
+          c.navigateTo(p);
+        }
+        return true;
+      });
   }
 
   private void openContacts () {

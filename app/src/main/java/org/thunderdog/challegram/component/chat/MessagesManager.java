@@ -2818,14 +2818,16 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   /** Glides the list to its very end; {@code from} — the way left now (used until the newest message is laid out) */
-  private void tgx101GlideToEnd (int from, android.view.animation.Interpolator curve, int duration, long playTime, @Nullable Runnable onEnd) {
+  private void tgx101GlideToEnd (int from, int lift, android.view.animation.Interpolator curve, int duration, long playTime, @Nullable Runnable onEnd) {
     final RecyclerView list = controller.getMessagesView();
     if (list == null) return;
+    final org.thunderdog.challegram.v.MessagesRecyclerView lifted = lift > 0 && list instanceof org.thunderdog.challegram.v.MessagesRecyclerView ? (org.thunderdog.challegram.v.MessagesRecyclerView) list : null;
     if (tgx101EndGlide != null) tgx101EndGlide.cancel();
     final int start;
     int measured = tgx101HiddenBelowEnd(list);
     start = measured != Integer.MIN_VALUE ? measured : from;
-    if (start <= 0) {
+    org.thunderdog.challegram.Tgx101Diag.mark("glide to end: from " + from + ", measured " + (measured == Integer.MIN_VALUE ? "none" : String.valueOf(measured)) + ", " + duration + " ms, at " + playTime + " ms");
+    if (start <= 0 && lifted == null) {
       if (onEnd != null) onEnd.run();
       return;
     }
@@ -2838,9 +2840,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         a.cancel();
         return;
       }
+      if (lifted != null) lifted.tgx101SetSendLift(lift * (1f - (float) a.getAnimatedValue()));
       int hidden = tgx101HiddenBelowEnd(list);
       if (hidden == Integer.MIN_VALUE) hidden = want[0]; // not in sight yet: where the curve put it last frame
-      int next = Math.round(start * (1f - (float) a.getAnimatedValue()));
+      int next = Math.round(Math.max(0, start) * (1f - (float) a.getAnimatedValue()));
       if (hidden != next) list.scrollBy(0, hidden - next); // a scroll by dy raises the messages by dy
       want[0] = next;
     });
@@ -2854,6 +2857,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
       @Override
       public void onAnimationEnd (android.animation.Animator animation) {
+        if (lifted != null) lifted.tgx101SetSendLift(0f);
         if (tgx101EndGlide == glide) tgx101EndGlide = null;
         if (!cancelled) {
           int hidden = tgx101HiddenBelowEnd(list);
@@ -2922,7 +2926,19 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         if (delta == 0 || Math.abs(delta) > list.getHeight()) return true;
         list.stopScroll();
         tgx101GlidingNew = true; // our glide: the catcher takes the put-back below as meant (it's never drawn)
+        int hiddenBefore = tgx101HiddenBelowEnd(list);
         list.scrollBy(0, -delta); // back where it was (a scroll by dy raises the messages by dy)
+        int hiddenAfter = tgx101HiddenBelowEnd(list);
+        // in a chat whose messages don't fill the list the scroll stops at the end (an empty chat, 22:33: 717 asked, 130
+        // done) — the rest is made up by drawing the list lower, and that goes away on the glide's own curve
+        int shortfall = view != null && hiddenBefore != Integer.MIN_VALUE && hiddenAfter != Integer.MIN_VALUE ? Math.max(0, delta - (hiddenAfter - hiddenBefore)) : 0;
+        // (user 2026-12-12 19:18 «отправил текст и чат опять прыгнул»: a 7-line field, the new message stood over the tall
+        // field in the first frame — the put-back didn't show): what the put-back did, to see why
+        org.thunderdog.challegram.Tgx101Diag.mark("new message: put back " + delta + " px by " + (view != null ? "the old bottom" : "the newest's top") + ", hidden below the end " + hiddenBefore + " → " + tgx101HiddenBelowEnd(list) + ", pad " + list.getPaddingBottom() + ", h " + list.getHeight() + ", layout " + (list.isComputingLayout() ? "computing" : "idle") + (list.hasPendingAdapterUpdates() ? ", pending updates" : "") + ", items " + manager.getChildCount() + (shortfall > 0 ? ", drawn " + shortfall + " px lower" : ""));
+        if (shortfall > 0 && list instanceof org.thunderdog.challegram.v.MessagesRecyclerView) {
+          ((org.thunderdog.challegram.v.MessagesRecyclerView) list).tgx101SetSendLift(shortfall);
+        }
+        final int lift = list instanceof org.thunderdog.challegram.v.MessagesRecyclerView ? shortfall : 0;
         android.view.animation.Interpolator curve;
         int duration;
         // (user 2026-10-22 «прыгает чат при отправке сообщений средней длины», recorded: up 284 px in 70 ms, then back down
@@ -2947,7 +2963,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         }
         if (TGX101_GLIDE_TO_END) {
           // the field's own clock when it shrinks with the send: the two moves add up frame by frame
-          tgx101GlideToEnd(delta, curve, duration, withField ? controller.tgx101RevealPlayTime() : 0, () -> tgx101GlidingNew = false);
+          tgx101GlideToEnd(delta, lift, curve, duration, withField ? controller.tgx101RevealPlayTime() : 0, () -> tgx101GlidingNew = false);
         } else if (withField) {
           // (user 2026-10-25 «отправка, когда много строк», recorded: the old messages went down 144 px for two frames, then
           // up): the field's shrink lowers the chat from the frame it starts, a smooth scroll starts a frame or two later.
@@ -4390,7 +4406,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           int duration = (int) Math.min(longGlide ? 1100 : 900, Math.max(260, (Math.abs(by) / (float) Math.max(1, screen) + 1f) * 200f));
           if (TGX101_GLIDE_TO_END && target == 0 && offset == 0 && by > 0) {
             // to the newest message (the arrow, a message sent while scrolled up): to the real end, whatever moves it
-            tgx101GlideToEnd(by, TGX101_GLIDE, duration, 0, () -> {
+            tgx101GlideToEnd(by, 0, TGX101_GLIDE, duration, 0, () -> {
               if (tgx101AutoScrolling) {
                 tgx101AutoScrolling = false;
                 tgx101ScrollDistance = 0;

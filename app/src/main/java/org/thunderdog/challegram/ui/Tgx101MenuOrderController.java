@@ -336,6 +336,16 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
     }
   }
 
+  /** also «Create» of the drawer: it can be moved, not switched off (user 2026-12-13) */
+  private boolean isFixed (String key) {
+    return key.equals(fixedKey()) || (mode() == MODE_DRAWER && Tgx101BarOrder.DRAWER_CREATE.equals(key));
+  }
+
+  private int fixedHint (String key) {
+    if (mode() == MODE_DRAWER && Tgx101BarOrder.DRAWER_CREATE.equals(key)) return R.string.Tgx101DrawerCreateStays;
+    return fixedHint();
+  }
+
   private int fixedHint () {
     return mode() == MODE_DRAWER || mode() == MODE_CAPSULE ? R.string.Tgx101DrawerSettingsStays : R.string.Tgx101SwipeReplyStays;
   }
@@ -481,8 +491,8 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
           if (section > 0 && Tgx101BarOrder.isDrawerSpacer(key)) {
             continue; // a space or a divider dragged into «Off» is gone
           }
-          if (section > 0 && key.equals(fixedKey())) {
-            UI.showToast(fixedHint(), android.widget.Toast.LENGTH_SHORT);
+          if (section > 0 && isFixed(key)) {
+            UI.showToast(fixedHint(key), android.widget.Toast.LENGTH_SHORT);
             rebuild();
             return;
           }
@@ -689,8 +699,8 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
       // the switch: shown in the column or not («Reply» is the plain swipe and stays)
       ListItem item = (ListItem) v.getTag();
       String entry = (String) item.getData();
-      if (entry.equals(fixedKey())) {
-        UI.showToast(fixedHint(), android.widget.Toast.LENGTH_SHORT);
+      if (isFixed(entry)) {
+        UI.showToast(fixedHint(entry), android.widget.Toast.LENGTH_SHORT);
         adapter.updateValuedSettingById(R.id.btn_tgx101SwipeItem);
         return;
       }

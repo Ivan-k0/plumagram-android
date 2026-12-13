@@ -96,6 +96,19 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     return R.id.controller_tgx101Browser;
   }
 
+  // (user 2026-12-13 «из нашего браузера не должен работать свайп назад, только жест или стрелка/крестик»): a swipe over
+  // the page belongs to the page (its own sideways scrolling, galleries, maps) — the browser closes only by the system back
+  // gesture or its arrow / cross
+  @Override
+  protected boolean swipeNavigationEnabled () {
+    return false;
+  }
+
+  @Override
+  public boolean canSlideBackFrom (org.thunderdog.challegram.navigation.NavigationController navigationController, float x, float y) {
+    return false;
+  }
+
   @Override
   protected int getBackButton () {
     return BackHeaderButton.TYPE_CLOSE;
@@ -389,6 +402,11 @@ public class Tgx101BrowserController extends ViewController<String> implements M
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    // (user 2026-12-13 «крестик в браузере полностью закрывает его, сейчас нужно два-три раза нажать»): the header's ✕
+    // closes the browser at once — the pages behind are for the system back and the bar's arrow
+    if (fromTop) {
+      return super.performOnBackPressed(fromTop, commit);
+    }
     if (findBar != null && findBar.getVisibility() == View.VISIBLE) {
       if (commit) showFind(false);
       return true;

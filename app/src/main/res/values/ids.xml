@@ -1593,6 +1593,7 @@
   <item name="btn_tgx101StoryNewPhoto" type="id"/>
   <item name="btn_tgx101StoryDrafts" type="id"/>
   <item name="btn_tgx101NewStory" type="id"/>
+  <item name="btn_tgx101Create" type="id"/>
   <item name="btn_tgx101FontMontserrat" type="id"/>
   <item name="btn_tgx101FontPtSerif" type="id"/>
   <item name="btn_tgx101ChatProxyToggle" type="id"/>

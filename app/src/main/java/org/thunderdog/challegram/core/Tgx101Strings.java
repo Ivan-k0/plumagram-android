@@ -1026,6 +1026,9 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101DrawerOrderHint, "Зажмите пункт и перетащите вверх, вниз, в «Ещё» или в «Выключены». Переключатель — показывать в меню или нет. «Прокси» видно, только если прокси добавлены.");
     RU.put(R.string.Tgx101ChatMenuOrderHint, "Зажмите пункт и перетащите вверх, вниз, в «Ещё» или в «Выключены». Переключатель — показывать в меню или нет. Пункты, которых в чате нет (например «Позвонить» в канале), пропускаются.");
     RU.put(R.string.Tgx101DrawerSettingsStays, "«Настройки» остаются в меню");
+    RU.put(R.string.Tgx101DrawerCreateStays, "«Создать» остаётся в меню — её можно только переставить");
+    RU.put(R.string.Tgx101Create, "Создать");
+    RU.put(R.string.Tgx101NewContact, "Новый контакт");
     RU.put(R.string.Tgx101DrawerGap, "Пробел");
     RU.put(R.string.Tgx101DrawerLine, "Разделитель");
     RU.put(R.string.Tgx101DrawerAddGap, "Добавить пробел");

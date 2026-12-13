@@ -495,8 +495,30 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
     return save;
   }
 
+  // TGx101 (user 2026-12-12 «отправил текст и чат опять прыгнул», an empty chat): what a new message's glide can't put back
+  // by scrolling — the messages don't fill the list, so it won't scroll past its end — is drawn lower by this much
+  private float tgx101SendLift;
+
+  public void tgx101SetSendLift (float lift) {
+    if (tgx101SendLift != lift) {
+      tgx101SendLift = lift;
+      invalidate();
+    }
+  }
+
   @Override
   protected void dispatchDraw (Canvas c) {
+    if (tgx101SendLift != 0f) {
+      int save = c.save();
+      c.translate(0, tgx101SendLift);
+      tgx101DispatchDraw(c);
+      c.restoreToCount(save);
+    } else {
+      tgx101DispatchDraw(c);
+    }
+  }
+
+  private void tgx101DispatchDraw (Canvas c) {
     if (tgx101JumpShot == null) {
       super.dispatchDraw(c);
       return;

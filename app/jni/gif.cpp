@@ -132,6 +132,11 @@ struct VideoInfo {
   int dstWidth = -1, dstHeight = -1;
   int frameRate = -1;
   bool has_decoded_frames = false;
+  // TGx101 (user 2026-12-12 «видео в превью при автовоспроизведении играет ускоренно»): TGX 1838's GifActor decodes a
+  // frame without a bitmap first and draws it with the next call. Here the next call decoded one more frame — every
+  // frame shown ate two, a preview played at 2×. As in 1838: a frame decoded without a bitmap waits for that call
+  bool has_pending_frame = false;
+  bool pending_frame_looped = false;
   bool is_broken = false;
   bool had_invalid_frames = false;
   bool eof_reached = false;
@@ -362,6 +367,10 @@ JNI_FUNC(jboolean, seekVideoToStart, jlong ptr) {
          av_err2str(ret));
     return JNI_FALSE;
   }
+  if (info->has_pending_frame) { // a frame from before the seek is not drawn after it
+    info->has_pending_frame = false;
+    av_frame_unref(info->frame);
+  }
   avcodec_flush_buffers(info->video_dec_ctx);
   return JNI_TRUE;
 }
@@ -475,6 +484,15 @@ JNI_FUNC(jint, getVideoFrame, jlong ptr, jobject bitmap, jlongArray data) {
   VideoInfo *info = jni::jlong_to_ptr<VideoInfo *>(ptr);
   if (info->is_broken) {
     return 0;
+  }
+  if (info->has_pending_frame) {
+    info->has_pending_frame = false;
+    if (bitmap != nullptr) { // the frame decoded by the last call is drawn, not skipped
+      to_android_bitmap(env, info, bitmap, data);
+      av_frame_unref(info->frame);
+      return info->pending_frame_looped ? 2 : 1;
+    }
+    av_frame_unref(info->frame); // skipped: the next one is decoded
   }
 
   bool gotFrame = false;
@@ -595,6 +613,11 @@ JNI_FUNC(jint, getVideoFrame, jlong ptr, jobject bitmap, jlongArray data) {
   if (gotFrame) {
     to_android_bitmap(env, info, bitmap, data);
     info->has_decoded_frames = true;
+    if (bitmap == nullptr) { // only the timestamps moved: the frame waits to be drawn or skipped
+      info->has_pending_frame = true;
+      info->pending_frame_looped = hasLooped;
+      return hasLooped ? 2 : 1;
+    }
     av_frame_unref(info->frame);
     return hasLooped ? 2 : 1;
   }

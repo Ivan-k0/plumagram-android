@@ -40,7 +40,10 @@ public final class Tgx101BarOrder {
     DRAWER_PEEK = "peek", // «Не подглядывай!» (user 2026-10-22)
     DRAWER_GAZETA = "gazeta", // «Газета» (user 2026-10-27)
     DRAWER_PLAYER = "player", // (user 2026-11-05 «плеер нужно добавить в боковое меню (по желанию)»)
-    DRAWER_STORAGE = "storage"; // (group 2026-11-05 14:54 «в боковое меню дать возможность добавлять хранилище»)
+    DRAWER_STORAGE = "storage", // (group 2026-11-05 14:54 «в боковое меню дать возможность добавлять хранилище»)
+    // (user 2026-12-13 «кнопка «Создать» в боковом меню: группа, канал, новый контакт; её нельзя спрятать, но можно менять
+    // местами»; then «пусть у людей создать будет внизу» — the last of the shown items)
+    DRAWER_CREATE = "create";
   private static final String[] DRAWER_OFF_BY_DEFAULT = {DRAWER_PLAYER, DRAWER_STORAGE};
   // TGx101 (user 2026-11-20 «пробелы … разрыв в половину от кнопки; два пробела — как полноценная кнопка» and the
   // «две полоски» of «Газета» for everyone): spaces and dividers, as many as wanted, each with a key of its own
@@ -97,7 +100,7 @@ public final class Tgx101BarOrder {
   }
   /** What a new install starts with (user 2026-11-04, screenshot 23:46) */
   // (user 2026-11-20): calls, settings, «Не подглядывай!», Saved Messages, «Газета»
-  public static final String DRAWER_NEW_INSTALL = DRAWER_CALLS + "," + DRAWER_SETTINGS + "," + DRAWER_PEEK + "," + DRAWER_SAVED + "," + DRAWER_GAZETA + ",-" + DRAWER_STORY + ",-" + DRAWER_CONTACTS + ",-" + DRAWER_SAVED_BY_CHATS + ",-" + DRAWER_PROXY;
+  public static final String DRAWER_NEW_INSTALL = DRAWER_CALLS + "," + DRAWER_SETTINGS + "," + DRAWER_PEEK + "," + DRAWER_SAVED + "," + DRAWER_GAZETA + "," + DRAWER_CREATE + ",-" + DRAWER_STORY + ",-" + DRAWER_CONTACTS + ",-" + DRAWER_SAVED_BY_CHATS + ",-" + DRAWER_PROXY;
   /** The bottom menu's tabs on a new install (user 2026-11-20): calls, settings, profile */
   public static final String CAPSULE_NEW_INSTALL = TAB_CALLS + "," + TAB_SETTINGS + "," + TAB_PROFILE + ",-" + TAB_CONTACTS + ",-" + TAB_GAZETA;
   // TGx101 (user 2026-10-12): the chat's ⋮ menu is editable too, with «Proxy» to add (off until switched on)
@@ -139,7 +142,7 @@ public final class Tgx101BarOrder {
     {SWIPE_PIN, SWIPE_TRANSLATE, SWIPE_SAVE, SWIPE_FORWARD, SWIPE_REPLY, SWIPE_COPY, SWIPE_EDIT, SWIPE_SELECT, SWIPE_DELETE,
       SWIPE_REACTION, SWIPE_DELETE_ALL, SWIPE_LINK, SWIPE_SAVE_FILE, SWIPE_REPORT},
     // (user 2026-11-20 «ночной режим вообще убери из меню — в боковом уже есть кнопка ☀»): no «Night mode» row for anyone
-    {DRAWER_GAZETA, DRAWER_STORY, DRAWER_CONTACTS, DRAWER_CALLS, DRAWER_SAVED, DRAWER_SAVED_BY_CHATS, DRAWER_SETTINGS, DRAWER_PROXY, DRAWER_PEEK, DRAWER_PLAYER, DRAWER_STORAGE},
+    {DRAWER_CREATE, DRAWER_GAZETA, DRAWER_STORY, DRAWER_CONTACTS, DRAWER_CALLS, DRAWER_SAVED, DRAWER_SAVED_BY_CHATS, DRAWER_SETTINGS, DRAWER_PROXY, DRAWER_PEEK, DRAWER_PLAYER, DRAWER_STORAGE},
     {CHAT_CALL, CHAT_VIDEO_CALL, CHAT_SEARCH, CHAT_DATE, CHAT_SAVED_BY_CHATS, CHAT_BACKGROUND, CHAT_MUTE, CHAT_NOTIFICATIONS, CHAT_MEDIA, CHAT_TRANSLATE,
       CHAT_PINNED, CHAT_LINKED, CHAT_SCHEDULED, CHAT_VOICE_CHAT, CHAT_TOPICS, CHAT_REPORT, CHAT_PASSCODE, CHAT_EXPORT, CHAT_DELETE_MINE, CHAT_OTHER, CHAT_PROXY, CHAT_LEAVE},
     {TAB_GAZETA, TAB_CONTACTS, TAB_CALLS, TAB_SETTINGS, TAB_PROFILE}
@@ -197,6 +200,7 @@ public final class Tgx101BarOrder {
 
   public static int drawerIdOf (String key) {
     switch (key) {
+      case DRAWER_CREATE: return R.id.btn_tgx101Create;
       case DRAWER_GAZETA: return R.id.btn_tgx101Gazeta;
       case DRAWER_PLAYER: return R.id.btn_tgx101Player;
       case DRAWER_STORAGE: return R.id.btn_tgx101Storage;
@@ -214,6 +218,7 @@ public final class Tgx101BarOrder {
 
   public static int drawerNameOf (String key) {
     switch (key) {
+      case DRAWER_CREATE: return R.string.Tgx101Create;
       case DRAWER_GAZETA: return R.string.Tgx101Gazeta;
       case DRAWER_PLAYER: return R.string.Tgx101BirdPlayer;
       case DRAWER_STORAGE: return R.string.Tgx101BirdStorage;
@@ -231,6 +236,7 @@ public final class Tgx101BarOrder {
 
   public static int drawerIconOf (String key) {
     switch (key) {
+      case DRAWER_CREATE: return R.drawable.baseline_create_24;
       case DRAWER_GAZETA: return R.drawable.tgx101_gazeta_24;
       case DRAWER_PLAYER: return R.drawable.baseline_music_note_24;
       case DRAWER_STORAGE: return R.drawable.tgx101_storage_tiles_24;
@@ -471,11 +477,14 @@ public final class Tgx101BarOrder {
           at = result.indexOf(CHAT_OTHER);
           if (at == -1) at = result.indexOf("-" + CHAT_OTHER);
         }
+        if (bar == BAR_DRAWER && DRAWER_CREATE.equals(key)) at = drawerEndOfShown(result); // (user 2026-12-13 «у людей внизу»)
         if (at != -1) result.add(at, off ? "-" + key : key);
         else result.add(off ? "-" + key : key);
       }
     }
     if (bar == BAR_DRAWER) {
+      int hidden = result.indexOf("-" + DRAWER_CREATE);
+      if (hidden != -1) result.set(hidden, DRAWER_CREATE); // «Create» can't be hidden
       if (saved == null) {
         result = withOldDrawerLines(result); // the default (and «Reset») has the lines where they always were
       } else if (!Settings.instance().isTgx101DrawerLinesMigrated()) {
@@ -489,6 +498,13 @@ public final class Tgx101BarOrder {
       result.remove("-" + EDITOR);
     }
     return result;
+  }
+
+  /** after the last item shown in the menu, before the hidden ones */
+  private static int drawerEndOfShown (List<String> order) {
+    int at = 0;
+    for (int i = 0; i < order.size(); i++) if (!order.get(i).startsWith("-")) at = i + 1;
+    return at;
   }
 
   public static void setOrder (int bar, List<String> order) {

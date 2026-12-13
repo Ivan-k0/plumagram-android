@@ -385,7 +385,7 @@ public final class Tgx101SelectionBar {
       LinearLayout icons = new LinearLayout(context);
       icons.setOrientation(LinearLayout.HORIZONTAL);
       for (int entry : Tgx101FormatMenuController.getOrder()) {
-        if (entry <= 0 || entry == R.id.btn_plain) continue; // «Clear formatting» gave its place to «Undo» (user's choice)
+        if (entry <= 0 || entry == R.id.btn_plain) continue; // no «Clear formatting» in the row (user's choice, it gave its place to «Undo», now gone too)
         final int id = entry;
         ImageView icon = new ImageView(context);
         icon.setImageResource(Tgx101FormatMenuController.iconOf(id));
@@ -411,26 +411,8 @@ public final class Tgx101SelectionBar {
         icon.setScaleY(tgx101IconScale());
         icons.addView(icon, new LinearLayout.LayoutParams(0, row(), 1f));
       }
-      // «Undo» — the last one in the row, behind a thin line (mockup 3)
-      View divider = new View(context);
-      divider.setBackgroundColor(ColorUtils.alphaColor(.2f, Theme.textDecentColor()));
-      LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(Math.max(1, Screen.dp(1f) / 2), Math.round(Screen.dp(20f) * tgx101Scale()));
-      dividerParams.gravity = Gravity.CENTER_VERTICAL;
-      icons.addView(divider, dividerParams);
-      ImageView undo = new ImageView(context);
-      undo.setImageResource(R.drawable.baseline_undo_24);
-      undo.setColorFilter(wordColor());
-      undo.setScaleType(ImageView.ScaleType.CENTER);
-      undo.setBackground(pressable(0, 9f));
-      undo.setContentDescription(Lang.getString(R.string.Tgx101Undo));
-      undo.setOnClickListener(v -> input.tgx101RunBarAction(() -> {
-        if (!input.tgx101Undo()) {
-          org.thunderdog.challegram.tool.UI.showToast(R.string.Tgx101NothingToUndo, android.widget.Toast.LENGTH_SHORT);
-        }
-      }));
-      undo.setScaleX(tgx101IconScale());
-      undo.setScaleY(tgx101IconScale());
-      icons.addView(undo, new LinearLayout.LayoutParams(0, row(), 1f));
+      // (user 2026-12-13 «стрелку возврата действия справа убери, остальные кнопки чуть шире»): no «Undo» at the end of
+      // the row any more — the formatting buttons share its place (equal weights), each a little wider
       LinearLayout.LayoutParams iconsParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, row());
       iconsParams.topMargin = Screen.dp(3f);
       card.addView(icons, iconsParams);

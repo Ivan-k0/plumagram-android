@@ -276,7 +276,15 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     setSingleLine(false);
     setMaxLines(8);
     // (user 2026-11-04, video 17:53): at its full height the field's text jumped a line in one frame on Enter — TextView glides with a scroller
-    setScroller(new android.widget.Scroller(context, new android.view.animation.DecelerateInterpolator(1.6f)));
+    // (2026-12-13, frames vs the official app and exteraGram): the same curve and time as the edit's glide, not 250 ms
+    setScroller(new android.widget.Scroller(context, TGX101_TEXT_GLIDE_CURVE) {
+      @Override
+      public void startScroll (int startX, int startY, int dx, int dy) {
+        // a Scroller does not follow the system animation speed, the edit's ValueAnimator does: the same time on screen
+        float scale = org.thunderdog.challegram.U.getAnimationScale(getContext()); // getDurationScale() is public from Android 13 only
+        super.startScroll(startX, startY, dx, dy, Math.max(1, Math.round(TGX101_TEXT_GLIDE_MS * scale)));
+      }
+    });
     setMinimumHeight(Screen.dp(org.thunderdog.challegram.ui.MessagesController.TGX101_FIELD_HEIGHT)); // TGx101: 45 dp (was 49; user 2026-12-07 «высоту немножечко сместить», the official app is 43)
     setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     Views.clearCursorDrawable(this);
@@ -2583,6 +2591,58 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     updateQuoteHint();
   }
 
+  // TGx101 (user 2026-12-12 «подъём поля вместе с текстом — по эталону», frames 2026-12-13): while the field grows the
+  // text rose as in the official app, but at the full height a new line moved the text a whole line in ONE frame
+  // (16.040 → 16.048), the official app slides it over ~0.1 s, as the field grows. TextView's own scroller is skipped
+  // when it scrolled < 250 ms ago — every letter on the half-hidden last line does — so an edit's scroll glides here,
+  // 180 ms decelerate like the field's growth (MessagesController.tgx101GlideGrowth). A finger's scroll stays at once.
+  // frames 2026-12-13: both reference apps move the text -2,-4,-5,-6,-5,-4,-3,-3,-2,-2,-2,-1,-1 px (a soft start, ~0.11 s);
+  // a plain 180 ms decelerate gave -8,-7,-5… (a hard start). This curve fits their frames best: ~120 ms on that phone,
+  // whose animations run at 0.5× (they and we alike) — 240 ms at the normal speed
+  private static final long TGX101_TEXT_GLIDE_MS = 240;
+  private static final android.view.animation.Interpolator TGX101_TEXT_GLIDE_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.199f, .0106f, .279f, .91f);
+  private android.animation.ValueAnimator tgx101TextGlide;
+  private int tgx101TextGlideTo;
+  private long tgx101TextChangedAt;
+
+  @Override
+  public void scrollTo (int x, int y) {
+    if (tgx101TextGlide != null) {
+      if (y == tgx101TextGlideTo && x == getScrollX()) {
+        return; // already going there
+      }
+      android.animation.ValueAnimator glide = tgx101TextGlide;
+      tgx101TextGlide = null;
+      glide.cancel();
+    }
+    int dy = y - getScrollY();
+    if (dy != 0 && x == getScrollX() && !tgx101InTouch && getHeight() > 0 && Math.abs(dy) < getHeight()
+      && getLineCount() > getMaxLines() && android.os.SystemClock.uptimeMillis() - tgx101TextChangedAt < 150) {
+      final int from = getScrollY();
+      tgx101TextGlideTo = y;
+      android.animation.ValueAnimator glide = android.animation.ValueAnimator.ofFloat(0f, 1f);
+      glide.setDuration(TGX101_TEXT_GLIDE_MS);
+      glide.setInterpolator(TGX101_TEXT_GLIDE_CURVE);
+      glide.addUpdateListener(a -> {
+        if (tgx101TextGlide != a) return;
+        super.scrollTo(getScrollX(), Math.round(from + (y - from) * (float) a.getAnimatedValue()));
+      });
+      glide.addListener(new android.animation.AnimatorListenerAdapter() {
+        @Override
+        public void onAnimationEnd (android.animation.Animator animation) {
+          if (tgx101TextGlide == animation) {
+            tgx101TextGlide = null;
+          }
+        }
+      });
+      tgx101TextGlide = glide;
+      org.thunderdog.challegram.Tgx101Diag.mark("input: text glides " + dy + " px (" + getLineCount() + " lines)");
+      glide.start();
+      return;
+    }
+    super.scrollTo(x, y);
+  }
+
   @Override
   protected void onLayout (boolean changed, int left, int top, int right, int bottom) {
     super.onLayout(changed, left, top, right, bottom);
@@ -2592,6 +2652,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   @Override
   protected void onTextChanged (CharSequence text, int start, int lengthBefore, int lengthAfter) {
     super.onTextChanged(text, start, lengthBefore, lengthAfter);
+    tgx101TextChangedAt = android.os.SystemClock.uptimeMillis();
     invalidateQuotes(true);
     invalidate();
   }

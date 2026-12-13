@@ -886,6 +886,16 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private @Nullable View tgx101KeyboardFiller;
   private @Nullable View tgx101NavScrim;
+  // TGx101 (user 2026-12-13 «внизу поля ввода нужна лёгкая дымка, как в оф. телеге»; frames of the official app the same day:
+  // the messages passing under the field are dimmed to about a quarter there, ours went on at full brightness): the
+  // messages fade into the wallpaper from the field's middle down to the screen's edge
+  private @Nullable View tgx101BottomHaze;
+  private static final float TGX101_HAZE_FADE = 28f, TGX101_HAZE_ALPHA = .72f;
+
+  private void tgx101UpdateBottomHaze (int height) {
+    if (tgx101BottomHaze == null) return;
+    Views.setLayoutHeight(tgx101BottomHaze, height + Screen.dp(TGX101_HAZE_FADE));
+  }
 
   private void tgx101UpdateNavScrim () {
     if (tgx101NavScrim == null) return;
@@ -2513,6 +2523,47 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     if (!inPreviewMode) {
       contentView.addView(replyBarView);
+    }
+    if (floatingInput && !inPreviewMode) {
+      // (user 2026-12-13 «хорошо видно, что она не нативная: справа на тёмном фоне она видна, а не должна»; the reference
+      // keeps the wallpaper beside and under the field the same colour): not a colour over everything — the wallpaper
+      // itself comes back over the messages, so only they fade into it and the wallpaper shows no strip
+      tgx101BottomHaze = new View(context) {
+        private final android.graphics.Paint mask = new android.graphics.Paint();
+        private final int[] hazeLoc = new int[2], wallLoc = new int[2];
+        private android.graphics.LinearGradient shader;
+        private int shaderHeight, shaderFade;
+
+        @Override
+        protected void onDraw (Canvas c) {
+          if (wallpaperView == null || wallpaperView.getWidth() == 0) return;
+          int w = getWidth(), h = getHeight(), fade = Math.min(h, Screen.dp(TGX101_HAZE_FADE));
+          if (w <= 0 || h <= 0) return;
+          getLocationInWindow(hazeLoc);
+          wallpaperView.getLocationInWindow(wallLoc);
+          @SuppressWarnings("deprecation") int save = c.saveLayer(0, 0, w, h, null, Canvas.ALL_SAVE_FLAG); // the flags form: Android 4 too
+          c.save();
+          c.translate(wallLoc[0] - hazeLoc[0], wallLoc[1] - hazeLoc[1]);
+          wallpaperView.draw(c);
+          c.restore();
+          if (shader == null || shaderHeight != h || shaderFade != fade) {
+            shaderHeight = h;
+            shaderFade = fade;
+            int full = (int) (255 * TGX101_HAZE_ALPHA) << 24;
+            shader = new android.graphics.LinearGradient(0, 0, 0, h, new int[] {0, full, full}, new float[] {0f, (float) fade / h, 1f}, android.graphics.Shader.TileMode.CLAMP);
+            mask.setShader(shader);
+            mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+          }
+          c.drawRect(0, 0, w, h, mask);
+          c.restoreToCount(save);
+        }
+      };
+      tgx101BottomHaze.setWillNotDraw(false);
+      RelativeLayout.LayoutParams hazeParams = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0);
+      hazeParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+      tgx101BottomHaze.setLayoutParams(hazeParams);
+      addThemeInvalidateListener(tgx101BottomHaze);
+      contentView.addView(tgx101BottomHaze);
     }
     contentView.addView(bottomSpace);
     contentView.addView(bottomWrap);
@@ -9897,6 +9948,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (child instanceof org.thunderdog.challegram.component.chat.MessageView) {
         TGMessage m = ((org.thunderdog.challegram.component.chat.MessageView) child).getMessage();
         if (m != null && m.getMessage(messageId) != null) {
+          // (user 2026-12-13 01:14, video vs the official app «когда текст внизу и я отвечаю — пузырь прыгает»): a message
+          // standing at the bottom, by the field. Its top was held, so with the keyboard opening the chat only made a quick
+          // 192 px step for the bar and the keyboard covered 895 px of the message. The official app keeps such a message
+          // above the field: it rides up with the keyboard and the bar, a long one's top goes off the screen
+          int visibleBottom = messagesView.getHeight() - messagesView.getPaddingBottom();
+          if (child.getBottom() >= visibleBottom - Screen.dp(24f)) {
+            org.thunderdog.challegram.Tgx101Diag.mark("reply: the message is at the bottom (" + child.getBottom() + " of " + visibleBottom + ") — it rides with the keyboard");
+            return;
+          }
           initialTop = child.getTop();
           break;
         }
@@ -13398,6 +13458,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // (user video 2026-11-03 18:31 «поле ввода едет за подложкой», log 19:17: the white strip under the docked field stood at
     // the keyboard's final top from the first frame, the field rode up through it) — the strip rides with the field
     if (bottomSpace != null) bottomSpace.setTranslationY(tgx101ImeShift);
+    if (tgx101BottomHaze != null && tgx101BottomHaze.getTranslationY() != tgx101ImeShift) {
+      tgx101BottomHaze.setTranslationY(tgx101ImeShift); // the veil rides with the field
+      tgx101BottomHaze.invalidate(); // the wallpaper under it is another part now
+    }
     updateReplyView();
     if (bottomWrap != null) updateButtonsY();
     if (tgx101FieldShift() == 0f) {
@@ -14559,6 +14623,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (bottomSpace.setLayoutHeight(height, false)) {
         onMessagesFrameChanged();
       }
+      tgx101UpdateBottomHaze(height);
     }
   }
 

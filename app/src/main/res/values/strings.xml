@@ -6867,6 +6867,9 @@
   <string name="Tgx101DrawerOrderHint">Hold an item and drag it up, down, into «More» or into «Off». The switch shows or hides it. «Proxy» shows only when proxies are added.</string>
   <string name="Tgx101ChatMenuOrderHint">Hold an item and drag it up, down, into «More» or into «Off». The switch shows or hides it. Items a chat doesn\'t have are skipped (e.g. «Call» in a channel).</string>
   <string name="Tgx101DrawerSettingsStays">«Settings» stays in the menu</string>
+  <string name="Tgx101DrawerCreateStays">«Create» stays in the menu — it can be moved</string>
+  <string name="Tgx101Create">Create</string>
+  <string name="Tgx101NewContact">New Contact</string>
   <string name="Tgx101DrawerGap">Space</string>
   <string name="Tgx101DrawerLine">Divider</string>
   <string name="Tgx101DrawerAddGap">Add a space</string>
