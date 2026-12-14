@@ -987,6 +987,11 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
     this.tgx101PhotoIndex = 0;
   }
 
+  /** the photo swiped to in the header, when it isn't the main one — the viewer opens on it */
+  public @Nullable TdApi.ChatPhoto tgx101SwipedPhoto () {
+    return tgx101Photos != null && tgx101PhotoIndex > 0 && tgx101PhotoIndex < tgx101Photos.length ? tgx101Photos[tgx101PhotoIndex] : null;
+  }
+
   public boolean tgx101CanSwipePhotos () {
     return tgx101Photos != null && tgx101Photos.length > 1 && getAvatarExpandFactor() >= .5f;
   }
@@ -1472,6 +1477,11 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
     args.delegate = new MediaViewDelegate() {
       @Override
       public MediaViewThumbLocation getTargetLocation (int indexInStack, MediaItem item) {
+        // TGx101: the header shows the photo swiped to — the viewer goes back into it from that one, wherever it is in the stack
+        TdApi.ChatPhoto shown = tgx101SwipedPhoto();
+        if (shown != null) {
+          return item != null && item.getPhotoId() == shown.id ? getThumbLocation() : null;
+        }
         if (indexInStack == 0) {
           return getThumbLocation();
         }

@@ -3710,17 +3710,37 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
 
     int skipCount = 0;
+    long sourceUserId = Td.getSenderUserId(stack.getCurrent().getSourceSender());
 
     if (!loadedInitialChunk) {
-      stack.setEstimatedSize(0, photos.totalCount - stack.getCurrentSize());
       loadedInitialChunk = true;
-      if (photos.photos.length > 0 && photos.photos[0].id == stack.get(0).getPhotoId()) {
-        stack.get(0).setChatPhoto(photos.photos[0]);
-        skipCount = 1;
+      // TGx101: opened on a photo further in the list (swiped to in the profile header) — the ones before it go in front
+      int at = -1;
+      for (int i = 0; i < photos.photos.length && stack.getCurrentSize() == 1; i++) {
+        if (photos.photos[i].id == stack.get(0).getPhotoId()) {
+          at = i;
+          break;
+        }
+      }
+      if (at > 0) {
+        stack.setEstimatedSize(at, photos.totalCount - at - 1);
+        stack.get(0).setChatPhoto(photos.photos[at]);
+        ArrayList<MediaItem> before = new ArrayList<>(at);
+        for (int i = 0; i < at; i++) {
+          before.add(new MediaItem(context(), tdlib, sourceUserId, 0, photos.photos[i]));
+        }
+        stack.insertItems(before, true);
+        addMoreThumbItems(before, true);
+        skipCount = at + 1;
+      } else {
+        stack.setEstimatedSize(0, photos.totalCount - stack.getCurrentSize());
+        if (photos.photos.length > 0 && photos.photos[0].id == stack.get(0).getPhotoId()) {
+          stack.get(0).setChatPhoto(photos.photos[0]);
+          skipCount = 1;
+        }
       }
     }
 
-    long sourceUserId = Td.getSenderUserId(stack.getCurrent().getSourceSender());
     ArrayList<MediaItem> items = new ArrayList<>(photos.photos.length);
     for (TdApi.ChatPhoto photo : photos.photos) {
       if (skipCount > 0) {
@@ -12680,6 +12700,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   public static void openFromProfile (ViewController<?> context, TdApi.User user, MediaCollectorDelegate delegate) {
+    openFromProfile(context, user, delegate, null);
+  }
+
+  /** TGx101 (user 2026-12-14 «листаешь фото в профиле, нажимаешь — открывается первое»): opens on {@code startPhoto},
+   * the one swiped to in the header; the first chunk loaded then goes around it (see addItems) */
+  public static void openFromProfile (ViewController<?> context, TdApi.User user, MediaCollectorDelegate delegate, @Nullable TdApi.ChatPhoto startPhoto) {
     if (context.isStackLocked()) {
       return;
     }
@@ -12691,7 +12717,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     MediaStack stack;
 
     stack = new MediaStack(context.context(), context.tdlib());
-    stack.set(new MediaItem(context.context(), context.tdlib(), user.id, user.profilePhoto));
+    if (startPhoto != null) {
+      stack.set(new MediaItem(context.context(), context.tdlib(), user.id, 0, startPhoto));
+    } else {
+      stack.set(new MediaItem(context.context(), context.tdlib(), user.id, user.profilePhoto));
+    }
 
     Args args = new Args(context, MODE_PROFILE, stack);
     if (delegate != null) {

@@ -160,6 +160,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   // saves an edit), as the send button does; Enter alone stays a new line unless «Send by Enter» is on
   @Override
   public boolean onKeyDown (int keyCode, android.view.KeyEvent event) {
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && (keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+      // (Azrael 2026-12-14 «проблема осталась… Send немного другое»): which key his keyboard really sends
+      org.thunderdog.challegram.Tgx101Diag.mark("input keys: Enter key down — code " + keyCode + ", flags 0x" + Integer.toHexString(event.getFlags()) + ", device " + event.getDeviceId() + ", shift " + event.isShiftPressed() + ", ctrl " + event.isCtrlPressed() + ", send by Enter " + Settings.instance().needSendByEnter() + ", " + tgx101KeyboardName());
+    }
     if (keyCode == android.view.KeyEvent.KEYCODE_DEL && deleteBeforeCodeBlock()) {
       return true;
     }
@@ -177,8 +181,18 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       if (getText() != null && getText().toString().trim().length() > 0) controller.tgx101SendByKeyboard();
       return true;
     }
+    if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) && event.isShiftPressed()) {
+      tgx101ShiftEnter = true; // Shift+Enter: the new line it types stays
+      try {
+        return super.onKeyDown(keyCode, event);
+      } finally {
+        tgx101ShiftEnter = false;
+      }
+    }
     return super.onKeyDown(keyCode, event);
   }
+
+  private boolean tgx101Pasting, tgx101ShiftEnter;
 
   // TGx101: before Android 13, back reaches the focused field before the keyboard: close an open pop-up menu first
   @Override
@@ -2133,8 +2147,21 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     return controller != null && !isCaptionEditing();
   }
 
+  /** the keyboard in use, for the journal: its package */
+  private String tgx101KeyboardName () {
+    try {
+      String id = android.provider.Settings.Secure.getString(getContext().getContentResolver(), android.provider.Settings.Secure.DEFAULT_INPUT_METHOD);
+      return "keyboard " + (id != null ? id.substring(0, Math.max(0, id.indexOf('/')) > 0 ? id.indexOf('/') : id.length()) : "?");
+    } catch (Throwable t) {
+      return "keyboard ?";
+    }
+  }
+
   @Override
   public void onEditorAction (int actionCode) {
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+      org.thunderdog.challegram.Tgx101Diag.mark("input keys: keyboard action " + actionCode + " (send " + EditorInfo.IME_ACTION_SEND + "), send key handled " + tgx101KeyboardSendKey() + ", text " + (getText() != null ? getText().length() : 0) + ", caption " + isCaptionEditing() + ", send by Enter " + Settings.instance().needSendByEnter() + ", " + tgx101KeyboardName());
+    }
     if (actionCode == EditorInfo.IME_ACTION_SEND && tgx101KeyboardSendKey()) {
       if (getText() != null && getText().toString().trim().length() > 0) controller.tgx101SendByKeyboard();
       return;
@@ -2145,11 +2172,34 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   @Override
   protected InputConnection createInputConnection (EditorInfo editorInfo) {
     InputConnection ic = super.createInputConnection(editorInfo);
-    if (tgx101KeyboardSendKey()) {
-      editorInfo.imeOptions &= ~(EditorInfo.IME_FLAG_NO_ENTER_ACTION | EditorInfo.IME_MASK_ACTION);
-      editorInfo.imeOptions |= EditorInfo.IME_ACTION_SEND;
-      // «Send by Enter» off: the keyboard's main key stays Enter (a new line); a keyboard with a «Send» key of its own sends
-      if (!Settings.instance().needSendByEnter()) editorInfo.imeOptions |= EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+    // (user 2026-12-14 «как в эталоне», Azrael «при включённой настройке Enter'ом отступ никак не сделать»): the field asks
+    // the keyboard for no action, as the official app — asked for «Send», many keyboards put it in place of Enter. The main
+    // key stays Enter; a keyboard's own «Send» key still sends (onEditorAction), «Send by Enter» or not
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+      org.thunderdog.challegram.Tgx101Diag.mark("input keys: keyboard connected — ime options 0x" + Integer.toHexString(editorInfo.imeOptions) + ", input type 0x" + Integer.toHexString(editorInfo.inputType) + ", send by Enter " + Settings.instance().needSendByEnter() + ", " + tgx101KeyboardName());
+      if (ic != null) ic = new android.view.inputmethod.InputConnectionWrapper(ic, true) {
+        @Override
+        public boolean performEditorAction (int editorAction) {
+          org.thunderdog.challegram.Tgx101Diag.mark("input keys: the keyboard asks for action " + editorAction);
+          return super.performEditorAction(editorAction);
+        }
+
+        @Override
+        public boolean sendKeyEvent (android.view.KeyEvent event) {
+          if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && (event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER || event.getKeyCode() == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            org.thunderdog.challegram.Tgx101Diag.mark("input keys: the keyboard sends Enter as a key, flags 0x" + Integer.toHexString(event.getFlags()) + ", meta 0x" + Integer.toHexString(event.getMetaState()));
+          }
+          return super.sendKeyEvent(event);
+        }
+
+        @Override
+        public boolean commitText (CharSequence text, int newCursorPosition) {
+          if (text != null && text.length() > 0 && text.charAt(text.length() - 1) == '\n') {
+            org.thunderdog.challegram.Tgx101Diag.mark("input keys: the keyboard types a new line (" + text.length() + " chars)");
+          }
+          return super.commitText(text, newCursorPosition);
+        }
+      };
     }
     if (isCaptionEditing()) {
       return wrapCodeBlocks(ic);
@@ -2359,6 +2409,14 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         return true;
       }
     }
+    if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
+      tgx101Pasting = true;
+      try {
+        return super.onTextContextMenuItem(id);
+      } finally {
+        tgx101Pasting = false;
+      }
+    }
     return super.onTextContextMenuItem(id);
   }
 
@@ -2366,7 +2424,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   @Override
   public boolean needRemoveFinalNewLine (FinalNewLineFilter filter) {
-    return false; // TGx101 (Azrael 2026-12-09): a typed new line is a new line; sending is the «Send» key's or the physical Enter's
+    // TGx101 (user 2026-12-14 «отправляет, как там»): as the official app, with «Send by Enter» on an Enter typed at the
+    // end of the text sends; one in the middle, a paste or Shift+Enter is a new line
+    return needSendByEnter() && !tgx101Pasting && !tgx101ShiftEnter;
   }
 
   @Override

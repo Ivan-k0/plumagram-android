@@ -148,7 +148,7 @@ public class NavigationStack {
   public ViewController<?> destroy (int index) {
     ViewController<?> c = remove(index);
     if (c != null) {
-      c.destroy();
+      c.tgx101DestroyFromNavigation();
     }
     return c;
   }
@@ -162,7 +162,7 @@ public class NavigationStack {
       }
     }
     if (found) {
-      c.destroy();
+      c.tgx101DestroyFromNavigation();
       return true;
     }
     return false;
@@ -180,7 +180,7 @@ public class NavigationStack {
     if (index < 0 || index >= stack.size()) {
       throw new IndexOutOfBoundsException();
     }
-    stack.get(index).destroy();
+    stack.get(index).tgx101DestroyFromNavigation();
     stack.set(index, c);
   }
 
@@ -270,7 +270,7 @@ public class NavigationStack {
       for (ViewController<?> c : stack) {
         if (!c.isDestroyed()) {
           c.attachNavigationController(navigation);
-          c.destroy();
+          c.tgx101DestroyFromNavigation();
           c.detachNavigationController();
         }
       }
@@ -292,7 +292,7 @@ public class NavigationStack {
         for (ViewController<?> c : stack) {
           if (i != 0 && !c.isDestroyed()) {
             c.attachNavigationController(navigation);
-            c.destroy();
+            c.tgx101DestroyFromNavigation();
             c.detachNavigationController();
           }
           i++;

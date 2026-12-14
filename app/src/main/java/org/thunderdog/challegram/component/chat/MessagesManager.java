@@ -3099,6 +3099,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   private void updateReturnToMessageId (long oldMessageId, long newMessageId) {
     if (hasReturnMessage()) {
       int index = ArrayUtils.indexOf(returnToMessageIds, oldMessageId);
+      if (tgx101ReturnFromEndId == oldMessageId) tgx101ReturnFromEndId = newMessageId;
       if (index >= 0) {
         this.returnToMessageIds[index] = newMessageId;
         Arrays.sort(this.returnToMessageIds);
@@ -3405,7 +3406,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     }
 
     tgx101RememberFailedLeaving(messageIds);
-    final java.util.IdentityHashMap<TGMessage, Integer> tgx101Places = tgx101TakePlaces();
+    // «Without animation»: the rows stand at their new places at once, as in the original app
+    final java.util.IdentityHashMap<TGMessage, Integer> tgx101Places = MessagesController.tgx101PlainDelete() ? null : tgx101TakePlaces();
 
     int tgx101RemovedRows = 0;
     int index = 0;
@@ -3462,7 +3464,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     }
 
     controller.tgx101LaunchDust(); // TGx101: the messages photographed above turn to dust together
-    if (tgx101RemovedRows > 0) tgx101GlideFromPlaces(tgx101Places);
+    if (tgx101RemovedRows > 0 && tgx101Places != null) tgx101GlideFromPlaces(tgx101Places);
 
     if (unselectedSomeMessages) {
       if (selectedCount == 0) {
@@ -4945,10 +4947,29 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   private @Nullable Settings.MessageState[] returnToStates;
   private volatile @Nullable Settings.MessageState returnState;
 
+  // TGx101 (user 2026-12-14 «перешёл по цитате с самого низа — зачем двойная стрелка? должна быть одинарной»): a jump
+  // made from the very end remembers that its way back is the end itself — the arrow's one tap goes there, so it shows
+  // one chevron. The message is kept for the arrow's direction; only the first jump of a chain can be from the end
+  private long tgx101ReturnFromEndId;
+
+  /** the only way back left is the end of the chat the first jump was made from */
+  public boolean tgx101ReturnIsEnd () {
+    return tgx101ReturnFromEndId != 0 && hasReturnMessage() && returnToMessageIds.length == 1 && returnToMessageIds[0] == tgx101ReturnFromEndId;
+  }
+
+  private boolean tgx101ListAtEnd () {
+    if (loader.canLoadBottom() || adapter.getMessageCount() == 0) return false;
+    TGMessage bottom = adapter.getBottomMessage();
+    View bottomView = manager.findViewByPosition(bottom != null && bottom.isSponsoredMessage() ? 1 : 0);
+    return bottomView != null && bottomView.getParent() != null && calculateOffsetInPixels(bottomView, 0) >= 0;
+  }
+
   public long[] extendReturnToMessageIdStack (MessageId addMessageId) {
     final long[] stack;
     if (!hasReturnMessage() || !highlightMessageId.compareTo(addMessageId)) {
       stack = new long[] {addMessageId.getMessageId()};
+      tgx101ReturnFromEndId = tgx101ListAtEnd() ? addMessageId.getMessageId() : 0;
+      org.thunderdog.challegram.Tgx101Diag.mark("arrow: jump from " + (tgx101ReturnFromEndId != 0 ? "the end — the way back is the end, one chevron" : "the middle — the way back is the message"));
     } else {
       stack = ArrayUtils.addElement(returnToMessageIds, addMessageId.getMessageId());
     }

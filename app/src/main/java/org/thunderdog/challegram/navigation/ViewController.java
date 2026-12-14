@@ -3793,6 +3793,20 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     return (flags & FLAG_PAUSED) != 0;
   }
 
+  /** TGx101 (user 2026-12-14 «переключение вкладок как в эталоне»): a bottom menu tab's screen is kept ready while its
+   *  tab is left — the navigation takes it off the stack without destroying it; its owner destroys it for good */
+  public boolean tgx101KeepAlive;
+
+  /** what the navigation calls for a screen it takes off for good: a kept tab screen stays */
+  public final void tgx101DestroyFromNavigation () {
+    if (isDestroyed()) return;
+    if (tgx101KeepAlive) {
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("tabs: " + getClass().getSimpleName() + " kept ready");
+      return;
+    }
+    destroy();
+  }
+
   public boolean isDestroyed () {
     return (flags & FLAG_DESTROYED) != 0;
   }

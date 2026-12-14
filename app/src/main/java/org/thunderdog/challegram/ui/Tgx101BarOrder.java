@@ -26,7 +26,35 @@ import java.util.List;
 public final class Tgx101BarOrder {
   private Tgx101BarOrder () { }
 
-  public static final int BAR_MESSAGE = 0, BAR_INPUT = 1, BAR_SWIPE = 2, BAR_DRAWER = 3, BAR_CHAT_MENU = 4, BAR_CAPSULE = 5;
+  public static final int BAR_MESSAGE = 0, BAR_INPUT = 1, BAR_SWIPE = 2, BAR_DRAWER = 3, BAR_CHAT_MENU = 4, BAR_CAPSULE = 5, BAR_CHATS_HOLD = 6;
+
+  // TGx101 (user 2026-12-14 «пункт настроек в MagiX… добавлять пункты или убирать… менять местами»; «Хранилище туда и
+  // газету»): the «Chats» hold menu — the folders as one block, Saved, Archive, Storage, «Газета», the player (off)
+  public static final String HOLD_FOLDERS = "folders", HOLD_SAVED = "saved", HOLD_ARCHIVE = "archive", HOLD_STORAGE = "storage",
+    HOLD_GAZETA = "gazeta", HOLD_PLAYER = "player";
+  private static final String[] HOLD_OFF_BY_DEFAULT = {HOLD_STORAGE, HOLD_GAZETA, HOLD_PLAYER}; // (user 2026-12-14 «хранилище и газета выключено по умолчанию»)
+
+  public static int holdNameOf (String key) {
+    switch (key) {
+      case HOLD_SAVED: return R.string.SavedMessages;
+      case HOLD_ARCHIVE: return R.string.ArchiveTitle;
+      case HOLD_STORAGE: return R.string.Tgx101BirdStorage;
+      case HOLD_GAZETA: return R.string.Tgx101Gazeta;
+      case HOLD_PLAYER: return R.string.Tgx101BirdPlayer;
+      case HOLD_FOLDERS: default: return R.string.Tgx101ChatsHoldFolders;
+    }
+  }
+
+  public static int holdIconOf (String key) {
+    switch (key) {
+      case HOLD_SAVED: return R.drawable.baseline_bookmark_24;
+      case HOLD_ARCHIVE: return R.drawable.baseline_archive_24;
+      case HOLD_STORAGE: return R.drawable.tgx101_storage_tiles_24;
+      case HOLD_GAZETA: return R.drawable.tgx101_gazeta_24;
+      case HOLD_PLAYER: return R.drawable.baseline_music_note_24;
+      case HOLD_FOLDERS: default: return R.drawable.baseline_folder_24;
+    }
+  }
 
   // TGx101 (user 2026-10-18 «давай меню дадим настраивать»): the bottom capsule's tabs after «Chats» (always first), up to
   // three, in the user's order; «Profile» (the active account, hold — switch accounts) is off until switched on
@@ -145,7 +173,8 @@ public final class Tgx101BarOrder {
     {DRAWER_CREATE, DRAWER_GAZETA, DRAWER_STORY, DRAWER_CONTACTS, DRAWER_CALLS, DRAWER_SAVED, DRAWER_SAVED_BY_CHATS, DRAWER_SETTINGS, DRAWER_PROXY, DRAWER_PEEK, DRAWER_PLAYER, DRAWER_STORAGE},
     {CHAT_CALL, CHAT_VIDEO_CALL, CHAT_SEARCH, CHAT_DATE, CHAT_SAVED_BY_CHATS, CHAT_BACKGROUND, CHAT_MUTE, CHAT_NOTIFICATIONS, CHAT_MEDIA, CHAT_TRANSLATE,
       CHAT_PINNED, CHAT_LINKED, CHAT_SCHEDULED, CHAT_VOICE_CHAT, CHAT_TOPICS, CHAT_REPORT, CHAT_PASSCODE, CHAT_EXPORT, CHAT_DELETE_MINE, CHAT_OTHER, CHAT_PROXY, CHAT_LEAVE},
-    {TAB_GAZETA, TAB_CONTACTS, TAB_CALLS, TAB_SETTINGS, TAB_PROFILE}
+    {TAB_GAZETA, TAB_CONTACTS, TAB_CALLS, TAB_SETTINGS, TAB_PROFILE},
+    {HOLD_FOLDERS, HOLD_SAVED, HOLD_ARCHIVE, HOLD_STORAGE, HOLD_GAZETA, HOLD_PLAYER}
   };
 
   public static int tabNameOf (String key) {
@@ -471,6 +500,7 @@ public final class Tgx101BarOrder {
       if (!result.contains(key) && !result.contains("-" + key) && !result.contains(CHAT_MORE_PREFIX + key)) {
         boolean off = (bar == BAR_SWIPE && indexOf(SWIPE_OFF_BY_DEFAULT, key) != -1) || (bar == BAR_CHAT_MENU && indexOf(CHAT_OFF_BY_DEFAULT, key) != -1)
           || (bar == BAR_CAPSULE && indexOf(CAPSULE_OFF_BY_DEFAULT, key) != -1)
+          || (bar == BAR_CHATS_HOLD && indexOf(HOLD_OFF_BY_DEFAULT, key) != -1)
           || (bar == BAR_DRAWER && indexOf(DRAWER_OFF_BY_DEFAULT, key) != -1);
         int at = -1;
         if (bar == BAR_CHAT_MENU && CHAT_EXPORT.equals(key)) { // a saved setup gets it where it was — just before «the rest»

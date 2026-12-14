@@ -1151,6 +1151,10 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101WsProxyName, "WebSocket (веб-Telegram)");
     RU.put(R.string.Tgx101MenuHidesKeyboard, "Закрывать клавиатуру, если меню сообщения не помещается");
     RU.put(R.string.Tgx101CapsuleMenu, "Меню удержания «Настроек»");
+    RU.put(R.string.Tgx101ChatsHoldMenu, "Меню удержания «Чатов»");
+    RU.put(R.string.Tgx101ChatsHoldFolders, "Папки");
+    RU.put(R.string.Tgx101ChatsHoldHint, "Удерживайте «Чаты» и ведите палец к пункту. «Папки» — ваши папки чатов в порядке вкладок. Зажмите пункт и перетащите вверх, вниз или в «Выключены»; переключатель — показывать его или нет.");
+    RU.put(R.string.Tgx101ChatsHoldMin, "В меню остаётся хотя бы один пункт");
     RU.put(R.string.Tgx101CapsuleTabs, "Вкладки нижнего меню");
     RU.put(R.string.Tgx101CapsuleTabsOn, "После «Чатов»");
     RU.put(R.string.Tgx101CapsuleTabsHint, "«Чаты» всегда первые, «Настройки» не выключаются. Зажмите вкладку и перетащите вверх, вниз или в «Выключены»; переключатель — показывать её или нет. «Профиль» показывает активный аккаунт, удержание — смена аккаунта.");
@@ -1556,6 +1560,10 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101SavedSettings, "Настройки Хранилища");
     RU.put(R.string.Tgx101Peek, "Не подглядывай!");
     RU.put(R.string.Tgx101PeekEnabled, "Размывать чаты");
+    RU.put(R.string.Tgx101DeleteStyle, "Анимация удаления");
+    RU.put(R.string.Tgx101DeleteNone, "Без анимации");
+    RU.put(R.string.Tgx101DeleteHaze, "Дымка");
+    RU.put(R.string.Tgx101DeleteDissolve, "Растворение");
     RU.put(R.string.Tgx101PeekHint, "Размывает аватарки, названия и последние сообщения в списке чатов — от чужих глаз через плечо. Быстрый переключатель с глазиком — в птичке, в меню по удержанию «Настроек» и в боковом меню: глазик перечёркнут — защита включена.");
     RU.put(R.string.Tgx101PeekWhere, "Где");
     RU.put(R.string.Tgx101PeekAllChats, "Во всех чатах");
@@ -1787,9 +1795,6 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101SectionOther, "Прочее");
     RU.put(R.string.Tgx101CapsuleScrollHide, "Прятать нижнее меню при прокрутке");
     RU.put(R.string.Tgx101AppliesAfterRestart, "Применится после перезапуска приложения");
-    RU.put(R.string.Tgx101CapsuleDedupQuestion, "%1$s теперь есть в нижнем меню. Убрать их из бокового?");
-    RU.put(R.string.Tgx101CapsuleDedupRemove, "Убрать из бокового меню");
-    RU.put(R.string.Tgx101CapsuleDedupKeep, "Оставить в обоих");
     RU.put(R.string.Tgx101DevFeatureToggles, "Экспериментальные функции");
     RU.put(R.string.Tgx101DevClearTdlibLogs, "Очистить журнал TDLib");
     RU.put(R.string.Tgx101DevSendTdlibLog, "Отправить журнал TDLib");

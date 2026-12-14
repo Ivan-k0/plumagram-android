@@ -482,6 +482,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(Settings.instance().tgx101VoiceAnim() == Settings.TGX101_VOICE_ANIM_STANDARD ? R.string.Tgx101VoiceAnimStandard : R.string.Tgx101VoiceAnimWave);
         } else if (itemId == R.id.btn_tgx101VoiceQueue) {
           view.setData(Settings.instance().skipOwnVoiceInQueue() ? R.string.Tgx101VoiceQueueSkipOwn : R.string.Tgx101VoiceQueueAll);
+        } else if (itemId == R.id.btn_tgx101DeleteStyle) {
+          view.setData(tgx101DeleteStyleName(Settings.instance().tgx101DeleteStyle()));
         } else if (itemId == R.id.btn_tgx101PhotoOrientation || itemId == R.id.btn_tgx101VideoOrientation) {
           int m = itemId == R.id.btn_tgx101PhotoOrientation ? Settings.instance().tgx101PhotoOrientation() : Settings.instance().tgx101PlayerOrientation();
           view.setData(m == Settings.PLAYER_ORIENTATION_AUTO ? R.string.Tgx101OrientationAuto : m == Settings.PLAYER_ORIENTATION_PORTRAIT ? R.string.Tgx101OrientationPortrait : R.string.Tgx101OrientationSystem);
@@ -690,6 +692,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         // TGx101 (user 2026-10-11): long press, swipe and double tap are on the «Message gestures» screen
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Gestures, 0, R.string.Tgx101Gestures),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101DeleteStyle, 0, R.string.Tgx101DeleteStyle),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Haptics, 0, R.string.Tgx101Haptics),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         // (user 2026-11-10 «размытие под меню окнами нужно убрать вообще, всегда выключено»): no blur setting any more
@@ -764,6 +768,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
 
         new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101CapsuleTabs, 0, R.string.Tgx101CapsuleTabs),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101ChatsHoldMenu, 0, R.string.Tgx101ChatsHoldMenu),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101CapsuleMenu, 0, R.string.Tgx101CapsuleMenu),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -1130,7 +1136,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   private static String tgx101MaskValue (int mask, int[] titles) {
     StringBuilder b = new StringBuilder();
     for (int i = 0; i < titles.length; i++) {
-      if ((mask & (1 << i)) != 0) {
+      if ((mask & (1 << i)) != 0 && !MainController.tgx101HoldItemGone(titles, i)) {
         if (b.length() > 0) b.append(", ");
         b.append(Lang.getString(titles[i]));
       }
@@ -1140,20 +1146,29 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
   /** TGx101: items of a capsule hold menu («Settings» or «Contacts»); at least two stay on */
   private void tgx101ChooseHoldMenu (int settingId, int[] titles, int mask, me.vkryl.core.lambda.RunnableInt save) {
-    ListItem[] items = new ListItem[titles.length];
-    for (int i = 0; i < items.length; i++) {
-      items[i] = new ListItem(ListItem.TYPE_CHECKBOX_OPTION, 2000000 + i, 0, titles[i], (mask & (1 << i)) != 0);
+    java.util.List<ListItem> list = new java.util.ArrayList<>();
+    for (int i = 0; i < titles.length; i++) {
+      if (MainController.tgx101HoldItemGone(titles, i)) continue;
+      list.add(new ListItem(ListItem.TYPE_CHECKBOX_OPTION, 2000000 + i, 0, titles[i], (mask & (1 << i)) != 0));
     }
+    ListItem[] items = list.toArray(new ListItem[0]);
     showSettings(new SettingsWrapBuilder(settingId)
       .addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, R.string.Tgx101CapsuleMenuHint))
       .setRawItems(items)
       .setSaveStr(R.string.Done)
       .setIntDelegate((id, result) -> {
-        int next = 0;
-        for (int i = 0; i < items.length; i++) {
-          if (result.get(2000000 + i) != 0) next |= 1 << i;
+        int next = mask; // the rows shown nowhere keep their bits
+        int shownOn = 0;
+        for (int i = 0; i < titles.length; i++) {
+          if (MainController.tgx101HoldItemGone(titles, i)) continue;
+          if (result.get(2000000 + i) != 0) {
+            next |= 1 << i;
+            shownOn++;
+          } else {
+            next &= ~(1 << i);
+          }
         }
-        if (Integer.bitCount(next) < 2) {
+        if (shownOn < 2) {
           UI.showToast(R.string.Tgx101CapsuleMenuMin, android.widget.Toast.LENGTH_SHORT);
           return;
         }
@@ -1302,13 +1317,18 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (id == R.id.btn_tgx101MessageMenu || id == R.id.btn_tgx101MessageMenuHand || id == R.id.btn_tgx101MessageMenuBlockIcons || id == R.id.btn_tgx101MessageMenuBlocks
       || id == R.id.btn_tgx101MenuOutlinedIcons || id == R.id.btn_tgx101MessageMenuOrder || id == R.id.btn_tgx101EmojiEffects || id == R.id.btn_tgx101MenuBlur
       || id == R.id.btn_tgx101MenuHidesKeyboard || id == R.id.btn_tgx101LongPressMenu || id == R.id.btn_tgx101MenuAtFinger) return TGX101_SUB_MENU;
-    if (id == R.id.btn_tgx101PinnedHeader || id == R.id.btn_tgx101ChatMenuOrder || id == R.id.btn_tgx101Gestures || id == R.id.btn_tgx101SwipeActions || id == R.id.btn_tgx101TapMode) return TGX101_SUB_CHAT;
+    if (id == R.id.btn_tgx101PinnedHeader || id == R.id.btn_tgx101ChatMenuOrder || id == R.id.btn_tgx101Gestures || id == R.id.btn_tgx101SwipeActions || id == R.id.btn_tgx101TapMode || id == R.id.btn_tgx101DeleteStyle) return TGX101_SUB_CHAT;
     if (id == R.id.btn_tgx101ViewerBar || id == R.id.btn_tgx101ZoomPullClose || id == R.id.btn_tgx101PhotoOrientation || id == R.id.btn_tgx101VideoOrientation) return TGX101_SUB_VIEWER;
     return -1;
   }
   /** the order of the sections on MagiX's first screen */
   private static final int[] TGX101_SECTION_ORDER = {11, 0, 12, 13, 2, 3, 1, 4, 5, 6, 7, 8, 9, 10};
   /** for the settings search: MagiX's sections, the last one being Telegram X's own «Data» */
+  /** the screens «Messages and menus» (section 2) was split into: their sections, titles and icons — for the settings search */
+  public static int[][] tgx101SubScreens () {
+    return new int[][] {TGX101_SUB_SECTIONS.clone(), TGX101_SUB_TITLES.clone(), TGX101_SUB_ICONS.clone()};
+  }
+
   public static int[] tgx101SectionTitles () {
     return TGX101_SECTION_TITLES.clone();
   }
@@ -1531,7 +1551,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     }
     // (user 2026-10-23, MagiX revision — Ревизия-MagiX-список.md) the side / bottom menu and the bird together; the field's
     // things together; filters with the messages; quick calls with the calls
-    if (id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101ContactsMenu
+    if (id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101ContactsMenu || id == R.id.btn_tgx101ChatsHoldMenu
       || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101CapsuleScrollHide
       || id == R.id.btn_tgx101Bird || id == R.id.btn_tgx101BirdRing || id == R.id.btn_tgx101SwipeToStorage || id == R.id.btn_tgx101SolidControls || id == R.id.btn_tgx101NavBarColor) return TGX101_SECTION_NAV;
     if (id == R.id.btn_tgx101FloatingInput || id == R.id.btn_tgx101BottomGap || id == R.id.btn_tgx101SwipeKeyboard || id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar
@@ -1544,12 +1564,12 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (id == R.id.btn_tgx101StoriesMode || id == R.id.btn_tgx101StoriesFolders) return 1;
     if (id == R.id.btn_tgx101ChatMenuOrder || id == R.id.btn_tgx101ShowPeerIds || id == R.id.btn_tgx101MessageOnline) return 2;
     if (id == R.id.btn_tgx101SwipeActions || id == R.id.btn_tgx101Haptics || id == R.id.btn_tgx101MenuBlur || id == R.id.btn_tgx101MenuHidesKeyboard || id == R.id.btn_tgx101LongPressMenu || id == R.id.btn_tgx101MenuAtFinger || id == R.id.btn_tgx101MessageMenu || id == R.id.btn_tgx101MessageMenuHand || id == R.id.btn_tgx101MessageMenuBlocks || id == R.id.btn_tgx101MessageMenuBlockIcons || id == R.id.btn_tgx101MenuOutlinedIcons || id == R.id.btn_tgx101ViewerBar || id == R.id.btn_tgx101EmojiEffects || id == R.id.btn_tgx101PinnedHeader || id == R.id.btn_tgx101MessageMenuOrder
-      || id == R.id.btn_tgx101TapMode || id == R.id.btn_tgx101Gestures) return 2;
+      || id == R.id.btn_tgx101TapMode || id == R.id.btn_tgx101Gestures || id == R.id.btn_tgx101DeleteStyle) return 2;
     // quick replies to a call by message — with the calls (user 2026-10-22 «быстрые ответы на звонок перенести в «Звонки»»)
     if (id == R.id.btn_tgx101QuickReply1 || id == R.id.btn_tgx101QuickReply2 || id == R.id.btn_tgx101QuickReply3
       || id == R.id.btn_tgx101QuickReply4 || id == R.id.btn_tgx101QuickReply5) return 7;
     if (id == R.id.btn_tgx101HideCompose || id == R.id.btn_tgx101HideJoin || id == R.id.btn_tgx101HideSponsored) return 0;
-    if (id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101SwapClipEmoji || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101SearchHoldProxy || id == R.id.btn_tgx101CapsuleScrollHide || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101ContactsMenu || id == R.id.btn_tgx101QuickCalls) return 0;
+    if (id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101SwapClipEmoji || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101SearchHoldProxy || id == R.id.btn_tgx101CapsuleScrollHide || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101ContactsMenu || id == R.id.btn_tgx101ChatsHoldMenu || id == R.id.btn_tgx101QuickCalls) return 0;
     if (id == R.id.btn_tgx101RearRounds || id == R.id.btn_tgx101RoundRememberCamera || id == R.id.btn_tgx101RoundAskCamera) return 4;
     if (id == R.id.btn_tgx101NoAnimation || id == R.id.btn_tgx101MediaDots || id == R.id.btn_tgx101SaveFolder) return 4; // «Media»
     if (id == R.id.btn_tgx101HideAllReactions || id == R.id.btn_tgx101HideChannelReactions || id == R.id.btn_tgx101NextChannelSwipe || id == R.id.btn_tgx101NextChannelBackToList || id == R.id.btn_showDiscussButton || id == R.id.btn_showCommentsButton
@@ -1666,7 +1686,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       gone.add(R.id.btn_tgx101NewCallScreen); // always on in test builds (user 2026-10-08)
       gone.add(R.id.btn_tgx101ZoomPullClose);
     }
-    int[] bottomMenu = {R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu, R.id.btn_tgx101QuickCalls, R.id.btn_tgx101BottomGap, R.id.btn_tgx101HideCompose};
+    int[] bottomMenu = {R.id.btn_tgx101ChatsHoldMenu, R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu, R.id.btn_tgx101QuickCalls, R.id.btn_tgx101BottomGap, R.id.btn_tgx101HideCompose};
     int[] inputButtons = {R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideInputCommands, R.id.btn_tgx101InputSenderAvatar, R.id.btn_tgx101HideInputEmoji, R.id.btn_tgx101SwapClipEmoji, R.id.btn_tgx101FieldLine, R.id.btn_tgx101VoiceAnim}; // «Line and pulse while typing» gone (user 2026-11-18 «функция не нужна»)
     // TGx101 (user 2026-10-12 14:52 «не видно где выключатель рекламы»): channel switches get their own section
     int[] channels = {R.id.btn_tgx101HideSponsored, R.id.btn_tgx101HideJoin};
@@ -1958,11 +1978,9 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setTgx101CapsuleScrollHide(toggleResult); // user 2026-10-07 22:46 «дай возможность его не скрывать»
     } else if (id == R.id.btn_tgx101NavCapsule) {
       Settings.instance().setTgx101NavCapsule(toggleResult);
-      if (toggleResult) {
-        tgx101OfferDrawerDedup(() -> tgx101AskRestart(R.string.Tgx101AppliesAfterRestart));
-      } else {
-        tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
-      }
+      // (user 2026-12-14 «да, убери»): no question about the side menu — it isn't shown with the bottom one, and items taken
+      // out of it then were missing there after switching back
+      tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
     } else if (id == R.id.btn_tgx101HideInputEmoji) {
       Settings.instance().setTgx101HideInputEmoji(toggleResult);
     } else if (id == R.id.btn_tgx101FieldLine) {
@@ -2004,6 +2022,21 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         .setIntDelegate((resultId, result) -> {
           Settings.instance().setTgx101VoiceAnim(result.get(R.id.btn_tgx101VoiceAnim) == 2 ? Settings.TGX101_VOICE_ANIM_STANDARD : Settings.TGX101_VOICE_ANIM_WAVE);
           adapter.updateValuedSettingById(R.id.btn_tgx101VoiceAnim);
+        }));
+    } else if (id == R.id.btn_tgx101DeleteStyle) {
+      int m = Settings.instance().tgx101DeleteStyle();
+      final int sid = R.id.btn_tgx101DeleteStyle;
+      showSettings(new SettingsWrapBuilder(sid)
+        .setRawItems(new ListItem[] {
+          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_HAZE + 1, 0, R.string.Tgx101DeleteHaze, sid, m == Settings.TGX101_DELETE_HAZE),
+          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_DISSOLVE + 1, 0, R.string.Tgx101DeleteDissolve, sid, m == Settings.TGX101_DELETE_DISSOLVE),
+          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_NONE + 1, 0, R.string.Tgx101DeleteNone, sid, m == Settings.TGX101_DELETE_NONE)
+        })
+        .setIntDelegate((resultId, result) -> {
+          int r = result.get(sid) - 1;
+          if (r < 0) return;
+          Settings.instance().setTgx101DeleteStyle(r);
+          adapter.updateValuedSettingById(sid);
         }));
     } else if (id == R.id.btn_tgx101PhotoOrientation || id == R.id.btn_tgx101VideoOrientation) {
       final boolean photo = id == R.id.btn_tgx101PhotoOrientation;
@@ -2283,6 +2316,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       tgx101ShowBlockIcons();
     } else if (id == R.id.btn_tgx101MenuOutlinedIcons) {
       Settings.instance().setTgx101MenuOutlinedIcons(toggleResult); // already toggled above
+      tdlib.settings().tgx101NotifyMainChanged(); // the folder tabs redraw with the pack that follows it
     } else if (id == R.id.btn_tgx101ViewerBar) {
       Settings.instance().setTgx101ViewerBarMode(toggleResult ? 1 : 0);
     } else if (id == R.id.btn_tgx101EmojiEffects) {
@@ -2301,6 +2335,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       navigateTo(new Tgx101FormatMenuController(context, tdlib));
     } else if (id == R.id.btn_tgx101MessageMenuOrder) {
       navigateTo(new Tgx101MenuOrderController(context, tdlib));
+    } else if (id == R.id.btn_tgx101ChatsHoldMenu) {
+      Tgx101MenuOrderController c = new Tgx101MenuOrderController(context, tdlib);
+      c.setArguments(new Tgx101MenuOrderController.Args(Tgx101MenuOrderController.MODE_CHATS_HOLD));
+      navigateTo(c);
     } else if (id == R.id.btn_tgx101CapsuleTabs) {
       Tgx101MenuOrderController c = new Tgx101MenuOrderController(context, tdlib);
       c.setArguments(new Tgx101MenuOrderController.Args(Tgx101MenuOrderController.MODE_CAPSULE));
@@ -2493,6 +2531,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     }
   }
 
+  private static int tgx101DeleteStyleName (int style) {
+    return style == Settings.TGX101_DELETE_DISSOLVE ? R.string.Tgx101DeleteDissolve : style == Settings.TGX101_DELETE_NONE ? R.string.Tgx101DeleteNone : R.string.Tgx101DeleteHaze;
+  }
+
   private static int roundVideoQualityName (int quality) {
     switch (quality) {
       case Settings.ROUND_VIDEO_QUALITY_SD: return R.string.RoundVideoQualitySd;
@@ -2504,45 +2546,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
   // (user 2026-11-05 «кнопка перезапуска»): what is read once, at start, applies by one tap: a new process with the main
   // screen on top, as after restoring a backup
-  /**
-   * TGx101 (audit 2026-12-13): the bottom menu switched on — what its tabs already open (Calls, Settings…) is offered to be
-   * taken out of the side menu, so the same item isn't in two places. Nothing changes without «Remove»
-   */
-  private void tgx101OfferDrawerDedup (Runnable after) {
-    java.util.List<String> tabs = new java.util.ArrayList<>();
-    for (String entry : Tgx101BarOrder.getOrder(Tgx101BarOrder.BAR_CAPSULE)) {
-      if (entry.startsWith("-") || tabs.size() >= Tgx101BarOrder.CAPSULE_MAX_TABS) continue;
-      tabs.add(entry);
-    }
-    final java.util.List<String> drawer = Tgx101BarOrder.getOrder(Tgx101BarOrder.BAR_DRAWER);
-    final java.util.List<String> twice = new java.util.ArrayList<>();
-    StringBuilder names = new StringBuilder();
-    for (String key : tabs) {
-      if (drawer.contains(key)) { // shown in the side menu too (a hidden one is «-key»)
-        twice.add(key);
-        if (names.length() > 0) names.append(", ");
-        names.append(Lang.getString(Tgx101BarOrder.drawerNameOf(key)));
-      }
-    }
-    if (twice.isEmpty()) {
-      after.run();
-      return;
-    }
-    showOptions(Lang.getString(R.string.Tgx101CapsuleDedupQuestion, names.toString()), new int[] {R.id.btn_done, R.id.btn_cancel},
-      new String[] {Lang.getString(R.string.Tgx101CapsuleDedupRemove), Lang.getString(R.string.Tgx101CapsuleDedupKeep)},
-      new int[] {OptionColor.BLUE, OptionColor.NORMAL}, new int[] {R.drawable.baseline_delete_24, R.drawable.baseline_check_24}, (itemView, optionId) -> {
-        if (optionId == R.id.btn_done) {
-          for (String key : twice) {
-            int at = drawer.indexOf(key);
-            if (at != -1) drawer.set(at, "-" + key);
-          }
-          Tgx101BarOrder.setOrder(Tgx101BarOrder.BAR_DRAWER, drawer);
-        }
-        UI.post(after);
-        return true;
-      });
-  }
-
   private void tgx101AskRestart (int messageRes) {
     final Tgx101Sheet.Handle[] handle = new Tgx101Sheet.Handle[1];
     handle[0] = Tgx101Sheet.show(this, null, body -> {

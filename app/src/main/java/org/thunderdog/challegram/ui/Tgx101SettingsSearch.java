@@ -144,6 +144,16 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
         return c;
       }).icon(sectionIcons[i]));
     }
+    // (2026-12-14: «Удаление сообщения» wasn't found — nothing of the screens «Messages and menus» was split into was indexed)
+    int[][] subs = SettingsDataController.tgx101SubScreens();
+    for (int k = 0; k < subs[0].length; k++) {
+      final int section = subs[0][k];
+      list.add(new Screen_(magix + " → " + Lang.getString(sections[2]) + " → " + Lang.getString(subs[1][k]), (ctx, tdlib) -> {
+        SettingsDataController c = new SettingsDataController(ctx, tdlib);
+        c.setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(section));
+        return c;
+      }).icon(subs[2][k]));
+    }
     list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Gestures), Tgx101GesturesController::new).icon(R.drawable.baseline_gesture_24));
     list.add(new Screen_(Lang.getString(R.string.Tgx101SavedOpenHome) + " → " + Lang.getString(R.string.Settings), Tgx101SavedSettingsController::new).icon(R.drawable.baseline_bookmark_24));
     screens = list;

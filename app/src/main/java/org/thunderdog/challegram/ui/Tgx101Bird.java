@@ -96,10 +96,22 @@ public final class Tgx101Bird {
     ACTION_PLAYER, ACTION_NOTE, ACTION_MENU, ACTION_NIGHT, ACTION_PEEK, ACTION_GAZETA
   };
 
-  /** on every chat list while the side menu is used (not the bottom capsule) and ✎ is hidden */
+  /** on every chat list while ✎ is hidden — with the side menu, and (user 2026-12-14 «птичку нужно добавлять в список чатов
+   *  даже если нижнее меню») with the bottom capsule too, standing on it where ✎ would */
   public static boolean enabled () {
     Settings s = Settings.instance();
-    return s.tgx101Bird() && !s.tgx101NavCapsule() && s.tgx101HideCompose();
+    return s.tgx101Bird() && s.tgx101HideCompose();
+  }
+
+  /** the bottom capsule's height under the bird on the chat lists, 0 elsewhere */
+  private static int capsuleRoom (BaseActivity context) {
+    ViewController<?> host = host(context);
+    if (!(host instanceof MainController) && !(host instanceof ChatsController)) return 0;
+    if (context.navigation() == null) return 0;
+    for (ViewController<?> c : context.navigation().getStack().getAll()) {
+      if (c instanceof MainController) return ((MainController) c).tgx101CapsuleRoom();
+    }
+    return 0;
   }
 
   /** (user 2026-12-14 screenshot «нет стрелочки, которая свернёт в птичку»): a browser or a mini app folds into the bird
@@ -134,6 +146,7 @@ public final class Tgx101Bird {
     for (int at = 0; at < RING_ORDER.length && out.size() < MAX; at++) {
       final int i = RING_ORDER[at];
       if ((mask & (1 << i)) == 0) continue;
+      if (i == ACTION_MENU && Settings.instance().tgx101NavCapsule()) continue; // no side menu with the bottom one (2026-12-14)
       if (i == ACTION_NIGHT) {
         // (user 2026-10-21): what it will turn to — the moon while it's light, the sun while it's dark
         boolean dark = org.thunderdog.challegram.theme.Theme.isDark();
@@ -258,6 +271,7 @@ public final class Tgx101Bird {
     if (!bird.isRingOpen()) bird.setItems(items());
     bird.tgx101SetBottomBusy(c instanceof MessagesController && ((MessagesController) c).tgx101BottomBusy());
     bird.setActive(true);
+    bird.tgx101Replace(); // a chat has no bottom menu under it, the chat list has: the place may differ
   }
 
   /** the chat's bottom got taken or freed (emoji panel, selection, recording, suggestions): the bird steps aside or comes back */
@@ -268,6 +282,12 @@ public final class Tgx101Bird {
 
   /** the screen's search took the place: no bird */
   /** TGx101 (2026-11-13): the input field's player out — the bird steps aside (it lay over the heart), back when it goes */
+  /** (2026-12-14) a hold menu of the bottom capsule is open: the bird steps aside (the «Settings» one opens where it stands) */
+  public static void setAwayForMenu (BaseActivity context, boolean away) {
+    Tgx101BirdView bird = birds.get(context);
+    if (bird != null) bird.tgx101AwayForMenu(away);
+  }
+
   public static void setMadeRoom (BaseActivity context, boolean away) {
     Tgx101BirdView bird = birds.get(context);
     if (bird != null) bird.tgx101MakeRoom(away);
@@ -288,6 +308,11 @@ public final class Tgx101Bird {
 
   private static Tgx101BirdView.Callback callback (BaseActivity context) {
     return new Tgx101BirdView.Callback() {
+      @Override
+      public int birdBottomInset () {
+        return capsuleRoom(context);
+      }
+
       @Override
       public Tgx101BirdView.Item[] birdItems () {
         return items(); // made at the moment the ring opens: the theme, the settings as they are now

@@ -3486,6 +3486,7 @@ public class Settings {
 
   public void setTgx101MenuOutlinedIcons (boolean outlined) {
     pmc.putBoolean(KEY_TGX101_MENU_OUTLINED, outlined);
+    tgx101FolderIconPack = -1; // a folder pack not chosen by hand follows this
   }
 
   private static final String KEY_TGX101_MESSAGE_MENU_BLOCK_ICONS = "tgx101_message_menu_block_icons";
@@ -4300,7 +4301,10 @@ public class Settings {
   private int tgx101FolderIconPack = -1;
   public int tgx101FolderIconPack () {
     if (tgx101FolderIconPack == -1) {
-      tgx101FolderIconPack = pmc.getInt("tgx101_folder_icon_pack", TGX101_FOLDER_ICONS_STANDARD);
+      // (user 2026-12-14 «если выбраны контурные в меню, то папки меняются автоматом пока человек не поменяет их сам»):
+      // a pack never chosen by hand follows «Контурные значки» — outlined menus, the outlined folder pack
+      int fallback = tgx101MenuOutlinedIcons() ? TGX101_FOLDER_ICONS_BOLD : TGX101_FOLDER_ICONS_STANDARD;
+      tgx101FolderIconPack = pmc.getInt("tgx101_folder_icon_pack", fallback);
       if (tgx101FolderIconPack == TGX101_FOLDER_ICONS_OUTLINE) tgx101FolderIconPack = TGX101_FOLDER_ICONS_STANDARD; // the thin pack was removed (user 2026-12-07)
     }
     return tgx101FolderIconPack;
@@ -5144,6 +5148,22 @@ public class Settings {
 
   public int tgx101PhotoOrientation () {
     return pmc.getInt(KEY_TGX101_PHOTO_ORIENTATION, PLAYER_ORIENTATION_SYSTEM);
+  }
+
+  // (user 2026-12-14 «приведём анимацию удаления к единому стилю… ну давай на дымку посмотрим, но мне нравится и вариант Б»):
+  // how a deleted message goes — the light dissolve (Б) or the haze (В); the «television» (0) is gone («телевизор вообще
+  // убери из приложения»): one stored from before is the haze
+  public static final int TGX101_DELETE_DISSOLVE = 1, TGX101_DELETE_HAZE = 2, TGX101_DELETE_NONE = 3; // NONE: as the original app — gone at once, the chat closes in at once
+  private static final String KEY_TGX101_DELETE_STYLE = "tgx101_delete_style";
+
+  public int tgx101DeleteStyle () {
+    // (user 2026-12-14 «по умолчанию у людей стоит растворение»): the dissolve unless the haze or none was chosen
+    int style = pmc.getInt(KEY_TGX101_DELETE_STYLE, TGX101_DELETE_DISSOLVE);
+    return style == TGX101_DELETE_HAZE || style == TGX101_DELETE_NONE ? style : TGX101_DELETE_DISSOLVE;
+  }
+
+  public void setTgx101DeleteStyle (int style) {
+    pmc.putInt(KEY_TGX101_DELETE_STYLE, style);
   }
 
   public void setTgx101PhotoOrientation (int mode) {

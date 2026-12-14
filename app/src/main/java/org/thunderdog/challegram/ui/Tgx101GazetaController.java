@@ -557,6 +557,8 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     shelfPeek = new ShelfPeek(context);
     shelfPeek.setVisibility(View.GONE);
     inner.addView(shelfPeek, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    exitPull = new ExitPull(context);
+    inner.addView(exitPull, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     shelfDots = new ShelfDots(context);
     shelfDots.setAlpha(0f);
     inner.addView(shelfDots, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1239,9 +1241,11 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           flashShelfDots(); // the finger still on it: the dots stay
         } else if (active == -1 && dx > 0) {
           list.setScaleX(1f);
-          list.setTranslationX(dx / 2f); // from «Все» out to the chats: half the way — a light safety catch
+          list.setTranslationX(exitResist(dx)); // from «Все» out to the chats: the pull with its catch (ExitPull)
           showPeek(Integer.MIN_VALUE, 0f);
+          if (exitPull != null) exitPull.setPull(list.getTranslationX(), true);
         } else {
+          if (exitPull != null) exitPull.setPull(0f, false);
           showPeek(Integer.MIN_VALUE, 0f);
           // (user 2026-12-04 «упираюсь в конец списка… пружинит, как в списке чатов у края»): the feed stretches at the edge
           list.setTranslationX(0f);
@@ -1269,17 +1273,145 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         boolean up = e.getActionMasked() == android.view.MotionEvent.ACTION_UP;
         if (up && far && next >= -1 && next < count) {
           slideToShelf(next, total < 0);
-        } else if (up && active == -1 && total > list.getWidth() * .4f) {
-          // (user 2026-12-04 «лёгкая страховка, когда я хочу выйти в чаты из „Все“»): pulled far enough — out to the chats
+        } else if (up && active == -1 && total > 0 && exitPull != null && exitPull.ready) {
+          // (user 2026-12-14 «выход из газеты свайпом нужна другая защита… с вибрацией и грамотной протяжкой»): only let go
+          // past the line, held there till the tick — a flick or a short pull no longer leaves
+          org.thunderdog.challegram.Tgx101Diag.mark("gazeta: pulled past the line from «Все» and let go — out to the chats");
+          exitPull.setPull(0f, false);
           list.setLayerType(View.LAYER_TYPE_NONE, null);
           navigateBack();
         } else {
+          if (exitPull != null) {
+            if (active == -1 && total > Screen.dp(EXIT_LINE_DP)) org.thunderdog.challegram.Tgx101Diag.mark("gazeta: exit pull let go " + (exitPull.over ? "before the tick" : "short of the line") + " — stays");
+            exitPull.release();
+          }
           slideBack();
         }
         return SWIPE_CONSUME;
       }
     }
     return swipeTaken ? SWIPE_CONSUME : SWIPE_PASS;
+  }
+
+  // ---- (user 2026-12-14 «выход из газеты свайпом нужна другая защита, по типу как у нас уже есть везде по системе, с вибрацией и
+  // грамотной протяжкой»): the exit from «Все» works as the pull to search (Tgx101PullSearch) — the feed follows the finger
+  // ever more stiffly, a circle with the arrow comes out from the left edge and its ring fills; past the line the finger stays
+  // 0.15 s (the ring closes, the circle turns blue, one tick) and the feed closes only when let go there
+
+  // (user 2026-12-14 «область смахивания сделай меньше, для выхода из газеты далеко нужно тянуть палец»): the line ~72 dp of the
+  // finger's way with the 10 dp before the swipe is taken (was 178) — the feed keeps up with the finger up to it, stiff only beyond
+  private static final float EXIT_LINE_DP = 56f;
+  private static final long EXIT_HOLD_MS = 150;
+  private @Nullable ExitPull exitPull;
+
+  /** where the feed stands for the finger's way: half of it up to the line, then ever less */
+  private static float exitResist (float dx) {
+    float line = Screen.dp(EXIT_LINE_DP);
+    final float k = .9f;
+    if (dx <= line / k) return dx * k;
+    float beyond = dx - line / k;
+    return line + beyond * .25f / (1f + beyond / Screen.dp(240f));
+  }
+
+  private final class ExitPull extends View {
+    float pull;
+    boolean over, ready, live;
+    long overAt;
+    private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF arc = new android.graphics.RectF();
+    private @Nullable android.graphics.drawable.Drawable icon;
+    private @Nullable android.animation.ValueAnimator back;
+    private final Runnable arm = () -> {
+      if (live && over) {
+        ready = true;
+        org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
+        invalidate();
+      }
+    };
+
+    ExitPull (Context context) {
+      super(context);
+      setWillNotDraw(false);
+    }
+
+    void setPull (float tx, boolean finger) {
+      if (back != null) back.cancel();
+      live = finger;
+      pull = Math.max(0f, tx);
+      boolean nowOver = finger && pull >= Screen.dp(EXIT_LINE_DP);
+      if (nowOver != over) {
+        over = nowOver;
+        overAt = android.os.SystemClock.uptimeMillis();
+        removeCallbacks(arm);
+        if (nowOver) postDelayed(arm, EXIT_HOLD_MS);
+        else ready = false;
+      }
+      if (!finger) ready = false;
+      invalidate();
+    }
+
+    /** let go short of it: the circle goes back in with the feed */
+    void release () {
+      removeCallbacks(arm);
+      live = over = ready = false;
+      if (pull <= 0f) return;
+      back = android.animation.ValueAnimator.ofFloat(pull, 0f);
+      back.setDuration(220L);
+      back.setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR);
+      back.addUpdateListener(a -> {
+        pull = (float) a.getAnimatedValue();
+        invalidate();
+      });
+      back.start();
+    }
+
+    @Override
+    protected void onDraw (android.graphics.Canvas c) {
+      if (pull <= 0f) return;
+      float line = Screen.dp(EXIT_LINE_DP);
+      float progress = Math.min(.85f, pull / line * .85f);
+      if (over && !ready) {
+        progress = .85f + .15f * Math.min(1f, (android.os.SystemClock.uptimeMillis() - overAt) / (float) EXIT_HOLD_MS);
+        postInvalidateOnAnimation();
+      } else if (ready) {
+        progress = 1f;
+      }
+      float radius = Screen.dp(20f);
+      // in the middle of the strip the feed left open, coming out from behind the edge
+      float cx = Math.min(pull, line * 1.3f) / 2f;
+      float cy = getHeight() / 2f;
+      float alpha = Math.min(1f, pull / Screen.dp(24f));
+      boolean isReady = ready && live;
+      int accent = Theme.getColor(ColorId.fillingPositive);
+      int filling = Theme.getColor(ColorId.filling);
+      paint.setStyle(android.graphics.Paint.Style.FILL);
+      paint.setColor(me.vkryl.core.ColorUtils.alphaColor(.18f * alpha, 0xff000000));
+      c.drawCircle(cx, cy + Screen.dp(1.5f), radius + Screen.dp(1f), paint);
+      paint.setColor(me.vkryl.core.ColorUtils.alphaColor(alpha, isReady ? accent : filling));
+      c.drawCircle(cx, cy, radius, paint);
+      if (!isReady) {
+        float ring = radius - Screen.dp(4f);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(Screen.dp(2.5f));
+        paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        paint.setColor(me.vkryl.core.ColorUtils.alphaColor(alpha * .25f, accent));
+        c.drawCircle(cx, cy, ring, paint);
+        paint.setColor(me.vkryl.core.ColorUtils.alphaColor(alpha, accent));
+        arc.set(cx - ring, cy - ring, cx + ring, cy + ring);
+        c.drawArc(arc, -90f, 360f * progress, false, paint);
+      }
+      if (icon == null) {
+        icon = org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.baseline_arrow_back_24);
+        if (icon != null) icon = icon.mutate();
+      }
+      if (icon != null) {
+        int size = Screen.dp(isReady ? 22f : 18f);
+        icon.setColorFilter(org.thunderdog.challegram.tool.Paints.getColorFilter(isReady ? 0xffffffff : accent));
+        icon.setAlpha((int) (255 * alpha));
+        icon.setBounds((int) (cx - size / 2f), (int) (cy - size / 2f), (int) (cx + size / 2f), (int) (cy + size / 2f));
+        icon.draw(c);
+      }
+    }
   }
 
   /** the feed goes on from where the finger left it, the other collection comes in from the far side */

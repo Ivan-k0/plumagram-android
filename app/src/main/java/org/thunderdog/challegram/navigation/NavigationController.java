@@ -703,6 +703,8 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     this.tgx101BlurFade = blurFade;
   }
 
+  private static final boolean TGX101_BLUR_TABS = false;
+
   private void tgx101ApplyBlurFade (float factor) {
     // factor 1 → the right screen is hidden; the left one fades out as the right comes in, and the other way round
     if (leftWrap != null) leftWrap.setAlpha(factor);
@@ -711,7 +713,9 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     for (ViewController<?> c : getStack().getAll()) {
       if (c instanceof org.thunderdog.challegram.ui.MainController) ((org.thunderdog.challegram.ui.MainController) c).tgx101InvalidateCapsule();
     }
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+    // (2026-12-14, journal: 9–12 of 21–49 frames ≥20 ms on every tab switch, GPU 7–14 ms) the leaving screen isn't blurred
+    // any more — the reference only dissolves, and a blur of a whole screen every frame cost the GPU
+    if (TGX101_BLUR_TABS && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
       // only the screen that goes away blurs: blurring the new one too made its first frame expensive (Contacts with
       // 1 265 rows: 146 ms on a Vivo, user 2026-10-06 21:4x «зависание на 12 секунде»)
       float max = Screen.dp(6f);
@@ -1157,7 +1161,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
           if (controller.getScheduledAnimation() == this) {
             controller.resetScheduledAnimation();
             if (isDestroyed) {
-              controller.destroy();
+              controller.tgx101DestroyFromNavigation();
             } else {
               controller.executeAnimationReadyListeners();
               animateNavigate(controller, directionFinal, forward, rebaseFinal, fastAnimation);
@@ -1229,7 +1233,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     final android.animation.TimeInterpolator interpolator;
     switch (direction) {
       case TRANSLATION_FADE: {
-        duration = Config.DEBUG_NAV_ANIM ? 1000l : fastAnimation ? 120l : 180l;
+        duration = Config.DEBUG_NAV_ANIM ? 1000l : tgx101BlurFade ? 150l : fastAnimation ? 120l : 180l; // bottom menu tabs: the reference's ~150 ms
         interpolator = AnimatorUtils.DECELERATE_INTERPOLATOR;
         break;
       }
@@ -1831,6 +1835,9 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
         }
         rightWrap.setAlpha(1f - factor);
         if (tgx101BlurFade) {
+          // (user 2026-12-14 «как в эталоне или лучше», frame by frame: the reference's new tab is half there on its first
+          // frame and settles in ~150 ms; ours started at a quarter) the new tab comes in from 40 %
+          rightWrap.setAlpha(factor >= 1f ? 0f : .4f + .6f * (1f - factor));
           tgx101ApplyBlurFade(factor);
         }
 

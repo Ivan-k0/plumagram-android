@@ -935,8 +935,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
    * called for each message of a deletion while it's still whole ({@code null} — not on screen), then
    * {@link #tgx101LaunchDust()} lets the whole batch go together (2026-10-24)
    */
+  /** «Without animation» chosen (user 2026-12-14: for weak phones, as in the original app): no pictures, no glide */
+  public static boolean tgx101PlainDelete () {
+    return Settings.instance().tgx101DeleteStyle() == Settings.TGX101_DELETE_NONE;
+  }
+
   public void tgx101TakeLeavingMessage (@Nullable View messageView) {
-    if (!isFocused()) return;
+    if (!isFocused() || tgx101PlainDelete()) return;
     // (user 2026-10-24 «просто исчезают даже без аккуратного подъезда»): the rows below glide up even when the messages
     // themselves give no dust (off screen, a weak phone)
     try { tgx101CaptureGapClose(); } catch (Throwable ignored) { }
@@ -950,9 +955,44 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  // the chat on screen, for the early pictures of a deletion asked for anywhere (Tdlib.deleteMessages)
+  private static @Nullable java.lang.ref.WeakReference<MessagesController> tgx101Shown;
+
+  /** A deletion was just asked for: the messages of it on screen are photographed now, while still sharp */
+  public static void tgx101BeforeDelete (long chatId, long[] messageIds) {
+    MessagesController c = tgx101Shown != null ? tgx101Shown.get() : null;
+    if (c == null || messageIds == null || messageIds.length == 0) return;
+    try {
+      c.tgx101TakeEarly(chatId, messageIds);
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("delete effect: early pictures failed " + t.getClass().getSimpleName());
+    }
+  }
+
+  private void tgx101TakeEarly (long chatId, long[] messageIds) {
+    if (!isFocused() || tgx101DeleteEffect == null || messagesView == null || getChatId() != chatId || tgx101PlainDelete()) return;
+    int taken = 0;
+    for (int i = 0; i < messagesView.getChildCount(); i++) {
+      View child = messagesView.getChildAt(i);
+      TGMessage msg = tgx101MessageOf(child);
+      if (msg == null) continue;
+      int leaving = 0;
+      for (long id : messageIds) if (msg.isDescendantOrSelf(id)) leaving++;
+      if (leaving == 0) continue;
+      boolean albumStays = msg.getCombinedMessageCount() > 1 && leaving < msg.getCombinedMessageCount();
+      tgx101DeleteEffect.takeEarly(child, albumStays ? null : tgx101BubbleOutline(child), albumStays);
+      taken++;
+    }
+    if (taken > 0) org.thunderdog.challegram.Tgx101Diag.mark("delete effect: " + taken + " early picture(s) when asked");
+  }
+
   /** An album about to lose some of its pictures: its old look dissolves over the new one */
   public void tgx101TakeChangingAlbum (View messageView) {
-    if (!isFocused() || tgx101DeleteEffect == null) return;
+    if (!isFocused() || tgx101PlainDelete()) return;
+    // (phone check 2026-12-14: one photo out of an album — the album got shorter and the messages above it jumped down
+    // at once, the old look fading over them): they glide to their new places like after a deleted message
+    try { tgx101CaptureGapClose(); } catch (Throwable ignored) { }
+    if (tgx101DeleteEffect == null) return;
     try {
       tgx101DeleteEffect.takeFade(messageView);
     } catch (Throwable t) {
@@ -961,7 +1001,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   public void tgx101LaunchDust () {
-    if (tgx101DeleteEffect != null) {
+    if (tgx101PlainDelete()) {
+      org.thunderdog.challegram.Tgx101Diag.mark("delete effect: none (without animation)");
+    } else if (tgx101DeleteEffect != null) {
       tgx101DeleteEffect.launch();
     } else if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
       org.thunderdog.challegram.Tgx101Diag.mark("delete effect: skipped (" + (isFocused() ? "no layer" : "chat not focused") + ")");
@@ -994,14 +1036,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // so the messages around a deleted one jumped into its place. Remember where every row stood before the removal, and
   // after the list has laid out again let each one glide from its old place to the new one (bubble merges included)
   private @Nullable java.util.IdentityHashMap<TGMessage, Integer> tgx101GapTops;
-  // (user 2026-11-18, А+В chosen): the chat closes in almost at once as the message shrinks and melts, on one soft curve;
-  // with a wave it waits for the wave's last message to start going
-  // «television» (2026-11-18): the chat closes in once the picture is a thin line running in (А+В was 80 ms)
-  private static final long TGX101_GAP_CLOSE_DURATION = 260, TGX101_GAP_CLOSE_DELAY = 240; // the TV line is a dot by then
-
+  // the effect says when the chat may close in (the haze a moment after its front sets off, the dissolve at once); with no
+  // effect (the field not floating) nothing is waited for
   private long tgx101GapDelay () {
-    long base = tgx101DeleteEffect != null ? tgx101DeleteEffect.tgx101GapDelay() : TGX101_GAP_CLOSE_DELAY;
-    return base + (tgx101DeleteEffect != null ? tgx101DeleteEffect.lastWave() : 0);
+    return tgx101DeleteEffect != null ? tgx101DeleteEffect.tgx101GapDelay() : 0;
   }
 
   /** The pause before the rows close a deletion's gap (the dust goes first), or 0 when this isn't one of ours */
@@ -1051,8 +1089,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // (user recording 2026-10-30 09:34 «чёрная подложка бежит следом»): rows that weren't on screen before and now stand
     // in the freed space showed through behind the dust at once — a dark post looked like a backing running after the
     // sweep. They come in once most of the dust has gone
+    // (user video 2026-12-14 20:27 «две разные анимации одновременно?»): with the haze / the dissolve the deleted message
+    // lies UNDER the list — rows fading in showed it through themselves, a double picture. They come in whole and cover it
+    boolean under = tgx101DeleteEffect != null && tgx101DeleteEffect.dustUnderList();
     int faded = 0;
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n && !under; i++) {
       View child = messagesView.getChildAt(i);
       TGMessage msg = tgx101MessageOf(child);
       if (msg == null || tops.containsKey(msg)) continue;
@@ -2460,11 +2501,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
       contentView.addView(wallpaperViewBlurPreview);
     }
     if (floatingInput) {
-      contentView.addView(messagesView); // TGx101: the list goes first, the floating capsule lies over it
       tgx101DeleteEffect = new org.thunderdog.challegram.component.chat.Tgx101DeleteEffect(context);
       tgx101DeleteEffect.setVisibility(View.INVISIBLE); // laid out (it needs its size), drawn only while cubes fall
       tgx101DeleteEffect.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-      contentView.addView(tgx101DeleteEffect); // the deleted message's dust flies over the list, under the field
+      // (user 2026-12-14 «пыль улетает, и пока летит, чат сдвигается и как бы прикрывает»; phone check: the haze lay over
+      // the neighbour sliding into the place, a smudge on it): the deleted message goes UNDER the list, over the
+      // wallpaper — the messages closing in cover what is left of it, it shows only in the free space
+      contentView.addView(tgx101DeleteEffect);
+      contentView.addView(messagesView); // TGx101: the list goes first, the floating capsule lies over it
+      View albumFade = tgx101DeleteEffect.overLayer(); // an album's old look fades over its new one, over the list
+      albumFade.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      contentView.addView(albumFade);
       tgx101AddListSwap(context);
       if (tgx101Veil) {
         // TGx101 (approved mockup «Шапка как одно целое», 1): under the header's rows (call, pinned) — the header's own
@@ -4633,8 +4680,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
         }
       }
     }
-    boolean midway = manager.hasReturnMessage() && !manager.inSpecialModeTgx101();
-    if (act) manager.scrollToStart(false);
+    boolean toEnd = manager.tgx101ReturnIsEnd();
+    boolean midway = manager.hasReturnMessage() && !manager.inSpecialModeTgx101() && !toEnd;
+    if (act) manager.scrollToStart(toEnd); // from the end: straight to the end, the way back dropped
     return midway;
   }
 
@@ -5809,6 +5857,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onFocus () {
     tgx101ResetMotion("focus");
+    tgx101Shown = new java.lang.ref.WeakReference<>(this);
     super.onFocus();
     if (tgx101NeedTopicsUnder && chat != null) {
       tgx101NeedTopicsUnder = false;
@@ -6200,6 +6249,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onBlur () {
     tgx101Leaving = true;
+    if (tgx101Shown != null && tgx101Shown.get() == this) tgx101Shown = null;
     tgx101UpdateMicExclusion(false);
     if (tgx101StorageSwitch != null) tgx101StorageSwitch.setKeyboardShown(false); // TGx101: a keyboard closed elsewhere would leave it hidden
     // (user video 2026-10-22 12:32 «прыжок на 20-й секунде»: back pressed while the keyboard went down — the field was put

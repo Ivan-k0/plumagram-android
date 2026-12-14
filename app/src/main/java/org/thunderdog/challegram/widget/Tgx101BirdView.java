@@ -292,7 +292,13 @@ public class Tgx101BirdView extends View {
 
   private boolean tgx101MadeRoom;
 
-  private boolean tgx101AwayForPlayer, tgx101AwayForKeyboard, tgx101AwayForBottom;
+  private boolean tgx101AwayForPlayer, tgx101AwayForKeyboard, tgx101AwayForBottom, tgx101AwayForMenu;
+
+  public void tgx101AwayForMenu (boolean away) {
+    if (tgx101AwayForMenu == away) return;
+    tgx101AwayForMenu = away;
+    tgx101ApplyAway();
+  }
 
   /** (user 2026-12-01 11:25 «открыл смайлы — птичка всё равно появилась»): the chat's bottom is taken by something that is not the
    *  keyboard — the emoji / sticker / GIF panel, selected messages, a voice or round being recorded, the field's suggestions */
@@ -310,7 +316,7 @@ public class Tgx101BirdView extends View {
   }
 
   private void tgx101ApplyAway () {
-    boolean away = tgx101AwayForPlayer || tgx101AwayForKeyboard || tgx101AwayForBottom;
+    boolean away = tgx101AwayForPlayer || tgx101AwayForKeyboard || tgx101AwayForBottom || tgx101AwayForMenu;
     if (tgx101MadeRoom == away) return;
     tgx101MadeRoom = away;
     if (away) closeRing(true);
@@ -489,7 +495,8 @@ public class Tgx101BirdView extends View {
       getLocationInWindow(at);
       bottom = getRootView().getHeight() - nav - at[1];
     }
-    if (callback != null) bottom -= callback.birdBottomInset();
+    // (user 2026-12-14 «птица в списке чатов не привязана к месту, должна быть везде на одной высоте»): one room on every screen —
+    // the bottom menu only keeps the bird off itself (tabCy)
     return bottom;
   }
 
@@ -500,13 +507,18 @@ public class Tgx101BirdView extends View {
     return Screen.dp(BUTTON / 2f + 12f);
   }
 
+  // (user 2026-12-14 «не давай разрешение опускать так низко птицу, даже без нижнего меню»): never lower than just above where the
+  // bottom menu stands — on every screen, with it or without it
   private float maxCy () {
-    return Math.max(minCy(), bottomRoom() - Screen.dp(BUTTON / 2f + 4f));
+    float floor = Screen.dp(Tgx101NavCapsule.HEIGHT_DP + 8f + BUTTON / 2f + 6f);
+    return Math.max(minCy(), bottomRoom() - floor);
   }
 
   private float tabCy () {
     if (readGeneration != placeGeneration) readPlace();
     float min = minCy(), max = maxCy();
+    int capsule = callback != null ? callback.birdBottomInset() : 0;
+    if (capsule > 0) max = Math.max(min, Math.min(max, bottomRoom() - capsule - Screen.dp(BUTTON / 2f + 6f))); // never on the bottom menu
     float cy = fromBottomDp > 0 ? bottomRoom() - Screen.dp(fromBottomDp) : bottomRoom() - Screen.dp(navButtons() ? BUTTON / 2f + 4f : 90f);
     return Math.max(min, Math.min(max, cy));
   }
@@ -532,7 +544,15 @@ public class Tgx101BirdView extends View {
   }
 
   private boolean hitsTab (float x, float y) {
-    return Math.hypot(x - restCx(right), y - tabCy()) <= Screen.dp(BUTTON / 2f + 4f);
+    // (user 2026-12-14 «не могу птичку вызвать по долгому удержанию из списка чатов», log: tab y 443, drawn y 509 dp): the finger
+    // aims at the bird it sees — where it was drawn last, not where the room counted right now would put it
+    float cy = !moving && lastDrawnCy >= 0 ? lastDrawnCy : tabCy();
+    return Math.hypot(x - restCx(right), y - cy) <= Screen.dp(BUTTON / 2f + 4f);
+  }
+
+  /** the screen under it changed (its room may differ — the bottom menu's height over the chat lists): drawn at once */
+  public void tgx101Replace () {
+    invalidate();
   }
 
   // touches

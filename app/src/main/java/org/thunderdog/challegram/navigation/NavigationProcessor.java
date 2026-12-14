@@ -250,7 +250,7 @@ public class NavigationProcessor extends Handler {
 
         if (next != null) {
           next.attachNavigationController(navigation);
-          next.destroy();
+          next.tgx101DestroyFromNavigation();
           next.detachNavigationController();
         }
 
@@ -301,7 +301,7 @@ public class NavigationProcessor extends Handler {
       /*case DESTROY_LAST: {
         ViewController controller = stack.removeLast();
         controller.attachNavigationController(navigation);
-        controller.destroy();
+        controller.tgx101DestroyFromNavigation();
         controller.detachNavigationController();
         clearAnimationDelayed();
 

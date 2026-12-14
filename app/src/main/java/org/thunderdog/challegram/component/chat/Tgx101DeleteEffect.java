@@ -12,6 +12,8 @@
  */
 package org.thunderdog.challegram.component.chat;
 
+import org.thunderdog.challegram.unsorted.Settings;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -30,57 +32,43 @@ import org.thunderdog.challegram.tool.Screen;
 import java.util.ArrayList;
 
 /**
- * TGx101 (user 2026-10-12, «как пыль в оффе, но пиксельная»): a deleted message turns to dust — a front sweeps over it
- * from left to right, and behind it the message comes apart into small square pixels of its own colours that drift
- * up and to the right, wobble a little and melt away. Drawn on a transparent layer over the chat from a snapshot taken
- * right before the message leaves the list; the list closes the gap underneath as usual.
- *
- * Speed: all pixels go out in one drawVertices call per 8k of them (Android 10+; older systems draw rects with fewer,
- * larger pixels), the snapshot of a big message is taken downscaled, and the pixel count is capped — a full-screen
- * photo gets bigger pixels instead of tens of thousands of them.
+ * TGx101: a deleted message leaves the chat by one of two ways (MagiX → Messages and menu → Chat → «Deleting a
+ * message», user 2026-12-14): «Дымка» — a soft front wipes it off and a few light puffs drift away to the free side;
+ * «Растворение» — it lifts a little, melts into its own blur and fades. Both are drawn UNDER the list from a picture
+ * taken when the deletion was asked for: the messages closing in cover what is left of it (as the dust does in the
+ * reference). An album that stays, smaller, fades its old look on a layer over the list.
+ * (The pixel dust of 2026-10, the «television» of 2026-11 and the sinking of tall messages are gone — «телевизор вообще
+ * убери из приложения», 2026-12-14.)
  */
 public final class Tgx101DeleteEffect extends View {
-  private static final float SWEEP = .45f, JITTER = .12f, LIFE_MIN = .55f, LIFE_RANGE = .4f, FLASH = .16f;
-  private static final float END = SWEEP + JITTER + LIFE_MIN + LIFE_RANGE;
-  private static final float PIXEL_DP = 2f; // TGx101 (user 2026-10-12 14:00 «блоки чуть крупнее»): was 1.25
-  private static final int MAX_PARTICLES_FAST = 12000, MAX_PARTICLES_SLOW = 2000;
-  private static final long MAX_SNAPSHOT = 3_000_000L; // the picture itself is seen now (it flattens) — sharper than the dust needed
-  private static final int BATCH = 8000; // 4 vertices each — stays under the 16-bit index limit
+  private static final long MAX_SNAPSHOT = 3_000_000L; // the picture itself is seen — sharp
 
   private static final class Burst {
     Bitmap snapshot;
     final RectF bounds = new RectF();
-    int cols, rows, count;
-    float size;
-    float[] x0, y0, vx, vy, release, life, phase;
-    int[] color, bright;
-    float[] verts;
-    int[] colors;
     long start;
     boolean fade; // an album that stays, smaller: its old look dissolves
+    final RectF area = new RectF(); // the piece of the view photographed (an early picture is matched by it)
     float shift; // how far the chat has scrolled since — the dust is tied to the messages, not to the screen
-    @Nullable RectF group; // (no longer used: «one television» for a batch gave way to the wave, 2026-11-18)
-    boolean right; // the bubble stands at the right: it shrinks towards its right edge
-    int tone; // the picture's average colour, lit up — the glowing line and dot of the «television»
+    boolean right; // the bubble stands at the right
+    int tone = 0xff808080; // the picture's colour in its middle — a puff taken from a transparent corner gets it
     @Nullable Bitmap soft; // a tiny copy drawn large — the blur it melts into (cheap, every Android)
-    boolean sink; // tall (a photo, a video, a long post): it sinks away into the screen instead of the «television»
+    int style = Settings.TGX101_DELETE_DISSOLVE; // how it goes (MagiX → Messages and menu → Chat → «Delete animation»)
+    // the haze: soft puffs left behind the front, each its own place, colour, size, drift and moment
+    float[] px, py, pr, pvx, pvy, prel, plife;
+    android.graphics.ColorFilter[] pcolor;
   }
 
   private final ArrayList<Burst> bursts = new ArrayList<>();
   private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-  private final Paint dustPaint = new Paint();
   private final RectF dst = new RectF();
   private final int[] loc = new int[2], srcLoc = new int[2];
-  private static short[] indices;
 
   public Tgx101DeleteEffect (Context context) {
     super(context);
     setWillNotDraw(false);
   }
 
-  private static boolean fastPath () {
-    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !fastBroken; // drawVertices is hardware accelerated from Android 10
-  }
 
   /**
    * Takes a snapshot of {@code source} (a message view about to be removed) and turns it to dust where it stands.
@@ -91,9 +79,8 @@ public final class Tgx101DeleteEffect extends View {
   // TGx101 (4PDA 2026-10-18 #262, #272: «вылетает при анимации рассыпания… пока все сообщения не удалятся», «при удалении
   // чата»): clearing a chat removes every visible message at once — a snapshot and thousands of grains for each ran a
   // weak phone out of memory, and a snapshot of a message with pictures in video memory can't be drawn on a software
-  // canvas at all. (2026-10-24) a batch shares one particle and snapshot budget (see explode(List)); whatever goes wrong
-  // here only means no dust, never a crash
-  private static boolean fastBroken;
+  // canvas at all. (2026-10-24) a batch shares one snapshot budget; whatever goes wrong here only means no effect, never
+  // a crash
 
   private static Boolean capable;
 
@@ -126,6 +113,74 @@ public final class Tgx101DeleteEffect extends View {
   private static final long BATCH_SNAPSHOT = 6_000_000L;
   private static final float COARSE = .35f;
 
+  // (phone check 2026-12-14: a deleted photo dissolved blurred — «delete for everyone» removes the file first, the picture
+  // falls back to its blurred preview before the message is reported gone): the messages on screen are photographed when
+  // the deletion is asked for, still sharp; take() / takeFade() use that picture when the list then lets them go
+  private final java.util.IdentityHashMap<View, Burst> early = new java.util.IdentityHashMap<>();
+  private long earlyAt;
+  private static final long EARLY_FRESH_MS = 4000;
+  private static final long EARLY_SNAPSHOT = 300_000L; // (phone check 2026-12-14: 0.6 Mp of a photo took 23 ms — two frames at 120 Hz)
+
+  private void dropEarly () {
+    for (Burst b : early.values()) b.snapshot.recycle();
+    early.clear();
+  }
+
+  public void takeEarly (View source, @Nullable Path outline, boolean whole) {
+    if (!capable(getContext()) || source == null || source.getWidth() <= 0 || source.getHeight() <= 0 || !source.isShown()) return;
+    long now = SystemClock.uptimeMillis();
+    if (now - earlyAt > EARLY_FRESH_MS) dropEarly();
+    earlyAt = now;
+    Burst old = early.remove(source);
+    if (old != null) old.snapshot.recycle();
+    RectF area = areaOf(source, whole ? null : outline);
+    if (area == null) return;
+    // (user video 2026-12-14 20:31 «растворение с пролагом»: the tap on «Delete» held the main thread 100–160 ms — a big
+    // photo drawn at full size): the early picture is taken at most EARLY_SNAPSHOT pixels; it is seen only going away
+    double pixels = Math.max(1.0, (double) area.width() * area.height());
+    float scale = (float) Math.min(1.0, Math.sqrt(EARLY_SNAPSHOT / pixels));
+    long t0 = SystemClock.uptimeMillis();
+    Burst b = snapshot(source, area, whole || !outlineFits(source, outline) ? null : outline, Math.max(scale, .25f));
+    long spent = SystemClock.uptimeMillis() - t0;
+    if (spent > 8) Tgx101Diag.mark("delete effect: early picture " + Math.round(area.width()) + "×" + Math.round(area.height()) + " at " + Math.round(scale * 100) + "% took " + spent + " ms");
+    if (b != null) {
+      b.area.set(area);
+      early.put(source, b);
+    }
+  }
+
+  private static boolean outlineFits (View source, @Nullable Path outline) {
+    if (outline == null) return false;
+    RectF r = new RectF();
+    outline.computeBounds(r, true);
+    return r.width() > 0 && r.height() > 0 && r.intersect(0, 0, source.getWidth(), source.getHeight());
+  }
+
+  private static @Nullable RectF areaOf (View source, @Nullable Path outline) {
+    RectF area = new RectF(0, 0, source.getWidth(), source.getHeight());
+    if (outline != null) {
+      RectF r = new RectF();
+      outline.computeBounds(r, true);
+      if (r.width() > 0 && r.height() > 0 && r.intersect(area)) area.set(r);
+    }
+    return area;
+  }
+
+  /** The picture taken when the deletion was asked for, if it is of the same piece of this view and still fresh */
+  private @Nullable Burst earlyFor (View source, RectF area) {
+    Burst b = early.remove(source);
+    if (b == null) return null;
+    if (SystemClock.uptimeMillis() - earlyAt > EARLY_FRESH_MS || Math.abs(b.area.width() - area.width()) > 1f || Math.abs(b.area.height() - area.height()) > 1f) {
+      b.snapshot.recycle();
+      return null;
+    }
+    source.getLocationInWindow(srcLoc);
+    getLocationInWindow(loc);
+    float bl = srcLoc[0] - loc[0] + area.left, bt = srcLoc[1] - loc[1] + area.top;
+    b.bounds.set(bl, bt, bl + area.width(), bt + area.height());
+    return b;
+  }
+
   /** Photographs a message view about to leave the list ({@code null}: not on screen); {@link #launch()} lets the batch go */
   public void take (@Nullable View source, @Nullable Path outline) {
     take(source, outline, false);
@@ -146,7 +201,8 @@ public final class Tgx101DeleteEffect extends View {
       long left = BATCH_SNAPSHOT - pendingPixels;
       float scale = (float) Math.min(1.0, Math.sqrt(Math.min(MAX_SNAPSHOT, Math.max(0, left)) / pixels));
       scale = Math.max(scale, COARSE);
-      Burst b = snapshot(source, area, outline, scale);
+      Burst b = earlyFor(source, area);
+      if (b == null) b = snapshot(source, area, outline, scale);
       if (b != null) {
         b.right = right;
         pending.add(b);
@@ -163,7 +219,8 @@ public final class Tgx101DeleteEffect extends View {
     RectF area = new RectF(0, 0, source.getWidth(), source.getHeight());
     double pixels = Math.max(1.0, (double) area.width() * area.height());
     float scale = (float) Math.min(1.0, Math.sqrt(MAX_SNAPSHOT / pixels));
-    Burst b = snapshot(source, area, null, Math.max(scale, COARSE));
+    Burst b = earlyFor(source, area);
+    if (b == null) b = snapshot(source, area, null, Math.max(scale, COARSE));
     if (b != null) {
       b.fade = true;
       pending.add(b);
@@ -171,32 +228,26 @@ public final class Tgx101DeleteEffect extends View {
     }
   }
 
-  /** «Television» (user 2026-11-18) instead of «shrink with blur» (А+В, kept) */
-  static final boolean TV = true;
-  static final long WAVE_STEP = 45;
-  static final int WAVE_STEPS = 8;
-  private long lastWave;
 
-  static final float TGX101_SINK_FROM_DP = 140f;
-  private boolean lastSink;
-
-  /** When the chat may start closing in after the last batch set off: at once for what sinks, the «television» half run in */
+  /** When the chat may start closing in after the last batch set off */
   public long tgx101GapDelay () {
-    return lastSink ? 30 : 140;
+    // (user 2026-12-14 «пыль сделана по уму: она улетает, и пока летит, чат сдвигается и прикрывает»): the chat closes in
+    // while it goes — at once for the dissolve, a moment after the haze's front sets off
+    if (lastStyle == Settings.TGX101_DELETE_DISSOLVE) return 0;
+    return 90; // the haze
+  }
+  private int lastStyle = Settings.TGX101_DELETE_DISSOLVE;
+
+  /** The deleted messages are drawn under the list (the haze, the dissolve): rows coming in cover them, they mustn't fade in */
+  public boolean dustUnderList () {
+    return true;
   }
 
   /** The last batch sank (tall) — its gap closes over a longer, softer glide */
-  public boolean tgx101LastSank () {
-    return lastSink;
-  }
 
-  /** How long the wave of the last batch runs before its top message starts going (0 for one message) */
-  public long lastWave () {
-    return lastWave;
-  }
 
   public void launch () {
-    lastWave = 0;
+    dropEarly(); // what the list didn't let go of (the deletion failed, or was of messages off screen)
     int asked = pendingAsked;
     pendingAsked = 0;
     pendingPixels = 0;
@@ -215,27 +266,8 @@ public final class Tgx101DeleteEffect extends View {
     pending.clear();
     try {
       long t0 = SystemClock.uptimeMillis();
-      // what's still flying from an earlier batch keeps its share; a new batch always gets at least a quarter
-      int maxParticles = fastPath() ? MAX_PARTICLES_FAST : MAX_PARTICLES_SLOW;
-      int flying = 0;
-      for (Burst f : bursts) flying += f.count;
-      int budget = Math.max(maxParticles / 4, maxParticles - flying);
-      double total = 0;
-      for (Burst b : batch) total += (double) b.bounds.width() * b.bounds.height();
-      float size = Math.max(Screen.dp(PIXEL_DP), (float) Math.sqrt(total / budget));
-      int particles = 0;
-      // (user 2026-10-30, mockup «Удаление без пыли», variant 3 «Схлопывание» with a wave): no dust — each message
-      // flattens into a line where it stood, the line shrinks to the middle and goes out; several go top to bottom,
-      // each 30 ms after the one above, the whole wave at most 150 ms. One picture per message instead of thousands of
-      // grains — the GPU barely notices
-      // (user 2026-10-30 18:45 «пусть сжимаются в один телевизор»): several messages go as one — no wave, the batch
-      // flattens into one line around its common centre and that line goes out
-      // (user 2026-11-18, mockup «Удаление сообщения: варианты», А+В «Сжатие с размытием» chosen): each message shrinks
-      // a little towards its own edge, melts into a blur and goes out in 200 ms; several go as a wave from the bottom up,
-      // each 45 ms after the one below, only the first 8 wait their turn (the wave stays short however many there are)
       ArrayList<Burst> leaving = new ArrayList<>();
       for (Burst b : batch) {
-        b.count = 0;
         b.start = now;
         if (!b.fade) {
           leaving.add(b);
@@ -248,37 +280,174 @@ public final class Tgx101DeleteEffect extends View {
         }
         bursts.add(b);
       }
-      if (TV) {
-        // (user 2026-11-18 «верни анимацию удаления — телевизор, но лучше»; earlier 2026-10-30 «пусть сжимаются в один
-        // телевизор»): several go as one picture around their common centre, together, no wave
-        RectF group = null;
-        for (Burst b : leaving) {
-          if (group == null) group = new RectF(b.bounds);
-          else group.union(b.bounds);
+      // (user 2026-12-14 «приведём анимацию удаления к единому стилю, лёгкая анимация исчезновения», mockup «Удаление
+      // пузырей»: Б «Лёгкое растворение» and В «Дымка»; «телевизор вообще убери из приложения»): one way for every message
+      int style = Settings.instance().tgx101DeleteStyle();
+      lastStyle = style;
+      // (user video 2026-12-14 20:54 «дымка на пустом месте»): 4–5 big messages at once gave ~150 puffs hanging over the
+      // freed screen — one deletion has at most 36 of them, shared between its messages
+      int budget = Math.max(3, Math.min(24, 36 / Math.max(1, leaving.size())));
+      for (Burst b : leaving) {
+        b.style = style;
+        if (b.soft != null) {
+          try { b.tone = b.soft.getPixel(b.soft.getWidth() / 2, b.soft.getHeight() / 2) | 0xff000000; } catch (Throwable ignored) { }
         }
-        if (leaving.size() > 1) for (Burst b : leaving) b.group = group;
-        for (Burst b : leaving) b.tone = averageTone(b);
-        // (user 2026-11-21 «удаление медиа топорно — подумай как»: a photo flattened to a line left a tall empty hole,
-        // then the chat fell into it): what is tall sinks away — smaller towards its middle and fading, while the chat
-        // closes in at once
-        boolean tall = group != null && group.height() > Screen.dp(TGX101_SINK_FROM_DP);
-        for (Burst b : leaving) b.sink = tall;
-        lastSink = tall;
-        lastWave = 0;
-      } else {
-        java.util.Collections.sort(leaving, (x, y) -> Float.compare(y.bounds.bottom, x.bounds.bottom));
-        for (int i = 0; i < leaving.size(); i++) leaving.get(i).start = now + Math.min(i, WAVE_STEPS - 1) * WAVE_STEP;
-        lastWave = (long) Math.min(leaving.size() > 0 ? leaving.size() - 1 : 0, WAVE_STEPS - 1) * WAVE_STEP;
+        if (style == Settings.TGX101_DELETE_HAZE) makePuffs(b, budget);
       }
       int made = batch.size();
       batch.clear();
       setVisibility(VISIBLE);
+      if (over != null) over.postInvalidateOnAnimation();
       postInvalidateOnAnimation();
-      Tgx101Diag.mark("delete effect: " + made + " message(s) of " + asked + ", " + particles + " pixels of " + Math.round(size) + " px, " + (SystemClock.uptimeMillis() - t0) + " ms" + (fastPath() ? "" : " (rects)"));
+      Tgx101Diag.mark("delete effect: " + made + " message(s) of " + asked + ", " + (style == Settings.TGX101_DELETE_HAZE ? "haze" : "dissolve") + ", " + (SystemClock.uptimeMillis() - t0) + " ms");
     } catch (Throwable t) {
       for (Burst b : batch) if (b.snapshot != null && !b.snapshot.isRecycled() && !bursts.contains(b)) b.snapshot.recycle();
       Tgx101Diag.mark("delete effect: failed " + t.getClass().getSimpleName() + " " + t.getMessage());
     }
+  }
+
+  // ---- В «Дымка»: a front wipes the message off from left to right and leaves a few soft puffs of its own colours that
+  // drift up and to the right and melt — the dust's way of going, without thousands of grains
+
+  // (phone check 2026-12-14, video: the puffs, the bubble's own blue, hung ~0.7 s over the neighbour sliding into the place —
+  // a smudge over «2»): smaller, lighter than the bubble, fainter, and quickly away up and to the right
+  private static final float HAZE_SWEEP = .34f, HAZE_JITTER = .05f, PUFF_LIFE = .42f, PUFF_LIFE_RANGE = .16f; // under the list now: nothing to smudge, so a little longer
+  private static final float HAZE_END = HAZE_SWEEP + HAZE_JITTER + PUFF_LIFE + PUFF_LIFE_RANGE;
+  private static @Nullable Bitmap puff;
+  private final Paint puffPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+
+  private static Bitmap puff () {
+    if (puff == null || puff.isRecycled()) {
+      // (user video 2026-12-14 20:54 «с пикселями»): 64 px grown to ~240 px went blocky — 128 px and a gaussian-like falloff
+      int n = 128;
+      puff = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+      Canvas c = new Canvas(puff);
+      Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+      p.setShader(new android.graphics.RadialGradient(n / 2f, n / 2f, n / 2f, new int[] {0xffffffff, 0xc0ffffff, 0x60ffffff, 0x1cffffff, 0x00ffffff}, new float[] {0f, .25f, .5f, .75f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+      c.drawCircle(n / 2f, n / 2f, n / 2f, p);
+    }
+    return puff;
+  }
+
+  private void makePuffs (Burst b, int budget) {
+    float w = b.bounds.width(), h = b.bounds.height(), dp = Screen.density();
+    float step = 22f * dp;
+    int n = Math.max(3, Math.min(budget, Math.round(w * h / (step * step))));
+    b.px = new float[n]; b.py = new float[n]; b.pr = new float[n]; b.pvx = new float[n]; b.pvy = new float[n]; b.prel = new float[n]; b.plife = new float[n];
+    b.pcolor = new android.graphics.ColorFilter[n];
+    Bitmap src = b.soft != null ? b.soft : b.snapshot;
+    // (phone check 2026-12-14: over the list the puffs lay ~0.3 s on the neighbour that took the place — a smudge): the
+    // whole haze is under the list, and the puffs go to the free side — left from an outgoing message, right from an
+    // incoming one — where nothing covers them; the messages closing in hide the rest
+    View parent = this;
+    float dir = b.bounds.centerX() > parent.getWidth() / 2f ? -1f : 1f;
+    for (int i = 0; i < n; i++) {
+      float fx = rnd(i * 5 + 3), fy = rnd(i * 9 + 7);
+      // (user video 2026-12-14 20:43): puffs born over the whole width showed in the gaps between the messages that came
+      // over it — they are born at the free edge only, in a band of at most 90 dp, and drift out from there
+      float band = Math.min(w, 90f * dp);
+      b.px[i] = dir < 0 ? b.bounds.left + fx * band : b.bounds.right - fx * band;
+      b.py[i] = b.bounds.top + fy * h;
+      b.pr[i] = (9f + 6f * rnd(i * 13 + 1)) * dp; // soft clouds, not specks
+      b.pvx[i] = dir * (60f + 70f * rnd(i * 17 + 4)) * dp;
+      b.pvy[i] = -(90f + 110f * rnd(i * 19 + 6)) * dp;
+      b.prel[i] = .12f * fx + HAZE_JITTER * rnd(i * 23 + 8); // with the picture going out, not after it
+      b.plife[i] = PUFF_LIFE + PUFF_LIFE_RANGE * rnd(i * 29 + 2);
+      int col;
+      try {
+        col = src.getPixel(Math.min(src.getWidth() - 1, (int) (fx * src.getWidth())), Math.min(src.getHeight() - 1, (int) (fy * src.getHeight())));
+      } catch (Throwable t) {
+        col = 0xff808080;
+      }
+      if ((col >>> 24) < 60) col = b.tone; // a corner outside the bubble's rounding
+      col = org.thunderdog.challegram.theme.Theme.isDark() ? lighten(col, .6f) : mix(col | 0xff000000, 0xffffffff, .5f); // light haze, never dark specks
+      b.pcolor[i] = new android.graphics.PorterDuffColorFilter(col | 0xff000000, android.graphics.PorterDuff.Mode.SRC_IN);
+    }
+  }
+
+  private final RectF edge = new RectF();
+  private final Paint edgePaint = new Paint();
+  private float fadeShaderFeather = -1f;
+
+  private void drawHaze (Canvas c, Burst b, float t) {
+    if (t < 0f) t = 0f;
+    float w = b.bounds.width(), dp = Screen.density();
+    float front = b.bounds.left + w * Math.min(1f, t / HAZE_SWEEP);
+    // (phone check 2026-12-14: a hard cut with a darker blurred band at it, a vertical stripe running over a photo): the
+    // edge is a soft gradient of the picture itself — it thins out to nothing over 28 dp
+    float feather = 28f * dp;
+    if (front - feather < b.bounds.right) {
+      float from = Math.max(b.bounds.left, front - feather);
+      edge.set(from, b.bounds.top, b.bounds.right, b.bounds.bottom);
+      // (user video 2026-12-14 20:43 «дымка остаётся позади пузырей и бросается в глаза, особенно справа»): the picture
+      // under the list showed in the gaps between the messages that came over it — its right part, wiped last, longest.
+      // The picture itself goes out in ~0.2 s whatever the front has reached; the puffs go on in the free space
+      float gone = Math.max(0f, Math.min(1f, (t - .04f) / .18f));
+      int alpha = Math.round(255 * (1f - gone * gone * (3f - 2f * gone)));
+      if (alpha <= 0) { drawPuffs(c, b, t); return; }
+      int save = c.saveLayerAlpha(edge, alpha, Canvas.ALL_SAVE_FLAG);
+      c.drawBitmap(b.snapshot, null, b.bounds, bitmapPaint);
+      if (fadeShaderFeather != feather) {
+        fadeShaderFeather = feather;
+        edgePaint.setShader(new android.graphics.LinearGradient(0, 0, feather, 0, 0x00000000, 0xff000000, android.graphics.Shader.TileMode.CLAMP));
+        edgePaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+      }
+      c.translate(front - feather, 0);
+      c.drawRect(from - (front - feather), b.bounds.top, b.bounds.right - (front - feather), b.bounds.bottom, edgePaint);
+      c.restoreToCount(save);
+    }
+    drawPuffs(c, b, t);
+  }
+
+  private void drawPuffs (Canvas c, Burst b, float t) {
+    if (b.px == null) return;
+    float dp = Screen.density();
+    Bitmap p = puff();
+    // (phone check 2026-12-14, a big photo: its puffs went far, under other messages, and flickered in the gaps between
+    // them — dark specks all over the chat): the haze stays by its message, a little out to the free side and up
+    // (user video 2026-12-14 20:54 «кончики острые квадраты»): that was a clip rectangle cutting the puffs — they thin
+    // out by the way they have gone instead, gone at 60 dp
+    float reach = 60f * dp;
+    for (int i = 0; i < b.px.length; i++) {
+      float u = t - b.prel[i];
+      if (u <= 0f) continue;
+      float a = 1f - u / b.plife[i];
+      if (a <= 0f) continue;
+      float in = Math.min(1f, u / .06f);
+      float r = b.pr[i] * (1f + 1f * (u / b.plife[i]));
+      float x = b.px[i] + b.pvx[i] * u, y = b.py[i] + b.pvy[i] * u - 120f * dp * u * u;
+      float went = (float) Math.hypot(x - b.px[i], y - b.py[i]) / reach;
+      float near = went >= 1f ? 0f : 1f - went * went;
+      if (near <= 0f) continue;
+      puffPaint.setColorFilter(b.pcolor[i]);
+      puffPaint.setAlpha((int) (255 * .45f * in * a * a * near));
+      dst.set(x - r, y - r, x + r, y + r);
+      c.drawBitmap(p, null, dst, puffPaint);
+    }
+  }
+
+  // ---- Б «Лёгкое растворение»: it lifts a little, goes out of focus and fades — no grains at all
+
+  private static final float DISSOLVE_END = .23f;
+
+  private void drawDissolve (Canvas c, Burst b, float t) {
+    float f = Math.max(0f, Math.min(1f, t / DISSOLVE_END));
+    float e = 1f - (1f - f) * (1f - f);
+    float alpha = (float) Math.pow(1f - f, 1.3);
+    if (alpha <= 0f) return;
+    float lift = 10f * Screen.density() * e, scale = 1f - .02f * e;
+    float cx = b.bounds.centerX(), cy = b.bounds.centerY() - lift;
+    dst.set(cx - b.bounds.width() / 2f * scale, cy - b.bounds.height() / 2f * scale, cx + b.bounds.width() / 2f * scale, cy + b.bounds.height() / 2f * scale);
+    float melt = b.soft != null ? Math.min(1f, f * 1.8f) : 0f;
+    if (melt < 1f) {
+      bitmapPaint.setAlpha((int) (255 * alpha * (1f - melt)));
+      c.drawBitmap(b.snapshot, null, dst, bitmapPaint);
+    }
+    if (melt > 0f) {
+      bitmapPaint.setAlpha((int) (255 * alpha * melt));
+      c.drawBitmap(b.soft, null, dst, bitmapPaint);
+    }
+    bitmapPaint.setAlpha(255);
   }
 
   private @Nullable Burst snapshot (View source, RectF area, @Nullable Path outline, float scale) {
@@ -310,58 +479,7 @@ public final class Tgx101DeleteEffect extends View {
     return b;
   }
 
-  private int grains (Burst b, float size, long start) {
-    float w = b.bounds.width(), h = b.bounds.height();
-    b.size = size;
-    b.cols = Math.max(1, (int) Math.ceil(w / b.size));
-    b.rows = Math.max(1, (int) Math.ceil(h / b.size));
-    int n = b.cols * b.rows;
-    int[] pixels = new int[n];
-    Bitmap small = Bitmap.createScaledBitmap(b.snapshot, b.cols, b.rows, true); // each pixel — the colour of a dust grain
-    small.getPixels(pixels, 0, b.cols, 0, 0, b.cols, b.rows);
-    if (small != b.snapshot) small.recycle();
 
-    int count = 0;
-    for (int p : pixels) if ((p >>> 24) >= 60) count++;
-    b.count = count;
-    b.x0 = new float[count]; b.y0 = new float[count]; b.vx = new float[count]; b.vy = new float[count];
-    b.release = new float[count]; b.life = new float[count]; b.phase = new float[count]; b.color = new int[count]; b.bright = new int[count];
-    float dp = Screen.density();
-    int k = 0;
-    for (int i = 0; i < n; i++) {
-      int p = pixels[i];
-      if ((p >>> 24) < 60) continue;
-      int col = i % b.cols, row = i / b.cols;
-      float r1 = rnd(i * 3 + 1), r2 = rnd(i * 7 + 5), r3 = rnd(i * 11 + 9), r4 = rnd(i * 13 + 2);
-      b.x0[k] = b.bounds.left + col * b.size;
-      b.y0[k] = b.bounds.top + row * b.size;
-      b.vx[k] = (25f + r1 * 110f) * dp;
-      b.vy[k] = -(35f + r2 * 140f) * dp;
-      b.release[k] = SWEEP * col / (float) b.cols + JITTER * r3;
-      b.life[k] = LIFE_MIN + LIFE_RANGE * r4;
-      b.phase[k] = r1 * 6.283f;
-      b.color[k] = p | 0xff000000;
-      b.bright[k] = lighten(b.color[k], r2 < .14f ? .75f : .4f); // a flash as it breaks off; every 7th grain — a sparkle
-      k++;
-    }
-    if (fastPath()) {
-      b.verts = new float[Math.min(count, BATCH) * 8];
-      b.colors = new int[Math.min(count, BATCH) * 4];
-      ensureIndices();
-    }
-    b.start = start;
-    return count;
-  }
-
-  private static void ensureIndices () {
-    if (indices != null) return;
-    indices = new short[BATCH * 6];
-    for (int q = 0; q < BATCH; q++) {
-      int v = q * 4, i = q * 6;
-      indices[i] = (short) v; indices[i + 1] = (short) (v + 1); indices[i + 2] = (short) (v + 2);
-      indices[i + 3] = (short) v; indices[i + 4] = (short) (v + 2); indices[i + 5] = (short) (v + 3);
-    }
-  }
 
   private static int lighten (int c, float f) {
     int r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, bl = c & 0xff;
@@ -395,7 +513,6 @@ public final class Tgx101DeleteEffect extends View {
     } catch (Throwable t) {
       // no dust rather than a crash: drop what's flying
       Tgx101Diag.mark("delete effect: draw failed " + t.getClass().getSimpleName() + " " + t.getMessage());
-      fastBroken = true;
       for (Burst b : bursts) {
         if (b.snapshot != null && !b.snapshot.isRecycled()) b.snapshot.recycle();
         if (b.soft != null && !b.soft.isRecycled()) b.soft.recycle();
@@ -405,154 +522,56 @@ public final class Tgx101DeleteEffect extends View {
     }
   }
 
-  private static final float FADE_END = .18f;
-  private static final float SQUASH_FLAT = .14f, SQUASH_OUT = .11f, SQUASH_END = SQUASH_FLAT + SQUASH_OUT;
-  private static final android.view.animation.Interpolator SQUASH_CURVE = new android.view.animation.DecelerateInterpolator(1.6f);
+  private static final float FADE_END = .15f; // (2026-12-14: .18 linear — two layouts seen at once ~0.2 s)
 
-  // TGx101 «television» (user 2026-11-18 «схлопывание должно быть до конца — полоска уменьшается, пока не исчезнет; в
-  // самом конце чуть размытия, как у настоящего телевизора»): the picture flattens into a thin line lighting up as it
-  // goes, the line runs in to the middle all the way, and a small soft glowing dot is left a moment and fades
-  // (phone check 2026-11-18, light theme: the line all but invisible, it stood full width and vanished in 2–3 frames, no
-  // dot to be seen, the row coming down crossed what was left): a darker line on a light theme, a lighter one on a dark,
-  // an even run in to the middle, a short small dot; the chat closes in as the line is nearly gone
-  // (second check: the row below came down while the line was still full width — the line and the dot were drawn over its
-  // text): quicker, and the chat closes in only once the line is a dot (TGX101_GAP_CLOSE_DELAY = TV_FLAT + TV_IN)
-  // (2026-11-21 «телевизор доработай, чтобы выглядело естественней»): a little quicker, the chat closes in from halfway
-  private static final float TV_FLAT = .09f, TV_IN = .12f, TV_DOT = .05f, TV_END = TV_FLAT + TV_IN + TV_DOT;
-  private static final android.view.animation.Interpolator TV_FLAT_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.5f, 0f, .2f, 1f);
-  private static final android.view.animation.Interpolator TV_IN_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .6f, 1f);
-  private final Paint tvPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-  private static int averageTone (Burst b) {
-    int c;
-    try {
-      Bitmap one = Bitmap.createScaledBitmap(b.soft != null ? b.soft : b.snapshot, 1, 1, true);
-      c = one.getPixel(0, 0);
-      if (one != b.soft && one != b.snapshot) one.recycle();
-    } catch (Throwable t) {
-      c = 0xff808080;
+  /** (phone check 2026-12-14: with the haze under the list the old album, laid over its new look, was hidden by it — the
+   *  album snapped to the new layout): the album's old look fades on a layer over the list */
+  private @Nullable View over;
+
+  public View overLayer () {
+    if (over == null) {
+      over = new View(getContext()) {
+        @Override
+        protected void onDraw (Canvas c) {
+          long now = SystemClock.uptimeMillis();
+          boolean more = false;
+          for (Burst b : bursts) {
+            if (!onTop(b) || b.snapshot.isRecycled()) continue;
+            float t = (now - b.start) / 1000f;
+            more = true;
+            int save = c.save();
+            c.translate(0, b.shift);
+            drawOne(c, b, t);
+            c.restoreToCount(save);
+          }
+          if (more) postInvalidateOnAnimation();
+        }
+      };
+      over.setWillNotDraw(false);
     }
-    c |= 0xff000000;
-    // (user 2026-11-18 «в тёмной теме телевизор сильно светлый — под стать теме, чтобы не мелькало, но было заметно»):
-    // a dark theme gets a line only a little lighter than the bubble (it was near white)
-    return org.thunderdog.challegram.theme.Theme.isDark() ? lighten(c, .22f) : mix(c, 0xff000000, .38f);
+    return over;
   }
 
-  private void drawTv (Canvas c, Burst b, float t) {
-    if (t < 0f) t = 0f;
-    RectF r = b.group != null ? b.group : b.bounds;
-    float cx = r.centerX(), cy = r.centerY();
-    float thin = Math.max(Screen.dp(2f), 2f);
-    if (t < TV_FLAT) {
-      float f = TV_FLAT_CURVE.getInterpolation(t / TV_FLAT);
-      float sy = 1f - (1f - thin / Math.max(thin, r.height())) * f;
-      dst.set(b.bounds.left, cy + (b.bounds.top - cy) * sy, b.bounds.right, cy + (b.bounds.bottom - cy) * sy);
-      bitmapPaint.setAlpha(255);
-      c.drawBitmap(b.snapshot, null, dst, bitmapPaint);
-      // it lights up as it flattens
-      tvPaint.setShader(null);
-      tvPaint.setColor(me.vkryl.core.ColorUtils.alphaColor((org.thunderdog.challegram.theme.Theme.isDark() ? .55f : .85f) * f, b.tone));
-      c.drawRect(dst, tvPaint);
-      return;
-    }
-    float h = thin;
-    if (t < TV_FLAT + TV_IN) {
-      float f = TV_IN_CURVE.getInterpolation((t - TV_FLAT) / TV_IN);
-      // the line runs in to the middle all the way (no cut-off at a fifth)
-      float half = (b.group != null ? r.width() : b.bounds.width()) / 2f * (1f - f);
-      float left = Math.max(b.bounds.left, cx - half), right = Math.min(b.bounds.right, cx + half);
-      if (right > left) {
-        tvPaint.setShader(null);
-        tvPaint.setColor(b.tone);
-        dst.set(left, cy - h / 2f, right, cy + h / 2f);
-        c.drawRoundRect(dst, h / 2f, h / 2f, tvPaint);
-      }
-      if (f > .6f) drawTvDot(c, cx, cy, h, (f - .6f) / .4f, b.tone, 1f);
-      return;
-    }
-    // the last moment: a soft dot of light, a little blurred, fading
-    float f = Math.min(1f, (t - TV_FLAT - TV_IN) / TV_DOT);
-    drawTvDot(c, cx, cy, h, 1f, b.tone, 1f - f);
+  /** An album's old look goes over the list; the haze and the dissolve under it, the chat covers them */
+  private static boolean onTop (Burst b) {
+    return b.fade;
   }
 
-  private void drawTvDot (Canvas c, float cx, float cy, float h, float grow, int tone, float alpha) {
-    if (alpha <= 0f) return;
-    float radius = h * (1.2f + 1.6f * grow);
-    int core = org.thunderdog.challegram.theme.Theme.isDark() ? lighten(tone, .25f) : tone; // no white flash on a dark theme
-    tvPaint.setShader(new android.graphics.RadialGradient(cx, cy, radius,
-      new int[] {me.vkryl.core.ColorUtils.alphaColor(alpha, core), me.vkryl.core.ColorUtils.alphaColor(alpha * .8f, tone), me.vkryl.core.ColorUtils.alphaColor(0f, tone)},
-      new float[] {0f, .35f, 1f}, android.graphics.Shader.TileMode.CLAMP));
-    c.drawCircle(cx, cy, radius, tvPaint);
-    tvPaint.setShader(null);
-  }
-
-  private static final float SINK_END = .30f;
-  private static final android.view.animation.Interpolator SINK_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
-
-  /** smaller towards the middle (to 60 %), softly blurring and fading out */
-  private void drawSink (Canvas c, Burst b, float t) {
-    if (t < 0f) t = 0f;
-    float f = SINK_CURVE.getInterpolation(Math.min(1f, t / SINK_END));
-    RectF r = b.group != null ? b.group : b.bounds;
-    float cx = r.centerX(), cy = r.centerY(), scale = 1f - .4f * f;
-    dst.set(cx + (b.bounds.left - cx) * scale, cy + (b.bounds.top - cy) * scale, cx + (b.bounds.right - cx) * scale, cy + (b.bounds.bottom - cy) * scale);
-    float alpha = (float) Math.pow(1f - f, 1.4);
-    bitmapPaint.setAlpha((int) (255 * alpha * (1f - .5f * f)));
-    c.drawBitmap(b.snapshot, null, dst, bitmapPaint);
-    if (b.soft != null) { // it goes out of focus as it leaves
-      bitmapPaint.setAlpha((int) (255 * alpha * .5f * f));
-      c.drawBitmap(b.soft, null, dst, bitmapPaint);
-    }
-    bitmapPaint.setAlpha(255);
-  }
-
-  private static final float SHRINK_END = .2f;
-  private static final android.view.animation.Interpolator SHRINK_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .8f, .15f);
-
-  /** А+В: shrinks to .86 towards its own edge, the sharp picture giving way to its blur, and goes out */
-  private void drawShrink (Canvas c, Burst b, float t) {
-    float f = Math.max(0f, Math.min(1f, t / SHRINK_END));
-    float e = SHRINK_CURVE.getInterpolation(f);
-    // (phone check 2026-11-18: the neighbour coming down showed through the half-faded picture — «Test oOk»): it is gone
-    // by 55 % of the time, before the chat closing in reaches it; the shrink goes on to the end unseen
-    float scale = 1f - .14f * e, alpha = 1f - Math.min(1f, f / .55f);
-    if (alpha <= 0f) return;
-    float px = b.right ? b.bounds.right : b.bounds.left, py = b.bounds.centerY();
-    dst.set(px + (b.bounds.left - px) * scale, py + (b.bounds.top - py) * scale, px + (b.bounds.right - px) * scale, py + (b.bounds.bottom - py) * scale);
-    float melt = b.soft != null ? Math.min(1f, f * 2.2f) : 0f; // how far into the blur
-    if (melt < 1f) {
-      bitmapPaint.setAlpha((int) (255 * alpha * (1f - melt)));
-      c.drawBitmap(b.snapshot, null, dst, bitmapPaint);
-    }
-    if (melt > 0f) {
-      bitmapPaint.setAlpha((int) (255 * alpha * melt));
-      c.drawBitmap(b.soft, null, dst, bitmapPaint);
-    }
-    bitmapPaint.setAlpha(255);
-  }
-
-  private void drawSquash (Canvas c, Burst b, float t) {
-    float sy, sx = 1f, alpha = 1f;
-    if (t <= 0f) {
-      sy = 1f; // its turn in the wave hasn't come yet: the message stands as it was
-    } else if (t < SQUASH_FLAT) {
-      sy = 1f - .96f * SQUASH_CURVE.getInterpolation(t / SQUASH_FLAT);
+  private void drawOne (Canvas c, Burst b, float t) {
+    if (b.fade) {
+      drawFade(c, b, t);
+    } else if (b.style == Settings.TGX101_DELETE_DISSOLVE) {
+      drawDissolve(c, b, t);
     } else {
-      float f = Math.min(1f, (t - SQUASH_FLAT) / SQUASH_OUT);
-      sy = .04f;
-      sx = 1f - .8f * SQUASH_CURVE.getInterpolation(f);
-      alpha = 1f - f;
+      drawHaze(c, b, t);
     }
-    if (alpha <= 0f) return;
-    if (b.group != null) {
-      float gx = b.group.centerX(), gy = b.group.centerY();
-      dst.set(gx + (b.bounds.left - gx) * sx, gy + (b.bounds.top - gy) * sy, gx + (b.bounds.right - gx) * sx, gy + (b.bounds.bottom - gy) * sy);
-    } else {
-      float cx = b.bounds.centerX(), cy = b.bounds.centerY();
-      dst.set(cx - b.bounds.width() / 2f * sx, cy - b.bounds.height() / 2f * sy, cx + b.bounds.width() / 2f * sx, cy + b.bounds.height() / 2f * sy);
-    }
-    bitmapPaint.setAlpha((int) (255 * alpha));
-    c.drawBitmap(b.snapshot, null, dst, bitmapPaint);
+  }
+
+  private void drawFade (Canvas c, Burst b, float t) {
+    float a = Math.max(0f, 1f - t / FADE_END);
+    bitmapPaint.setAlpha((int) (255 * a * a)); // most of it gone in the first half: the double picture is barely seen
+    c.drawBitmap(b.snapshot, null, b.bounds, bitmapPaint);
     bitmapPaint.setAlpha(255);
   }
 
@@ -561,7 +580,8 @@ public final class Tgx101DeleteEffect extends View {
     for (int k = bursts.size() - 1; k >= 0; k--) {
       Burst b = bursts.get(k);
       float t = (now - b.start) / 1000f;
-      if (t >= (b.fade ? FADE_END : b.sink ? SINK_END : TV ? TV_END : SHRINK_END)) {
+      float end = b.fade ? FADE_END : b.style == Settings.TGX101_DELETE_DISSOLVE ? DISSOLVE_END : HAZE_END;
+      if (t >= end) {
         b.snapshot.recycle();
         if (b.soft != null && b.soft != b.snapshot) b.soft.recycle();
         bursts.remove(k);
@@ -569,16 +589,10 @@ public final class Tgx101DeleteEffect extends View {
       }
       int save = c.save();
       c.translate(0, b.shift);
-      if (b.fade) {
-        bitmapPaint.setAlpha((int) (255 * Math.max(0f, 1f - t / FADE_END)));
-        c.drawBitmap(b.snapshot, null, b.bounds, bitmapPaint);
-        bitmapPaint.setAlpha(255);
-      } else if (b.sink) {
-        drawSink(c, b, t);
-      } else if (TV) {
-        drawTv(c, b, t);
+      if (over != null && onTop(b)) {
+        // drawn on the layer over the list
       } else {
-        drawShrink(c, b, t);
+        drawOne(c, b, t);
       }
       c.restoreToCount(save);
     }
@@ -589,61 +603,5 @@ public final class Tgx101DeleteEffect extends View {
     }
   }
 
-  private void drawBurst (Canvas c, Burst b, float t) {
-    // the part the front hasn't reached yet — the message itself
-    float front = b.bounds.left + b.bounds.width() * Math.min(1f, t / SWEEP);
-    // (user 2026-10-30 «можно сделать не так грубо? особенно видно когда удаляешь медиа»): behind the front the message
-    // stood as solid 20 px blocks until each grain flew off — a band of mosaic over a photo. The picture now stays sharp
-    // until its grains have all left (the front lags by the grains' delay), and a grain shows only once it flies
-    float released = b.bounds.left + b.bounds.width() * Math.max(0f, Math.min(1f, (t - JITTER) / SWEEP));
-    if (released < b.bounds.right) {
-      int save = c.save();
-      c.clipRect(released, b.bounds.top, b.bounds.right, b.bounds.bottom);
-      c.drawBitmap(b.snapshot, null, b.bounds, bitmapPaint);
-      c.restoreToCount(save);
-    }
-    float s = b.size, dp = Screen.density();
-    float wobble = 4f * dp, rise = 80f * dp;
-    boolean fast = b.verts != null;
-    int q = 0;
-    for (int i = 0; i < b.count; i++) {
-      float x = b.x0[i], y = b.y0[i];
-      if (x >= front) continue; // still under the snapshot
-      float u = t - b.release[i];
-      int alpha, rgb;
-      float gs = s;
-      if (u <= 0f) {
-        continue; // hasn't left yet: the picture under it still shows
-      } else {
-        float a = 1f - u / b.life[i];
-        if (a <= 0f) continue;
-        alpha = (int) (255 * a * (float) Math.sqrt(a));
-        x += b.vx[i] * u + (float) Math.sin(u * 9f + b.phase[i]) * wobble;
-        y += b.vy[i] * u - rise * u * u + (float) Math.cos(u * 6f + b.phase[i] * 1.7f) * wobble * .5f;
-        rgb = u < FLASH ? mix(b.bright[i], b.color[i], u / FLASH) : b.color[i];
-        gs = s * (.45f + .35f * a); // grains get smaller as they melt; a bit finer from the start
-      }
-      int color = (rgb & 0x00ffffff) | (alpha << 24);
-      if (fast) {
-        int v = q * 8, ci = q * 4;
-        b.verts[v] = x; b.verts[v + 1] = y;
-        b.verts[v + 2] = x + gs; b.verts[v + 3] = y;
-        b.verts[v + 4] = x + gs; b.verts[v + 5] = y + gs;
-        b.verts[v + 6] = x; b.verts[v + 7] = y + gs;
-        b.colors[ci] = b.colors[ci + 1] = b.colors[ci + 2] = b.colors[ci + 3] = color;
-        if (++q == BATCH) {
-          flush(c, b, q);
-          q = 0;
-        }
-      } else {
-        dustPaint.setColor(color);
-        c.drawRect(x, y, x + gs, y + gs, dustPaint);
-      }
-    }
-    if (fast && q > 0) flush(c, b, q);
-  }
 
-  private void flush (Canvas c, Burst b, int quads) {
-    c.drawVertices(Canvas.VertexMode.TRIANGLES, quads * 8, b.verts, 0, null, 0, b.colors, 0, indices, 0, quads * 6, dustPaint);
-  }
 }

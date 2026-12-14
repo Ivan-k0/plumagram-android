@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGx101 (user 2026-12-14 «контурным, если включены контурные»): «Газета» in the menus' thin outline, 1.5 dp, round ends -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17,18.25V6A2,2 0 0 0 15,4H6.5A2,2 0 0 0 4.5,6V17.75A2.25,2.25 0 0 0 6.75,20H18.75A1.75,1.75 0 0 0 20.5,18.25V9.75A0.75,0.75 0 0 0 19.75,9H17 M17,18.25A1.75,1.75 0 0 0 18.75,20 M8,8H13.5 M8,11.5H13.5 M8,15H11"/>
+</vector>

@@ -1828,6 +1828,12 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   };
   private static final int TGX101_CAPSULE_MENU_PEEK = 6, TGX101_CAPSULE_MENU_GAZETA = 7, TGX101_CAPSULE_MENU_PLAYER = 8;
 
+  /** (user 2026-12-14 «плеер и газету и избранное из кнопки настроек по удержанию убери» — they are in the «Chats» hold
+   * menu now): rows of the «Settings» hold menu shown nowhere; their bits stay, so the others keep their places */
+  public static boolean tgx101HoldItemGone (int[] titles, int i) {
+    return titles == TGX101_CAPSULE_MENU_TITLES && (i == 0 || i == TGX101_CAPSULE_MENU_GAZETA || i == TGX101_CAPSULE_MENU_PLAYER);
+  }
+
   // Hold menus of «Contacts» (user 2026-10-06: «как настройки, с возможностью добавлять кнопки») and «Calls» (5 quick contacts)
   public static final int[] TGX101_CONTACTS_MENU_ICONS = {
     R.drawable.baseline_person_add_24, R.drawable.baseline_group_24, R.drawable.baseline_bullhorn_24,
@@ -2031,9 +2037,137 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     tgx101Capsule.openAccountMenu(ids, icons, titles, tdlib, accountIds, badges, checked);
   }
 
+  /** the bottom capsule's height above the navigation bar, for the bird standing on it (0 without the capsule) */
+  public int tgx101CapsuleRoom () {
+    return tgx101Capsule != null && Settings.instance().tgx101NavCapsule() ? tgx101Capsule.roomAbove() : 0;
+  }
+
+  private static final int TGX101_MENU_FOLDERS = 400, TGX101_MENU_SAVED = 494, TGX101_MENU_ARCHIVE = 495,
+    TGX101_MENU_STORAGE = 496, TGX101_MENU_GAZETA = 497, TGX101_MENU_PLAYER = 498;
+
+  /** TGx101 (user 2026-12-14, a screenshot of the reference: «вот так у нас делай по удержанию чатов… и не отводя палец»):
+   * holding «Chats» lists what MagiX → «Hold «Chats» menu» has on, in its order; «Folders» are the folders as the top tabs
+   * have them, a line on each side of them; the finger slides to one */
+  private void tgx101OpenChatsMenu () {
+    java.util.List<Integer> ids = new java.util.ArrayList<>(), icons = new java.util.ArrayList<>();
+    java.util.List<String> titles = new java.util.ArrayList<>();
+    java.util.List<Boolean> lineAfter = new java.util.ArrayList<>();
+    boolean archiveInTabs = false;
+    for (TdApi.ChatList list : pagerChatLists) if (TD.isChatListArchive(list)) archiveInTabs = true;
+    for (String entry : Tgx101BarOrder.getOrder(Tgx101BarOrder.BAR_CHATS_HOLD)) {
+      if (entry.startsWith("-")) continue;
+      if (Tgx101BarOrder.HOLD_FOLDERS.equals(entry)) {
+        if (!hasFolders()) continue;
+        if (!lineAfter.isEmpty()) lineAfter.set(lineAfter.size() - 1, true);
+        @ChatFolderStyle int style = tdlib.settings().chatFolderStyle();
+        int added = 0;
+        for (int i = 0; i < pagerChatLists.size(); i++) {
+          TdApi.ChatList list = pagerChatLists.get(i);
+          String title;
+          int icon;
+          if (TD.isChatListMain(list)) {
+            title = Lang.getString(getMainSectionNameRes(FILTER_NONE, true));
+            icon = SettingsFoldersController.tgx101MainIcon(tdlib);
+          } else if (TD.isChatListArchive(list)) {
+            title = Lang.getString(getArchiveSectionNameRes(FILTER_NONE, style));
+            icon = TD.tgx101Pack(R.drawable.baseline_archive_24);
+          } else if (list instanceof TdApi.ChatListFolder) {
+            TdApi.ChatFolderInfo info = tdlib.chatFolderInfo(((TdApi.ChatListFolder) list).chatFolderId);
+            if (info == null) continue;
+            title = info.name.text.text;
+            icon = TD.findFolderIcon(info.icon, R.drawable.baseline_folder_24);
+          } else {
+            continue;
+          }
+          ids.add(TGX101_MENU_FOLDERS + i);
+          icons.add(icon);
+          titles.add(title);
+          lineAfter.add(false);
+          added++;
+        }
+        if (added > 0) lineAfter.set(lineAfter.size() - 1, true);
+        continue;
+      }
+      int id;
+      switch (entry) {
+        case Tgx101BarOrder.HOLD_SAVED: id = TGX101_MENU_SAVED; break;
+        case Tgx101BarOrder.HOLD_ARCHIVE:
+          if (archiveInTabs && Tgx101BarOrder.getOrder(Tgx101BarOrder.BAR_CHATS_HOLD).contains(Tgx101BarOrder.HOLD_FOLDERS)) continue; // already among the folders
+          id = TGX101_MENU_ARCHIVE;
+          break;
+        case Tgx101BarOrder.HOLD_STORAGE: id = TGX101_MENU_STORAGE; break;
+        case Tgx101BarOrder.HOLD_GAZETA: id = TGX101_MENU_GAZETA; break;
+        case Tgx101BarOrder.HOLD_PLAYER: id = TGX101_MENU_PLAYER; break;
+        default: continue;
+      }
+      ids.add(id);
+      // (user 2026-12-14 «контурным, если включены контурные»): the menus' thin icons with «Контурные значки» on; the archive
+      // as the folders' icon pack draws it otherwise, next to the folders
+      int icon = Tgx101BarOrder.holdIconOf(entry);
+      icons.add(Settings.instance().tgx101MenuOutlinedIcons() ? Tgx101MessageMenu.outlined(icon) : TD.tgx101Pack(icon));
+      titles.add(Lang.getString(Tgx101BarOrder.holdNameOf(entry)));
+      lineAfter.add(false);
+    }
+    if (ids.isEmpty()) return;
+    int n = ids.size();
+    int[] outIds = new int[n], outIcons = new int[n];
+    boolean[] lines = new boolean[n];
+    for (int k = 0; k < n; k++) {
+      outIds[k] = ids.get(k);
+      outIcons[k] = icons.get(k);
+      lines[k] = lineAfter.get(k);
+    }
+    tgx101Capsule.openMenu(outIds, outIcons, titles.toArray(new String[0]), lines);
+  }
+
+  private void tgx101OnChatsMenuItem (int id, ViewController<?> current) {
+    if (id == TGX101_MENU_SAVED) {
+      TdApi.Chat saved = tdlib.chat(tdlib.selfChatId());
+      org.thunderdog.challegram.Tgx101Diag.mark("bottom menu: Chats hold → Saved");
+      if (saved != null) {
+        MessagesController chat = new MessagesController(context(), tdlib);
+        chat.setArguments(new MessagesController.Arguments(tdlib, null, saved, null, null, null));
+        current.navigateTo(chat);
+      } else {
+        tdlib.ui().openChat(current, tdlib.selfChatId(), null);
+      }
+      return;
+    }
+    if (id == TGX101_MENU_STORAGE) {
+      org.thunderdog.challegram.Tgx101Diag.mark("bottom menu: Chats hold → Storage");
+      Tgx101SavedHomeController.open(context(), tdlib);
+      return;
+    }
+    if (id == TGX101_MENU_GAZETA) {
+      org.thunderdog.challegram.Tgx101Diag.mark("bottom menu: Chats hold → Gazeta");
+      Tgx101Gazeta.open(context(), tdlib);
+      return;
+    }
+    if (id == TGX101_MENU_PLAYER) {
+      org.thunderdog.challegram.Tgx101Diag.mark("bottom menu: Chats hold → player");
+      Tgx101Bird.openPlayer(context().navigation());
+      return;
+    }
+    if (id == TGX101_MENU_ARCHIVE) {
+      org.thunderdog.challegram.Tgx101Diag.mark("bottom menu: Chats hold → Archive");
+      ChatsController c = new ChatsController(context(), tdlib);
+      c.setArguments(new ChatsController.Arguments(ChatPosition.CHAT_LIST_ARCHIVE).setNeedMessagesSearch(true));
+      current.navigateTo(c);
+      return;
+    }
+    int position = id - TGX101_MENU_FOLDERS;
+    org.thunderdog.challegram.Tgx101Diag.mark("bottom menu: Chats hold → folder " + position);
+    if (current != this) tgx101OnTabClickNow(Tgx101NavCapsule.TAB_CHATS); // from another tab: back to the chats first
+    if (position >= 0 && position < pagerChatLists.size()) setCurrentPagerPosition(position, true);
+  }
+
   private boolean tgx101OpenHoldMenu (int tab) {
     int[] icons, titles;
     int mask, base;
+    if (tab == Tgx101NavCapsule.TAB_CHATS) {
+      tgx101OpenChatsMenu();
+      return true;
+    }
     if (tab == Tgx101NavCapsule.TAB_PROFILE) {
       tgx101OpenAccountsMenu();
       return true;
@@ -2071,7 +2205,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     }
     java.util.List<Integer> on = new java.util.ArrayList<>();
     for (int i = 0; i < icons.length; i++) {
-      if ((mask & (1 << i)) != 0) on.add(i);
+      if ((mask & (1 << i)) != 0 && !tgx101HoldItemGone(titles, i)) on.add(i);
     }
     int[] outIds = new int[on.size()], outIcons = new int[on.size()];
     String[] outTitles = new String[on.size()];
@@ -2096,6 +2230,10 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     if (current == null) current = this;
     if (id == TGX101_MENU_ADD_ACCOUNT) {
       tdlib.ui().addAccount(context(), true, false);
+      return;
+    }
+    if (id >= TGX101_MENU_FOLDERS && id <= TGX101_MENU_PLAYER) {
+      tgx101OnChatsMenuItem(id, current);
       return;
     }
     if (id >= TGX101_MENU_ACCOUNTS && id < TGX101_MENU_ADD_ACCOUNT) {
@@ -2232,17 +2370,18 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       }
     }
     if ((tab != Tgx101NavCapsule.TAB_SETTINGS && tab != Tgx101NavCapsule.TAB_PROFILE) || !tgx101HasOtherAccounts()) return false;
+    // (user 2026-12-14 «переключение как в эталоне», journal: Settings and Profile opened 200 ms after the tap — they waited
+    // out the double tap window): the tab opens at once; a second tap within the window still switches the account
     tgx101PendingTabId = tab;
     tgx101PendingTab = new me.vkryl.core.lambda.CancellableRunnable() {
       @Override
       public void act () {
         tgx101PendingTab = null;
         tgx101PendingTabId = -1;
-        if (!isDestroyed()) tgx101OnTabClickNow(tab);
       }
     };
     UI.post(tgx101PendingTab, TGX101_TAB_DOUBLE_TAP_WINDOW);
-    return true;
+    return false;
   }
 
   private void tgx101OnTabClick (int tab) {
@@ -2277,9 +2416,90 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     tgx101OpenTab(tab); // user 2026-10-06: «переход на контакты слишком долгий» — no delay, a quick fade instead of a slide
   }
 
+  // TGx101 (user 2026-12-14 «переключение как в эталоне или лучше», recorded against the reference): every tap built its
+  // screen anew — Settings 476/567 ms from the finger, Profile 405, Contacts 223 (journal «screen → … after the finger») —
+  // and Chats destroyed it. The tab screens are kept ready: made once (ahead, in a pause), taken off the stack without
+  // being destroyed, shown again as they were
+  private final android.util.SparseArray<ViewController<?>> tgx101TabScreens = new android.util.SparseArray<>();
+
+  private @Nullable ViewController<?> tgx101KeptTab (int tab) {
+    ViewController<?> c = tgx101TabScreens.get(tab);
+    if (c != null && (c.isDestroyed() || c.tdlib() != tdlib)) {
+      tgx101TabScreens.remove(tab);
+      c = null;
+    }
+    return c;
+  }
+
+  private void tgx101KeepTab (int tab, ViewController<?> c) {
+    ViewController<?> old = tgx101TabScreens.get(tab);
+    if (old != null && old != c) tgx101DropTab(old);
+    c.tgx101KeepAlive = true;
+    tgx101TabScreens.put(tab, c);
+  }
+
+  private static void tgx101DropTab (ViewController<?> c) {
+    c.tgx101KeepAlive = false;
+    if (!c.isDestroyed() && c.navigationController() == null) c.destroy(); // one on the stack is destroyed by the stack
+  }
+
+  private void tgx101DropTabs () {
+    for (int i = 0; i < tgx101TabScreens.size(); i++) tgx101DropTab(tgx101TabScreens.valueAt(i));
+    tgx101TabScreens.clear();
+  }
+
+  /** one tab screen made ahead in a pause on the chats (nothing touched for 1.2 s, nothing moving): Settings first — the
+   *  slowest to make — then Profile; Contacts wait for their first sync and are made on the first tap */
+  private final Runnable tgx101PrepareTabsLater = this::tgx101PrepareTabs;
+
+  private void tgx101PrepareTabs () {
+    if (isDestroyed() || tgx101Capsule == null || !Settings.instance().tgx101NavCapsule()) return;
+    NavigationController navigation = context().navigation();
+    View own = getValue();
+    if (own == null || navigation == null) return;
+    if (!isFocused() || navigation.isAnimating() || org.thunderdog.challegram.BaseActivity.tgx101RecentlyTouched(1200)) {
+      own.removeCallbacks(tgx101PrepareTabsLater);
+      own.postDelayed(tgx101PrepareTabsLater, 1500);
+      return;
+    }
+    ViewController<?> made = null;
+    int tab = -1;
+    if (tgx101Capsule.hasTab(Tgx101NavCapsule.TAB_SETTINGS) && tgx101KeptTab(Tgx101NavCapsule.TAB_SETTINGS) == null) {
+      tab = Tgx101NavCapsule.TAB_SETTINGS;
+      made = new SettingsController(context, tdlib);
+    } else if (tgx101Capsule.hasTab(Tgx101NavCapsule.TAB_PROFILE) && tgx101KeptTab(Tgx101NavCapsule.TAB_PROFILE) == null) {
+      TdApi.Chat self = tdlib.myUserId() != 0 ? tdlib.chat(ChatId.fromUserId(tdlib.myUserId())) : null;
+      if (self != null) {
+        tab = Tgx101NavCapsule.TAB_PROFILE;
+        ProfileController p = new ProfileController(context, tdlib);
+        p.setArguments(new ProfileController.Args(self, null, false));
+        made = p;
+      }
+    }
+    if (made == null) return;
+    long t = android.os.SystemClock.uptimeMillis();
+    View v = made.getValue();
+    View root = navigation.getValue();
+    if (root != null && root.getWidth() > 0 && v.getParent() == null) {
+      int[] wh = tgx101StorageSize(root);
+      tgx101LayOut(v, wh[0], wh[1]);
+    }
+    tgx101KeepTab(tab, made);
+    tgx101TabRoots.put(made, tab);
+    made.addFocusListener(tgx101TabFocus);
+    org.thunderdog.challegram.Tgx101Diag.mark("tabs: " + made.getClass().getSimpleName() + " made ahead in " + (android.os.SystemClock.uptimeMillis() - t) + " ms");
+    own.postDelayed(tgx101PrepareTabsLater, 1500); // the next one, in another pause
+  }
+
   private void tgx101OpenTab (int tab) {
     if (isDestroyed())
       return;
+    ViewController<?> kept = tgx101KeptTab(tab);
+    if (kept != null) {
+      org.thunderdog.challegram.Tgx101Diag.mark("tabs: " + kept.getClass().getSimpleName() + " shown as kept");
+      tgx101PushTab(kept, tab);
+      return;
+    }
     switch (tab) {
       case Tgx101NavCapsule.TAB_CONTACTS:
         tdlib.contacts().startSyncIfNeeded(context, true, () -> {
@@ -2357,6 +2577,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     }
     tgx101TabRoots.put(c, tab);
     c.addFocusListener(tgx101TabFocus);
+    if (tab != Tgx101NavCapsule.TAB_CHATS) tgx101KeepTab(tab, c);
     NavigationController navigation = context().navigation();
     if (navigation != null && !navigation.isAnimating()) {
       navigation.setTgx101BlurFade(true);
@@ -2501,6 +2722,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
 
   @Override
   public void destroy () {
+    tgx101DropTabs();
     if (tgx101PreparedStorage != null) {
       tgx101PreparedStorage.destroy();
       tgx101PreparedStorage = null;
@@ -2700,6 +2922,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       getValue().postDelayed(tgx101MeasureLater, 2200); // and laid out again once its own loads came
       getValue().removeCallbacks(tgx101RefreshStorage);
       getValue().postDelayed(tgx101RefreshStorage, 900);
+      getValue().removeCallbacks(tgx101PrepareTabsLater);
+      getValue().postDelayed(tgx101PrepareTabsLater, 2500); // the bottom menu's screens, ready before their tap
     }
     Tgx101Bird.sync(this); // back from MagiX: shown or not, and the ring
     ViewController<?> page = getCurrentPagerItem();

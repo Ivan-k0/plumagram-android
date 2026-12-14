@@ -6176,6 +6176,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public void deleteMessages (long chatId, long[] messageIds, boolean revoke) {
+    // TGx101: the open chat photographs the messages going, before the files go with them (a photo would blur)
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) org.thunderdog.challegram.ui.MessagesController.tgx101BeforeDelete(chatId, messageIds);
     send(new TdApi.DeleteMessages(chatId, messageIds, revoke), typedOkHandler());
   }
 

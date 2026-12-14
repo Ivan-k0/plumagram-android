@@ -40,7 +40,7 @@ import java.util.List;
 /** TGx101: order of the actions in the compact message menu. "Delete" is always last. */
 public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101MenuOrderController.Args> implements View.OnClickListener, View.OnLongClickListener, Tgx101DragOrder.Callback {
   // TGx101 (user 2026-10-11): the message menu and the swipe column are set up on screens of their own
-  public static final int MODE_MENU = 0, MODE_SWIPE = 1, MODE_DRAWER = 2, MODE_CHAT_MENU = 3, MODE_CAPSULE = 4;
+  public static final int MODE_MENU = 0, MODE_SWIPE = 1, MODE_DRAWER = 2, MODE_CHAT_MENU = 3, MODE_CAPSULE = 4, MODE_CHATS_HOLD = 5;
 
   public static class Args {
     final int mode;
@@ -81,6 +81,7 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
       case MODE_DRAWER: return Lang.getString(R.string.Tgx101DrawerOrder);
       case MODE_CHAT_MENU: return Lang.getString(R.string.Tgx101ChatMenuOrder);
       case MODE_CAPSULE: return Lang.getString(R.string.Tgx101CapsuleTabs);
+      case MODE_CHATS_HOLD: return Lang.getString(R.string.Tgx101ChatsHoldMenu);
       default: return Lang.getString(R.string.Tgx101MessageMenuOrder);
     }
   }
@@ -286,7 +287,7 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
         items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101DrawerSpacerHint));
       }
     }
-    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, mode() == MODE_SWIPE ? R.string.Tgx101SwipeOrderHint : mode() == MODE_DRAWER ? R.string.Tgx101DrawerOrderHint : mode() == MODE_CAPSULE ? R.string.Tgx101CapsuleTabsHint : R.string.Tgx101ChatMenuOrderHint));
+    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, mode() == MODE_SWIPE ? R.string.Tgx101SwipeOrderHint : mode() == MODE_DRAWER ? R.string.Tgx101DrawerOrderHint : mode() == MODE_CAPSULE ? R.string.Tgx101CapsuleTabsHint : mode() == MODE_CHATS_HOLD ? R.string.Tgx101ChatsHoldHint : R.string.Tgx101ChatMenuOrderHint));
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
     items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101MenuOrderReset, R.drawable.baseline_undo_24, R.string.Tgx101MessageMenuOrderReset));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
@@ -304,6 +305,7 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
       case MODE_DRAWER: return Tgx101BarOrder.BAR_DRAWER;
       case MODE_CHAT_MENU: return Tgx101BarOrder.BAR_CHAT_MENU;
       case MODE_CAPSULE: return Tgx101BarOrder.BAR_CAPSULE;
+      case MODE_CHATS_HOLD: return Tgx101BarOrder.BAR_CHATS_HOLD;
       default: return Tgx101BarOrder.BAR_SWIPE;
     }
   }
@@ -313,6 +315,7 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
       case MODE_DRAWER: return Tgx101BarOrder.drawerNameOf(key);
       case MODE_CHAT_MENU: return Tgx101BarOrder.chatNameOf(key);
       case MODE_CAPSULE: return Tgx101BarOrder.tabNameOf(key);
+      case MODE_CHATS_HOLD: return Tgx101BarOrder.holdNameOf(key);
       default: return Tgx101BarOrder.swipeNameOf(key);
     }
   }
@@ -322,6 +325,7 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
       case MODE_DRAWER: return Tgx101BarOrder.drawerIconOf(key);
       case MODE_CHAT_MENU: return Tgx101BarOrder.chatIconOf(key);
       case MODE_CAPSULE: return Tgx101BarOrder.tabIconOf(key);
+      case MODE_CHATS_HOLD: return Tgx101BarOrder.holdIconOf(key);
       default: return Tgx101BarOrder.swipeIconOf(key);
     }
   }
@@ -352,6 +356,11 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
 
   /** The bottom menu keeps 1–3 tabs after «Chats»; false (and a toast) when the list would break that */
   private boolean checkCapsuleCount (List<String> list) {
+    if (mode() == MODE_CHATS_HOLD) {
+      for (String entry : list) if (!entry.startsWith("-")) return true;
+      UI.showToast(R.string.Tgx101ChatsHoldMin, android.widget.Toast.LENGTH_SHORT);
+      return false;
+    }
     if (mode() != MODE_CAPSULE) return true;
     int on = 0;
     for (String entry : list) if (!entry.startsWith("-")) on++;

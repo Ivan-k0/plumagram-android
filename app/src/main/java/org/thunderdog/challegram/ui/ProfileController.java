@@ -5276,6 +5276,13 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
   private void openPhoto () {
     if (chat.photo != null && !TD.isFileEmpty(chat.photo.small)) {
+      TdApi.ChatPhoto swiped = headerCell != null ? headerCell.tgx101SwipedPhoto() : null;
+      TdApi.User photoUser = swiped != null && ChatId.isUserChat(chat.id) ? tdlib.chatUser(chat.id) : null;
+      if (photoUser != null) {
+        org.thunderdog.challegram.Tgx101Diag.mark("profile: photo opened on the one swiped to in the header");
+        MediaViewController.openFromProfile(this, photoUser, headerCell, swiped);
+        return;
+      }
       MediaViewController.openFromChat(this, chat, headerCell);
     }
   }

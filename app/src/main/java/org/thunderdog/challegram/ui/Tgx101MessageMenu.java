@@ -2136,6 +2136,17 @@ public final class Tgx101MessageMenu {
     if (icon == R.drawable.deproko_baseline_pin_24) return R.drawable.tgx101_o_pin_24;
     if (icon == R.drawable.deproko_baseline_pin_undo_24) return R.drawable.tgx101_o_unpin_24;
     if (icon == R.drawable.baseline_music_note_24) return R.drawable.tgx101_o_music_24;
+    if (icon == R.drawable.tgx101_storage_tiles_24) return R.drawable.tgx101_o_storage_24; // (user 2026-12-14, the «Chats» hold menu)
+    // (user 2026-12-14 «проверяй на безупречность»): the rest of the bottom menu's hold menus
+    if (icon == R.drawable.baseline_brightness_2_24) return R.drawable.tgx101_o_moon_24;
+    if (icon == R.drawable.baseline_account_circle_24) return R.drawable.tgx101_o_account_circle_24;
+    if (icon == R.drawable.baseline_security_24) return R.drawable.tgx101_o_shield_24;
+    if (icon == R.drawable.baseline_format_list_bulleted_type_24) return R.drawable.tgx101_o_list_24;
+    if (icon == R.drawable.baseline_group_24) return R.drawable.tgx101_o_group_24;
+    if (icon == R.drawable.baseline_bullhorn_24) return R.drawable.tgx101_o_megaphone_24;
+    if (icon == R.drawable.baseline_sync_24) return R.drawable.tgx101_o_sync_24;
+    if (icon == R.drawable.tgx101_share_links_24) return R.drawable.tgx101_o_share_24;
+    if (icon == R.drawable.tgx101_gazeta_24) return R.drawable.tgx101_o_gazeta_24;
     if (icon == R.drawable.baseline_file_download_24) return R.drawable.tgx101_o_download_24;
     if (icon == R.drawable.baseline_report_24) return R.drawable.tgx101_o_report_24;
     if (icon == R.drawable.baseline_content_copy_24) return R.drawable.tgx101_o_copy_24;

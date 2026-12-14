@@ -331,6 +331,11 @@ public class Tgx101NavCapsule extends View {
     return gap + Screen.dp(8f);
   }
 
+  /** what the capsule takes above the navigation bar — the bird stands over it */
+  public int roomAbove () {
+    return getVisibility() != VISIBLE ? 0 : collapsed ? marginPx() + Screen.dp(12f) : marginPx() + Screen.dp(HEIGHT_DP);
+  }
+
   private float capsuleTop () {
     return getMeasuredHeight() - getPaddingBottom() - marginPx() - Screen.dp(HEIGHT_DP);
   }
@@ -406,6 +411,30 @@ public class Tgx101NavCapsule extends View {
     openMenu(ids, icons, titles, letters, colors, null, null, null, -1);
   }
 
+  /** TGx101 (user 2026-12-14, screenshot of the reference: the «Chats» hold menu): a band after row {@code gapAfter} parts
+   * the folders from «Saved» and «Archive» */
+  public void openMenu (int[] ids, int[] icons, String[] titles, @androidx.annotation.Nullable boolean[] lineAfter) {
+    openMenu(ids, icons, titles, null, null, null, null, null, -1);
+    menuLineAfter = lineAfter;
+  }
+
+  private @androidx.annotation.Nullable boolean[] menuLineAfter; // a hairline after these rows (never after the last)
+  private static final float MENU_GAP_DP = 8f;
+
+  private boolean hasLineAfter (int k) {
+    return menuLineAfter != null && k >= 0 && k < menuLineAfter.length && k < menuIds.length - 1 && menuLineAfter[k];
+  }
+
+  private int linesBefore (int k) {
+    int n = 0;
+    for (int i = 0; i < k; i++) if (hasLineAfter(i)) n++;
+    return n;
+  }
+
+  private float menuRowTop (int k) {
+    return menuRect.top + Screen.dp(6f) + Screen.dp(MENU_ROW_DP) * k + Screen.dp(MENU_GAP_DP) * linesBefore(k);
+  }
+
   /** The accounts menu of «Profile»: accountIds[i] != -1 → that account's avatar, badges[i] on the right, ✓ on {@code checked} */
   public void openAccountMenu (int[] ids, int[] icons, String[] titles, org.thunderdog.challegram.telegram.Tdlib tdlib, int[] accountIds, String[] badges, int checked) {
     openMenu(ids, icons, titles, null, null, tdlib, accountIds, badges, checked);
@@ -425,6 +454,7 @@ public class Tgx101NavCapsule extends View {
     }
     menuBadges = badges;
     menuChecked = checked;
+    menuLineAfter = null;
     menuIds = ids;
     menuIcons = icons;
     menuTitles = titles;
@@ -432,7 +462,8 @@ public class Tgx101NavCapsule extends View {
     menuColors = colors;
     menuDrawables = new Drawable[icons.length];
     for (int i = 0; i < icons.length; i++) {
-      menuDrawables[i] = icons[i] != 0 ? Drawables.get(getResources(), icons[i]) : null;
+      // (user 2026-12-14): every hold menu of the bottom menu in the menus' thin icons when «Контурные значки» is on
+      menuDrawables[i] = icons[i] != 0 ? Drawables.get(getResources(), org.thunderdog.challegram.ui.Tgx101MessageMenu.outlined(icons[i])) : null;
     }
     menuHighlight = -1;
     menuTracking = true;
@@ -465,6 +496,9 @@ public class Tgx101NavCapsule extends View {
     if (menuAnimator != null) {
       menuAnimator.cancel();
     }
+    if (getContext() instanceof org.thunderdog.challegram.BaseActivity) {
+      org.thunderdog.challegram.ui.Tgx101Bird.setAwayForMenu((org.thunderdog.challegram.BaseActivity) getContext(), to > 0f);
+    }
     menuAnimator = ValueAnimator.ofFloat(menuFactor, to);
     menuAnimator.setDuration(to == 1f ? 150 : 140); // user 2026-10-06 22:0x: «окошко меню должно вылазить резче, ускорь»
     menuAnimator.setInterpolator(to == 1f ? androidx.core.view.animation.PathInterpolatorCompat.create(.2f, .9f, .3f, 1f) : androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .6f, 1f));
@@ -490,17 +524,27 @@ public class Tgx101NavCapsule extends View {
       textWidth = Math.max(textWidth, textPaint.measureText(t));
     }
     float w = Math.min(getMeasuredWidth() - padding() * 2, textWidth + Screen.dp(16f + 24f + 16f + 20f) + (menuBadges != null || menuChecked != -1 ? Screen.dp(44f) : 0));
-    float h = Screen.dp(MENU_ROW_DP) * menuIds.length + Screen.dp(12f);
-    float right = getMeasuredWidth() - padding();
+    float h = Screen.dp(MENU_ROW_DP) * menuIds.length + Screen.dp(12f) + Screen.dp(MENU_GAP_DP) * linesBefore(menuIds.length);
     float bottom = capsuleTop() - Screen.dp(8f);
-    menuRect.set(right - w, bottom - h, right, bottom);
+    if (menuSlot == 0) {
+      // the first tab's menu (Chats) grows up from it at the left edge, as in the reference
+      float left = padding();
+      menuRect.set(left, bottom - h, left + w, bottom);
+    } else {
+      float right = getMeasuredWidth() - padding();
+      menuRect.set(right - w, bottom - h, right, bottom);
+    }
   }
 
   private int menuItemAt (float x, float y) {
     if (menuIds == null || !menuRect.contains(x, y))
       return -1;
-    int i = (int) ((y - menuRect.top - Screen.dp(6f)) / Screen.dp(MENU_ROW_DP));
-    return i >= 0 && i < menuIds.length ? i : -1;
+    float row = Screen.dp(MENU_ROW_DP);
+    for (int i = 0; i < menuIds.length; i++) {
+      float top = menuRowTop(i);
+      if (y >= top && y < top + row) return i;
+    }
+    return -1; // on the band between the parts, or the menu's edge
   }
 
   private void setMenuHighlight (int i) {
@@ -878,8 +922,17 @@ public class Tgx101NavCapsule extends View {
       c.drawRoundRect(menuRect, mr, mr, shadowPaint);
       int textColor = Theme.getColor(ColorId.text);
       float row = Screen.dp(MENU_ROW_DP);
+      for (int g = 0; g < menuIds.length; g++) {
+        if (!hasLineAfter(g)) continue;
+        // (user 2026-12-14 «чёрная полоса плохо, сделай в нашем стиле»): a hairline with room around it, inset from the
+        // sides, as the message menu's divider
+        float lineY = menuRowTop(g) + row + Screen.dp(MENU_GAP_DP) / 2f;
+        float lineH = Math.max(1, Screen.dp(.5f));
+        fillPaint.setColor(ColorUtils.alphaColor(menuFactor, Theme.separatorColor()));
+        c.drawRect(menuRect.left + Screen.dp(12f), lineY - lineH / 2f, menuRect.right - Screen.dp(12f), lineY + lineH / 2f, fillPaint);
+      }
       for (int k = 0; k < menuIds.length; k++) {
-        float rowTop = menuRect.top + Screen.dp(6f) + row * k;
+        float rowTop = menuRowTop(k);
         if (k == menuHighlight) {
           fillPaint.setColor(ColorUtils.alphaColor(menuFactor * (dark ? .22f : .13f), active));
           rect.set(menuRect.left + Screen.dp(6f), rowTop, menuRect.right - Screen.dp(6f), rowTop + row);
