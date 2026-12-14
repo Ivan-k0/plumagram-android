@@ -271,7 +271,7 @@ public class Tgx101WebAppController extends ViewController<Tgx101WebAppControlle
     if (id == R.id.menu_game) {
       // (user 2026-12-09, mockup «Птичка» А): ⌄ folds the mini app into the bird — it keeps running
       // without the bird a folded one would have nowhere to come back from — no ⌄ then (user 2026-12-09)
-      if (Tgx101Bird.enabled()) header.addButton(menu, R.id.btn_tgx101MiniAppFold, R.drawable.baseline_keyboard_arrow_down_24, 49f, this, getHeaderIconColorId());
+      if (Tgx101Bird.canFold()) header.addButton(menu, R.id.btn_tgx101MiniAppFold, R.drawable.baseline_keyboard_arrow_down_24, 49f, this, getHeaderIconColorId());
       header.addMoreButton(menu, this);
     }
   }
@@ -457,7 +457,7 @@ public class Tgx101WebAppController extends ViewController<Tgx101WebAppControlle
     }
     // TGx101 (user 2026-12-09 «возвращаешься жестом назад… должно тоже сохраняться в птичку»): the system back folds it
     // into the bird, the header's ✕ closes it
-    if (!fromTop && Tgx101Bird.enabled()) {
+    if (!fromTop && Tgx101Bird.canFold()) {
       if (commit) tgx101Fold();
       return true;
     }

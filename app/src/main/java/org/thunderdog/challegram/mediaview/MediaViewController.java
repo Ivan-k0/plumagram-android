@@ -12841,7 +12841,16 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     // (user 2026-10-30 → 2026-12-11 «первое открытие видео должно открывать его сначала… как в эталоне», «везде одинаковый
     // принцип»): the common opening rules of a video shown by itself in a list (Tgx101InlineVideo)
     if (msg != null && msg.content.getConstructor() == TdApi.MessageVideo.CONSTRUCTOR && item.isVideo()) {
-      Tgx101InlineVideo.prepareOpen("chat", item, ((TdApi.MessageVideo) msg.content).video.video.id, messageContainer.tgx101HeldFrame(messageId));
+      // (user video 2026-12-14 10:44, journal: «the preview played to 14833 ms — the viewer starts at 14270 ms», no frame
+      // handed): the bubble had let the viewer's frame go and played its own video, so the viewer opened on the post's cover
+      // (another picture) for 0.4 s. The frame the bubble plays now goes along instead
+      android.graphics.Bitmap held = messageContainer.tgx101HeldFrame(messageId);
+      boolean playing = false;
+      if (held == null) {
+        held = messageContainer.tgx101PlayingFrame(messageId);
+        playing = held != null;
+      }
+      Tgx101InlineVideo.prepareOpen("chat", item, ((TdApi.MessageVideo) msg.content).video.video.id, held, playing);
     }
 
     boolean allowLoadMore = !messageContainer.isSponsoredMessage() && !item.isSecret() && !item.isViewOnce();

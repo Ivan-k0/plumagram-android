@@ -1097,6 +1097,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
         decoderSelector
       );
       this.player.addListener(this);
+      this.player.setVideoFrameMetadataListener((presentationTimeUs, releaseTimeNs, format, mediaFormat) -> tgx101RenderedUs = presentationTimeUs);
       tgx101ApplySubtitles();
       tgx101ApplyQuality();
       checkMuted();
@@ -1205,6 +1206,9 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     } else {
       setDataSource(source);
     }
+    tgx101ReadyAfter = 0; // a new video: no wait left from the old one
+    tgx101ResumeWaitStart = 0;
+    UI.removePendingRunnable(tgx101ResumeCheck);
     if (seekToSavedPosition) {
       seekToSavedPosition = false;
       player.seekTo(savedPosition);
@@ -1214,6 +1218,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       if (resumePosition > 0) {
         org.thunderdog.challegram.Tgx101Diag.mark("player: resumed at " + resumePosition / 1000 + " s");
         player.seekTo(resumePosition);
+        tgx101ReadyAfter = resumePosition; tgx101RenderedUs = -1; tgx101FirstRenderedMs = -1;
       }
     }
     if (forcePlay) {
@@ -1462,6 +1467,41 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     }
   }
 
+  /**
+   * (user video 2026-12-13 15:29 «всё равно мигает обложка вначале»): a video resumed in the middle was «ready» with the
+   * key frame before the resume point on the screen — for ~0.3 s another picture (a face) came between the feed's frame and
+   * the resumed one. The viewer keeps the feed's frame until the player has really moved past the point (or 700 ms)
+   */
+  private long tgx101ReadyAfter;
+  private final Runnable tgx101ResumeCheck = this::tgx101WaitForResumeFrame;
+  private long tgx101ResumeWaitStart;
+  private volatile long tgx101RenderedUs = -1;
+  private long tgx101FirstRenderedMs = -1;
+
+  private void tgx101WaitForResumeFrame () {
+    UI.removePendingRunnable(tgx101ResumeCheck);
+    if (player == null || callback == null || tgx101ReadyAfter <= 0) {
+      tgx101ReadyAfter = 0;
+      return;
+    }
+    long now = android.os.SystemClock.uptimeMillis();
+    if (tgx101ResumeWaitStart == 0) tgx101ResumeWaitStart = now;
+    // (user video 2026-12-14 11:14): the position ran past the point while the screen still showed the key frame before it
+    // (a news anchor from the scene before) for ~0.4 s — wait for a frame on the screen that is at the point itself
+    long renderedMs = tgx101RenderedUs / 1000;
+    if (tgx101FirstRenderedMs < 0 && tgx101RenderedUs >= 0) tgx101FirstRenderedMs = renderedMs;
+    boolean past = player.getCurrentPosition() >= tgx101ReadyAfter + 60 && renderedMs >= tgx101ReadyAfter - 40;
+    if (past || now - tgx101ResumeWaitStart >= 1200 || player.getPlaybackState() != Player.STATE_READY) {
+      org.thunderdog.challegram.Tgx101Diag.mark("player: ready at the resume point " + (past ? "" : "(waited out) ") + "after " + (now - tgx101ResumeWaitStart) + " ms — on screen " + renderedMs + " ms, the first drawn " + tgx101FirstRenderedMs + " ms, the point " + tgx101ReadyAfter + " ms");
+      tgx101FirstRenderedMs = -1;
+      tgx101ReadyAfter = 0;
+      tgx101ResumeWaitStart = 0;
+      if (player.getPlaybackState() == Player.STATE_READY) callback.onPlayReady();
+      return;
+    }
+    UI.post(tgx101ResumeCheck, 16);
+  }
+
   // ExoPlayer listener
 
   @Override
@@ -1469,7 +1509,11 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     org.thunderdog.challegram.Tgx101Diag.mark("player: state " + (playbackState == Player.STATE_IDLE ? "idle" : playbackState == Player.STATE_BUFFERING ? "buffering" : playbackState == Player.STATE_READY ? "ready" : playbackState == Player.STATE_ENDED ? "ended" : Integer.toString(playbackState)) + (player != null ? " at " + player.getCurrentPosition() / 1000 + "/" + Math.max(0, player.getDuration()) / 1000 + " s" : ""));
     if (callback != null) {
       if (playbackState == Player.STATE_READY) {
-        callback.onPlayReady();
+        if (tgx101ReadyAfter > 0) {
+          tgx101WaitForResumeFrame();
+        } else {
+          callback.onPlayReady();
+        }
       }
 
       callback.onBufferingStateChanged(playbackState == Player.STATE_BUFFERING);

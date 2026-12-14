@@ -68,6 +68,12 @@ public class Tgx101BrowserController extends ViewController<String> implements M
   public static boolean open (BaseActivity context, Uri uri) {
     String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
     if (!scheme.equals("http") && !scheme.equals("https")) return false;
+    if (context.navigation() == null || context.currentTdlib() == null) return false;
+    if (Tgx101OpenWith.routeLink(context, uri, () -> openHere(context, uri))) return true;
+    return openHere(context, uri);
+  }
+
+  private static boolean openHere (BaseActivity context, Uri uri) {
     Tdlib tdlib = context.currentTdlib();
     if (tdlib == null || context.navigation() == null) return false;
     Tgx101BrowserController c = new Tgx101BrowserController(context, tdlib);
@@ -127,7 +133,7 @@ public class Tgx101BrowserController extends ViewController<String> implements M
   @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
     if (id == R.id.menu_game) {
-      if (Tgx101Bird.enabled()) header.addButton(menu, R.id.btn_tgx101MiniAppFold, R.drawable.baseline_keyboard_arrow_down_24, 49f, this, getHeaderIconColorId());
+      if (Tgx101Bird.canFold()) header.addButton(menu, R.id.btn_tgx101MiniAppFold, R.drawable.baseline_keyboard_arrow_down_24, 49f, this, getHeaderIconColorId());
       header.addMoreButton(menu, this);
     }
   }
@@ -137,16 +143,27 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     if (id == R.id.btn_tgx101MiniAppFold) {
       fold();
     } else if (id == R.id.menu_btn_more) {
-      showMore(new int[] {
-        R.id.btn_tgx101MiniAppPin, R.id.btn_copyLink, R.id.btn_search, R.id.btn_tgx101BrowserDesktop, R.id.btn_share, R.id.btn_openLink
-      }, new String[] {
+      // (user 2026-12-13 19:07): a page an app takes too — «Open in the app» asks again (the site's remembered choice forgotten)
+      boolean app = false;
+      try {
+        app = !Tgx101OpenWith.linkApps(context, Uri.parse(currentUrl())).isEmpty();
+      } catch (Throwable ignored) { }
+      java.util.List<Integer> ids = new java.util.ArrayList<>(java.util.Arrays.asList(
+        R.id.btn_tgx101MiniAppPin, R.id.btn_copyLink, R.id.btn_search, R.id.btn_tgx101BrowserDesktop, R.id.btn_share, R.id.btn_openLink));
+      java.util.List<String> titles = new java.util.ArrayList<>(java.util.Arrays.asList(
         Lang.getString(pinned ? R.string.Tgx101MiniAppUnpin : R.string.Tgx101MiniAppPin),
         Lang.getString(R.string.CopyLink),
         Lang.getString(R.string.Tgx101BrowserFind),
         Lang.getString(desktop ? R.string.Tgx101BrowserMobile : R.string.Tgx101BrowserDesktop),
         Lang.getString(R.string.Tgx101BrowserSendToChat),
-        Lang.getString(R.string.Tgx101BrowserOpenChrome)
-      }, 0);
+        Lang.getString(R.string.Tgx101BrowserOpenChrome)));
+      if (app) {
+        ids.add(R.id.btn_tgx101BrowserInApp);
+        titles.add(Lang.getString(R.string.Tgx101BrowserOpenInApp));
+      }
+      int[] idArray = new int[ids.size()];
+      for (int i = 0; i < idArray.length; i++) idArray[i] = ids.get(i);
+      showMore(idArray, titles.toArray(new String[0]), 0);
     }
   }
 
@@ -173,6 +190,10 @@ public class Tgx101BrowserController extends ViewController<String> implements M
       c.show();
     } else if (id == R.id.btn_openLink) {
       openOutside(url);
+    } else if (id == R.id.btn_tgx101BrowserInApp) {
+      Uri uri = Uri.parse(url);
+      Tgx101OpenWith.forgetSite(uri.getHost());
+      Tgx101OpenWith.routeLink(context, uri, () -> { }); // the browser picked: it stays here, now remembered
     }
   }
 
@@ -224,19 +245,20 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     settings.setAllowContentAccess(false);
     settings.setGeolocationEnabled(false);
     if (Build.VERSION.SDK_INT >= 21) {
-      settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-      CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+      // (audit 2026-12-13): an https page loads nothing over plain http, and no third-party cookies (tracking across sites)
+      settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+      CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
     }
     webView.setWebViewClient(new WebViewClient() {
       @Override
       public boolean shouldOverrideUrlLoading (WebView view, WebResourceRequest request) {
-        return handleLink(request.getUrl());
+        return handleLink(request.getUrl(), Build.VERSION.SDK_INT >= 24 && request.hasGesture());
       }
 
       @SuppressWarnings("deprecation")
       @Override
       public boolean shouldOverrideUrlLoading (WebView view, String url) {
-        return handleLink(Uri.parse(url));
+        return handleLink(Uri.parse(url), false); // Android below 7: no way to know a tap made it — asked
       }
 
       @Override
@@ -380,13 +402,31 @@ public class Tgx101BrowserController extends ViewController<String> implements M
   }
 
   /** a link inside the page: pages stay here, Telegram's go to the app, the rest to their apps */
-  private boolean handleLink (Uri uri) {
+  private boolean handleLink (Uri uri, boolean tapped) {
     String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
-    if (org.thunderdog.challegram.data.TD.isTelegramMeHost(uri) || scheme.equals("tg")) {
-      tdlib.ui().openUrl(this, uri.toString(), null);
+    boolean telegram = org.thunderdog.challegram.data.TD.isTelegramMeHost(uri) || scheme.equals("tg");
+    if (!telegram && (scheme.equals("http") || scheme.equals("https"))) return false;
+    // (audit 2026-12-13): a page may go to a link by itself (a script, a redirect) — what leaves the browser (Telegram's own
+    // links, other apps) goes at once only after a tap on the page; otherwise the person is asked first
+    if (!tapped) {
+      final String url = uri.toString();
+      showOptions(Lang.getString(R.string.OpenLinkConfirm, url), new int[] {R.id.btn_open, R.id.btn_cancel},
+        new String[] {Lang.getString(R.string.Open), Lang.getString(R.string.Cancel)}, new int[] {OptionColor.BLUE, OptionColor.NORMAL},
+        new int[] {R.drawable.baseline_open_in_browser_24, R.drawable.baseline_cancel_24}, (itemView, id) -> {
+          if (id == R.id.btn_open) openOutside(uri, telegram, scheme);
+          return true;
+        });
       return true;
     }
-    if (scheme.equals("http") || scheme.equals("https")) return false;
+    openOutside(uri, telegram, scheme);
+    return true;
+  }
+
+  private void openOutside (Uri uri, boolean telegram, String scheme) {
+    if (telegram) {
+      tdlib.ui().openUrl(this, uri.toString(), null);
+      return;
+    }
     try {
       Intent intent = scheme.equals("intent") ? Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, uri);
       intent.addCategory(Intent.CATEGORY_BROWSABLE);
@@ -397,7 +437,6 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     } catch (Throwable t) {
       Tgx101Diag.mark("browser: no app for " + scheme);
     }
-    return true;
   }
 
   @Override
@@ -417,7 +456,7 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     }
     // TGx101 (user 2026-12-09 «возвращаешься жестом назад… должно тоже сохраняться в птичку»): the system back folds it
     // into the bird, the header's ✕ closes it
-    if (!fromTop && Tgx101Bird.enabled()) {
+    if (!fromTop && Tgx101Bird.canFold()) {
       if (commit) fold();
       return true;
     }

@@ -1014,6 +1014,51 @@ public class MediaCellView extends ViewGroup implements
     paint.setAlpha(was);
   }
 
+  private boolean tgx101Veil, tgx101VeilFading, tgx101VeilOnClose;
+  private int tgx101LoggedState = -1;
+
+  private static int tgx101VeilColor () {
+    // (user 2026-12-14 «покрасить в черный… как-то более выглядит нормально»): the viewer's own black — the video comes out
+    // of the dark, in both themes
+    return 0xff000000;
+  }
+
+  /** the veil in the video's own shape, where its picture will be */
+  private void tgx101DrawVeil (android.graphics.Canvas c) {
+    float boxW = receiver.getWidth(), boxH = receiver.getHeight();
+    int vw = media != null ? media.getWidth() : 0, vh = media != null ? media.getHeight() : 0;
+    float w = boxW, h = boxH;
+    if (vw > 0 && vh > 0) {
+      float fit = Math.min(boxW / vw, boxH / vh);
+      w = vw * fit;
+      h = vh * fit;
+    }
+    int color = tgx101VeilColor();
+    float a = receiver.getAlpha() * receiver.getPaintAlpha();
+    if (a < 1f) color = me.vkryl.core.ColorUtils.alphaColor(Math.max(0f, a), color);
+    c.drawRect(receiver.centerX() - w / 2f, receiver.centerY() - h / 2f, receiver.centerX() + w / 2f, receiver.centerY() + h / 2f, Paints.fillingPaint(color));
+  }
+
+  /** the player's picture comes out of the veil: 180 ms, then the veil is gone */
+  private void tgx101FadeInOverVeil () {
+    View target = playerView != null ? playerView.getTargetView() : null;
+    if (target == null) {
+      tgx101Veil = false;
+      return;
+    }
+    tgx101VeilFading = true;
+    target.animate().cancel();
+    target.setAlpha(0f);
+    boolean overFrame = !tgx101Veil;
+    target.animate().alpha(1f).setDuration(overFrame ? 120 : 180).setInterpolator(me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR).withEndAction(() -> {
+      tgx101VeilFading = false;
+      tgx101Veil = false;
+      if (hideStaticView && videoReady) tgx101StartFrame = null;
+      invalidateImageComponents();
+    }).start();
+    org.thunderdog.challegram.Tgx101Diag.mark("viewer: the video fades in over " + (overFrame ? (tgx101StartFrame != null ? "the handed frame" : "the cover") : "the veil"));
+  }
+
   /** the frame on screen now (the player's, or the one standing in for it), for the place the viewer closes into */
   public @Nullable android.graphics.Bitmap tgx101FrameNow () {
     if (tgx101Frame != null && !tgx101Frame.isRecycled()) return tgx101Frame;
@@ -1030,6 +1075,15 @@ public class MediaCellView extends ViewGroup implements
     if (disappearing && hideStaticView && videoReady && playerView != null && media != null && media.isVideo()) {
       tgx101Frame = playerView.tgx101CurrentFrame();
     }
+    if (disappearing && media != null && media.isVideo() && (tgx101Frame == null || tgx101Frame.isRecycled()) && tgx101StartFrame != null && !tgx101StartFrame.isRecycled()) {
+      // (user video 2026-12-13 15:29 «если видео не прогружено полностью, то ещё и когда сворачиваешь мелькает»): a streamed
+      // video closed before the player's frame could be taken — the frame it opened on was handed back to the post, but the
+      // flight itself drew only the cover (another picture). The flight draws the same frame it hands back
+      tgx101Frame = tgx101StartFrame;
+    }
+    // (user 2026-12-14 «если удаляешь из кэша — и закрытие, и раскрытие с заглушками»): a streamed video with no frame to
+    // take flies back as the plain veil, not as the post's cover
+    tgx101VeilOnClose = disappearing && media != null && media.isVideo() && !media.isGifType() && (tgx101Frame == null || tgx101Frame.isRecycled()) && !media.isLoaded();
     if (disappearing && media != null && media.isVideo()) {
       // (user video 2026-11-10 11:18 «обложка мелькает в конце»): the post the video lands in keeps this frame until its
       // own video plays again, instead of showing its cover in between
@@ -1582,12 +1636,21 @@ public class MediaCellView extends ViewGroup implements
       tgx101Was.getSourceChatId() == media.getSourceChatId() && tgx101Was.getSourceMessageId() == media.getSourceMessageId() && media.getSourceMessageId() != 0 ? tgx101StartFrame : null;
     this.media = media;
     tgx101Closing = false;
+    boolean tgx101Had = tgx101StartFrame != null;
+    tgx101LoggedState = -1;
     tgx101StartFrame = media != null && media.isVideo() ? Tgx101VideoResume.takeStartFrame(media) : null;
     if (tgx101StartFrame == null && tgx101Kept != null && media.isVideo()) {
       tgx101StartFrame = tgx101Kept;
       org.thunderdog.challegram.Tgx101Diag.mark("viewer: the copy of the message keeps the handed frame");
     }
-    if (tgx101StartFrame != null) org.thunderdog.challegram.Tgx101Diag.mark("viewer: opens on the handed frame " + tgx101StartFrame.getWidth() + "x" + tgx101StartFrame.getHeight() + " until the player's own");
+    // (user 2026-12-14 «там всё бесшовно… если не можешь — сделай заглушку, и из неё видео аккуратно всплывало»): a video
+    // resumed in the middle with no frame handed over would show the post's cover — another picture — until the player
+    // draws. It opens on a plain veil in the theme's grey instead, and the video fades in over it
+    tgx101Veil = media != null && media.isVideo() && !media.isGifType() && tgx101StartFrame == null && (Tgx101VideoResume.resumeAt(media) > 0 || !media.isLoaded());
+    tgx101VeilFading = false;
+    if (tgx101Veil) org.thunderdog.challegram.Tgx101Diag.mark("viewer: no frame to open on — a plain veil until the player's own");
+    if (tgx101Had && tgx101StartFrame == null) org.thunderdog.challegram.Tgx101Diag.mark("viewer: the handed frame is dropped — another item set (" + (media == null ? "none" : media.isVideo() ? "video, same message " + (tgx101Was != null && media.getSourceMessageId() == tgx101Was.getSourceMessageId()) + ", ready " + videoReady : "not a video") + ", cell " + Integer.toHexString(System.identityHashCode(this)) + ")");
+    if (tgx101StartFrame != null) org.thunderdog.challegram.Tgx101Diag.mark("viewer: opens on the handed frame " + tgx101StartFrame.getWidth() + "x" + tgx101StartFrame.getHeight() + " until the player's own, cell " + Integer.toHexString(System.identityHashCode(this)));
     // (user's recording 2026-10-30 15:38 «кнопка плэй тупо мешает»): a video the viewer starts by itself showed its ▶ all
     // the opening flight, until the player had begun — it is left out while that start is on its way (1.5 s at most)
     tgx101StartPending = media != null && media.isVideo() && !media.isGifType() && media.isRemoteVideo() && Config.VIDEO_PLAYER_AVAILABLE && (media.isLoaded() || Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE);
@@ -2294,8 +2357,8 @@ public class MediaCellView extends ViewGroup implements
         }
       }
 
-      if (!hideStaticView || !videoReady) {
-        if (receiver.needPlaceholder() || (subsamplingModeEnabled && !subsamplingImageView.isReady())) {
+      if (!hideStaticView || !videoReady || tgx101VeilFading) {
+        if (!tgx101Veil && (receiver.needPlaceholder() || (subsamplingModeEnabled && !subsamplingImageView.isReady()))) {
           if (preview.needPlaceholder()) {
             miniThumbnail.draw(c);
           }
@@ -2306,7 +2369,20 @@ public class MediaCellView extends ViewGroup implements
             targetAnimator = null;
           }
         }
-        receiver.draw(c);
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && media != null && media.isVideo()) {
+          // (user 2026-12-14 «добавь логи, если не хватает»): what stands in the viewer before the player's picture
+          int state = (tgx101StartFrame != null ? 1 : 0) | (tgx101Veil ? 2 : 0) | (receiver.needPlaceholder() ? 4 : 0) | (hideStaticView ? 8 : 0) | (videoReady ? 16 : 0) | (disappearing ? 32 : 0) | (tgx101Frame != null ? 64 : 0) | (tgx101VeilOnClose ? 128 : 0);
+          if (state != tgx101LoggedState) {
+            tgx101LoggedState = state;
+            org.thunderdog.challegram.Tgx101Diag.mark("viewer draws: " + (disappearing ? (tgx101VeilOnClose ? "veil (closing)" : tgx101Frame != null ? "the player's frame (closing)" : "the cover (closing)") : tgx101Veil ? "veil" : tgx101StartFrame != null ? "the handed frame" : receiver.needPlaceholder() ? "the small preview (cover not loaded)" : "the cover")
+              + " — static hidden " + hideStaticView + ", ready " + videoReady + ", loaded " + media.isLoaded() + ", cell " + Integer.toHexString(System.identityHashCode(this)));
+          }
+        }
+        if ((tgx101Veil && !disappearing) || (disappearing && tgx101VeilOnClose)) {
+          tgx101DrawVeil(c);
+        } else {
+          receiver.draw(c);
+        }
         if (disappearing && tgx101Frame != null && !tgx101Frame.isRecycled()) {
           // fades out over the last 70 % of the way when the post will show its cover, so it lands as the cover
           tgx101DrawFitted(c, tgx101Frame, tgx101FadeToCover ? MathUtils.clamp(revealFactor / .7f) : 1f);
@@ -2407,7 +2483,16 @@ public class MediaCellView extends ViewGroup implements
   private void setVideoReady (boolean isReady) {
     if (this.videoReady != isReady) {
       this.videoReady = isReady;
-      if (isReady) tgx101StartFrame = null; // the player shows its own frame now
+      // (user video 2026-12-13 15:29 «всё равно мигает обложка вначале»): the frame was dropped as soon as the player was
+      // ready, but the static view stays until it is hidden — for ~0.3 s the post's cover (the video's first frame, another
+      // picture) showed between the feed's frame and the player's. The frame stays until the static view goes
+      View tgx101Target = playerView != null ? playerView.getTargetView() : null;
+      if (isReady && tgx101Target != null && tgx101Target.getAlpha() < 1f && !disappearing) {
+        tgx101FadeInOverVeil(); // the frame or the veil stays under it until the player's picture is all there
+      } else if (isReady && hideStaticView) {
+        tgx101StartFrame = null; // the player shows its own frame now
+        tgx101Veil = false;
+      }
       invalidateImageComponents();
     }
   }
@@ -2415,10 +2500,19 @@ public class MediaCellView extends ViewGroup implements
   private void setHideStaticView (boolean hideStaticView, boolean delayed) {
     if (this.hideStaticView != hideStaticView) {
       this.hideStaticView = hideStaticView;
+      if (hideStaticView && videoReady && !tgx101VeilFading) tgx101StartFrame = null; // the player shows its own frame now
       if (hideStaticView) {
         prepareVideo(media != null && media.getSourceGalleryFile() != null);
         if (playerView != null) {
           playerView.setVideo(media);
+          // (user video 2026-12-14 10:58, journal «viewer draws: the handed frame» all the while): the player's surface lies
+          // over the frame standing in for it and showed its own stale picture (another frame, with the spinner) before it
+          // got to the resume point. It stays transparent until the player is ready, then fades in over the frame
+          View target = playerView.getTargetView();
+          if (target != null && !videoReady && media != null && media.isVideo() && !media.isGifType()) {
+            target.animate().cancel();
+            target.setAlpha(0f);
+          }
         }
         if (callback != null) {
           callback.onPlayStarted(media, isPlaying);

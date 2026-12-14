@@ -99,7 +99,9 @@ public class TGMessageCall extends TGMessage {
 
   // (user 2026-12-05 «тонкие и аккуратные», the reference): in bubbles the title is of the regular weight
   private android.text.TextPaint tgx101TitlePaint (int color) {
-    return useBubbles() ? Paints.getRegularTextPaint(15f * tgx101Scale(), color) : Paints.getMediumTextPaint(15f * tgx101Scale(), color, needFakeTitle);
+    // (user 2026-12-14, two screenshots of the same chat «шрифт надо подогнать под Экстеру»): the call's title medium in
+    // bubbles too, as there — regular it looked thinner than the messages around it
+    return Paints.getMediumTextPaint(15f * tgx101Scale(), color, needFakeTitle);
   }
 
   private static android.text.TextPaint tgx101SubtitlePaint (int color) {

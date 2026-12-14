@@ -365,6 +365,110 @@ public final class Tgx101OpenWith {
     }
   }
 
+  private static final String HERE = "*here";
+
+  /**
+   * (user voice 2026-12-13 19:07 «ссылки, которые должны открываться в приложениях, теперь открываются в нашем браузере…
+   * давать на выбор… и если запоминаешь, где открываются такие ссылки, то должно открываться в приложении»): a link that an
+   * installed app (not a browser) takes — YouTube, a shop, maps — goes there or to the built-in browser by the choice made
+   * for its site; with none made yet, the choice is asked (remembered by default).
+   * @return true — taken here (the app opened, or the choice is shown and {@code here} runs if the browser is picked)
+   */
+  public static boolean routeLink (BaseActivity context, Uri uri, Runnable here) {
+    String host = uri.getHost();
+    if (host == null) return false;
+    host = host.toLowerCase(java.util.Locale.ROOT);
+    if (host.startsWith("www.")) host = host.substring(4);
+    List<Option> apps = linkApps(context, uri);
+    if (apps.isEmpty()) return false;
+    final String key = KEY + "site_" + host;
+    String saved = Settings.instance().getString(key, null);
+    if (HERE.equals(saved)) return false;
+    if (saved != null) {
+      for (Option o : apps) {
+        if (o.pkg.equals(saved) && launchLink(context, uri.toString(), o.pkg)) {
+          Tgx101Diag.mark("link: " + host + " straight to its remembered app");
+          return true;
+        }
+      }
+      Settings.instance().remove(key); // the app is gone: ask again
+    }
+    ViewController<?> c = context.navigation() != null ? context.navigation().getCurrentStackItem() : null;
+    if (c == null) return false;
+    LinearLayout list = new LinearLayout(context);
+    list.setOrientation(LinearLayout.VERTICAL);
+    list.setPadding(0, Screen.dp(4f), 0, Screen.dp(4f));
+    CheckBox remember = new CheckBox(context);
+    remember.setChecked(true);
+    final AlertDialog[] dialog = new AlertDialog[1];
+    final String site = host;
+    for (Option o : apps) {
+      addRow(list, o.icon, String.valueOf(o.label), false, v -> {
+        if (dialog[0] != null) dialog[0].dismiss();
+        if (!launchLink(context, uri.toString(), o.pkg)) {
+          org.thunderdog.challegram.tool.UI.showToast(R.string.NoAppToOpen, android.widget.Toast.LENGTH_SHORT);
+          here.run();
+          return;
+        }
+        if (remember.isChecked()) Settings.instance().putString(key, o.pkg);
+        Tgx101Diag.mark("link: " + site + " — an app" + (remember.isChecked() ? ", remembered" : ""));
+      });
+    }
+    addRow(list, context.getApplicationInfo().loadIcon(context.getPackageManager()), Lang.getString(R.string.Tgx101OpenLinkHere), false, v -> {
+      if (dialog[0] != null) dialog[0].dismiss();
+      if (remember.isChecked()) Settings.instance().putString(key, HERE);
+      Tgx101Diag.mark("link: " + site + " — the built-in browser" + (remember.isChecked() ? ", remembered" : ""));
+      here.run();
+    });
+    remember.setText(Lang.getString(R.string.Tgx101OpenLinkRememberSite, site));
+    remember.setTextColor(Theme.getColor(ColorId.text));
+    remember.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    rp.leftMargin = Screen.dp(18f);
+    rp.topMargin = Screen.dp(6f);
+    list.addView(remember, rp);
+    ScrollView scroll = new ScrollView(context);
+    scroll.addView(list);
+    AlertDialog.Builder b = new AlertDialog.Builder(context, Theme.dialogTheme());
+    b.setTitle(Lang.getString(R.string.Tgx101OpenWith));
+    b.setView(scroll);
+    b.setNegativeButton(Lang.getString(R.string.Cancel), null);
+    dialog[0] = c.showAlert(b);
+    Tgx101Diag.mark("link: " + host + " — " + apps.size() + " app(s) take it, the choice shown");
+    return true;
+  }
+
+  /** the site's choice is forgotten: the next link asks again (the browser's menu) */
+  public static void forgetSite (String host) {
+    if (host == null) return;
+    host = host.toLowerCase(java.util.Locale.ROOT);
+    if (host.startsWith("www.")) host = host.substring(4);
+    Settings.instance().remove(KEY + "site_" + host);
+  }
+
+  /** the apps that take this very link and are not browsers (a browser takes any site) */
+  public static List<Option> linkApps (android.content.Context context, Uri uri) {
+    List<Option> out = new ArrayList<>();
+    PackageManager pm = context.getPackageManager();
+    java.util.Set<String> browsers = new java.util.HashSet<>();
+    for (Option o : options(context, KIND_LINK)) browsers.add(o.pkg);
+    try {
+      Intent probe = new Intent(Intent.ACTION_VIEW, uri);
+      probe.addCategory(Intent.CATEGORY_BROWSABLE);
+      for (ResolveInfo info : pm.queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY)) {
+        if (info.activityInfo == null) continue;
+        String pkg = info.activityInfo.packageName;
+        if (context.getPackageName().equals(pkg) || browsers.contains(pkg)) continue;
+        boolean seen = false;
+        for (Option o : out) {
+          if (o.pkg.equals(pkg)) { seen = true; break; }
+        }
+        if (!seen) out.add(new Option(pkg, info.loadLabel(pm), info.loadIcon(pm)));
+      }
+    } catch (Throwable ignored) { }
+    return out;
+  }
+
   private static void addRow (LinearLayout list, @Nullable android.graphics.drawable.Drawable icon, String name, boolean current, View.OnClickListener onClick) {
     LinearLayout row = new LinearLayout(list.getContext());
     row.setOrientation(LinearLayout.HORIZONTAL);

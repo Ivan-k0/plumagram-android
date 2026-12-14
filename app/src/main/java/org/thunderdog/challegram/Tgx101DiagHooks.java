@@ -215,8 +215,9 @@ public final class Tgx101DiagHooks {
 
   public static void onChatHeaderStatus (long chatId, CharSequence subtitle) {
     if (BuildConfig.TGX101_DIAG) {
-      // Status strings («в сети», «был(а) 10 минут назад», «печатает…») contain no personal data
-      Tgx101Diag.mark("header chat " + chatId + " status «" + subtitle + "»");
+      // A private chat's status («в сети», «был(а) 10 минут назад», «печатает…») has no personal data; a group's has names
+      // («Иван печатает…») — there only its length (audit 2026-12-13)
+      Tgx101Diag.mark("header chat " + chatId + " status " + (chatId > 0 ? "«" + subtitle + "»" : (subtitle != null ? subtitle.length() : 0) + " chars"));
     }
   }
 

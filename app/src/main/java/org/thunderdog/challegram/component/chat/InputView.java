@@ -1216,11 +1216,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     }
     if (e.getActionMasked() == MotionEvent.ACTION_UP && android.os.SystemClock.uptimeMillis() < tgx101NoCursorMenuUntil) {
       post(this::tgx101HideInsertionHandle);
-      postDelayed(this::tgx101HideInsertionHandle, 150);
     }
     if (e.getActionMasked() == MotionEvent.ACTION_DOWN || e.getActionMasked() == MotionEvent.ACTION_UP) {
       tgx101LastTouchAt = android.os.SystemClock.uptimeMillis();
-      org.thunderdog.challegram.Tgx101Diag.mark("input: touch " + (e.getActionMasked() == MotionEvent.ACTION_DOWN ? "down" : "up") + " at " + Math.round(e.getX()) + "," + Math.round(e.getY()) + " (field " + getWidth() + "x" + getHeight() + ")");
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("input: touch " + (e.getActionMasked() == MotionEvent.ACTION_DOWN ? "down" : "up") + " at " + Math.round(e.getX()) + "," + Math.round(e.getY()) + " (field " + getWidth() + "x" + getHeight() + ")");
     }
     // TGx101 (user 2026-10-05, iOS-like): with text selected (new editing system) a finger moved over the text is
     // ignored; a tap on the selection or within ~5 mm around it keeps it; a tap farther away puts the cursor there
@@ -1906,6 +1905,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   // new line grows the field, its top glides up — the text now glides with it instead of jumping a line up at once
   // (the new line slides in from the bottom edge, clipped by the field)
   private float tgx101ContentShift;
+  private boolean tgx101HintLostLogged;
 
   public void tgx101SetContentShift (float shift) {
     if (tgx101ContentShift != shift) {
@@ -1932,7 +1932,15 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     // TGx101 (user 2026-11-15 «в поле пропало "Сообщение", когда пустое»; back after leaving the chat and coming in
     // again): the hint is switched by the text's changes only — a text emptied some way that tells no one left the
     // field empty with no hint. An empty field always has it
-    if (!showPlaceholder.getValue() && length() == 0) showPlaceholder.setValue(true, false);
+    // (user 2026-12-14 «латки убрать, оставить журнал»): the hint isn't put back here any more — which way empties the field
+    // without telling is written down, once a time, with the field's state
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+      boolean lost = !showPlaceholder.getValue() && length() == 0;
+      if (lost && !tgx101HintLostLogged) {
+        org.thunderdog.challegram.Tgx101Diag.mark("input: empty field with no hint (focus " + hasFocus() + ", setting text " + isSettingText + ", blocked " + (blockedText != null) + ", " + getWidth() + "x" + getHeight() + ")");
+      }
+      tgx101HintLostLogged = lost;
+    }
     final float alpha = showPlaceholder.getFloatValue();
     final int offset = (int) (hasSubPlaceholder.getFloatValue() * (getTextSize() / 18 * 8));
     final int baseline = getBaseline();

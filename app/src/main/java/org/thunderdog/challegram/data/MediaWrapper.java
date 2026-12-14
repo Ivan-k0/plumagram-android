@@ -1367,7 +1367,7 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
       int doubleFpRadius = fpRadius * 2;
       // (user's screenshot 2026-11-09 00:20): a channel's video playing by itself has no stream button (see tgx101Playing
       // below) — its room on the left of the plate stood empty; the plate is as wide as its text then
-      int buttonRoom = tgx101InlineVideo && receiver instanceof GifReceiver && !receiver.needPlaceholder() ? 0 : doubleFpRadius;
+      int buttonRoom = tgx101InlineVideo && receiver instanceof GifReceiver && !receiver.needPlaceholder() && !(isStreamingUI && !fileProgress.isDownloaded()) ? 0 : doubleFpRadius;
 
       int pDurationCorners = isDoubleLine ? MathUtils.fromTo(Screen.dp(4f), Screen.dp(12f), dlFactor) : Screen.dp(4f);
       int pDurationTop = cellTop + Screen.dp(8f) + (needTopOffset ? Screen.dp(16f) : 0);
@@ -1449,8 +1449,11 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
     // (user's recording 2026-10-30 16:00 «на видео, которое само играет, не нужна кнопка плэй»): a channel's video playing
     // by itself shows no ▶ (nor the stream button) once its frames are on screen; until then — as before
     boolean tgx101Playing = tgx101InlineVideo && receiver instanceof GifReceiver && !receiver.needPlaceholder();
-    if (!hideLoader && !tgx101Playing) {
-      getFileProgress().setRequestedAlpha(alpha * (1f - selectionFactor) * (1f - spoilerFactor), alpha * (1f - selectionFactor));
+    // (user 2026-12-14 «когда чищу кэш… нет иконки, что нужно загрузить»): a playing video not on the device keeps the
+    // plate's cloud (a tap there downloads it) — only the ▶ goes
+    boolean tgx101CloudOnly = tgx101Playing && isStreamingUI && !fileProgress.isDownloaded();
+    if (!hideLoader && (!tgx101Playing || tgx101CloudOnly)) {
+      getFileProgress().setRequestedAlpha(tgx101CloudOnly ? 0f : alpha * (1f - selectionFactor) * (1f - spoilerFactor), alpha * (1f - selectionFactor));
       if (isStreamingUI) {
         fileProgress.drawClipped(view, c, durationRect, (-durationDx) * downloadedAnimator.getFloatValue());
       } else {

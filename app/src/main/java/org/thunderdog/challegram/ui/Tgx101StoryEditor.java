@@ -1917,7 +1917,25 @@ public final class Tgx101StoryEditor extends Dialog {
       image.setBackground(thumbFrame(false));
       if (Build.VERSION.SDK_INT >= 21) image.setClipToOutline(true);
       File thumb = new File(dir, "thumb.jpg");
-      if (thumb.exists()) image.setImageBitmap(BitmapFactory.decodeFile(thumb.getPath()));
+      // (audit 2026-12-13): decoded on a background thread, at the tile's size — not all of them on the main one, full size
+      final int thumbW = tileW;
+      org.thunderdog.challegram.core.Background.instance().post(() -> {
+        if (!thumb.exists()) return;
+        Bitmap bitmap;
+        try {
+          BitmapFactory.Options o = new BitmapFactory.Options();
+          o.inJustDecodeBounds = true;
+          BitmapFactory.decodeFile(thumb.getPath(), o);
+          int sample = 1;
+          while (o.outWidth / (sample * 2) >= thumbW) sample *= 2;
+          o.inJustDecodeBounds = false;
+          o.inSampleSize = sample;
+          bitmap = BitmapFactory.decodeFile(thumb.getPath(), o);
+        } catch (Throwable t) {
+          return;
+        }
+        if (bitmap != null) UI.post(() -> image.setImageBitmap(bitmap));
+      });
       tile.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
       TextView date = new TextView(activity);
       date.setText(format.format(new java.util.Date(dir.lastModified())));

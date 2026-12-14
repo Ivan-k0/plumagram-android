@@ -7088,6 +7088,12 @@
   <string name="Tgx101SectionOther">Other</string>
   <string name="Tgx101CapsuleScrollHide">Hide the bottom menu while scrolling</string>
   <string name="Tgx101AppliesAfterRestart">Restart the app to apply</string>
+  <string name="Tgx101CapsuleDedupQuestion">%1$s are in the bottom menu now. Remove them from the side menu?</string>
+  <string name="Tgx101CapsuleDedupRemove">Remove from the side menu</string>
+  <string name="Tgx101CapsuleDedupKeep">Keep in both</string>
+  <string name="Tgx101DevFeatureToggles">Feature toggles</string>
+  <string name="Tgx101DevClearTdlibLogs">Clear TDLib logs</string>
+  <string name="Tgx101DevSendTdlibLog">Send TDLib log</string>
   <string name="Tgx101HideInputEmoji">Hide the emoji / stickers button</string>
   <string name="Tgx101SwapClipEmoji">Paper clip on the left, smiley on the right</string>
   <string name="Tgx101CompactBubbles">Compact bubbles</string>
@@ -8609,4 +8615,7 @@
   <!-- TGx101: our call channels keep their names -->
   <string name="NotificationChannelCall">Incoming Call</string>
   <string name="NotificationChannelOutgoingCall">Outgoing Call</string>
+  <string name="Tgx101OpenLinkHere">Built-in browser</string>
+  <string name="Tgx101OpenLinkRememberSite">Always for %1$s</string>
+  <string name="Tgx101BrowserOpenInApp">Open in the app</string>
 </resources>

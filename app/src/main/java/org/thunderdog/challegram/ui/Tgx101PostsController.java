@@ -743,12 +743,21 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
     final int storyId = story.id;
     tdlib.send(new TdApi.DownloadFile(file.id, 16, 0, 0, true), (f, error) -> {
       if (f == null || !f.local.isDownloadingCompleted) return;
-      BitmapFactory.Options o = new BitmapFactory.Options();
-      o.inSampleSize = 2;
-      Bitmap b = BitmapFactory.decodeFile(f.local.path, o);
-      if (b == null) return;
-      UI.post(() -> {
-        if (tile.storyId == storyId) tile.setImageBitmap(b);
+      // (audit 2026-12-13): decoded on a background thread, not on TDLib's — that one also carries every chat's updates
+      final String path = f.local.path;
+      org.thunderdog.challegram.core.Background.instance().post(() -> {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = 2;
+        Bitmap b;
+        try {
+          b = BitmapFactory.decodeFile(path, o);
+        } catch (Throwable t) {
+          return;
+        }
+        if (b == null) return;
+        UI.post(() -> {
+          if (tile.storyId == storyId) tile.setImageBitmap(b);
+        });
       });
     });
   }

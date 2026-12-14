@@ -1787,6 +1787,15 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101SectionOther, "Прочее");
     RU.put(R.string.Tgx101CapsuleScrollHide, "Прятать нижнее меню при прокрутке");
     RU.put(R.string.Tgx101AppliesAfterRestart, "Применится после перезапуска приложения");
+    RU.put(R.string.Tgx101CapsuleDedupQuestion, "%1$s теперь есть в нижнем меню. Убрать их из бокового?");
+    RU.put(R.string.Tgx101CapsuleDedupRemove, "Убрать из бокового меню");
+    RU.put(R.string.Tgx101CapsuleDedupKeep, "Оставить в обоих");
+    RU.put(R.string.Tgx101DevFeatureToggles, "Экспериментальные функции");
+    RU.put(R.string.Tgx101DevClearTdlibLogs, "Очистить журнал TDLib");
+    RU.put(R.string.Tgx101DevSendTdlibLog, "Отправить журнал TDLib");
+    RU.put(R.string.Tgx101OpenLinkHere, "Встроенный браузер");
+    RU.put(R.string.Tgx101OpenLinkRememberSite, "Всегда для %1$s");
+    RU.put(R.string.Tgx101BrowserOpenInApp, "Открыть в приложении");
     RU.put(R.string.Tgx101HideInputEmoji, "Скрыть кнопку смайлов и стикеров");
     RU.put(R.string.Tgx101SwapClipEmoji, "Скрепка слева, смайлы справа");
     RU.put(R.string.Tgx101SelDelete, "Удалить");

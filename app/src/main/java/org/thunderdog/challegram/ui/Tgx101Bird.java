@@ -102,6 +102,12 @@ public final class Tgx101Bird {
     return s.tgx101Bird() && !s.tgx101NavCapsule() && s.tgx101HideCompose();
   }
 
+  /** (user 2026-12-14 screenshot «нет стрелочки, которая свернёт в птичку»): a browser or a mini app folds into the bird
+   *  wherever the bird is — on the chat lists or over the chats (with the bottom capsule it is in the chats only) */
+  public static boolean canFold () {
+    return enabled() || enabledInChats();
+  }
+
   /** over a chat (MagiX → Features → Bird → «In chats»): whatever the side menu / capsule */
   public static boolean enabledInChats () {
     Settings s = Settings.instance();

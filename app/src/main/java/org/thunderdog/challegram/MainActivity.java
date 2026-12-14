@@ -939,9 +939,15 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     // Custom
 
     if (action.startsWith(Intents.ACTION_OPEN_MAIN)) {
-      int accountId = intent.getIntExtra("account_id", TdlibAccount.NO_ID);
+      // TGx101 (audit 2026-12-13): any app can start this — only our own notifications (they carry the mark) switch the
+      // account; another app's opens the current one. An id of an account that isn't there is never taken
+      final boolean tgx101Trusted = Intents.tgx101IsTrusted(intent);
+      int accountId = tgx101Trusted ? intent.getIntExtra("account_id", TdlibAccount.NO_ID) : TdlibManager.instance().currentAccount().id;
+      if (accountId != TdlibAccount.NO_ID && !TdlibManager.instance().hasAccount(accountId)) {
+        accountId = TdlibAccount.NO_ID;
+      }
       if (accountId == TdlibAccount.NO_ID) {
-        if (action.length() > Intents.ACTION_OPEN_MAIN.length() + 1) {
+        if (tgx101Trusted && action.length() > Intents.ACTION_OPEN_MAIN.length() + 1) {
           accountId = StringUtils.parseInt(action.substring(Intents.ACTION_OPEN_MAIN.length() + 1));
           if (!TdlibManager.instance().hasAccount(accountId)) {
             accountId = TdlibAccount.NO_ID;

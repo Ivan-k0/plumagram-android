@@ -745,6 +745,35 @@ public class Intents {
     return tgx101AnswerToken;
   }
 
+  // TGx101 (audit 2026-12-13): the same for «open the main screen of account N» from a notification — but notifications
+  // outlive the process, so this mark is kept in the settings (drawn once per install)
+  private static final String KEY_TGX101_INTENT_TOKEN = "tgx101_intent_token";
+  private static long tgx101IntentToken;
+
+  private static synchronized long tgx101IntentToken () {
+    if (tgx101IntentToken == 0) {
+      me.vkryl.leveldb.LevelDB pmc = org.thunderdog.challegram.unsorted.Settings.instance().pmc();
+      long token = pmc.getLong(KEY_TGX101_INTENT_TOKEN, 0);
+      while (token == 0) token = new java.security.SecureRandom().nextLong();
+      pmc.putLong(KEY_TGX101_INTENT_TOKEN, token);
+      tgx101IntentToken = token;
+    }
+    return tgx101IntentToken;
+  }
+
+  public static Intent tgx101Sign (Intent intent) {
+    intent.putExtra(KEY_TGX101_INTENT_TOKEN, tgx101IntentToken());
+    return intent;
+  }
+
+  public static boolean tgx101IsTrusted (Intent intent) {
+    try {
+      return intent != null && intent.getLongExtra(KEY_TGX101_INTENT_TOKEN, 0) == tgx101IntentToken();
+    } catch (Throwable t) {
+      return false; // a malformed extra
+    }
+  }
+
   /** Marks an «Answer» intent as ours */
   public static Intent tgx101SignAnswer (Intent intent) {
     intent.putExtra(KEY_TGX101_ANSWER_TOKEN, tgx101AnswerToken());
@@ -872,6 +901,7 @@ public class Intents {
     secureIntent(intent, true);
     intent.setAction(Intents.ACTION_OPEN_MAIN + "." + accountId);
     intent.putExtra("account_id", accountId);
+    tgx101Sign(intent); // TGx101 (audit 2026-12-13): see tgx101IsTrusted
     // intent.setFlags(32768);
     return intent;
   }

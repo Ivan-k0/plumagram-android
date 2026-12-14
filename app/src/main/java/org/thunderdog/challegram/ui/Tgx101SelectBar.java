@@ -70,7 +70,8 @@ public class Tgx101SelectBar extends LinearLayout {
     super(context);
     setOrientation(HORIZONTAL);
     for (int i = 0; i < IDS.length; i++) {
-      final Cell cell = new Cell(context, IDS[i], ICONS[i], LABELS[i], false);
+      // (user 2026-12-14 «удалить корзинку покрасить в красный цвет»): Delete in the theme's negative colour, as in the menus
+      final Cell cell = new Cell(context, IDS[i], ICONS[i], LABELS[i], IDS[i] == R.id.menu_btn_delete);
       cell.setContentDescription(cell.label);
       cell.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
       RippleSupport.setTransparentSelector(cell);
@@ -281,7 +282,7 @@ public class Tgx101SelectBar extends LinearLayout {
     }
 
     private void drawContent (Canvas c, Drawable icon, String label, float alpha, float rotation) {
-      int color = Theme.iconColor();
+      int color = negative ? Theme.getColor(ColorId.iconNegative) : Theme.iconColor();
       float a = contentAlpha * alpha;
       if (a < 1f) color = me.vkryl.core.ColorUtils.alphaColor(a, color);
       c.save();

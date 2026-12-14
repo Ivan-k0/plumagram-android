@@ -562,7 +562,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       tgx101ScrollDistance = 0;
     }
     tgx101ScrollDistance += dy;
-    if (Math.abs(tgx101ScrollDistance) >= Screen.dp(24f)) {
+    // (user 2026-12-13 «стрелка прозрачная, когда двигаешь чат»: at 24 dp a slow back-and-forth finger flipped it every
+    // 0.3–0.5 s, so it hung half-faded; the official app's ChatActivity waits for 100 dp either way)
+    if (Math.abs(tgx101ScrollDistance) >= Screen.dp(100f)) {
       boolean down = tgx101ScrollDistance > 0;
       if (!down && tgx101ArrowHold && controller.getMessagesView() != null && controller.getMessagesView().getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING) {
         tgx101ArrowHold = false; // the finger took the chat up: the arrow goes by the scroll direction again
@@ -605,7 +607,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         org.thunderdog.challegram.Tgx101Diag.mark("chat arrow: " + reason);
       }
     }
-    if (tgx101ArrowHold && !tgx101AutoScrolling && tgx101AtVeryEnd()) {
+    // (2026-12-13 11:44 test, log: «held for the next step» → «hold off — at the end» in the same ms) the tap that goes back
+    // up still finds the list at the end — the hold is dropped only once the end is reached by hand after the jump
+    if (tgx101ArrowHold && !tgx101AutoScrolling && tgx101UserScrolledSinceJump && tgx101AtVeryEnd()) {
       tgx101ArrowHold = false;
       org.thunderdog.challegram.Tgx101Diag.mark("arrow: hold off — at the end");
     }
@@ -2528,7 +2532,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           moved++;
         }
         if (moved > 0) org.thunderdog.challegram.Tgx101Diag.mark("messages left: " + moved + " glide to their new places" + (delay > 0 ? " after " + delay + " ms" : ""));
-        tgx101AbsorbLateMoves(list, delay);
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101WatchLateMoves(list, delay);
         return true;
       }
     });
@@ -2540,7 +2544,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
    * middle of the glide. For 350 ms after the glide starts any such move of the layout is drawn from where it was and
    * glides on (still waiting out the delay if it hasn't run out)
    */
-  private void tgx101AbsorbLateMoves (final RecyclerView list, final long delay) {
+  // (user 2026-12-14 «латки убрать, журнал оставить»): the late moves aren't smoothed any more — where they come from is
+  // unknown (the neighbour is rebuilt in the same pass as the delete, MessagesAdapter.removeItem). The diagnostic build
+  // writes each late move down, for 350 ms after the glide starts
+  private void tgx101WatchLateMoves (final RecyclerView list, final long delay) {
     final java.util.IdentityHashMap<TGMessage, Integer> lastTops = new java.util.IdentityHashMap<>();
     for (int i = 0; i < list.getChildCount(); i++) {
       View view = list.getChildAt(i);
@@ -2557,7 +2564,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           return true;
         }
         long waitLeft = Math.max(0, start + delay - now);
-        int lastShift = 0;
+        int lastShift = 0, moved = 0, firstShift = 0;
+        long firstId = 0;
         for (int i = 0; i < list.getChildCount(); i++) {
           View view = list.getChildAt(i);
           TGMessage shown = view instanceof MessageProvider ? ((MessageProvider) view).getMessage() : null;
@@ -2567,8 +2575,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           if (old != null) lastShift = shift;
           lastTops.put(shown, view.getTop());
           if (shift == 0 || Math.abs(shift) > list.getHeight()) continue;
-          tgx101GlideRow(view, view.getTranslationY() + shift, waitLeft, waitLeft > 0 ? TGX101_MOVE_DURATION : 200);
+          moved++;
+          if (firstShift == 0) { firstShift = shift; firstId = shown.getId(); }
         }
+        if (moved > 0) org.thunderdog.challegram.Tgx101Diag.mark("messages left: a late move " + (now - start) + " ms after the delete — " + moved + " rows, message " + firstId + " by " + firstShift + " px (wait left " + waitLeft + " ms)");
         return true;
       }
     });
@@ -2656,7 +2666,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           return;
         }
         if (!atBottom && tgx101OwnElsewhere && tgx101List != null && androidx.core.view.ViewCompat.isAttachedToWindow(tgx101List) && !tgx101IsRestoringPosition()) {
-          long returnTo = tgx101VisibleMessageId();
+          long returnTo = tgx101ReturnPointForSend(message);
           adapter.addMessage(message, false, false);
           tgx101List.post(() -> {
             if (!tgx101SmoothScrollToBottom()) scrollToBottom(false);
@@ -2666,7 +2676,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           return;
         }
         if (!atBottom && message.isSending() && tgx101List != null && androidx.core.view.ViewCompat.isAttachedToWindow(tgx101List) && !tgx101IsRestoringPosition()) {
-          long returnTo = tgx101VisibleMessageId();
+          long returnTo = tgx101ReturnPointForSend(message);
           adapter.addMessage(message, false, false);
           tgx101List.post(() -> {
             // (user video 2026-10-29 00:33 «баг с ответом на гиф»): this way never let the held reply bar go — it hung
@@ -2880,6 +2890,35 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     return m != null ? m.getBiggestId() : 0;
   }
 
+  /**
+   * Where the arrow takes you back after a send from up the chat, or 0 for no way back (user 2026-12-13 13:31 «когда я
+   * отвечаю цитатой, логика стрелки не должна работать — я и так могу перейти по цитате»; 21:52 «если в пределах трёх
+   * экранов написал, стрелка появляться не должна»). Read before the new message is added: the distance is to the old end
+   */
+  private long tgx101ReturnPointForSend (TGMessage sent) {
+    TdApi.Message m = sent.getMessage();
+    if (m != null && m.replyTo instanceof TdApi.MessageReplyToMessage) {
+      org.thunderdog.challegram.Tgx101Diag.mark("sent a reply: no way back, the quote leads there");
+      return 0;
+    }
+    RecyclerView list = controller.getMessagesView();
+    int first = manager.findFirstVisibleItemPosition();
+    if (list == null || first < 0) return tgx101VisibleMessageId();
+    View firstView = manager.findViewByPosition(first);
+    int limit = list.getHeight() * 3;
+    // the part of the bottom visible message hidden below the list, then every message under it
+    int below = firstView != null ? Math.max(0, manager.getDecoratedBottom(firstView) - list.getHeight()) : 0;
+    for (int i = 0; i < first && below <= limit; i++) {
+      TGMessage under = adapter.getMessage(i);
+      if (under != null) below += under.getHeight();
+    }
+    if (below <= limit) {
+      org.thunderdog.challegram.Tgx101Diag.mark("sent " + below + " px up the chat (under 3 screens): no way back");
+      return 0;
+    }
+    return tgx101VisibleMessageId();
+  }
+
   /** (user 2026-10-27 «стрелка возвращает на то место, где ты был перед отправкой», as after a jump to a reply) */
   private void tgx101SetReturnAfterSend (TGMessage sent, long returnTo) {
     if (returnTo == 0) {
@@ -2888,6 +2927,10 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     }
     highlightMessageId = new MessageId(sent.getChatId(), sent.getId());
     returnToMessageIds = new long[] {returnTo};
+    // (user 2026-12-13 11:07, log: «return true» → «return false» 56 ms after the send) the swipes before the send still
+    // counted as «back at the bottom by hand», and the glide's arrival dropped the way back at once — the arrow stayed
+    // double, pointed down and went to the end it was already at. The way back now waits for a swipe after the send
+    tgx101UserScrolledSinceJump = false;
     checkScrollToBottomButton();
   }
 
@@ -4440,6 +4483,12 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     if (list == null || adapter.indexOfMessageContainer(messageId) != 0) return;
     View view0 = manager.findViewByPosition(0);
     final int startHidden = view0 != null ? Math.max(0, tgx101HiddenBelowEnd(list)) : 0;
+    // (user 2026-12-14 «латки убрать»): a message wholly in view at the end is held there by the list's own «at the end —
+    // stays at the end» (tgx101AttachStickToEnd) — a second 900 ms watcher only for the part already under the field
+    if (startHidden == 0 && tgx101WasAtEnd) {
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("reaction on the newest message: at the end — the list holds it there");
+      return;
+    }
     final long start = android.os.SystemClock.uptimeMillis();
     final android.view.ViewTreeObserver observer = list.getViewTreeObserver();
     final boolean[] logged = {false};

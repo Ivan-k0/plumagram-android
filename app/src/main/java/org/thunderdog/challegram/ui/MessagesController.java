@@ -1408,9 +1408,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
         // its slide and it popped up at once (adb test 10:54: exteraGram slides, PlumaGram Т didn't)
         tgx101PaddingChanged = false;
         updateFloatingListPadding();
-        syncFloatingReplyBar();
+        // (user 2026-12-14 «латки убрать, приложение лёгкое, журнал оставить»): the reply bar is kept in step where it moves
+        // (updateReplyView, the selection bar's animation); here the diagnostic build only writes down a frame it wasn't
+        if (BuildConfig.TGX101_DIAG) tgx101CheckReplyBarInStep();
         tgx101PlaceSelectBar();
         tgx101UpdateKeyboardFiller();
+        tgx101GlassFollowMoves();
+        tgx101CheckStuckReveal();
         return true;
       };
       if (floatingLook && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1502,6 +1506,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
       replyBarView = new ReplyBarView(context(), tdlib);
       if (floatingLook) {
+        replyBarView.setAlpha(0f); // no reply yet: out of sight behind the see-through capsule (journal 12:56:54 — it began opaque)
         // user 2026-10-08 10:01 «это должно краситься в цвет поля ввода во всех случаях»: the same see-through, blurred filling
         applyFloatingInputShape(replyBarView, true);
       } else {
@@ -2198,11 +2203,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     addThemeInvalidateListener(recordButton);
     recordButton.setLayoutParams(lp);
     recordButton.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> tgx101UpdateMicExclusion());
-    contentView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { // the keyboard moves the bar, sometimes by an animation
-      tgx101UpdateMicExclusion();
-      contentView.removeCallbacks(tgx101MicExclusionLater);
-      contentView.postDelayed(tgx101MicExclusionLater, 450);
-    });
+    // the keyboard moves the bar by a layout, or by an animation — that one ends in tgx101ApplyFieldShift (no 450 ms retry)
+    contentView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> tgx101UpdateMicExclusion());
 
     attachButtons.addView(commandButton);
     if (silentButton != null) {
@@ -2541,11 +2543,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
           if (w <= 0 || h <= 0) return;
           getLocationInWindow(hazeLoc);
           wallpaperView.getLocationInWindow(wallLoc);
-          @SuppressWarnings("deprecation") int save = c.saveLayer(0, 0, w, h, null, Canvas.ALL_SAVE_FLAG); // the flags form: Android 4 too
-          c.save();
+          // (audit 2026-12-13): no saveLayer here — the view has a layer of its own (LAYER_TYPE_HARDWARE below), kept between
+          // frames and drawn again only when the veil itself is; the mask cuts into that layer
+          int save = c.save();
           c.translate(wallLoc[0] - hazeLoc[0], wallLoc[1] - hazeLoc[1]);
           wallpaperView.draw(c);
-          c.restore();
+          c.restoreToCount(save);
           if (shader == null || shaderHeight != h || shaderFade != fade) {
             shaderHeight = h;
             shaderFade = fade;
@@ -2555,9 +2558,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
             mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
           }
           c.drawRect(0, 0, w, h, mask);
-          c.restoreToCount(save);
         }
       };
+      tgx101BottomHaze.setLayerType(View.LAYER_TYPE_HARDWARE, null);
       tgx101BottomHaze.setWillNotDraw(false);
       RelativeLayout.LayoutParams hazeParams = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0);
       hazeParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
@@ -2986,7 +2989,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (mentionButtonWrap != null) mentionButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay ? View.INVISIBLE : View.VISIBLE);
     if (reactionsButtonWrap != null) reactionsButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay ? View.INVISIBLE : View.VISIBLE);
     if (scrollToBottomButtonWrap != null) {
-      scrollToBottomButtonWrap.setAlpha(isRecording || tgx101CameraPick || tgx101RecordOverlay ? 0f : MathUtils.clamp(scrollToBottomVisible.getFloatValue()));
+      scrollToBottomButtonWrap.setAlpha(isRecording || tgx101CameraPick || tgx101RecordOverlay || tgx101SelectArrowAway ? 0f : MathUtils.clamp(scrollToBottomVisible.getFloatValue()));
     }
   }
 
@@ -3011,6 +3014,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101UpdateArrow(open);
   }
 
+  /** (user 2026-12-14 «когда открыто нижнее поле при выборе… стрелка должна исчезать»): away while the selection bar is up */
+  private boolean tgx101SelectArrowAway;
+
+  private void tgx101SetSelectArrowAway (boolean away) {
+    if (tgx101SelectArrowAway == away) return;
+    tgx101SelectArrowAway = away;
+    if (scrollToBottomButtonWrap != null) {
+      if (scrollToBottomButton != null) scrollToBottomButton.setClickable(!away); // not pressed through while hidden
+      tgx101UpdateArrow(away);
+    }
+  }
+
   private void tgx101UpdateArrow (boolean hiding) {
     if (scrollToBottomButtonWrap == null) return;
     // (user 2026-11-26 video: still a dark circle by ▶): with the arrow gone the mentions / reactions buttons slide down
@@ -3018,7 +3033,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     boolean blocked = tgx101CameraPick || tgx101Recording || tgx101RecordOverlay;
     if (mentionButtonWrap != null) mentionButtonWrap.setVisibility(blocked ? View.INVISIBLE : View.VISIBLE);
     if (reactionsButtonWrap != null) reactionsButtonWrap.setVisibility(blocked ? View.INVISIBLE : View.VISIBLE);
-    float to = tgx101CameraPick || tgx101Recording || tgx101RecordOverlay ? 0f : MathUtils.clamp(scrollToBottomVisible.getFloatValue());
+    float to = tgx101CameraPick || tgx101Recording || tgx101RecordOverlay || tgx101SelectArrowAway ? 0f : MathUtils.clamp(scrollToBottomVisible.getFloatValue());
     boolean picking = hiding;
     scrollToBottomButtonWrap.animate().cancel();
     scrollToBottomButtonWrap.animate().alpha(to).setDuration(picking ? 120 : 200).start();
@@ -4979,6 +4994,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     updateBottomBarStyle();
     updateMessagesViewInset();
+    tgx101UpdateHazeVisible();
+  }
+
+  /** (user 2026-12-14 «нижняя дымка должна быть только когда активно поле ввода»): a channel one can't write in, or one with
+   * the Join / Mute button in place of the field, has no veil */
+  private void tgx101UpdateHazeVisible () {
+    if (tgx101BottomHaze == null) return;
+    boolean field = bottomWrap != null && bottomWrap.getVisibility() == View.VISIBLE && !actionShowing;
+    tgx101BottomHaze.setVisibility(field ? View.VISIBLE : View.GONE);
   }
 
   @Override
@@ -5791,6 +5815,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       Tgx101TopicsController.ensureTopicsUnder(this, chat); // back from the group's feed — to its topics
     }
     tgx101Leaving = false;
+    tgx101ResetOnHide = false; // a cancelled back: tgx101ResetMotion above has done it
+    syncFloatingReplyBar(); // a chat screen used again for another chat starts with its own bar's state
     if (tgx101PaddingSkippedLeaving) {
       tgx101PaddingSkippedLeaving = false;
       updateFloatingListPadding();
@@ -6114,6 +6140,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public void onCleanAfterHide () {
     super.onCleanAfterHide();
     collapsePinnedMessagesBar(false);
+    // the chat slid off screen: what was held while it left is put now (was polled every 60 ms)
+    if (tgx101ResetOnHide && !isFocused() && messagesView != null) {
+      tgx101ResetOnHide = false;
+      tgx101ResetMotion("blur (off screen)");
+      tgx101ApplyRestPadding("left");
+    }
+    tgx101PaddingAfterLeaving();
   }
 
   public void collapsePinnedMessagesBar (boolean animated) {
@@ -6136,8 +6169,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private static final boolean TGX101_HOLD_IME_ON_BACK = false;
   private final android.graphics.Rect tgx101MicExclusion = new android.graphics.Rect();
   private int[] tgx101MicLoc, tgx101RootLoc;
-  private final Runnable tgx101MicExclusionLater = this::tgx101UpdateMicExclusion;
-
   private void tgx101UpdateMicExclusion () {
     tgx101UpdateMicExclusion(true);
   }
@@ -6175,8 +6206,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // in place at once, −893 px in one frame on the leaving chat): while the chat slides away the field keeps riding the
     // keyboard; the rest is reset once it is off screen (a cancelled back is reset by onFocus)
     if (navigationController() != null && navigationController().isAnimating() && messagesView != null) {
-      messagesView.removeCallbacks(tgx101ResetAfterLeaving);
-      messagesView.postDelayed(tgx101ResetAfterLeaving, 60);
+      tgx101ResetOnHide = true; // done in onCleanAfterHide, when the chat is off screen (no 60 ms polling, user 2026-12-14)
     } else {
       tgx101ResetMotion("blur");
     }
@@ -7783,6 +7813,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         });
       }
     }
+    tgx101SetSelectArrowAway(show && tgx101SelectBar != null);
     if (tgx101SelectBar == null) return;
     if (show) tgx101UpdateSelectBar(false);
     org.thunderdog.challegram.Tgx101Diag.mark("select bar: " + (show ? "show" : "hide"));
@@ -7837,6 +7868,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101SelectBarShown.getValue() && !inSelectMode()) {
       org.thunderdog.challegram.Tgx101Diag.mark("select bar: no selection any more — hidden");
       tgx101SelectBarShown.setValue(false, false);
+      tgx101SetSelectArrowAway(false);
     }
     float f = tgx101SelectBarShown.getFloatValue();
     if (f <= 0f) {
@@ -7848,6 +7880,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
       return;
     }
+    if (replyBarView != null) syncFloatingReplyBar(); // the quote steps aside as the selection bar grows
     if (tgx101SelectBar.getVisibility() != View.VISIBLE) tgx101SelectBar.setVisibility(View.VISIBLE);
     float fieldBottom, fieldHeight;
     if (bottomWrap.getVisibility() == View.VISIBLE && bottomWrap.getHeight() > 0) {
@@ -7856,7 +7889,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // the classic field: the bar stands on the panel's own bottom, as tall as the panel (user 2026-12-07 21:03 screenshot
       // «в классике меню налазит на пузырь» — lifted by 8 dp and 58 dp tall it covered the newest message)
     } else {
-      fieldBottom = contentView.getHeight() - Screen.dp(FLOATING_INPUT_BOTTOM);
+      // (user photo 2026-12-14 08:15, a channel one can't write in, gesture navigation: «нижнее меню налазит на кнопки»):
+      // with no field here the bar stood 16 dp over the very edge — under the gesture line. It keeps the field's own lift,
+      // which counts the system bar (and the gap) as well
+      int lift = bottomWrap.getPaddingBottom();
+      fieldBottom = contentView.getHeight() - (lift > 0 ? lift : Screen.dp(FLOATING_INPUT_BOTTOM));
       fieldHeight = Screen.dp(TGX101_FIELD_HEIGHT);
     }
     float barHeight = Screen.dp(Tgx101SelectBar.HEIGHT);
@@ -9228,6 +9265,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
 
     hideSoftwareKeyboard();
+    tgx101UpdateHazeVisible();
   }
 
   public void hideActionButton () {
@@ -9244,6 +9282,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     displayEmojiButton();
 
     actionShowing = false;
+    tgx101UpdateHazeVisible();
   }
 
   private void processChatAction () {
@@ -9940,6 +9979,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     final android.view.ViewTreeObserver observer = messagesView.getViewTreeObserver();
     final long until = android.os.SystemClock.uptimeMillis() + 900; // the keyboard and the reply bar are open by then
     final int[] logged = {0};
+    // (user 2026-12-13 21:51 «нажал ответ на сообщение и чат резко спустился», journal 21:50:25: the chat at its end, the
+    // message at the screen's top — it was held there, so the chat stopped riding with the keyboard and its newest 470 px went
+    // under the field). At the end of the chat the chat rides up with the keyboard as the official app does; the quote in
+    // the bar shows what the reply is to
+    if (!messagesView.canScrollVertically(1)) {
+      org.thunderdog.challegram.Tgx101Diag.mark("reply: the chat is at its end — it rides with the keyboard, nothing held");
+      return;
+    }
     // where the message is now (before the keyboard / bar move anything): it must not go higher than that. A message
     // whose top is already above the screen is not pulled down to it (logs 11:51: −585 / −1116 px jumps)
     int initialTop = Integer.MAX_VALUE;
@@ -10540,8 +10587,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       replyBarView.setTranslationY(y + keyboardOffset + tgx101FieldShift() + tgx101TopReveal);
       if (!floatingLook && bottomWrap != null) bottomWrap.invalidate(); // the hairline under the quote follows the bar
       if (floatingLook) {
-        // TGx101: hidden behind the see-through capsule while there's no reply (it would show through)
-        replyBarView.setAlpha(MathUtils.clamp(-y / (float) Screen.dp(48f)));
+        // TGx101: hidden behind the see-through capsule while there's no reply (it would show through); the selection
+        // bar's share counted too — one place sets it
+        syncFloatingReplyBar();
         if (bottomWrap != null) {
           bottomWrap.invalidate(); // its top corners follow the reply bar
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -12951,7 +12999,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public void onFactorChanged (int id, float factor, float fraction, FactorAnimator callee) {
     switch (id) {
       case ANIMATOR_SCROLL_TO_BOTTOM: {
-        scrollToBottomButtonWrap.setAlpha(tgx101Recording || tgx101CameraPick || tgx101RecordOverlay ? 0f : MathUtils.clamp(factor));
+        scrollToBottomButtonWrap.setAlpha(tgx101Recording || tgx101CameraPick || tgx101RecordOverlay || tgx101SelectArrowAway ? 0f : MathUtils.clamp(factor));
         checkScrollButtonOffsets();
         break;
       }
@@ -13465,7 +13513,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     updateReplyView();
     if (bottomWrap != null) updateButtonsY();
     if (tgx101FieldShift() == 0f) {
-      org.thunderdog.challegram.Tgx101Diag.mark("chat motion: field in place (top " + (bottomWrap != null ? bottomWrap.getTop() : -1) + ", translation " + (bottomWrap != null ? bottomWrap.getTranslationY() : 0) + ")");
+      tgx101UpdateMicExclusion(); // the field came to rest: the mic's no-back-gesture strip where it stands now
+      if (BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("chat motion: field in place (top " + (bottomWrap != null ? bottomWrap.getTop() : -1) + ", translation " + (bottomWrap != null ? bottomWrap.getTranslationY() : 0) + ")");
     }
   }
 
@@ -13512,6 +13561,22 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101RevealAnimator.addUpdateListener(a -> tgx101SetTopReveal((float) a.getAnimatedValue()));
     tgx101SetTopReveal(from);
     tgx101RevealAnimator.start();
+  }
+
+  // (user 2026-12-14 «текст не помещается в поле ввода, обрезается»; «не нужно латку, если не знаешь причину — только логи»):
+  // the text is drawn shifted while a new line's growth glides; whether a glide cut off on the way leaves that shift (the
+  // text off its place, cut by the field's edge) is only written down here — once, with what the field was doing
+  private float tgx101StuckRevealLogged;
+
+  private void tgx101CheckStuckReveal () {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return;
+    if (tgx101TopReveal == 0f || (tgx101RevealAnimator != null && tgx101RevealAnimator.isRunning())) {
+      tgx101StuckRevealLogged = 0f;
+      return;
+    }
+    if (tgx101StuckRevealLogged == tgx101TopReveal) return;
+    tgx101StuckRevealLogged = tgx101TopReveal;
+    org.thunderdog.challegram.Tgx101Diag.mark("field: the text stays shifted by " + tgx101TopReveal + " px with no glide running (field " + (bottomWrap != null ? bottomWrap.getHeight() : -1) + " px, input " + (inputView != null ? inputView.getHeight() + " px, " + inputView.getLineCount() + " lines, scroll " + inputView.getScrollY() : "none") + ", ime shift " + tgx101ImeShift + ", grow " + tgx101GrowShift + ")");
   }
 
   private void tgx101SetTopReveal (float reveal) {
@@ -13815,39 +13880,25 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101PaddingChanged = true;
   }
 
-  private final Runnable tgx101ResetAfterLeaving = new Runnable() {
-    @Override
-    public void run () {
-      if (isFocused() || messagesView == null) return;
-      NavigationController nav = navigationController();
-      if (nav != null && nav.isAnimating()) {
-        messagesView.postDelayed(this, 60);
-        return;
-      }
-      tgx101ResetMotion("blur (off screen)");
-      tgx101ApplyRestPadding("left");
-    }
-  };
+  private boolean tgx101ResetOnHide;
 
   // (user 2026-10-22 «после возврата в чат… съезжает вниз каждый раз, должен быть сразу внизу»): the room skipped while
   // leaving is put once the chat is off screen — at once, no glide — so the chat opened again stands at the bottom already
-  private final Runnable tgx101PaddingAfterLeaving = new Runnable() {
-    @Override
-    public void run () {
+  private void tgx101PaddingAfterLeaving () {
+    {
       if (!tgx101PaddingSkippedLeaving || messagesView == null) return;
-      NavigationController nav = navigationController();
-      if (nav != null && nav.isAnimating()) {
-        messagesView.postDelayed(this, 60);
-        return;
-      }
       tgx101PaddingSkippedLeaving = false;
       tgx101ShrinkConfirmed = true; // no 120 ms wait: nothing on screen to jump
+      tgx101OffScreenPass = true; // the navigation may still count as animating at this point
       updateFloatingListPadding();
+      tgx101OffScreenPass = false;
       tgx101ShrinkConfirmed = false;
       if (tgx101GlideAnimator != null) tgx101GlideAnimator.end();
       tgx101ApplyRestPadding("left");
     }
-  };
+  }
+
+  private boolean tgx101OffScreenPass;
 
   // TGx101 (user 2026-11-03: «логи и чёрный ящик должны писать всё, что связано с анимациями, полем ввода и поведением
   // чатов»): while anything at the bottom of the chat moves — the keyboard, the field, the list's room, the reply / edit
@@ -14013,18 +14064,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // room doesn't matter. If the back is cancelled, onFocus catches up
     // only a chat that was on screen and is leaving — a chat coming in is not focused yet either (0.2.231–0.2.232 held its
     // room at 16 px through the whole opening and the messages slid 243 px at its end, user video 2026-10-22 12:32)
-    if (tgx101Leaving && !isFocused() && navigationController() != null && navigationController().isAnimating()) {
-      if (!tgx101PaddingSkippedLeaving) {
-        tgx101PaddingSkippedLeaving = true;
-        messagesView.postDelayed(tgx101PaddingAfterLeaving, 60);
-      }
+    if (tgx101Leaving && !tgx101OffScreenPass && !isFocused() && navigationController() != null && navigationController().isAnimating()) {
+      tgx101PaddingSkippedLeaving = true; // put in onCleanAfterHide, once the chat is off screen
       return;
     }
     // user 2026-10-07 00:08 «нижняя полоса наезжает на текст»: the capsule is lifted above the navigation bar, so the
     // room is everything from its top edge down, not just its height
     int padding = 0;
     if (bottomWrap.getVisibility() == View.VISIBLE) {
-      int[] list = new int[2], capsule = new int[2];
+      int[] list = tgx101PadListLoc, capsule = tgx101PadCapsuleLoc; // per frame: no new arrays
       messagesView.getLocationInWindow(list);
       bottomWrap.getLocationInWindow(capsule);
       // the list's own translation (the reply bar / attached files lift it, animated) is not room: counting it too made the
@@ -14058,7 +14106,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       final int air = Screen.dp(16f) + Screen.dp(4f);
       padding = Math.max(padding, air);
       if (nav > 0) {
-        int[] list = new int[2];
+        int[] list = tgx101PadListLoc;
         messagesView.getLocationInWindow(list);
         int listBottom = list[1] - Math.round(messagesView.getTranslationY()) + messagesView.getHeight();
         int behind = listBottom - (messagesView.getRootView().getHeight() - nav);
@@ -14123,6 +14171,57 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // capsule (the last updateReplyView didn't come) and its square corners showed around it — keep it in sync every frame
   private float lastFloatingJoin = -1f;
 
+  // (user video 2026-12-14 12:05, dark theme, the keyboard open): the field's glass kept a light picture from the chat with a
+  // sharp edge until a swipe — the keyboard moves the field and the list by their positions (no scroll), and a moved view
+  // isn't drawn again, so its blur stayed the old place's. The glass is drawn again whenever the field or the list moved
+  private final int[] tgx101GlassLoc = new int[2];
+  private int tgx101GlassLastFieldY = Integer.MIN_VALUE, tgx101GlassLastListY = Integer.MIN_VALUE;
+  private int tgx101GlassMoves;
+  private long tgx101GlassMovesSince;
+
+  private void tgx101GlassFollowMoves () {
+    if (!floatingLook || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || bottomWrap == null || messagesView == null) return;
+    bottomWrap.getLocationInWindow(tgx101GlassLoc);
+    int fieldY = tgx101GlassLoc[1];
+    messagesView.getLocationInWindow(tgx101GlassLoc);
+    int listY = tgx101GlassLoc[1] + Math.round(messagesView.getTranslationY());
+    if (fieldY == tgx101GlassLastFieldY && listY == tgx101GlassLastListY) return;
+    tgx101GlassLastFieldY = fieldY;
+    tgx101GlassLastListY = listY;
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+      // (user 2026-12-14 «нагружает немножечко больше систему»): how often the glass is drawn again for a move — in 10 s
+      tgx101GlassMoves++;
+      long now = android.os.SystemClock.uptimeMillis();
+      if (tgx101GlassMovesSince == 0) tgx101GlassMovesSince = now;
+      if (now - tgx101GlassMovesSince >= 10000) {
+        org.thunderdog.challegram.Tgx101Diag.mark("glass: drawn again for a move " + tgx101GlassMoves + " times in " + (now - tgx101GlassMovesSince) / 1000 + " s (field at " + fieldY + ", list at " + listY + ")");
+        tgx101GlassMoves = 0;
+        tgx101GlassMovesSince = now;
+      }
+    }
+    bottomWrap.invalidate();
+    if (replyBarView != null && replyBarView.getAlpha() > 0f) replyBarView.invalidate();
+    if (scrollToBottomButtonWrap != null && scrollToBottomButtonWrap.getAlpha() > 0f && scrollToBottomButton != null) scrollToBottomButton.invalidate();
+    for (View v : new java.util.ArrayList<>(tgx101BlurViews)) {
+      if (androidx.core.view.ViewCompat.isAttachedToWindow(v) && v.isShown()) v.invalidate();
+    }
+  }
+
+  private float tgx101ReplyBarOffLogged = -1f;
+
+  /** diagnostic build only: the reply bar's alpha or the field's corners not where they should be in this frame */
+  private void tgx101CheckReplyBarInStep () {
+    if (!floatingInput || replyBarView == null || bottomWrap == null) return;
+    float want = floatingReplyFactor() * (1f - tgx101SelectBarShown.getFloatValue());
+    boolean off = Math.abs(replyBarView.getAlpha() - want) > .01f || (lastFloatingJoin >= 0f && floatingJoinFactor() != lastFloatingJoin); // -1: not drawn yet
+    if (off && tgx101ReplyBarOffLogged != want) {
+      tgx101ReplyBarOffLogged = want;
+      org.thunderdog.challegram.Tgx101Diag.mark("floating input: reply bar out of step — alpha " + replyBarView.getAlpha() + ", should be " + want + ", join " + lastFloatingJoin + " → " + floatingJoinFactor() + " (offset " + getReplyOffset() + ", visible " + (replyBarView.getVisibility() == View.VISIBLE) + ", select " + tgx101SelectBarShown.getFloatValue() + ", attached " + floatingAttachedFactor() + ")");
+    } else if (!off) {
+      tgx101ReplyBarOffLogged = -1f;
+    }
+  }
+
   private void syncFloatingReplyBar () {
     if (!floatingInput || replyBarView == null || bottomWrap == null) return;
     float join = floatingJoinFactor();
@@ -14136,7 +14235,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     float alpha = floatingReplyFactor() * (1f - tgx101SelectBarShown.getFloatValue()); // the selection bar grows over it: the quote steps aside
     if (replyBarView.getAlpha() != alpha) {
-      org.thunderdog.challegram.Tgx101Diag.mark("floating input: reply bar alpha " + replyBarView.getAlpha() + " → " + alpha);
+      if (BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("floating input: reply bar alpha " + replyBarView.getAlpha() + " → " + alpha);
       tgx101TraceMotion("bar");
       replyBarView.setAlpha(alpha);
       bottomWrap.invalidate();
@@ -14176,14 +14275,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     messagesView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
       @Override
       public void onViewAttachedToWindow (@NonNull View v) {
-        Runnable redraw = () -> {
+        // once the list is back on screen (no second try 300 ms later — user 2026-12-14 «латки убрать»)
+        v.post(() -> {
+          if (BuildConfig.TGX101_DIAG && !tgx101BlurStale.isEmpty()) org.thunderdog.challegram.Tgx101Diag.mark("field blur: " + tgx101BlurStale.size() + " stale glass views drawn again after the list came back");
           for (View stale : new java.util.ArrayList<>(tgx101BlurStale)) tgx101InvalidateTree(stale);
-        };
-        v.post(redraw);
-        v.postDelayed(() -> {
-          redraw.run();
           tgx101BlurStale.clear();
-        }, 300);
+        });
       }
 
       @Override
@@ -14220,9 +14317,55 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  /**
+   * TGx101 (audit 2026-12-13): what lies under the glass — the wallpaper and the message list in the window's coordinates —
+   * recorded once a frame and shared by every {@link FloatingBlur} of this chat (each recorded the whole list itself before:
+   * the field, its reply bar and the arrow made the list be recorded three-four times a frame). Android 12+ only
+   */
+  private static final class BlurSource {
+    private Object node; // android.graphics.RenderNode
+    private long frame = Long.MIN_VALUE;
+    private int width, height;
+    private final int[] loc = new int[2];
+
+    @Nullable android.graphics.RenderNode get (View wallpaper, View messages) {
+      View root = messages.getRootView();
+      int w = root != null ? root.getWidth() : 0, h = root != null ? root.getHeight() : 0;
+      if (w <= 0 || h <= 0) return null;
+      android.graphics.RenderNode node = (android.graphics.RenderNode) this.node;
+      // the frame's time is the same for every view drawn in one frame (Choreographer locks it while drawing)
+      long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
+      if (node != null && now == frame && w == width && h == height) return node;
+      if (node == null) {
+        node = new android.graphics.RenderNode("tgx101BlurSource");
+        this.node = node;
+      }
+      frame = now;
+      width = w;
+      height = h;
+      node.setPosition(0, 0, w, h);
+      android.graphics.RecordingCanvas rc = node.beginRecording(w, h);
+      try {
+        for (View under : new View[] {wallpaper, messages}) {
+          if (under.getVisibility() != View.VISIBLE || under.getWidth() == 0) continue;
+          under.getLocationInWindow(loc);
+          int save = rc.save();
+          rc.translate(loc[0], loc[1]);
+          under.draw(rc);
+          rc.restoreToCount(save);
+        }
+      } finally {
+        node.endRecording();
+      }
+      return node;
+    }
+  }
+
+  private final BlurSource blurSource = new BlurSource();
+
   /** TGx101: the wallpaper and messages under a floating control, blurred (Android 12+) — the field, its reply bar, the arrow */
   private final class FloatingBlur {
-    private final int[] loc = new int[2], contentLoc = new int[2];
+    private final int[] loc = new int[2];
     private Object node; // android.graphics.RenderNode on Android 12+
 
     /** Draws what's under {@code rect} of {@code view}, blurred and clipped to {@code clip}. False — no blur here. */
@@ -14246,10 +14389,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101TrackBlurView(view);
       if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
         // (user 2026-12-12 «при возврате в чат окна без прозрачности»): whether the list under the glass is there
+        // (audit 2026-12-13): only in the diagnostics builds — the public ones built this text on every frame for nothing
         note(view, "on " + w + "x" + h + (wallpaperView.getVisibility() != View.VISIBLE ? ", no wallpaper" : "")
           + (messagesView.isAttachedToWindow() ? "" : ", list off the screen (drawn again once back)"));
-      } else {
-        note(view, "on " + w + "x" + h);
       }
       android.graphics.RenderNode node = (android.graphics.RenderNode) this.node;
       if (node == null) {
@@ -14265,15 +14407,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
       node.setPosition(0, 0, w + m * 2, h + m * 2);
       view.getLocationInWindow(loc);
       float fieldX = loc[0] + rect.left - m, fieldY = loc[1] + rect.top - m;
+      // (audit 2026-12-13): the wallpaper and the list are recorded once a frame for all the glass (field, reply bar, arrow,
+      // the voice's card): each piece only draws that shared picture at its place and blurs it
+      android.graphics.RenderNode source = blurSource.get(wallpaperView, messagesView);
       android.graphics.RecordingCanvas rc = node.beginRecording(w + m * 2, h + m * 2);
       try {
-        for (View under : new View[] {wallpaperView, messagesView}) {
-          if (under.getVisibility() != View.VISIBLE || under.getWidth() == 0) continue;
-          under.getLocationInWindow(contentLoc);
-          int save = rc.save();
-          rc.translate(contentLoc[0] - fieldX, contentLoc[1] - fieldY);
-          under.draw(rc);
-          rc.restoreToCount(save);
+        if (source != null) {
+          rc.translate(-fieldX, -fieldY);
+          rc.drawRenderNode(source);
         }
       } finally {
         node.endRecording();
@@ -14294,6 +14435,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     android.graphics.drawable.Drawable shape = new android.graphics.drawable.Drawable() {
       private final android.graphics.RectF rect = new android.graphics.RectF();
       private final android.graphics.Path path = new android.graphics.Path();
+      private android.graphics.Paint shadowPaint;
+      private float shadowRadius;
 
       @Override
       public void draw (@NonNull Canvas c) {
@@ -14304,6 +14447,23 @@ public class MessagesController extends ViewController<MessagesController.Argume
         path.addCircle(rect.centerX(), rect.centerY(), radius, android.graphics.Path.Direction.CW);
         // (4PDA 23.10) «Solid buttons and bottom menu»: no blur, the full filling
         final boolean solid = Settings.instance().tgx101SolidControls();
+        // (user 2026-12-14 screenshot «стрелка с двойным фоном»): the system's shadow lay under the whole see-through circle
+        // and showed through it as a grey ring inside; the button's own soft shadow, outside the circle only
+        float spread = Screen.dp(4f);
+        if (shadowPaint == null || shadowRadius != radius) {
+          shadowRadius = radius;
+          shadowPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+          shadowPaint.setShader(new android.graphics.RadialGradient(0, 0, radius + spread, new int[] {0x24000000, 0x24000000, 0x0a000000, 0}, new float[] {0f, (radius - Screen.dp(1f)) / (radius + spread), (radius + spread * .45f) / (radius + spread), 1f}, android.graphics.Shader.TileMode.CLAMP));
+        }
+        int shadowSave = c.save();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          c.clipOutPath(path);
+        } else {
+          c.clipPath(path, android.graphics.Region.Op.DIFFERENCE);
+        }
+        c.translate(rect.centerX(), rect.centerY() + Screen.dp(1f));
+        c.drawCircle(0, 0, radius + spread, shadowPaint);
+        c.restoreToCount(shadowSave);
         boolean blurred = !solid && blur.draw(c, view, rect, path);
         c.drawCircle(rect.centerX(), rect.centerY(), radius, Paints.fillingPaint(solid ? Theme.fillingColor() : me.vkryl.core.ColorUtils.alphaColor(tgx101FieldAlpha(blurred, c), Theme.fillingColor())));
         float half = Math.max(1, Screen.dp(.5f)) / 2f;
@@ -14328,6 +14488,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
         new android.graphics.drawable.InsetDrawable(mask, inset)));
     } else {
       view.setBackground(shape);
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      view.setOutlineProvider(null); // the shadow is drawn above, outside the circle only
     }
     addThemeInvalidateListener(view);
   }
@@ -14931,10 +15094,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  private final int[] tgx101PadListLoc = new int[2], tgx101PadCapsuleLoc = new int[2], tgx101CalcAt = new int[2], tgx101CalcRoot = new int[2];
+
   /** just above the field, wherever the keyboard or the floating field put it */
   private void tgx101PlaceCalcChip () {
     if (tgx101CalcChip == null || tgx101CalcChip.getVisibility() != View.VISIBLE || bottomWrap == null) return;
-    int[] at = new int[2], root = new int[2];
+    int[] at = tgx101CalcAt, root = tgx101CalcRoot;
     bottomWrap.getLocationOnScreen(at);
     contentView.getLocationOnScreen(root);
     float y = (at[1] - root[1]) - Screen.dp(8f) - contentView.getHeight();
@@ -19374,9 +19539,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (attachedFiles != null) {
       attachedFiles.setHidden(!hasAttachedFiles, animated);
     }
-    if (bottomWrap != null) { // the hairline under the files' strip follows it
+    if (bottomWrap != null) { // the hairline under the files' strip follows it (its animation redraws it, updateReplyView)
       bottomWrap.invalidate();
-      bottomWrap.postDelayed(bottomWrap::invalidate, 320);
     }
 
     setCustomCaptionPlaceholder(hasAttachedFiles ? Lang.getString(R.string.Caption) : null);

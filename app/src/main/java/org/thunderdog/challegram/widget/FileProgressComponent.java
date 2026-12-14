@@ -656,14 +656,24 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
 
   private void checkProgressStyles () {
     if (progress != null) {
-      boolean isCloud = (Config.useCloudPlayback(playPauseFile) && !noCloud) || (isVideoStreaming() && isVideoStreamingCloudNeeded);
+      boolean isCloud = (Config.useCloudPlayback(playPauseFile) && !noCloud && !tgx101OwnNotComing()) || (isVideoStreaming() && isVideoStreamingCloudNeeded);
       progress.setUseLargerPaint((isVideoStreaming() && isVideoStreamingSmallUi()) ? Screen.dp(1.5f) : !isSendingMessage && isCloud ? Screen.dp(isTrack ? 2f : 1.5f) : Screen.dp(3f));
     }
   }
 
+  /**
+   * TGx101 (user 2026-12-13 11:04 «опять белая точка на кнопке плэй после отправки голосового», filmed 11:46 and 11:51: a
+   * small white ring at the play's lower right; then «зачем это облако? в эталоне ничего такого нет»). The official app's
+   * corner mini button (ChatMessageCell.miniButtonState, hasMiniProgress) is only for music and streamed video — a voice
+   * shows its download in the button itself. A voice here: no corner cloud, no corner ring
+   */
+  private boolean tgx101OwnNotComing () {
+    return playPauseFile != null && !isTrack;
+  }
+
   private void layoutProgress () {
     if (progress != null) {
-      if ((playPauseFile != null && Config.useCloudPlayback(playPauseFile) && !noCloud) || (isVideoStreaming() && isVideoStreamingCloudNeeded)) {
+      if ((playPauseFile != null && Config.useCloudPlayback(playPauseFile) && !noCloud && !tgx101OwnNotComing()) || (isVideoStreaming() && isVideoStreamingCloudNeeded)) {
         int centerX = centerX();
         int centerY = centerY();
 
@@ -1056,6 +1066,8 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
       // the cross (and its ring) turning into the play is the progress factor going to 0 — it goes on from the old button's
       final float from = 1f; // the whole turn: the old one's was cut 70 ms in
       currentProgress = visualProgress = 1f;
+      checkProgressStyles();
+      layoutProgress(); // the ring around the button, not the corner's small one
       setInProgress(true, false);
       progressAnimator = new FactorAnimator(ANIMATOR_PROGRESS, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 420L, from);
       setProgressFactor(from);
@@ -1426,11 +1438,15 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
     // (user 2026-11-24 «зачем облако, если в кнопке и так бежит бегунок с крестиком»): a voice note or track being sent
     // shows its progress in the button itself — the cloud only for a file coming down (a sent one whose copy is gone
     // is downloaded again: there the cloud alone says so, it stays)
-    if (isSendingMessage || isUploading() || (tgx101Uploaded && currentState != TdlibFilesManager.STATE_PAUSED) || (tgx101FromSend && currentState != TdlibFilesManager.STATE_PAUSED)
+    if (tgx101OwnNotComing() || isSendingMessage || isUploading() || (tgx101Uploaded && currentState != TdlibFilesManager.STATE_PAUSED) || (tgx101FromSend && currentState != TdlibFilesManager.STATE_PAUSED)
       // (user 2026-12-11 22:1x «что там снизу появляется на иконке плэй после отправки?», filmed: the button is made once
       // more after the send, without the mark above — the cloud ran its «done» in the corner): our own sent voice whose
       // file lies on the phone never needs the cloud
-      || (playPauseFile != null && playPauseFile.isOutgoing && file != null && file.local.isDownloadingCompleted)) {
+      || (playPauseFile != null && playPauseFile.isOutgoing && file != null && file.local.isDownloadingCompleted)
+      // (user 2026-12-13 11:04 «опять белая точка на кнопке плэй», filmed 11:46: the server's copy of the sent voice comes
+      // as a new file whose local part is not filled yet — the corner circle stood ~2 s) our own voice shows the cloud
+      // only while it is really coming down again
+      || (playPauseFile != null && playPauseFile.isOutgoing && currentState != TdlibFilesManager.STATE_IN_PROGRESS)) {
       return;
     }
 
@@ -1624,6 +1640,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
   public void setIsTrack (boolean detachListener) {
     isTrack = true;
     checkProgressStyles();
+    layoutProgress(); // TGx101: music keeps the corner ring (a voice has none)
     if (detachListener) {
       TdlibManager.instance().player().removeTrackListener(tdlib, playPauseFile, this);
     }

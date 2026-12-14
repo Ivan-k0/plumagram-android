@@ -4001,17 +4001,38 @@ public class Settings {
   // (user 2026-11-19 «по умолчанию берётся цвет имени канала»): the channel's own name colour, first and by default
   public static final int TGX101_LINES_GREY = 0, TGX101_LINES_ACCENT = 1, TGX101_LINES_BLUE = 2, TGX101_LINES_GREEN = 3, TGX101_LINES_ORANGE = 4, TGX101_LINES_RAINBOW = 5, TGX101_LINES_CHANNEL = 6;
   private static final String KEY_TGX101_JOURNAL_LINES = "tgx101_journal_lines";
-  public int tgx101JournalLines () { return pmc.getInt(KEY_TGX101_JOURNAL_LINES, TGX101_LINES_CHANNEL); }
-  public void setTgx101JournalLines (int v) { pmc.putInt(KEY_TGX101_JOURNAL_LINES, v); }
+  // (audit 2026-12-13): read on every frame for every «Journal» post — kept in memory, not read from the base each time
+  private volatile int tgx101JournalLines = -1;
+  public int tgx101JournalLines () {
+    int v = tgx101JournalLines;
+    if (v == -1) tgx101JournalLines = v = pmc.getInt(KEY_TGX101_JOURNAL_LINES, TGX101_LINES_CHANNEL);
+    return v;
+  }
+  public void setTgx101JournalLines (int v) { pmc.putInt(KEY_TGX101_JOURNAL_LINES, v); tgx101JournalLines = v; }
+  private int[] tgx101LineColors;
+  private int tgx101LineColorsMode = -1, tgx101LineColorsAccent;
+  private boolean tgx101LineColorsDark;
+  /** The same array while the choice, the theme and the accent stay the same: callers only read it */
   public int[] tgx101JournalLineColors (boolean dark, int accent) {
-    switch (tgx101JournalLines()) {
-      case TGX101_LINES_ACCENT: return new int[] {accent, accent, accent};
-      case TGX101_LINES_BLUE: return new int[] {0xff3d8fe0, 0xff3d8fe0, 0xff3d8fe0};
-      case TGX101_LINES_GREEN: return new int[] {0xff3fae5a, 0xff3fae5a, 0xff3fae5a};
-      case TGX101_LINES_ORANGE: return new int[] {0xffe58a2f, 0xffe58a2f, 0xffe58a2f};
-      case TGX101_LINES_RAINBOW: return new int[] {0xffe5534b, 0xffe9b13a, 0xff3d8fe0};
-      default: { int g = dark ? 0xff3a4552 : 0xffc9ced5; return new int[] {g, g, g}; }
+    int mode = tgx101JournalLines();
+    int[] cached = tgx101LineColors;
+    if (cached != null && tgx101LineColorsMode == mode && tgx101LineColorsDark == dark && tgx101LineColorsAccent == accent) {
+      return cached;
     }
+    int[] colors;
+    switch (mode) {
+      case TGX101_LINES_ACCENT: colors = new int[] {accent, accent, accent}; break;
+      case TGX101_LINES_BLUE: colors = new int[] {0xff3d8fe0, 0xff3d8fe0, 0xff3d8fe0}; break;
+      case TGX101_LINES_GREEN: colors = new int[] {0xff3fae5a, 0xff3fae5a, 0xff3fae5a}; break;
+      case TGX101_LINES_ORANGE: colors = new int[] {0xffe58a2f, 0xffe58a2f, 0xffe58a2f}; break;
+      case TGX101_LINES_RAINBOW: colors = new int[] {0xffe5534b, 0xffe9b13a, 0xff3d8fe0}; break;
+      default: { int g = dark ? 0xff3a4552 : 0xffc9ced5; colors = new int[] {g, g, g}; break; }
+    }
+    tgx101LineColorsMode = mode;
+    tgx101LineColorsDark = dark;
+    tgx101LineColorsAccent = accent;
+    tgx101LineColors = colors;
+    return colors;
   }
 
   // security audit 2026-10-06 #1: bots whose mini apps the user allowed to know the location
@@ -4366,12 +4387,16 @@ public class Settings {
   private static final String KEY_TGX101_SWIPE_ACTIONS = "tgx101_swipe_actions";
 
   /** TGx101: swipe on a message — Reply in the middle, Forward / Save above, Copy / Delete below */
+  private volatile int tgx101SwipeActions = -1; // (audit 2026-12-13) read while drawing a message: kept in memory
   public boolean tgx101SwipeActions () {
-    return pmc.getBoolean(KEY_TGX101_SWIPE_ACTIONS, true);
+    int v = tgx101SwipeActions;
+    if (v == -1) tgx101SwipeActions = v = pmc.getBoolean(KEY_TGX101_SWIPE_ACTIONS, true) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101SwipeActions (boolean v) {
     pmc.putBoolean(KEY_TGX101_SWIPE_ACTIONS, v);
+    tgx101SwipeActions = v ? 1 : 0;
   }
 
   private static final String KEY_TGX101_LONG_PRESS_MENU = "tgx101_long_press_menu";
@@ -4473,11 +4498,15 @@ public class Settings {
     // a new install: the glass on — the floating field, its bars, the round buttons (user 2026-12-07 «по умолчанию стекло
     // должно быть включено… у тех, кто впервые скачивает»; 2026-11-20 it was off); who has the app keeps theirs (the
     // 2026-11-20 marker wrote the key for them), the pinned bar stays in the header's colour (its own switch)
-    return pmc.getBoolean("tgx101_solid_controls", false);
+    int v = tgx101SolidControls;
+    if (v == -1) tgx101SolidControls = v = pmc.getBoolean("tgx101_solid_controls", false) ? 1 : 0;
+    return v == 1;
   }
+  private volatile int tgx101SolidControls = -1; // (audit 2026-12-13) read on every frame by each glass control: kept in memory
 
   public void setTgx101SolidControls (boolean v) {
     pmc.putBoolean("tgx101_solid_controls", v);
+    tgx101SolidControls = v ? 1 : 0;
   }
 
   /** TGx101 (user 2026-10-12): vibration strength — 0 light, 1 normal, 2 strong */
@@ -4516,13 +4545,19 @@ public class Settings {
   // TGx101 (user 2026-11-24 «иконки вверху сделать крупнее — три размера: стандартный, средний, самый крупный»)
   private static final String KEY_TGX101_HEADER_ICONS = "tgx101_header_icons";
 
+  private volatile int tgx101HeaderIconSize = -1; // (audit 2026-12-13) read on every frame by each header button: kept in memory
   public int tgx101HeaderIconSize () {
-    int v = pmc.getInt(KEY_TGX101_HEADER_ICONS, 100);
-    return v == 125 || v == 150 ? v : 100;
+    int v = tgx101HeaderIconSize;
+    if (v == -1) {
+      v = pmc.getInt(KEY_TGX101_HEADER_ICONS, 100);
+      tgx101HeaderIconSize = v = v == 125 || v == 150 ? v : 100;
+    }
+    return v;
   }
 
   public void setTgx101HeaderIconSize (int v) {
     pmc.putInt(KEY_TGX101_HEADER_ICONS, v);
+    tgx101HeaderIconSize = -1;
   }
 
   public int tgx101UiTextSize () {
@@ -5244,12 +5279,16 @@ public class Settings {
   public static final int AMBIENT_OFF = 0, AMBIENT_GLOW = 1, AMBIENT_MIRROR = 2;
 
   /** TGx101 (user 2026-11-13 «может стоит оставить два на выбор»): what fills the bars around a video — off, glow, mirror */
+  private volatile int tgx101PlayerAmbient = -1; // (audit 2026-12-13) read on every frame of the viewer: kept in memory
   public int tgx101PlayerAmbient () {
-    return pmc.getInt("tgx101_player_ambient", pmc.getBoolean("tgx101_player_mirror", true) ? AMBIENT_GLOW : AMBIENT_OFF);
+    int v = tgx101PlayerAmbient;
+    if (v == -1) tgx101PlayerAmbient = v = pmc.getInt("tgx101_player_ambient", pmc.getBoolean("tgx101_player_mirror", true) ? AMBIENT_GLOW : AMBIENT_OFF);
+    return v;
   }
 
   public void setTgx101PlayerAmbient (int mode) {
     pmc.putInt("tgx101_player_ambient", mode);
+    tgx101PlayerAmbient = mode;
   }
 
   public boolean tgx101PlayerMirror () {
@@ -5568,12 +5607,16 @@ public class Settings {
   // TGx101 (user 2026-11-26 «индикатор должен отключаться»): the online dot on avatars by the messages
   // TGx101 (user 2026-11-26 «подогнать под стиль эталона… дать возможность это отключать»): the chat list without lines
   // between chats and between the pinned and the rest, a pin on the right; folder tags under… by the name
+  private volatile int tgx101ChatListFlat = -1; // (audit 2026-12-13) read while drawing the chat list: kept in memory
   public boolean tgx101ChatListFlat () {
-    return pmc.getBoolean("tgx101_chats_flat", true);
+    int v = tgx101ChatListFlat;
+    if (v == -1) tgx101ChatListFlat = v = pmc.getBoolean("tgx101_chats_flat", true) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101ChatListFlat (boolean on) {
     pmc.putBoolean("tgx101_chats_flat", on);
+    tgx101ChatListFlat = on ? 1 : 0;
   }
 
   public boolean tgx101ChatFolderTags () {

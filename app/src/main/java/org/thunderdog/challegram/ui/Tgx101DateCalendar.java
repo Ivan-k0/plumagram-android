@@ -462,25 +462,29 @@ public final class Tgx101DateCalendar {
         if (!(result instanceof TdApi.File)) return;
         TdApi.File done = (TdApi.File) result;
         if (!done.local.isDownloadingCompleted) return;
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(done.local.path, o);
-        int target = Screen.dp(56f), sample = 1;
-        while (o.outWidth / (sample * 2) >= target && o.outHeight / (sample * 2) >= target) sample *= 2;
-        o.inJustDecodeBounds = false;
-        o.inSampleSize = sample;
-        Bitmap b;
-        try {
-          b = BitmapFactory.decodeFile(done.local.path, o);
-        } catch (Throwable t) {
-          return;
-        }
-        if (b == null) return;
-        UI.post(() -> {
-          day.bitmap = b;
-          day.full = true;
-          list.invalidate();
-          for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).invalidate();
+        // (audit 2026-12-13): decoded on a background thread, not on TDLib's — that one also carries every chat's updates
+        final String path = done.local.path;
+        org.thunderdog.challegram.core.Background.instance().post(() -> {
+          BitmapFactory.Options o = new BitmapFactory.Options();
+          o.inJustDecodeBounds = true;
+          BitmapFactory.decodeFile(path, o);
+          int target = Screen.dp(56f), sample = 1;
+          while (o.outWidth / (sample * 2) >= target && o.outHeight / (sample * 2) >= target) sample *= 2;
+          o.inJustDecodeBounds = false;
+          o.inSampleSize = sample;
+          Bitmap b;
+          try {
+            b = BitmapFactory.decodeFile(path, o);
+          } catch (Throwable t) {
+            return;
+          }
+          if (b == null) return;
+          UI.post(() -> {
+            day.bitmap = b;
+            day.full = true;
+            list.invalidate();
+            for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).invalidate();
+          });
         });
       });
     }

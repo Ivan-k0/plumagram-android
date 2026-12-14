@@ -187,7 +187,7 @@ public final class Tgx101FolderShare {
 
   private static void create (ViewController<?> c, Tgx101SavedStore.Folder f, String title, boolean channel, boolean auto, boolean copies, boolean approval, @Nullable Runnable after) {
     Tdlib tdlib = c.tdlib();
-    org.thunderdog.challegram.Tgx101Diag.mark("folder share: creating «" + title + "», channel " + channel + ", " + f.messageIds.size() + " items");
+    org.thunderdog.challegram.Tgx101Diag.mark("folder share: creating, title " + (title != null ? title.length() : 0) + " chars, channel " + channel + ", " + f.messageIds.size() + " items");
     UI.showToast(R.string.Tgx101ShareCreating, android.widget.Toast.LENGTH_SHORT);
     tdlib.send(new TdApi.CreateNewSupergroupChat(title, false, channel, Lang.getString(R.string.Tgx101ShareDescription), null, 0, false), (chat, error) -> {
       if (error != null) {

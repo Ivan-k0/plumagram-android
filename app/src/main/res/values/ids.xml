@@ -2114,6 +2114,7 @@
   <item name="btn_tgx101MiniAppBot" type="id"/>
   <item name="controller_tgx101Browser" type="id"/>
   <item name="btn_tgx101BrowserDesktop" type="id"/>
+  <item name="btn_tgx101BrowserInApp" type="id"/>
   <item name="btn_tgx101BuiltinBrowser" type="id"/>
   <item name="btn_tgx101OpenWithLink" type="id"/>
   <item name="btn_tgx101OpenWithImage" type="id"/>

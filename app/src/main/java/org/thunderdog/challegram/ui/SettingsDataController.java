@@ -1958,7 +1958,11 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setTgx101CapsuleScrollHide(toggleResult); // user 2026-10-07 22:46 «дай возможность его не скрывать»
     } else if (id == R.id.btn_tgx101NavCapsule) {
       Settings.instance().setTgx101NavCapsule(toggleResult);
-      tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
+      if (toggleResult) {
+        tgx101OfferDrawerDedup(() -> tgx101AskRestart(R.string.Tgx101AppliesAfterRestart));
+      } else {
+        tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
+      }
     } else if (id == R.id.btn_tgx101HideInputEmoji) {
       Settings.instance().setTgx101HideInputEmoji(toggleResult);
     } else if (id == R.id.btn_tgx101FieldLine) {
@@ -2500,6 +2504,45 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
   // (user 2026-11-05 «кнопка перезапуска»): what is read once, at start, applies by one tap: a new process with the main
   // screen on top, as after restoring a backup
+  /**
+   * TGx101 (audit 2026-12-13): the bottom menu switched on — what its tabs already open (Calls, Settings…) is offered to be
+   * taken out of the side menu, so the same item isn't in two places. Nothing changes without «Remove»
+   */
+  private void tgx101OfferDrawerDedup (Runnable after) {
+    java.util.List<String> tabs = new java.util.ArrayList<>();
+    for (String entry : Tgx101BarOrder.getOrder(Tgx101BarOrder.BAR_CAPSULE)) {
+      if (entry.startsWith("-") || tabs.size() >= Tgx101BarOrder.CAPSULE_MAX_TABS) continue;
+      tabs.add(entry);
+    }
+    final java.util.List<String> drawer = Tgx101BarOrder.getOrder(Tgx101BarOrder.BAR_DRAWER);
+    final java.util.List<String> twice = new java.util.ArrayList<>();
+    StringBuilder names = new StringBuilder();
+    for (String key : tabs) {
+      if (drawer.contains(key)) { // shown in the side menu too (a hidden one is «-key»)
+        twice.add(key);
+        if (names.length() > 0) names.append(", ");
+        names.append(Lang.getString(Tgx101BarOrder.drawerNameOf(key)));
+      }
+    }
+    if (twice.isEmpty()) {
+      after.run();
+      return;
+    }
+    showOptions(Lang.getString(R.string.Tgx101CapsuleDedupQuestion, names.toString()), new int[] {R.id.btn_done, R.id.btn_cancel},
+      new String[] {Lang.getString(R.string.Tgx101CapsuleDedupRemove), Lang.getString(R.string.Tgx101CapsuleDedupKeep)},
+      new int[] {OptionColor.BLUE, OptionColor.NORMAL}, new int[] {R.drawable.baseline_delete_24, R.drawable.baseline_check_24}, (itemView, optionId) -> {
+        if (optionId == R.id.btn_done) {
+          for (String key : twice) {
+            int at = drawer.indexOf(key);
+            if (at != -1) drawer.set(at, "-" + key);
+          }
+          Tgx101BarOrder.setOrder(Tgx101BarOrder.BAR_DRAWER, drawer);
+        }
+        UI.post(after);
+        return true;
+      });
+  }
+
   private void tgx101AskRestart (int messageRes) {
     final Tgx101Sheet.Handle[] handle = new Tgx101Sheet.Handle[1];
     handle[0] = Tgx101Sheet.show(this, null, body -> {

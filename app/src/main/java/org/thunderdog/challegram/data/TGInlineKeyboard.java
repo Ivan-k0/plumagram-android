@@ -840,13 +840,33 @@ public class TGInlineKeyboard {
       return (flags & FLAG_BLOCKED) != 0;
     }
 
+    private @Nullable Runnable tgx101PendingPress;
+
+    /** @return whether a press was still waiting to show */
+    private boolean tgx101CancelPendingPress (View view) {
+      if (tgx101PendingPress == null) return false;
+      view.removeCallbacks(tgx101PendingPress);
+      tgx101PendingPress = null;
+      return true;
+    }
+
     public boolean onTouchEvent (View view, MotionEvent e, int x, int y) {
       switch (e.getAction()) {
         case MotionEvent.ACTION_DOWN: {
           flags |= FLAG_CAUGHT;
           anchorX = x; anchorY = y;
           if (!isActive() && !isBlocked()) {
-            animateSelectionFactor(1f);
+            // (user video 2026-12-13 13:33 «не должно нажиматься во время свайпа»): a finger that starts a scroll on the
+            // button lit it up at once and faded it on the cancel. The press shows after the tap timeout, as the system's
+            // own buttons do — a scroll cancels it before anything is drawn
+            tgx101CancelPendingPress(view);
+            tgx101PendingPress = () -> {
+              tgx101PendingPress = null;
+              if (isCaught() && !isActive() && !isBlocked()) {
+                animateSelectionFactor(1f);
+              }
+            };
+            view.postDelayed(tgx101PendingPress, android.view.ViewConfiguration.getTapTimeout());
           }
           return true;
         }
@@ -857,7 +877,8 @@ public class TGInlineKeyboard {
         case MotionEvent.ACTION_CANCEL: {
           if (isCaught()) {
             flags &= ~FLAG_CAUGHT;
-            if (!isActive() && !isBlocked()) {
+            boolean shown = !tgx101CancelPendingPress(view);
+            if (shown && !isActive() && !isBlocked()) {
               cancelSelection();
             }
           }
@@ -866,6 +887,9 @@ public class TGInlineKeyboard {
         case MotionEvent.ACTION_UP: {
           anchorX = x; anchorY = y;
           if (isCaught()) {
+            if (tgx101CancelPendingPress(view) && !isActive() && !isBlocked()) {
+              animateSelectionFactor(1f); // a quick tap: the press still shows
+            }
             flags &= ~FLAG_CAUGHT;
             ViewUtils.onClick(view);
             performClick(view);

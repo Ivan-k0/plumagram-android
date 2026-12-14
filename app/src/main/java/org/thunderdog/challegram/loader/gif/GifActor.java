@@ -536,6 +536,9 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
   public static void tgx101SetPosition (int fileId, long positionMs) {
     tgx101Positions.put(fileId, positionMs);
     tgx101JumpTo.put(fileId, positionMs); // a copy playing now jumps there with its next frame
+    tgx101JumpRetryAt.remove(fileId);
+    tgx101JumpFirstTry.remove(fileId);
+    tgx101JumpFailedAtBytes.remove(fileId);
   }
 
   /** TGx101 (user 2026-11-19 «последний кадр не так встанет»): the decoder starts at the keyframe before the place — the
@@ -573,6 +576,17 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
 
   // TGx101: where the viewer left a file's video, until the copy in the feed has jumped there
   private static final java.util.Map<Integer, Long> tgx101JumpTo = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final java.util.Map<Integer, Long> tgx101JumpRetryAt = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final java.util.Map<Integer, Long> tgx101JumpFirstTry = new java.util.concurrent.ConcurrentHashMap<>();
+  public static final long TGX101_JUMP_WAIT_MS = 15000;
+  private static final java.util.Map<Integer, Long> tgx101JumpFailedAtBytes = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** what of the file is on the device now: TDLib's count, else the partial file's length */
+  private long tgx101DownloadedBytes () {
+    TdApi.File tf = file.getFile();
+    if (tf != null && tf.local != null && tf.local.downloadedSize > 0) return tf.local.downloadedSize;
+    return tgx101Path != null ? new java.io.File(tgx101Path).length() : 0;
+  }
   private volatile @Nullable String tgx101Path;
 
   /** the last frame shown of this file's video playing by itself, ms; 0 — none */
@@ -703,7 +717,28 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
         // воспроизведения — возвращает в место, где видео само дошло»): the viewer closed somewhere else (a seek, or
         // just further on) — this copy, which went on by itself from where it was, jumps there; the viewer opened on it
         // again starts there too
-        Long jump = tgx101JumpTo.remove(file.getFileId());
+        Long jump = tgx101JumpTo.get(file.getFileId());
+        Long retryAt = jump != null ? tgx101JumpRetryAt.get(file.getFileId()) : null;
+        if (jump != null && retryAt != null && android.os.SystemClock.uptimeMillis() < retryAt) {
+          jump = null; // (user 2026-12-14) waits for the place to be downloaded — tries again a bit later
+        } else if (jump != null && retryAt != null && tgx101JumpFailedAtBytes.get(file.getFileId()) != null && tgx101DownloadedBytes() <= tgx101JumpFailedAtBytes.get(file.getFileId())) {
+          // (user 2026-12-14 «латки убрать, приложение лёгкое»): a new decoder was opened every 400 ms for up to 15 s —
+          // now only when more of the file came in since the last try (one file size read in between)
+          long now = android.os.SystemClock.uptimeMillis();
+          Long first = tgx101JumpFirstTry.get(file.getFileId());
+          if (first != null && now - first >= TGX101_JUMP_WAIT_MS) {
+            tgx101JumpTo.remove(file.getFileId());
+            tgx101JumpFirstTry.remove(file.getFileId());
+            tgx101JumpRetryAt.remove(file.getFileId());
+            tgx101JumpFailedAtBytes.remove(file.getFileId());
+            org.thunderdog.challegram.Tgx101Diag.mark("gif: file " + file.getFileId() + " gives up the jump to " + jump + " ms after " + (now - first) + " ms — nothing more came in");
+          } else {
+            tgx101JumpRetryAt.put(file.getFileId(), now + 400);
+          }
+          jump = null;
+        } else if (jump != null) {
+          tgx101JumpTo.remove(file.getFileId());
+        }
         if (jump != null) {
           long jumped = N.createDecoder(tgx101Path, metadata, jump / 1000.0, 0);
           if (jumped != 0) {
@@ -715,9 +750,29 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
             }
             gif.clearBusy();
             gifRestarted = true;
-            org.thunderdog.challegram.Tgx101Diag.mark("gif: file " + file.getFileId() + " jumps to " + jump + " ms, where the viewer left it");
+            Long first = tgx101JumpFirstTry.remove(file.getFileId());
+            tgx101JumpRetryAt.remove(file.getFileId());
+            tgx101JumpFailedAtBytes.remove(file.getFileId());
+            org.thunderdog.challegram.Tgx101Diag.mark("gif: file " + file.getFileId() + " jumps to " + jump + " ms, where the viewer left it" + (first != null ? " (after " + (android.os.SystemClock.uptimeMillis() - first) + " ms of waiting for it)" : ""));
           } else {
-            org.thunderdog.challegram.Tgx101Diag.mark("gif: file " + file.getFileId() + " couldn't jump to " + jump + " ms");
+            // (user 2026-12-14 «почему у них ничего не прыгает»): with the cache cleared the place the viewer left wasn't on the
+            // device yet — the copy went on with its own scene and the post's picture jumped. It keeps the place and tries
+            // again while that part comes in (Tgx101VideoResume asks for it), the post holding the viewer's frame meanwhile
+            long now = android.os.SystemClock.uptimeMillis();
+            Long first = tgx101JumpFirstTry.get(file.getFileId());
+            if (first == null) tgx101JumpFirstTry.put(file.getFileId(), first = now);
+            if (now - first < TGX101_JUMP_WAIT_MS) {
+              tgx101JumpTo.putIfAbsent(file.getFileId(), jump);
+              tgx101JumpRetryAt.put(file.getFileId(), now + 400);
+              tgx101JumpFailedAtBytes.put(file.getFileId(), tgx101DownloadedBytes());
+            } else {
+              tgx101JumpFirstTry.remove(file.getFileId());
+              tgx101JumpRetryAt.remove(file.getFileId());
+              tgx101JumpFailedAtBytes.remove(file.getFileId());
+            }
+            java.io.File f = tgx101Path != null ? new java.io.File(tgx101Path) : null;
+            TdApi.File tf = file.getFile();
+            org.thunderdog.challegram.Tgx101Diag.mark("gif: file " + file.getFileId() + " couldn't jump to " + jump + " ms" + (now - first < TGX101_JUMP_WAIT_MS ? " — tries again (" + (now - first) + " ms)" : " — gives up after " + (now - first) + " ms") + "; path " + (f == null ? "none" : f.exists() ? f.length() + " B" : "missing") + (tf != null && tf.local != null ? ", here " + tf.local.downloadedSize + " B, prefix " + tf.local.downloadedPrefixSize + " of " + tf.size + ", path changed " + !String.valueOf(tf.local.path).equals(tgx101Path) : ""));
           }
         }
       }

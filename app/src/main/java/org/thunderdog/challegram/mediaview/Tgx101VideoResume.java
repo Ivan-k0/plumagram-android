@@ -112,6 +112,25 @@ public final class Tgx101VideoResume {
     return item.tdlib().id() + ":" + (lasting != null ? lasting : "f" + item.getFileId());
   }
 
+  /**
+   * (user 2026-12-14 «почему у них ничего не прыгает»): a video not on the device — the post's copy can go on from the place
+   * the viewer left only once that part is here: it's asked for from a bit before the place (its key frame), as it would
+   * be by the copy streaming it
+   */
+  private static void tgx101FetchPlace (MediaItem item, long positionMs, long durationMs) {
+    org.drinkless.tdlib.TdApi.File f = item.getTargetFile();
+    if (f == null || positionMs <= 0 || durationMs <= 0 || f.local == null || f.local.isDownloadingCompleted || f.size <= 0) return;
+    long fromMs = Math.max(0, positionMs - 3000);
+    long offset = Math.max(0, (long) ((double) f.size * fromMs / durationMs));
+    if (offset >= f.local.downloadOffset && offset < f.local.downloadOffset + f.local.downloadedPrefixSize) return; // here already
+    // (user 2026-12-14 «да, ограничь»): only a piece around the place — ~15 s of the video, 1–8 MB — not the rest of a film
+    long limit = Math.max(1L << 20, Math.min(8L << 20, (long) ((double) f.size * 15000 / durationMs)));
+    item.tdlib().client().send(new org.drinkless.tdlib.TdApi.DownloadFile(f.id, 32, offset, limit, false), result -> {
+      if (result instanceof org.drinkless.tdlib.TdApi.Error) org.thunderdog.challegram.Tgx101Diag.mark("viewer: couldn't ask for file " + f.id + " from " + offset + " B — " + ((org.drinkless.tdlib.TdApi.Error) result).message);
+    });
+    org.thunderdog.challegram.Tgx101Diag.mark("viewer: asks for file " + f.id + " from " + offset + " B, " + limit + " B (" + fromMs + " ms of " + durationMs + ") — the post goes on from " + positionMs + " ms");
+  }
+
   static void save (@Nullable MediaItem item, long positionMs, long durationMs) {
     String key = key(item);
     if (key == null) {
@@ -120,6 +139,7 @@ public final class Tgx101VideoResume {
     tgx101RememberLast(item, positionMs, durationMs);
     // (user 2026-10-31): back in the feed or the post, the video goes on from where the viewer left it
     if (positionMs > 0) org.thunderdog.challegram.loader.gif.GifActor.tgx101SetPosition(item.getFileId(), positionMs);
+    tgx101FetchPlace(item, positionMs, durationMs);
     synchronized (positions) {
       loadPlaces();
       Long before;

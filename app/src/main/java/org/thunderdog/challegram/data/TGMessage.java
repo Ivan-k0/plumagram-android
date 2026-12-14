@@ -1785,8 +1785,12 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   /** «Journal» posts parted by two hairlines from the edges (user 2026-11-19); the channel photo with three lines kept, off */
   private static final boolean TGX101_JOURNAL_EDGE_LINES = true;
 
+  // (audit 2026-12-13): called on every frame for every «Journal» post — one array, filled in place (main thread only)
+  private static final int[] tgx101SameColors = new int[3];
+  private static final float[] TGX101_JOURNAL_LENGTHS = {48f, 32f, 16f};
   private static int[] tgx101Same (int color) {
-    return new int[] {color, color, color};
+    tgx101SameColors[0] = tgx101SameColors[1] = tgx101SameColors[2] = color;
+    return tgx101SameColors;
   }
 
   /** user 2026-10-11 «увеличь аватарку канала на разделении постов»: 24 dp (was 15 % taller than the three lines, ~17 dp) */
@@ -2479,10 +2483,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       float block = line * 3 + gap * 2, y = (top + bottom) / 2f - block / 2f;
       // 2026-10-09 «полосы короче, можно лесенкой»: three short lines stepping down in length next to the photo
       float x0 = Screen.dp(12f) + tgx101JournalIconSize() + Screen.dp(10f);
-      final float[] lengths = {48f, 32f, 16f};
       android.graphics.RectF lr = Paints.getRectF();
       for (int i = 0; i < 3; i++) {
-        lr.set(x0, y, x0 + Screen.dp(lengths[i]), y + line);
+        lr.set(x0, y, x0 + Screen.dp(TGX101_JOURNAL_LENGTHS[i]), y + line);
         c.drawRoundRect(lr, line / 2f, line / 2f, Paints.fillingPaint(colors[i]));
         y += line + gap;
       }

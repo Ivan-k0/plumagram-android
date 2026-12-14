@@ -78,11 +78,15 @@ public final class Tgx101InlineVideo {
       // place for a frame or two before it jumped to the viewer's — let go only once it shows the place the viewer left
       boolean arrived = frameNo != startFrameNo && frameNo >= 0
         && !GifActor.tgx101JumpPending(videoFileId)
-        && (target <= 0 || Math.abs(frameNo - target) <= 400);
+        && (target <= 0 || (frameNo >= target - 80 && frameNo - target <= 400));
+      // (user video 2026-12-14 11:14): «its video is at 9166 ms (left at 9552)» let go on the key frame before the place —
+      // another scene (a news anchor) cut in for a moment. Not before the place it was left at
       long held = SystemClock.uptimeMillis() - since;
       // (user 2026-12-11 «картинка остаётся верная, а потом перескакивает на стартовое»): a preview that doesn't play by
       // itself keeps the frame for good; a playing one that didn't get there in 3 s lets it go
-      if (hold.isRecycled() || arrived || (held > PLAYING_WAIT_MS && frameNo != NO_FRAME)) {
+      // (user 2026-12-14): while the copy still waits for the place to come in (GifActor tries the jump again) the frame stays
+      boolean waitsForPlace = GifActor.tgx101JumpPending(videoFileId) && held < GifActor.TGX101_JUMP_WAIT_MS + 1000;
+      if (hold.isRecycled() || arrived || (held > PLAYING_WAIT_MS && frameNo != NO_FRAME && !waitsForPlace)) {
         Tgx101Diag.mark(where + ": lets the viewer's frame go — " + (arrived ? "its video is at " + frameNo + " ms (left at " + target + ")" : hold.isRecycled() ? "recycled" : "3 s passed, video at " + frameNo + " ms (left at " + target + ")") + " after " + held + " ms");
         frame = null;
         return null;
@@ -119,15 +123,40 @@ public final class Tgx101InlineVideo {
    * сначала… подсмотри как в эталоне») it starts from the start or where it was left in the viewer, not where the preview
    * played to; opened again, it starts on the frame the preview stands on (user «первый кадр идёт другой, на секунду»)
    */
+  private static final long TGX101_FOLLOW_MS = 5000;
+
   public static void prepareOpen (String where, @Nullable MediaItem item, int videoFileId, @Nullable Bitmap heldFrame) {
+    prepareOpen(where, item, videoFileId, heldFrame, false);
+  }
+
+  /** {@code playingFrame}: the frame is the one the preview plays by itself now (not the viewer's own, held) */
+  public static void prepareOpen (String where, @Nullable MediaItem item, int videoFileId, @Nullable Bitmap heldFrame, boolean playingFrame) {
     if (item == null || !item.isVideo() || videoFileId == 0) return;
     long played = GifActor.tgx101Position(videoFileId);
     long resume = Tgx101VideoResume.resumeAt(item);
-    if (heldFrame != null && !heldFrame.isRecycled() && resume > 0) {
+    // (user 2026-12-14 «видео должно начинаться с того места, где я остановился, а не где пузырь»): the viewer goes on from
+    // the user's own place (or the start). The preview playing by itself is elsewhere then — its frame is another scene than
+    // the one the player opens on (user video 11:20: the 11th second's frame, then the start's news anchor). That frame
+    // isn't handed over: the viewer opens on a plain veil the video fades out of
+    // (user 2026-12-14 «в эталоне нет черной заглушки»): back in the post the copy goes on from the user's place; opened again
+    // a moment later it is only those seconds ahead — that is still the user's own watching, so the viewer takes it up from
+    // the copy's frame, no veil. Further ahead (left playing by itself) — the user's place, on the veil
+    if (playingFrame && heldFrame != null && resume > 0 && played > resume && played - resume <= TGX101_FOLLOW_MS) {
+      Tgx101VideoResume.startAt(item, played);
+      Tgx101Diag.mark(where + " viewer: the preview went on " + (played - resume) + " ms from the user's place — takes it up at " + played + " ms on its frame");
+      resume = played;
+    }
+    if (playingFrame && heldFrame != null && played > 0 && Math.abs(played - resume) > 300) {
+      Tgx101Diag.mark(where + " viewer: the preview's frame (" + played + " ms) is not the user's place (" + resume + " ms) — opens on the veil");
+      heldFrame = null;
+    }
+    // (user video 2026-12-14 10:44 «открытие работает с заглушкой»): from the start too — the post's cover is another picture
+    // than the frame the preview stands on; the viewer opens on that frame and the player takes over from it
+    if (heldFrame != null && !heldFrame.isRecycled()) {
       Tgx101VideoResume.startFrame(item, heldFrame);
     }
     if (played > 0 || resume > 0) {
-      Tgx101Diag.mark(where + " viewer: the preview played to " + played + " ms — the viewer starts at " + resume + " ms" + (heldFrame != null && resume > 0 ? ", on the preview's kept frame" : ""));
+      Tgx101Diag.mark(where + " viewer: the preview played to " + played + " ms — the viewer starts at " + resume + " ms" + (heldFrame != null ? ", on the preview's kept frame" : ""));
     }
   }
 }
