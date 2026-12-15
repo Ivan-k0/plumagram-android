@@ -339,7 +339,7 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     bar.addView(backButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     bar.addView(forwardButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     bar.addView(barButton(context, R.drawable.baseline_replay_24, v -> webView.reload()), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-    bar.addView(barButton(context, R.drawable.baseline_share_24, v -> onMoreItemPressed(R.id.btn_share)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    bar.addView(barButton(context, R.drawable.tgx101_share_links_24, v -> onMoreItemPressed(R.id.btn_share)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     // (user 2026-12-09 «пятую кнопку „Открыть в браузере“… стрелка хорошо»)
     bar.addView(barButton(context, R.drawable.baseline_launch_24, v -> openOutside(currentUrl())), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     View line = new View(context);

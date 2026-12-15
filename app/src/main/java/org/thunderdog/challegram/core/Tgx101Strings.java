@@ -1562,7 +1562,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101PeekEnabled, "Размывать чаты");
     RU.put(R.string.Tgx101DeleteStyle, "Анимация удаления");
     RU.put(R.string.Tgx101DeleteNone, "Без анимации");
-    RU.put(R.string.Tgx101DeleteHaze, "Дымка");
+    RU.put(R.string.Tgx101DeleteSand, "Песок");
     RU.put(R.string.Tgx101DeleteDissolve, "Растворение");
     RU.put(R.string.Tgx101PeekHint, "Размывает аватарки, названия и последние сообщения в списке чатов — от чужих глаз через плечо. Быстрый переключатель с глазиком — в птичке, в меню по удержанию «Настроек» и в боковом меню: глазик перечёркнут — защита включена.");
     RU.put(R.string.Tgx101PeekWhere, "Где");

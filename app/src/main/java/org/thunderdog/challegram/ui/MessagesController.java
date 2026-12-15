@@ -949,7 +949,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     try { // (4PDA 2026-10-18: crashes on deleting / clearing) the dust is a nicety — it never takes the app down
       TGMessage leaving = messageView != null ? tgx101MessageOf(messageView) : null;
       boolean right = leaving != null && (leaving.isOutgoingBubble() != Lang.rtl());
-      tgx101DeleteEffect.take(messageView, messageView != null ? tgx101BubbleOutline(messageView) : null, right);
+      TGMessage.tgx101NoSelection = true;
+      try {
+        tgx101DeleteEffect.take(messageView, messageView != null ? tgx101BubbleOutline(messageView) : null, right);
+      } finally {
+        TGMessage.tgx101NoSelection = false;
+      }
     } catch (Throwable t) {
       org.thunderdog.challegram.Tgx101Diag.mark("delete effect: failed at start " + t.getClass().getSimpleName());
     }
@@ -972,6 +977,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void tgx101TakeEarly (long chatId, long[] messageIds) {
     if (!isFocused() || tgx101DeleteEffect == null || messagesView == null || getChatId() != chatId || tgx101PlainDelete()) return;
     int taken = 0;
+    java.util.ArrayList<TGMessage> gone = new java.util.ArrayList<>();
     for (int i = 0; i < messagesView.getChildCount(); i++) {
       View child = messagesView.getChildAt(i);
       TGMessage msg = tgx101MessageOf(child);
@@ -979,11 +985,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
       int leaving = 0;
       for (long id : messageIds) if (msg.isDescendantOrSelf(id)) leaving++;
       if (leaving == 0) continue;
+      if (leaving >= msg.getCombinedMessageCount()) gone.add(msg);
       boolean albumStays = msg.getCombinedMessageCount() > 1 && leaving < msg.getCombinedMessageCount();
-      tgx101DeleteEffect.takeEarly(child, albumStays ? null : tgx101BubbleOutline(child), albumStays);
+      TGMessage.tgx101NoSelection = true;
+      try {
+        tgx101DeleteEffect.takeEarly(child, albumStays ? null : tgx101BubbleOutline(child), albumStays);
+      } finally {
+        TGMessage.tgx101NoSelection = false;
+      }
       taken++;
     }
     if (taken > 0) org.thunderdog.challegram.Tgx101Diag.mark("delete effect: " + taken + " early picture(s) when asked");
+    messagesView.tgx101NoteLeavingDates(gone);
   }
 
   /** An album about to lose some of its pictures: its old look dissolves over the new one */
@@ -1005,6 +1018,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       org.thunderdog.challegram.Tgx101Diag.mark("delete effect: none (without animation)");
     } else if (tgx101DeleteEffect != null) {
       tgx101DeleteEffect.launch();
+      if (messagesView != null) messagesView.tgx101FadeLeftDates();
     } else if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
       org.thunderdog.challegram.Tgx101Diag.mark("delete effect: skipped (" + (isFocused() ? "no layer" : "chat not focused") + ")");
     }
@@ -1045,6 +1059,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** The pause before the rows close a deletion's gap (the dust goes first), or 0 when this isn't one of ours */
   public long tgx101GapGlideDelay () {
     return tgx101GapTops != null ? tgx101GapDelay() : 0;
+  }
+
+  /** The rows close a gap left by one of our delete animations (not a plain removal) */
+  public boolean tgx101GapGlideOurs () {
+    return tgx101GapTops != null && tgx101DeleteEffect != null;
   }
 
   private void tgx101CaptureGapClose () {
@@ -1101,6 +1120,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       android.animation.ObjectAnimator in = android.animation.ObjectAnimator.ofFloat(child, View.ALPHA, 0f, 1f);
       in.setStartDelay(tgx101GapDelay());
       in.setDuration(220);
+      in.addUpdateListener(a -> messagesView.invalidate()); // its date fades with it (drawn by the list)
       in.start();
       faded++;
     }
@@ -3032,6 +3052,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // see RecordAudioVideoController.updatePositions)
     // the round «scroll down» button stuck out from under the lock capsule (user's video 2026-10-05 14:17)
     tgx101Recording = isRecording;
+    // (forum report 2026-12-14 «при записи значок смайликов слева не пропадает и анимация записи накладывается на него —
+    // не каждый раз»): nothing hides the smiley under the bar, the recording dot is placed on its centre. Its state when a
+    // recording starts, and again once the bar is in, to see what showed it
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+      org.thunderdog.challegram.Tgx101Diag.mark("voice record " + (isRecording ? "start" : "stop") + ": " + tgx101EmojiState() + ", " + UI.getContext(context()).getRecordAudioVideoController().tgx101BarState());
+      if (isRecording && emojiButton != null) {
+        emojiButton.postDelayed(() -> {
+          if (tgx101Recording && !isDestroyed()) org.thunderdog.challegram.Tgx101Diag.mark("voice record +400 ms: " + tgx101EmojiState() + ", " + UI.getContext(context()).getRecordAudioVideoController().tgx101BarState());
+        }, 400);
+      }
+    }
     tgx101SyncBirdBottom();
     if (mentionButtonWrap != null) mentionButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay ? View.INVISIBLE : View.VISIBLE);
     if (reactionsButtonWrap != null) reactionsButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay ? View.INVISIBLE : View.VISIBLE);
@@ -14624,7 +14655,25 @@ public class MessagesController extends ViewController<MessagesController.Argume
    * TGx101 (user 2026-12-11 «почему корзина не крутится назад в смайл?»): the voice bar goes in 180 ms and took the
    * trash with it — the field's own smiley now turns back out of the trash where it stands
    */
+  private long tgx101EmojiStepAt, tgx101EmojiTurnAt;
+
+  /** For the journal: the smiley's visibility, alpha, picture and how long ago the trash moved it */
+  public String tgx101EmojiState () {
+    if (emojiButton == null) return "smiley none";
+    long now = android.os.SystemClock.uptimeMillis();
+    StringBuilder b = new StringBuilder("smiley vis ").append(emojiButton.getVisibility()).append(" a ").append(emojiButton.getAlpha());
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) b.append(" ta ").append(emojiButton.getTransitionAlpha());
+    android.graphics.drawable.Drawable d = emojiButton.getDrawable();
+    b.append(" pic ").append(d instanceof org.thunderdog.challegram.player.Tgx101SwapIcon ? "trash-morph" : d != null ? "icon" : "none");
+    b.append(" w ").append(emojiButton.getWidth()).append(" shown ").append(emojiButton.isShown());
+    if (tgx101EmojiStepAt != 0) b.append(", stepped aside ").append(now - tgx101EmojiStepAt).append(" ms ago");
+    if (tgx101EmojiTurnAt != 0) b.append(", turned back ").append(now - tgx101EmojiTurnAt).append(" ms ago");
+    b.append(", field a ").append(bottomWrap != null ? bottomWrap.getAlpha() : -1f);
+    return b.toString();
+  }
+
   public void tgx101TurnEmojiBack () {
+    tgx101EmojiTurnAt = android.os.SystemClock.uptimeMillis();
     if (emojiButton == null || emojiButton.getVisibility() != View.VISIBLE || Settings.instance().getEmojiPosition() != 0) return;
     final org.thunderdog.challegram.player.Tgx101SwapIcon icon = new org.thunderdog.challegram.player.Tgx101SwapIcon();
     icon.setMorph(0f);
@@ -14651,6 +14700,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   public @Nullable int[] tgx101StepEmojiAside (long holdMs) {
     if (emojiButton == null || emojiButton.getVisibility() != View.VISIBLE || emojiButton.getWidth() == 0) return null;
+    tgx101EmojiStepAt = android.os.SystemClock.uptimeMillis();
     int[] p = Views.getLocationInWindow(emojiButton);
     emojiButton.animate().cancel();
     emojiButton.animate().alpha(0f).setStartDelay(0).setDuration(100).withEndAction(() ->
@@ -16254,10 +16304,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return tgx101SentAt != 0 && android.os.SystemClock.uptimeMillis() - tgx101SentAt < 400;
   }
 
-  public static final long TGX101_SEND_DURATION = Tgx101SendFlight.DURATION;
+  // (user 2026-12-14 23:03 «глянь как появляются сообщения и поднимается чат, сравни с эталоном», recorded side by side:
+  // the reference's chat starts softly and stops softly over ~110 ms at the phone's 0.5× — its list animator's 250 ms
+  // on (.199, .011, .279, .910); ours shot up at once (.2, 0, 0, 1) and was there in ~75 ms, a jerk)
+  public static final long TGX101_SEND_DURATION = 250;
 
   public static android.view.animation.Interpolator tgx101SendCurve () {
-    return androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
+    return androidx.core.view.animation.PathInterpolatorCompat.create(.199f, .011f, .279f, .910f);
   }
 
   private void clearInputAfterSend (boolean success, boolean allowReply, ReplyInfo replyTo, boolean allowLinkPreview) {

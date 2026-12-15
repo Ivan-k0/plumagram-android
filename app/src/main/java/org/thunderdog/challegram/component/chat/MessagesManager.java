@@ -2490,15 +2490,39 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   // own over the same rows and put them back for a frame; a view's animate() would also keep a start delay for later moves
   private final java.util.WeakHashMap<View, android.animation.Animator> tgx101Glides = new java.util.WeakHashMap<>();
 
+  // (user video 2026-12-14 22:51 «эталон по-прежнему мягче опускает»; the official ChatListItemAnimator.animateMoveImpl):
+  // after a removal with its dust the rows move 1.9× the usual 250 ms with a plain ease-out (0, 0, .58, 1) — they start
+  // at once and slow down long; ours sped up in the middle (the usual curve), a leap
+  private static final android.view.animation.Interpolator TGX101_DUST_MOVE_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(0f, 0f, .58f, 1f);
+  private static final long TGX101_DUST_MOVE_DURATION = 475;
+
   private void tgx101GlideRow (View view, float from, long delay, long duration) {
+    tgx101GlideRow(view, from, delay, duration, TGX101_MOVE_CURVE);
+  }
+
+  private void tgx101GlideRow (View view, float from, long delay, long duration, android.view.animation.Interpolator curve) {
     android.animation.Animator old = tgx101Glides.remove(view);
     if (old != null) old.cancel();
     view.animate().cancel();
     view.setTranslationY(from);
     android.animation.ObjectAnimator glide = android.animation.ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, from, 0f);
-    glide.setStartDelay(Math.max(0, delay));
+    // (phone check 2026-12-14 23:13, two photos in sand: the rows came over the pictures still whole at ~170 ms of a 330 ms
+    // wait): the system's animation scale (0.5× on the user's phone) shortens a start delay too, while the dust runs on the
+    // real clock. The wait is for the dust — kept in real time; the glide itself follows the scale as every other one
+    long wait = Math.max(0, delay);
+    if (wait > 0) {
+      // getDurationScale() is public from Android 13 only (lint before 0.3.589): the helper reads the setting before it
+      float scale = org.thunderdog.challegram.U.getAnimationScale(view.getContext());
+      if (scale > 0f) wait = Math.round(wait / scale);
+    }
+    glide.setStartDelay(wait);
     glide.setDuration(duration);
-    glide.setInterpolator(TGX101_MOVE_CURVE);
+    glide.setInterpolator(curve);
+    // the dates are drawn by the list over its rows, from their translation (phone check 2026-12-15 09:28): a child's
+    // translation alone doesn't redraw its parent — the dates stayed where the first frame put them
+    glide.addUpdateListener(a -> {
+      if (view.getParent() instanceof View) ((View) view.getParent()).invalidate();
+    });
     glide.addListener(new android.animation.AnimatorListenerAdapter() {
       @Override
       public void onAnimationEnd (android.animation.Animator animation) {
@@ -2514,11 +2538,27 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     if (places == null || list == null) return;
     // a deletion of ours: the rows wait while the dust goes, as the chat's gap close did
     final long delay = controller.tgx101GapGlideDelay();
+    final boolean dust = controller.tgx101GapGlideOurs();
     list.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
       @Override
       public boolean onPreDraw () {
         list.getViewTreeObserver().removeOnPreDrawListener(this);
         int lastShift = 0, moved = 0;
+        // (phone check 2026-12-14 23:21, two screen-tall screenshots deleted): none of the rows left had been on screen —
+        // no old place to start from, they all stood in place at once. They come from where the deleted ones began: the
+        // newest left ends there (a deletion at the chat's end, the usual one)
+        boolean anyKnown = false;
+        int oldTop = Integer.MAX_VALUE;
+        for (int i = 0; i < list.getChildCount(); i++) {
+          View view = list.getChildAt(i);
+          TGMessage shown = view instanceof MessageProvider ? ((MessageProvider) view).getMessage() : null;
+          if (shown != null && places.containsKey(shown)) { anyKnown = true; break; }
+        }
+        if (!anyKnown && list.getChildCount() > 0) {
+          for (Integer top : places.values()) oldTop = Math.min(oldTop, top);
+          View newest = list.getChildAt(0);
+          if (oldTop != Integer.MAX_VALUE && newest.getBottom() > oldTop) lastShift = oldTop - newest.getBottom();
+        }
         // children go from the bottom (newest) up: a message that came into view has no old place — it rides with the
         // one below it
         for (int i = 0; i < list.getChildCount(); i++) {
@@ -2527,8 +2567,16 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           Integer old = shown != null ? places.get(shown) : null;
           int shift = old != null ? old - view.getTop() : lastShift;
           if (old != null) lastShift = shift;
-          if (shift == 0 || Math.abs(shift) > list.getHeight()) continue;
-          tgx101GlideRow(view, shift, delay, TGX101_MOVE_DURATION);
+          if (shift == 0) continue;
+          // (user video 2026-12-14 22:38 «у эталона подъезд сообщений плавный, а у нас нет»): rows farther than the list's
+          // height jumped into place, and 2000 px went in the same 250 ms as one message's 150 — a leap. They come from just
+          // outside the list now (the glide itself as the reference app's, below)
+          if (Math.abs(shift) > list.getHeight()) shift = shift > 0 ? list.getHeight() : -list.getHeight();
+          if (dust) {
+            tgx101GlideRow(view, shift, delay, TGX101_DUST_MOVE_DURATION, TGX101_DUST_MOVE_CURVE);
+          } else {
+            tgx101GlideRow(view, shift, delay, TGX101_MOVE_DURATION);
+          }
           moved++;
         }
         if (moved > 0) org.thunderdog.challegram.Tgx101Diag.mark("messages left: " + moved + " glide to their new places" + (delay > 0 ? " after " + delay + " ms" : ""));

@@ -1320,6 +1320,12 @@ public class RecordAudioVideoController implements
 
   // State
 
+  /** For the journal (forum report «смайлик под записью»): the bar's alpha and whether it is up */
+  public String tgx101BarState () {
+    if (inputOverlayView == null) return "bar none";
+    return "bar a " + inputOverlayView.getAlpha() + " vis " + inputOverlayView.getVisibility() + " gone " + tgx101BarGone + " record " + recordFactor + " floating " + tgx101OverlayFloating;
+  }
+
   public boolean isOpen () {
     return !tgx101Parked && (recordMode != RECORD_MODE_NONE || Math.max(recordFactor, editFactor) > 0f);
   }

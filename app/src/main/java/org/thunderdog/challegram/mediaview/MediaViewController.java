@@ -1841,6 +1841,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
    *  20 dp under them, user 2026-12-03 «когда миниатюр нет, то плеер слишком низко») */
   private float tgx101PlayerRaise () {
     if (tgx101Bar == null) return 0f;
+    // (user 2026-12-15, our and the reference's screenshots on their side: «плеер высоковато… приземлять к полу»): the
+    // player is lifted to the round buttons' middle, but over a video they are hidden — on its side it only stood 15 dp
+    // too high; it sits on its usual place there
+    if (Screen.currentWidth() > Screen.currentHeight()) return 0f;
     float strip = thumbsRecyclerView != null ? MathUtils.clamp(thumbsFactor) : 0f;
     return Math.max(0, Tgx101ViewerBar.buttonsMiddle() - Screen.dp(28f)) * (1f - strip);
   }
@@ -2441,7 +2445,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     private final int alpha, fade;
     private final Paint flat = new Paint(Paint.ANTI_ALIAS_FLAG), ramp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private android.graphics.LinearGradient gradient;
-    private int gradientTop = Integer.MIN_VALUE;
+    private int gradientTop = Integer.MIN_VALUE, gradientAlpha = -1;
+    private static final int SIDE_ALPHA = 0x99;
 
     Tgx101HeaderShade (int alpha, int fade) {
       this.alpha = alpha;
@@ -2451,12 +2456,18 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     @Override
     public void draw (@NonNull Canvas c) {
       android.graphics.Rect b = getBounds();
-      int split = Math.max(b.top, b.bottom - fade);
-      flat.setColor(alpha << 24);
-      c.drawRect(b.left, b.top, b.right, split, flat);
-      if (gradient == null || gradientTop != split) {
+      // (user 2026-12-15, screenshots on their side: «шапка… реально жирная сверху») on its side the flat 80 % black band
+      // (status bar and header, ~80 dp of a 400 dp high screen) weighed on the video; there it is only a soft fade from a
+      // lighter top, as the reference's
+      boolean side = Screen.currentWidth() > Screen.currentHeight();
+      int split = side ? b.top : Math.max(b.top, b.bottom - fade);
+      int a = side ? SIDE_ALPHA : alpha;
+      flat.setColor(a << 24);
+      if (split > b.top) c.drawRect(b.left, b.top, b.right, split, flat);
+      if (gradient == null || gradientTop != split || gradientAlpha != a) {
         gradientTop = split;
-        int[] down = tgx101EasedRamp(alpha);
+        gradientAlpha = a;
+        int[] down = tgx101EasedRamp(a);
         for (int i = 0, j = down.length - 1; i < j; i++, j--) { int t = down[i]; down[i] = down[j]; down[j] = t; }
         gradient = new android.graphics.LinearGradient(0, split, 0, b.bottom, down, tgx101RampStops(), android.graphics.Shader.TileMode.CLAMP);
       }
@@ -8864,6 +8875,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           headerView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             // (user 2026-11-29 «затемнение в шапке выходит далеко — должно заканчиваться через 13 пикселей после текста»)
             int want = (b - t) + Screen.dp(TGX101_HEADER_FADE);
+            if (r - l != or - ol) {
+              // turned on its side or back: the player's place and the header's shade differ there (2026-12-15)
+              checkBottomComponentOffsets();
+              tgx101TopScrim.invalidate();
+            }
             ViewGroup.LayoutParams p = tgx101TopScrim.getLayoutParams();
             if (p.height != want) {
               p.height = want;

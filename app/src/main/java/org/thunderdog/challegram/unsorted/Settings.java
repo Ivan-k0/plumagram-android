@@ -5151,15 +5151,38 @@ public class Settings {
   }
 
   // (user 2026-12-14 «приведём анимацию удаления к единому стилю… ну давай на дымку посмотрим, но мне нравится и вариант Б»):
-  // how a deleted message goes — the light dissolve (Б) or the haze (В); the «television» (0) is gone («телевизор вообще
-  // убери из приложения»): one stored from before is the haze
-  public static final int TGX101_DELETE_DISSOLVE = 1, TGX101_DELETE_HAZE = 2, TGX101_DELETE_NONE = 3; // NONE: as the original app — gone at once, the chat closes in at once
+  // how a deleted message goes — the dissolve, the sand or none; the «television» (0), the haze (2) and the burn (5) are
+  // gone («оставляем песок, без анимации и растворение, остальное убираем», 23:25): one stored from before is the dissolve
+  public static final int TGX101_DELETE_DISSOLVE = 1, TGX101_DELETE_NONE = 3, TGX101_DELETE_SAND = 4; // NONE: as the original app — gone at once, the chat closes in at once
   private static final String KEY_TGX101_DELETE_STYLE = "tgx101_delete_style";
 
   public int tgx101DeleteStyle () {
-    // (user 2026-12-14 «по умолчанию у людей стоит растворение»): the dissolve unless the haze or none was chosen
-    int style = pmc.getInt(KEY_TGX101_DELETE_STYLE, TGX101_DELETE_DISSOLVE);
-    return style == TGX101_DELETE_HAZE || style == TGX101_DELETE_NONE ? style : TGX101_DELETE_DISSOLVE;
+    // (user 2026-12-14 23:58 «песок по умолчанию у всех включён, кроме слабых телефонов естественно»): not chosen — the
+    // sand on a strong phone, the dissolve on a weak one; a choice made stays (the haze and the burn of before: the dissolve)
+    int style = pmc.getInt(KEY_TGX101_DELETE_STYLE, tgx101StrongPhone() ? TGX101_DELETE_SAND : TGX101_DELETE_DISSOLVE);
+    return style == TGX101_DELETE_NONE || style == TGX101_DELETE_SAND ? style : TGX101_DELETE_DISSOLVE;
+  }
+
+  private static int tgx101Strong = -1;
+
+  /** A phone the sand runs smoothly on: Android 10+ (its grains are drawn in one go there), 8 cores, 6 GB of memory,
+   *  not a low-RAM one and a big enough app heap (as the delete effect's own check) */
+  public static boolean tgx101StrongPhone () {
+    if (tgx101Strong == -1) {
+      boolean ok = false;
+      try {
+        if (android.os.Build.VERSION.SDK_INT >= 29 && Runtime.getRuntime().availableProcessors() >= 8) {
+          android.app.ActivityManager am = (android.app.ActivityManager) org.thunderdog.challegram.tool.UI.getContext().getSystemService(android.content.Context.ACTIVITY_SERVICE);
+          if (am != null && !am.isLowRamDevice() && am.getMemoryClass() >= 256) {
+            android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(info);
+            ok = info.totalMem >= 5_500L * 1024 * 1024; // «6 GB» phones report a little less
+          }
+        }
+      } catch (Throwable ignored) { }
+      tgx101Strong = ok ? 1 : 0;
+    }
+    return tgx101Strong == 1;
   }
 
   public void setTgx101DeleteStyle (int style) {

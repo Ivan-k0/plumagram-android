@@ -7093,7 +7093,7 @@
   <string name="Tgx101CapsuleScrollHide">Hide the bottom menu while scrolling</string>
   <string name="Tgx101DeleteStyle">Delete animation</string>
   <string name="Tgx101DeleteNone">Without animation</string>
-  <string name="Tgx101DeleteHaze">Haze</string>
+  <string name="Tgx101DeleteSand">Sand</string>
   <string name="Tgx101DeleteDissolve">Dissolve</string>
   <string name="Tgx101AppliesAfterRestart">Restart the app to apply</string>
   <string name="Tgx101DevFeatureToggles">Feature toggles</string>

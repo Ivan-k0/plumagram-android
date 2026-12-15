@@ -2145,7 +2145,6 @@ public final class Tgx101MessageMenu {
     if (icon == R.drawable.baseline_group_24) return R.drawable.tgx101_o_group_24;
     if (icon == R.drawable.baseline_bullhorn_24) return R.drawable.tgx101_o_megaphone_24;
     if (icon == R.drawable.baseline_sync_24) return R.drawable.tgx101_o_sync_24;
-    if (icon == R.drawable.tgx101_share_links_24) return R.drawable.tgx101_o_share_24;
     if (icon == R.drawable.tgx101_gazeta_24) return R.drawable.tgx101_o_gazeta_24;
     if (icon == R.drawable.baseline_file_download_24) return R.drawable.tgx101_o_download_24;
     if (icon == R.drawable.baseline_report_24) return R.drawable.tgx101_o_report_24;
@@ -2189,7 +2188,9 @@ public final class Tgx101MessageMenu {
     if (icon == R.drawable.baseline_done_all_24) return R.drawable.tgx101_o_done_all_24;
     if (icon == R.drawable.baseline_unarchive_24) return R.drawable.tgx101_o_unarchive_24;
     if (icon == R.drawable.baseline_share_arrow_24) return R.drawable.tgx101_o_forward_24;
-    if (icon == R.drawable.baseline_share_24) return R.drawable.tgx101_o_share_24;
+    // (user 2026-12-15 «опять вернулась эта убогая иконка… удали её из кода… прежняя иконка для всех»): the thin
+    // outlined share icon is gone; outlined or not, share is the viewer's dots-and-lines icon
+    if (icon == R.drawable.baseline_share_24) return R.drawable.tgx101_share_links_24;
     // (user 2026-11-27 «все иконки одинакового размера… половина с контурами половина залитая»): the chat ⋮ menu's rest
     if (icon == R.drawable.baseline_call_24) return R.drawable.tgx101_o_phone_24;
     if (icon == R.drawable.baseline_videocam_24) return R.drawable.tgx101_o_videocam_24;

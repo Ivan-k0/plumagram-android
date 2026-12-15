@@ -2028,8 +2028,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       final int sid = R.id.btn_tgx101DeleteStyle;
       showSettings(new SettingsWrapBuilder(sid)
         .setRawItems(new ListItem[] {
-          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_HAZE + 1, 0, R.string.Tgx101DeleteHaze, sid, m == Settings.TGX101_DELETE_HAZE),
           new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_DISSOLVE + 1, 0, R.string.Tgx101DeleteDissolve, sid, m == Settings.TGX101_DELETE_DISSOLVE),
+          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_SAND + 1, 0, R.string.Tgx101DeleteSand, sid, m == Settings.TGX101_DELETE_SAND),
           new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_NONE + 1, 0, R.string.Tgx101DeleteNone, sid, m == Settings.TGX101_DELETE_NONE)
         })
         .setIntDelegate((resultId, result) -> {
@@ -2532,7 +2532,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   }
 
   private static int tgx101DeleteStyleName (int style) {
-    return style == Settings.TGX101_DELETE_DISSOLVE ? R.string.Tgx101DeleteDissolve : style == Settings.TGX101_DELETE_NONE ? R.string.Tgx101DeleteNone : R.string.Tgx101DeleteHaze;
+    return style == Settings.TGX101_DELETE_NONE ? R.string.Tgx101DeleteNone : style == Settings.TGX101_DELETE_SAND ? R.string.Tgx101DeleteSand : R.string.Tgx101DeleteDissolve;
   }
 
   private static int roundVideoQualityName (int quality) {

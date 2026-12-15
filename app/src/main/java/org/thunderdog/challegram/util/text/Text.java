@@ -2533,13 +2533,16 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     float width,
     int maxWidth
   ) {
-    // A word of a right-to-left paragraph may come in parts of different runs, e.g. "@" and "name",
-    // and a line breaks between them only where UAX #14 allows
+    // A word may come in parts of different runs or entities, e.g. "@" and "name", or 'post="' and a link found in
+    // "146500501" — a line breaks between them only where UAX #14 allows, as Android's own layout does.
+    // TGx101 (user 2026-12-15, video of Saved messages: a long text re-wrapped when the sent message came back with a link
+    // found in a number — the line broke at the link's start, inside the word; the reference keeps its lines): this was done
+    // for right-to-left paragraphs only, now for every one
     if (out.isEmpty() || start == 0) {
       return false;
     }
     TextPart previous = out.get(out.size() - 1);
-    if (!BiDiUtils.isParagraphRtl(previous.getBidiEntity()) || previous.getEnd() != start ||
+    if (previous.getEnd() != start ||
       previous.getLineIndex() != getLineCount() || Character.isWhitespace(in.charAt(start - 1))) {
       return false;
     }

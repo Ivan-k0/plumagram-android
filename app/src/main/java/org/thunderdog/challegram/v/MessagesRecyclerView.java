@@ -1005,6 +1005,18 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
     return super.onTouchEvent(e);
   }
 
+  /** Messages about to be deleted: their dates on screen are remembered (see {@link #tgx101FadeLeftDates()}) */
+  public void tgx101NoteLeavingDates (java.util.Collection<TGMessage> leaving) {
+    if (itemDecoration != null) itemDecoration.tgx101NoteLeaving(leaving);
+  }
+
+  /** The deleted messages left the list: a date no one draws now fades out on the next frame */
+  public void tgx101FadeLeftDates () {
+    if (itemDecoration == null || itemDecoration.tgx101LeavingDates.isEmpty()) return;
+    itemDecoration.tgx101GhostsArmed = true;
+    invalidate();
+  }
+
   private int jumpToBeginningOfTheDay;
 
   private boolean isInsideDate (float x, float y) {
@@ -1061,6 +1073,52 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
     protected int lastTop;
     protected float lastAlpha;
     protected final java.util.ArrayList<Object[]> tgx101Hits = new java.util.ArrayList<>(); // {message with the date, pill top}
+
+    // (user 2026-12-15, the reference: a date is a row there, it fades out in ~120 ms when its day's last message goes):
+    // the dates of messages being deleted are kept {message, pill top, date text}; once the list has dropped them, a date
+    // no message draws any more fades where it stood
+    private final java.util.ArrayList<Object[]> tgx101LeavingDates = new java.util.ArrayList<>();
+    private final java.util.ArrayList<Object[]> tgx101Ghosts = new java.util.ArrayList<>(); // {message, top, start ms}
+    private long tgx101LeavingAt;
+    private boolean tgx101GhostsArmed;
+
+    private void tgx101NoteLeaving (java.util.Collection<TGMessage> leaving) {
+      tgx101LeavingDates.clear();
+      tgx101LeavingAt = android.os.SystemClock.uptimeMillis();
+      for (Object[] hit : tgx101Hits) {
+        TGMessage m = (TGMessage) hit[0];
+        if (leaving.contains(m)) tgx101LeavingDates.add(new Object[] {m, hit[1], m.getDrawDateText()});
+      }
+    }
+
+    private void tgx101DrawDateGhosts (Canvas c, int centerX) {
+      long now = android.os.SystemClock.uptimeMillis();
+      if (tgx101GhostsArmed) {
+        tgx101GhostsArmed = false;
+        if (now - tgx101LeavingAt < 3000) {
+          for (Object[] leaving : tgx101LeavingDates) {
+            boolean stays = false;
+            for (Object[] hit : tgx101Hits) {
+              String text = ((TGMessage) hit[0]).getDrawDateText();
+              if (text != null && text.equals(leaving[2])) { stays = true; break; } // another message of that day took it
+            }
+            if (!stays) tgx101Ghosts.add(new Object[] {leaving[0], leaving[1], now});
+          }
+        }
+        tgx101LeavingDates.clear();
+      }
+      if (tgx101Ghosts.isEmpty()) return;
+      // as long as a row's own removal in the reference: 120 ms at the system's animation scale
+      float scale = org.thunderdog.challegram.U.getAnimationScale(getContext()); // (lint: getDurationScale() is Android 13+)
+      float duration = Math.max(1f, 120f * (scale > 0f ? scale : 1f));
+      for (int i = tgx101Ghosts.size() - 1; i >= 0; i--) {
+        Object[] g = tgx101Ghosts.get(i);
+        float t = (now - (Long) g[2]) / duration;
+        if (t >= 1f || scale == 0f) { tgx101Ghosts.remove(i); continue; }
+        ((TGMessage) g[0]).drawDate(c, centerX, (Integer) g[1], 0f, 1f - t);
+      }
+      if (!tgx101Ghosts.isEmpty()) postInvalidateOnAnimation();
+    }
 
     private void tgx101Hit (TGMessage msg, int top, float alpha) {
       if (alpha > .1f) tgx101Hits.add(new Object[] {msg, top});
@@ -1123,6 +1181,7 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
       final int tgx101Save = tgx101ClipToLive(c);
       try {
         tgx101DrawDates(c, parent, state, adapter, centerX);
+        tgx101DrawDateGhosts(c, centerX);
       } finally {
         if (tgx101Save != -1) c.restoreToCount(tgx101Save);
       }
@@ -1158,7 +1217,12 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
         if (position < state.getItemCount()) {
           final TGMessage msg = adapter.getMessage(position);
           if (msg != null) {
-            int viewTop = view.getTop();
+            // (user 2026-12-15 «при удалении песком даты ярко видны, пузыри прячутся, а дата нет»): the date was drawn at
+            // the row's laid-out place while the row itself was held at its old one by its translation (the rows wait for
+            // the sand, then glide) — the date stood over the crumbling message. As in the reference, where a date is a row
+            // of its own, it goes with its row: its translation and its alpha
+            int viewTop = view.getTop() + Math.round(view.getTranslationY());
+            float tgx101RowAlpha = view.getAlpha();
             if (msg.hasDate()) {
               viewTop += msg.getDrawDateY();
             }
@@ -1182,6 +1246,10 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
             float detachFactor = !isLast || checkTop >= 0 ? 0f : MathUtils.clamp((float) -checkTop / (float) dateHeight);
             float alpha = isLast ? scrollFactor : 1f;
             float drawAlpha = detachFactor == 1f ? alpha : 1f;
+            if (tgx101RowAlpha < 1f && top == viewTop) {
+              alpha *= tgx101RowAlpha;
+              drawAlpha *= tgx101RowAlpha;
+            }
             if (top != viewTop || isLast) { // the stuck one: hidden while a jump slides by, and while it's pushed away
               alpha *= tgx101StuckDateAlpha * tgx101Pushed;
               drawAlpha *= tgx101StuckDateAlpha * tgx101Pushed;

@@ -1485,7 +1485,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       return Theme.getColor(isOutgoingBubble() ? ColorId.bubbleOut_background : ColorId.bubbleIn_background);
     } else {
       int color = Theme.getColor(ColorId.chatBackground);
-      if (selectionFactor > 0f) {
+      if (selectionFactor > 0f && !tgx101NoSelection) {
         return ColorUtils.compositeColor(color, ColorUtils.alphaColor(selectionFactor, Theme.chatSelectionColor()));
       } else {
         return color;
@@ -2698,7 +2698,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       if (selectableFactor > 0 && canBeSelected() && selectionFactor == 0f) { // TGx101: a selected one is drawn over the selection at the end
         tgx101DrawBubbleCheck(c, viewWidth, selectableFactor, contentOffset);
       }
-    } else if (selectionFactor > 0f) {
+    } else if (selectionFactor > 0f && !tgx101NoSelection) {
       double radians = Math.toRadians(45f);
 
       int x = (int) (xAvatarCenterX + (float) ((double) (xAvatarRadius) * Math.sin(radians)));
@@ -3072,6 +3072,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   private void tgx101DrawBubbleCheck (Canvas c, int viewWidth, float selectableFactor, int contentOffset) {
+    if (tgx101NoSelection) return;
     int centerY = (findTopEdge() / 2 + findBottomEdge() / 2);
     int centerX = Screen.dp(18f) - contentOffset;
     if (contentOffset != 0) {
@@ -7725,7 +7726,12 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     drawSelection(view, c, getSelectionColor(1f));
   }
 
+  /** TGx101 (phone check 2026-12-15: a sticker deleted from the selection crumbled with the row's blue band and its
+   *  check box): while a message is photographed for the delete effect, it is drawn as it is without the selection */
+  public static boolean tgx101NoSelection;
+
   private void drawSelection (View view, Canvas c, int color) {
+    if (tgx101NoSelection) return;
     if (selectionFactor == 1f) {
       c.drawRect(0, findTopEdge(), view.getMeasuredWidth(), findBottomEdge(), Paints.fillingPaint(color));
       return;
