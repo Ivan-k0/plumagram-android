@@ -486,8 +486,9 @@ public final class Tgx101OpenWith {
     LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     np.topMargin = Screen.dp(6f);
     tile.addView(name, np);
-    android.widget.GridLayout.LayoutParams gp = new android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f));
-    gp.width = 0;
+    android.widget.GridLayout.LayoutParams gp = new android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED), android.os.Build.VERSION.SDK_INT >= 21 ? android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f) : android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED)); // a weight only on Android 5+
+    // Android 4: no weights in a GridLayout — a quarter of the screen's width less the sheet's sides
+    gp.width = android.os.Build.VERSION.SDK_INT >= 21 ? 0 : (Screen.currentWidth() - Screen.dp(16f)) / 4;
     tile.setLayoutParams(gp);
     return tile;
   }

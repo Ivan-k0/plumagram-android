@@ -1008,13 +1008,13 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
       return;
     }
     tgx101ExpandAnimator = android.animation.ValueAnimator.ofFloat(tgx101Expand, expanded ? 1f : 0f);
-    float scale = android.provider.Settings.Global.getFloat(getContext().getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+    float scale = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O ? android.animation.ValueAnimator.getDurationScale() : 1f; // Android 8+ only
     long duration = expanded ? 340 : 280;
     // the opening is the same at any animation speed of the phone
     tgx101ExpandAnimator.setDuration(scale > 0f && scale < 1f ? (long) (duration / scale) : duration);
     // (user 2026-12-19 «переход топорный», emulator frames: most of the rise in the first 4 frames): an ease in and out,
     // not a jump that then crawls
-    tgx101ExpandAnimator.setInterpolator(new android.view.animation.PathInterpolator(.3f, 0f, .15f, 1f));
+    tgx101ExpandAnimator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .15f, 1f)); // works on Android 4 too
     tgx101ExpandAnimator.addUpdateListener(a -> {
       tgx101Expand = (float) a.getAnimatedValue();
       recyclerView.invalidate();

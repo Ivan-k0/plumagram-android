@@ -218,7 +218,7 @@ public class VerticalChatView extends BaseView implements Destroyable, ChatListe
       + " | name built for " + tgx101TitleWidth + "px at " + tgx101TitleSize + "dp, " + (trimmedTitle != null ? trimmedTitle.getLineCount() + " lines" : "none")
       + " | avatar " + (avatarReceiver.isEmpty() ? "EMPTY" : avatarReceiver.needPlaceholder() ? "placeholder" : "ok") + " a=" + avatarReceiver.getAlpha()
       + " bounds " + avatarReceiver.getLeft() + "," + avatarReceiver.getTop() + "-" + avatarReceiver.getRight() + "," + avatarReceiver.getBottom()
-      + (isAttachedToWindow() ? "" : " DETACHED");
+      + (androidx.core.view.ViewCompat.isAttachedToWindow(this) ? "" : " DETACHED");
   }
 
   private void buildTrimmedTitle () {

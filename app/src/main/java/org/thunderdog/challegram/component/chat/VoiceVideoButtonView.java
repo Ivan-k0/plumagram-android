@@ -87,7 +87,7 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
   public void setInVideoMode (boolean inVideoMode, boolean animated) {
     // (user 2026-12-18 «смотри анимацию у эталона смены значка голосового и кружка»): the icon shrinks into a turning ring
     // and the other one opens out of it, ~340 ms as seen, whatever the system's animation speed
-    float durationScale = android.animation.ValueAnimator.getDurationScale();
+    float durationScale = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O ? android.animation.ValueAnimator.getDurationScale() : 1f; // Android 8+ only
     this.inVideoMode.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
     this.inVideoMode.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340);
     this.inVideoMode.setValue(inVideoMode, animated);

@@ -16618,7 +16618,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           displayAttachButtons();
         }
       }
-      float durationScale = android.animation.ValueAnimator.getDurationScale();
+      float durationScale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? android.animation.ValueAnimator.getDurationScale() : 1f; // Android 8+ only
       sendShown.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
       sendShown.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340); // as the mic ↔ camera
       sendShown.setValue(isVisible, animated && isFocused());

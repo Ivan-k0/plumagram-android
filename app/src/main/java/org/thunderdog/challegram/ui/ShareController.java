@@ -2501,7 +2501,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     if (tgx101BSearch || tgx101BPull != 0) top += tgx101BPull; // the card pulled down to the thumb
     if (headerView != null) {
       headerView.setTranslationY(top);
-      if (tgx101Card > 0f && wrapView != null) wrapView.invalidateOutline(); // the card's top follows the header
+      if (tgx101Card > 0f && wrapView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) wrapView.invalidateOutline(); // the card's top follows the header
       if (tgx101CardFill != null) tgx101CardFill.setTranslationY(top);
       fixView.setTranslationY(top);
       final int topOffset = HeaderView.getTopOffset();
