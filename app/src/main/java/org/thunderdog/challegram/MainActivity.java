@@ -1189,6 +1189,16 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     }
 
     if (consumer != null) {
+      // TGx101 (user 2026-12-18, mockup 3 «без окна: аккаунт выбирается вверху, только кругленькая иконка профиля»):
+      // sharing into the app, no «Share as…» dialog any more — the share sheet opens for the open account, and its round
+      // avatar at the top (in place of the lens) switches the account
+      if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+        tgx101ShareAction = action;
+        tgx101ShareIntent = intent;
+        org.thunderdog.challegram.Tgx101Diag.mark("share: opened for the current account, the avatar in the sheet switches it (" + TdlibManager.instance().accountsQueue().size() + " accounts)");
+        consumer.runWithData(currentTdlib().account());
+        return true;
+      }
       performAs(text, actionText, consumer);
       return true;
     }
@@ -1393,6 +1403,21 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
   }
 
   // Sharing
+
+  private @Nullable String tgx101ShareAction;
+  private @Nullable Intent tgx101ShareIntent;
+
+  /** TGx101: something shared into the app can go out from another account — the share sheet's avatar asks this */
+  public boolean tgx101CanShareAs () {
+    return tgx101ShareIntent != null && TdlibManager.instance().accountsQueue().size() > 1;
+  }
+
+  /** TGx101: the share sheet's avatar picked another account — the same thing is shared again, from it */
+  public void tgx101ShareAs (TdlibAccount account) {
+    if (tgx101ShareIntent == null || tgx101ShareAction == null) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("share: switched to account " + account.id);
+    shareIntent(account, tgx101ShareAction, tgx101ShareIntent);
+  }
 
   private void shareIntent (final TdlibAccount account, final String action, Intent intent) {
     if (navigation.isEmpty()) {

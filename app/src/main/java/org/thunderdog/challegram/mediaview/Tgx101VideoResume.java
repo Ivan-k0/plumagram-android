@@ -100,6 +100,90 @@ public final class Tgx101VideoResume {
 
   public static void clearLast () {
     lastPrefs().edit().clear().apply();
+    synchronized (Tgx101VideoResume.class) {
+      lastFrame = null;
+      lastFrameMessage = 0;
+    }
+    new java.io.File(org.thunderdog.challegram.unsorted.AppContext.get().getCacheDir(), FRAME_FILE).delete();
+  }
+
+  // (user 2026-12-19 «превью видео, чтобы было видно на кнопке, когда сворачивается в птичку»): the frame the video was
+  // left at, small, kept with «Досмотреть» — the bird's button shows it (in memory, and in a file for after a restart)
+  private static final String FRAME_FILE = "tgx101_last_video_frame.jpg";
+  private static @Nullable android.graphics.Bitmap lastFrame;
+  private static long lastFrameMessage;
+  private static boolean lastFrameLoaded;
+
+  /** the frame on screen as the video is left (from the player), for the bird's «Досмотреть» */
+  public static void rememberFrame (@Nullable MediaItem item, @Nullable android.graphics.Bitmap frame) {
+    if (item == null) return;
+    long messageId = item.getSourceMessageId();
+    if (messageId == 0) return;
+    synchronized (Tgx101VideoResume.class) {
+      lastFrame = frame;
+      lastFrameMessage = messageId;
+      lastFrameLoaded = true;
+    }
+    // (user 2026-12-19 «кадр пусть будет не тот, на котором остановили, а кадр из превью»): the video's own preview (its
+    // cover or thumbnail, as the chat shows it) when it is on the device; the frame left at only without one
+    org.thunderdog.challegram.loader.ImageFile preview = item.getPreviewImageFile();
+    org.drinkless.tdlib.TdApi.File previewFile = preview != null ? preview.getFile() : null;
+    final String previewPath = previewFile != null && previewFile.local != null && previewFile.local.isDownloadingCompleted ? previewFile.local.path : null;
+    new Thread(() -> {
+      android.graphics.Bitmap toFile = frame;
+      if (previewPath != null) {
+        try {
+          android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+          o.inJustDecodeBounds = true;
+          android.graphics.BitmapFactory.decodeFile(previewPath, o);
+          int sample = 1;
+          while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= 192) sample *= 2;
+          o = new android.graphics.BitmapFactory.Options();
+          o.inSampleSize = sample;
+          android.graphics.Bitmap decoded = android.graphics.BitmapFactory.decodeFile(previewPath, o);
+          if (decoded != null) {
+            toFile = decoded;
+            synchronized (Tgx101VideoResume.class) {
+              if (lastFrameMessage == messageId) lastFrame = decoded;
+            }
+            org.thunderdog.challegram.Tgx101Diag.mark("video resume: the bird shows the video's preview " + decoded.getWidth() + "x" + decoded.getHeight());
+          }
+        } catch (Throwable t) {
+          org.thunderdog.challegram.Tgx101Diag.mark("video resume: preview not read " + t);
+        }
+      } else {
+        org.thunderdog.challegram.Tgx101Diag.mark("video resume: no preview on the device — the bird shows the frame left at");
+      }
+      if (toFile == null) return;
+      java.io.File f = new java.io.File(org.thunderdog.challegram.unsorted.AppContext.get().getCacheDir(), FRAME_FILE);
+      try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+        toFile.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out);
+        lastPrefs().edit().putLong("frame_message", messageId).apply();
+      } catch (Throwable t) {
+        org.thunderdog.challegram.Tgx101Diag.mark("video resume: frame not kept " + t);
+      }
+    }, "tgx101-last-frame").start();
+    if (frame != null) org.thunderdog.challegram.Tgx101Diag.mark("video resume: frame kept " + frame.getWidth() + "x" + frame.getHeight() + " for the bird");
+  }
+
+  /** the frame «Досмотреть» shows, null when the last video has none */
+  public static @Nullable android.graphics.Bitmap lastFrame () {
+    Last last = last();
+    if (last == null) return null;
+    synchronized (Tgx101VideoResume.class) {
+      if (!lastFrameLoaded) {
+        lastFrameLoaded = true;
+        long message = lastPrefs().getLong("frame_message", 0);
+        java.io.File f = new java.io.File(org.thunderdog.challegram.unsorted.AppContext.get().getCacheDir(), FRAME_FILE);
+        if (message != 0 && f.exists()) {
+          try {
+            lastFrame = android.graphics.BitmapFactory.decodeFile(f.getPath());
+            lastFrameMessage = message;
+          } catch (Throwable ignored) { }
+        }
+      }
+      return lastFrameMessage == last.messageId ? lastFrame : null;
+    }
   }
 
   @Nullable

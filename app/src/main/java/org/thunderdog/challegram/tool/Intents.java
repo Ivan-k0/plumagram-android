@@ -906,6 +906,8 @@ public class Intents {
     return intent;
   }
 
+  private static boolean tgx101Routed;
+
   public static boolean openInAppBrowser (Activity context, Uri uri, boolean ignoreSetting) {
     if (context == null || uri == null) {
       return false;
@@ -917,6 +919,20 @@ public class Intents {
         if (org.thunderdog.challegram.unsorted.Settings.instance().tgx101BuiltinBrowser() && !TD.isTelegramMeHost(uri)
           && context instanceof org.thunderdog.challegram.BaseActivity
           && org.thunderdog.challegram.ui.Tgx101BrowserController.open((org.thunderdog.challegram.BaseActivity) context, uri)) {
+          return true;
+        }
+        // (user 2026-12-16 «Ссылки на приложения»): in a Chrome tab too, a link an installed app takes goes by that rule / the
+        // site's remembered choice; «PlumaGram» there means the tab
+        if (!tgx101Routed && !TD.isTelegramMeHost(uri) && context instanceof org.thunderdog.challegram.BaseActivity
+          && (scheme.equals("http") || scheme.equals("https"))
+          && org.thunderdog.challegram.ui.Tgx101OpenWith.routeLink((org.thunderdog.challegram.BaseActivity) context, uri, () -> {
+            tgx101Routed = true;
+            try {
+              openInAppBrowser(context, uri, ignoreSetting);
+            } finally {
+              tgx101Routed = false;
+            }
+          })) {
           return true;
         }
         Intent share = new Intent(UI.getContext(), TGShareBroadcastReceiver.class);

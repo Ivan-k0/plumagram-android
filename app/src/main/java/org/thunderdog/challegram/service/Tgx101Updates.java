@@ -232,6 +232,18 @@ public final class Tgx101Updates {
 
   public static void setEnabled (Context context, boolean enabled) {
     prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
+    setState(state); // the side menu's «Обновить PlumaGram» row follows the setting at once
+  }
+
+  /**
+   * TGx101 (4PDA 2026-12-16, «как убрать постоянное напоминание „Обновить PlumaGram“… пункт „Сообщать о новых версиях“
+   * отключен»): the side menu offers a found release only while «Сообщать о новых версиях» is on — a release found
+   * before the switch was turned off (or by «Проверить обновления») used to stay there until the app was updated.
+   * Settings → Updates still shows it.
+   */
+  public static boolean hasMenuRow (Context context) {
+    return isEnabled(context) && release != null
+      && (state == STATE_AVAILABLE || state == STATE_DOWNLOADING || state == STATE_READY);
   }
 
   /** The newer release found earlier stays offered after a restart (and an already downloaded APK stays ready). */

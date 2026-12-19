@@ -37,6 +37,7 @@ import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.ViewUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
+import me.vkryl.core.ColorUtils;
 import me.vkryl.core.lambda.CancellableRunnable;
 import me.vkryl.core.lambda.Destroyable;
 
@@ -47,7 +48,7 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
 
   public VoiceVideoButtonView (Context context) {
     super(context);
-    sendIcon = Drawables.get(getResources(), R.drawable.deproko_baseline_send_24);
+    sendIcon = Drawables.get(getResources(), R.drawable.tgx101_send_field_24); // TGx101: the field's nib, a size up
     micIcon = Drawables.get(getResources(), R.drawable.deproko_baseline_msg_voice_24);
     videoIcon = Drawables.get(getResources(), R.drawable.deproko_baseline_msg_video_24);
     searchIcon = Drawables.get(getResources(), R.drawable.baseline_search_24);
@@ -73,6 +74,8 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
   }
 
   private static final int ANIMATOR_VIDEO_MODE = 0, ANIMATOR_SEARCH_MODE = 1;
+  private Paint tgx101RingPaint;
+
   private final BoolAnimator inVideoMode = new BoolAnimator(ANIMATOR_VIDEO_MODE, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 120l);
   private final BoolAnimator inSearchMode = new BoolAnimator(ANIMATOR_SEARCH_MODE, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 180l);
 
@@ -82,6 +85,11 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
   }
 
   public void setInVideoMode (boolean inVideoMode, boolean animated) {
+    // (user 2026-12-18 «смотри анимацию у эталона смены значка голосового и кружка»): the icon shrinks into a turning ring
+    // and the other one opens out of it, ~340 ms as seen, whatever the system's animation speed
+    float durationScale = android.animation.ValueAnimator.getDurationScale();
+    this.inVideoMode.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
+    this.inVideoMode.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340);
     this.inVideoMode.setValue(inVideoMode, animated);
   }
 
@@ -144,8 +152,39 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
 
   private static final float TGX101_MIC_SCALE = 1.12f;
 
+  private float tgx101SendMorph;
+  private boolean tgx101SendMorphUp;
+
+  /** (user 2026-12-18 «чтобы все 3 иконки вырастали из друг друга»): 0 → 0.5 the icon goes into the ring the feather grows out of */
+  public void tgx101SetSendMorph (float morph) {
+    if (this.tgx101SendMorph != morph) {
+      this.tgx101SendMorphUp = morph > this.tgx101SendMorph;
+      this.tgx101SendMorph = morph;
+      invalidate();
+    }
+  }
+
   @Override
   protected void onDraw (Canvas c) {
+    final float morph = tgx101SendMorph;
+    if (morph >= .5f) return;
+    if (morph > 0f) {
+      float k = AnimatorUtils.ACCELERATE_INTERPOLATOR.getInterpolation(morph * 2f);
+      final int cx = getPaddingLeft() + (getMeasuredWidth() - getPaddingLeft() - getPaddingRight()) / 2;
+      final int cy = getMeasuredHeight() / 2;
+      int saved = c.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), (int) (255f * (1f - k)), Canvas.ALL_SAVE_FLAG);
+      c.rotate(-100f * k, cx, cy);
+      // the spring only when the mic comes back; going, it only shrinks
+      float grow = tgx101SendMorphUp ? 1f - .65f * morph * 2f : .35f + .65f * org.thunderdog.challegram.widget.SendButton.TGX101_GROW.getInterpolation(1f - morph * 2f);
+      c.scale(grow, grow, cx, cy);
+      tgx101DrawIcon(c);
+      c.restoreToCount(saved);
+      return;
+    }
+    tgx101DrawIcon(c);
+  }
+
+  private void tgx101DrawIcon (Canvas c) {
     final int viewWidth = getMeasuredWidth();
     final int viewHeight = getMeasuredHeight();
     final int cx = getPaddingLeft() + (viewWidth - getPaddingLeft() - getPaddingRight()) / 2;
@@ -169,15 +208,45 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
           c.scale(scale, scale, cx, cy);
         }
 
-        int y;
-
-        y = (int) (cy + (cy + videoIcon.getMinimumHeight() / 2) * videoFactor);
-        paint.setAlpha((int) ((float) savedAlpha * ((1f - videoFactor) * alpha)));
-        Drawables.drawCentered(c, micIcon, cx, y, paint);
-
-        y = (int) (cy - (cy + videoIcon.getMinimumHeight() / 2) * (1f - videoFactor));
-        paint.setAlpha((int) ((float) savedAlpha * videoFactor * alpha));
-        Drawables.drawCentered(c, videoIcon, cx, y, paint);
+        // (user 2026-12-18, the reference): mic → a turning ring → camera, and back the same way
+        final float out = videoFactor < .5f ? videoFactor * 2f : 0f;   // the mic going into the ring
+        final float in = videoFactor > .5f ? (videoFactor - .5f) * 2f : 0f; // the camera coming out of it
+        final float turn = -200f + 400f * videoFactor;
+        if (videoFactor < .5f) {
+          float k = AnimatorUtils.ACCELERATE_INTERPOLATOR.getInterpolation(out);
+          c.save();
+          c.rotate(turn * k * .5f, cx, cy);
+          float grow = inVideoMode.getValue() ? 1f - .65f * out : .35f + .65f * org.thunderdog.challegram.widget.SendButton.TGX101_GROW.getInterpolation(1f - out);
+          c.scale(grow, grow, cx, cy);
+          paint.setAlpha((int) ((float) savedAlpha * (1f - k) * alpha));
+          Drawables.drawCentered(c, micIcon, cx, cy, paint);
+          c.restore();
+        }
+        if (videoFactor > .5f) {
+          float k = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(in);
+          c.save();
+          c.rotate(turn * (1f - k) * .5f, cx, cy);
+          float grow = .35f + .65f * (inVideoMode.getValue() ? org.thunderdog.challegram.widget.SendButton.TGX101_GROW.getInterpolation(in) : in);
+          c.scale(grow, grow, cx, cy);
+          paint.setAlpha((int) ((float) savedAlpha * k * alpha));
+          Drawables.drawCentered(c, videoIcon, cx, cy, paint);
+          c.restore();
+        }
+        final float ring = 1f - Math.abs(videoFactor * 2f - 1f);
+        if (ring > 0f) {
+          if (tgx101RingPaint == null) {
+            tgx101RingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tgx101RingPaint.setStyle(Paint.Style.STROKE);
+            tgx101RingPaint.setStrokeCap(Paint.Cap.ROUND);
+          }
+          tgx101RingPaint.setStrokeWidth(Screen.dp(2f));
+          int color = hasTouchControls ? (tgx101Square ? 0xffffffff : Theme.chatSendButtonColor()) : Theme.getColor(ColorId.circleButtonRegularIcon);
+          tgx101RingPaint.setColor(ColorUtils.alphaColor(org.thunderdog.challegram.widget.SendButton.tgx101RingAlpha(ring, inVideoMode.getValue() == videoFactor > .5f) * alpha, tgx101Square ? color : org.thunderdog.challegram.widget.SendButton.tgx101RingColor(color, ring)));
+          float r = Screen.dp(4.5f + 3f * ring);
+          android.graphics.RectF rect = Paints.getRectF();
+          rect.set(cx - r, cy - r, cx + r, cy + r);
+          c.drawArc(rect, turn * 1.5f - 90f, 300f, false, tgx101RingPaint);
+        }
 
         if (scale != 1f) {
           c.restore();

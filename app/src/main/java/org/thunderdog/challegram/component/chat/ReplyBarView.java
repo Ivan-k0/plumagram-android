@@ -88,6 +88,17 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
   LinkPreviewToggleView linkPreviewToggleView;
 
   private static final float TGX101_CLOSE_WIDTH = 48f;
+  private static final float TGX101_FORWARD_ICON_WIDTH = 44f;
+  private ImageView tgx101ForwardIcon;
+
+  private void tgx101ShowForwardIcon (boolean show) {
+    if (tgx101ForwardIcon == null) return;
+    tgx101ForwardIcon.setVisibility(show ? View.VISIBLE : View.GONE);
+    int start = show ? Screen.dp(TGX101_FORWARD_ICON_WIDTH - 8f) : 0;
+    if (Lang.rtl()) pinnedMessagesBar.setPadding(Screen.dp(TGX101_CLOSE_WIDTH), 0, start, 0);
+    else pinnedMessagesBar.setPadding(start, 0, Screen.dp(TGX101_CLOSE_WIDTH), 0);
+    if (!show) pinnedMessagesBar.tgx101SetTitleChip(null);
+  }
 
   public void checkRtl () {
     if (Views.setGravity(closeView, Lang.reverseGravity())) {
@@ -149,6 +160,18 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
     pinnedMessagesBar.setAnimationsDisabled(animationsDisabled);
     pinnedMessagesBar.initialize(themeProvider);
     addView(pinnedMessagesBar);
+
+    // TGx101 (user 2026-12-16, forward bar variant 4): a forward arrow on the left while messages wait to be forwarded
+    tgx101ForwardIcon = new ImageView(getContext());
+    tgx101ForwardIcon.setImageResource(R.drawable.tgx101_o_forward_24); // our outline arrow, as in the message menu
+    tgx101ForwardIcon.setColorFilter(Theme.getColor(ColorId.iconActive));
+    themeProvider.addThemeFilterListener(tgx101ForwardIcon, ColorId.iconActive);
+    tgx101ForwardIcon.setScaleType(ImageView.ScaleType.CENTER);
+    tgx101ForwardIcon.setVisibility(View.GONE);
+    params = FrameLayoutFix.newParams(Screen.dp(TGX101_FORWARD_ICON_WIDTH), ViewGroup.LayoutParams.MATCH_PARENT);
+    params.gravity = Lang.gravity();
+    tgx101ForwardIcon.setLayoutParams(params);
+    addView(tgx101ForwardIcon);
 
     params = FrameLayoutFix.newParams(Screen.dp(56f), ViewGroup.LayoutParams.MATCH_PARENT);
     params.gravity = Lang.reverseGravity();
@@ -296,6 +319,7 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
     for (String url : foundUrls.urls) {
       entryList.add(new PinnedMessagesBar.Entry(tdlib, context, url));
     }
+    tgx101ShowForwardIcon(false);
     pinnedMessagesBar.setStaticMessageList(entryList, selectedUrlIndex);
     setLinkPreviewToggleVisible(true);
     setMediaEditToggleVisible(false, false);
@@ -306,6 +330,7 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
 
   public void setReplyTo (MessageWithProperties msg, @Nullable TdApi.InputTextQuote quote) {
     displayedMessage = msg;
+    tgx101ShowForwardIcon(false);
     pinnedMessagesBar.setMessage(tdlib, msg != null ? msg.message : null, quote);
     setLinkPreviewToggleVisible(false);
     setMediaEditToggleVisible(false, false);
@@ -328,6 +353,7 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
     }
 
     displayedMessage = msg;
+    tgx101ShowForwardIcon(false);
     pinnedMessagesBar.setMessage(tdlib, msg.message, null, localPickedFile);
     setLinkPreviewToggleVisible(false);
     setMediaEditToggleVisible(canReplace, canEdit && TD.isFileLoaded(msg.message));
@@ -337,9 +363,21 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
   public void setPendingAttachment (@NonNull TdApi.Message placeholder, @NonNull MediaToReplacePickerManager.LocalPickedFile localPickedFile) {
     replaceMediaView.setImageResource(localPickedFile.imageGalleryFile != null ? R.drawable.dot_baseline_image_replace_24 : R.drawable.dot_baseline_file_replace_24);
     displayedMessage = null;
+    tgx101ShowForwardIcon(false);
     pinnedMessagesBar.setLocalAttachment(tdlib, placeholder, localPickedFile, Lang.getString(R.string.PendingAttachment));
     setLinkPreviewToggleVisible(false);
     setMediaEditToggleVisible(true, false);
+    setMessageInputContext(null);
+  }
+
+  /** TGx101: messages waiting to be forwarded here, over the field (as the iPhone app) */
+  public void tgx101SetForward (@NonNull TdApi.Message first, String title, @Nullable String chip) {
+    displayedMessage = null;
+    tgx101ShowForwardIcon(true);
+    pinnedMessagesBar.tgx101SetTitleChip(chip);
+    pinnedMessagesBar.tgx101SetMessageWithTitle(tdlib, first, title);
+    setLinkPreviewToggleVisible(false);
+    setMediaEditToggleVisible(false, false);
     setMessageInputContext(null);
   }
 

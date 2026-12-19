@@ -111,6 +111,41 @@ public class DrawerItemView extends BaseView implements FactorAnimator.Target, A
   @Override
   public void onFactorChangeFinished (int id, float finalFactor, FactorAnimator callee) { }
 
+  // (user 2026-12-19 «размер шрифтов не влияет на боковом меню»): the side menu follows «Large interface (menus, lists)»
+  private float tgx101Scale = 1f;
+
+  public void setTgx101Scale (float scale) {
+    if (this.tgx101Scale != scale) {
+      this.tgx101Scale = scale;
+      if (text != null) {
+        this.textLeft = Screen.dp(72f + 24f * (scale - 1f));
+        trimText(true);
+      }
+      invalidate();
+    }
+  }
+
+  /** Rows with an icon (the side menu and the like) grow with the setting; rows of accounts with avatars stay */
+  public void tgx101ApplyUiScale () {
+    if (receiver != null) return;
+    final float scale = Math.max(1f, org.thunderdog.challegram.unsorted.Settings.tgx101UiScale());
+    final int rowHeight = Math.round(Screen.dp(52f) * Math.max(1f, scale * .85f));
+    ViewGroup.LayoutParams params = getLayoutParams();
+    if (params != null && params.height != rowHeight) {
+      params.height = rowHeight;
+      if (getParent() instanceof me.vkryl.android.widget.FrameLayoutFix && ((android.view.View) getParent()).getLayoutParams() != null) {
+        ((android.view.View) getParent()).getLayoutParams().height = rowHeight;
+        ((android.view.View) getParent()).requestLayout();
+      }
+      requestLayout();
+    }
+    setTgx101Scale(scale);
+  }
+
+  private float tgx101TextTop () {
+    return tgx101Scale == 1f ? Screen.dp(17f) : getMeasuredHeight() / 2f - Screen.dp(9f) * tgx101Scale;
+  }
+
   public void setItemHeight (int height) {
     setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
   }
@@ -129,7 +164,7 @@ public class DrawerItemView extends BaseView implements FactorAnimator.Target, A
 
   public void setText (String text) {
     if (this.text == null || !StringUtils.equalsOrBothEmpty(this.text, text)) {
-      this.textLeft = Screen.dp(72f);
+      this.textLeft = Screen.dp(72f + 24f * (tgx101Scale - 1f));
       this.text = text;
       trimText(true);
       invalidate();
@@ -157,13 +192,16 @@ public class DrawerItemView extends BaseView implements FactorAnimator.Target, A
     if (emojiStatusHelper.needDrawEmojiStatus()) {
       availWidth -= emojiStatusHelper.getWidth() + Screen.dp(12);
     }
+    if (tgx101Scale != 1f && getParent() instanceof me.vkryl.android.widget.FrameLayoutFix) {
+      availWidth -= Screen.dp(68f); // the switch at the right end: larger text ends with «…» before it
+    }
     if (availWidth <= 0) {
       trimmedText = null;
       return;
     }
     if (force || lastAvailTextWidth != availWidth) {
       lastAvailTextWidth = availWidth;
-      trimmedText = new Text.Builder(text, availWidth, Paints.robotoStyleProvider(15), TextColorSets.Regular.NORMAL).singleLine().allBold().build();
+      trimmedText = new Text.Builder(text, availWidth, Paints.robotoStyleProvider(tgx101Scale == 1f ? 15f : Math.round(15f * tgx101Scale * 2f) / 2f), TextColorSets.Regular.NORMAL).singleLine().allBold().build();
     }
   }
 
@@ -352,12 +390,23 @@ public class DrawerItemView extends BaseView implements FactorAnimator.Target, A
       c.drawColor(ColorUtils.alphaColor(.85f, Theme.fillingColor()));
     }
     if (icon != null) {
-      Drawables.draw(c, icon, rtl ? viewWidth - iconLeft - icon.getMinimumWidth() : iconLeft, iconTop, Paints.getIconGrayPorterDuffPaint());
+      int iconX = rtl ? viewWidth - iconLeft - icon.getMinimumWidth() : iconLeft;
+      if (tgx101Scale != 1f) {
+        // the icon grows with the text, centered in the taller row
+        float cx = iconX + icon.getMinimumWidth() / 2f, cy = getMeasuredHeight() / 2f;
+        c.save();
+        c.scale(tgx101Scale, tgx101Scale, cx, cy);
+        Drawables.draw(c, icon, iconX, cy - icon.getMinimumHeight() / 2f, Paints.getIconGrayPorterDuffPaint());
+        c.restore();
+      } else {
+        Drawables.draw(c, icon, iconX, iconTop, Paints.getIconGrayPorterDuffPaint());
+      }
     }
+    final int textTop = Math.round(tgx101TextTop());
     if (trimmedText != null) {
-      trimmedText.draw(c, textLeft, textLeft + trimmedText.getWidth(), 0, Screen.dp(17f));
+      trimmedText.draw(c, textLeft, textLeft + trimmedText.getWidth(), 0, textTop);
     }
-    emojiStatusHelper.draw(c, textLeft + (trimmedText != null ? trimmedText.getWidth() + Screen.dp(6) : 0), Screen.dp(17f));
+    emojiStatusHelper.draw(c, textLeft + (trimmedText != null ? trimmedText.getWidth() + Screen.dp(6) : 0), textTop);
     if (receiver != null) {
       layoutReceiver();
       if (receiver.needPlaceholder()) {

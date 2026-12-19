@@ -305,6 +305,21 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     org.thunderdog.challegram.widget.Tgx101CursorDrawable.apply(this); // the app's one cursor on Android 10+ (user 2026-10-23)
     setMaxCodePointCount(0);
     setEditableFactory(CodeBlockEditable.FACTORY);
+    // TGx101 (user 2026-12-18 «удаляю цифру в жирном или моно и ставлю другую — должна ставиться с тем же оформлением»)
+    addTextChangedListener(new TextWatcher() {
+      @Override
+      public void beforeTextChanged (CharSequence s, int start, int count, int after) {
+        tgx101KeepStyleBefore(s, start, count);
+      }
+
+      @Override
+      public void onTextChanged (CharSequence s, int start, int before, int count) {
+        tgx101KeepStyleAfter(s, start, count);
+      }
+
+      @Override
+      public void afterTextChanged (Editable s) { }
+    });
     addTextChangedListener(new TextWatcher() {
       @Override
       public void beforeTextChanged (CharSequence s, int start, int count, int after) {
@@ -666,12 +681,51 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     int start = getSelectionStart(), end = getSelectionEnd();
     if (start < 0 || end <= start) return;
     TdApi.TextEntityType type = org.thunderdog.challegram.ui.Tgx101TextEditor.typeOf(id);
-    if (type != null && org.thunderdog.challegram.ui.Tgx101TextEditor.isFullyStyled(getText(), start, end, type)) {
+    // (user 2026-12-15 «повторное нажатие не возвращает его в обычное состояние»): a style found anywhere in the selection
+    // (its button lit) is taken off the selected words; the others keep theirs. A quote is checked as any quote (the field
+    // makes collapsible ones, the old check wanted the plain kind and never matched), monospace as any code
+    if (type != null && tgx101HasStyle(id)) {
       removeSpan(type);
-      setSelection(start, end);
+      int length = length();
+      setSelection(Math.min(start, length), Math.min(end, length));
+    } else if (id == R.id.btn_monospace) {
+      setCode(start, end, CODE_INLINE); // (user 2026-12-15, as the reference) a tap makes it monospace, holding the button offers the blocks
     } else {
       setSpan(id);
     }
+  }
+
+  /** TGx101: the style of this format button is somewhere in the selection — its button is lit */
+  public boolean tgx101HasStyle (@IdRes int id) {
+    int start = getSelectionStart(), end = getSelectionEnd();
+    if (start < 0 || end <= start) return false;
+    Editable editable = getText();
+    if (editable == null) return false;
+    if (id == R.id.btn_link) {
+      URLSpan[] links = editable.getSpans(start, end, URLSpan.class);
+      if (links != null) for (URLSpan link : links) {
+        if (editable.getSpanStart(link) < end && editable.getSpanEnd(link) > start) return true;
+      }
+      return false;
+    }
+    TdApi.TextEntityType type = org.thunderdog.challegram.ui.Tgx101TextEditor.typeOf(id);
+    if (type == null) return false;
+    Object[] spans = editable.getSpans(start, end, Object.class);
+    if (spans == null) return false;
+    for (Object span : spans) {
+      if (span instanceof NoCopySpan || span instanceof EmojiSpan || isComposingSpan(editable, span) || !TD.canConvertToEntityType(span)) continue;
+      if (editable.getSpanStart(span) >= end || editable.getSpanEnd(span) <= start) continue; // only touches the selection
+      TdApi.TextEntityType[] types = TD.toEntityType(span);
+      if (types == null) continue;
+      for (TdApi.TextEntityType t : types) {
+        if (t.getConstructor() == type.getConstructor() ||
+          (Td.isMonospaceTextOrBlock(t) && Td.isMonospaceTextOrBlock(type)) ||
+          (TextEntityMessage.isQuote(t) && TextEntityMessage.isQuote(type))) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   public boolean setSpan (@IdRes int id) {
@@ -1302,6 +1356,8 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     super.onSelectionChanged(selStart, selEnd);
     if (selStart == selEnd && tgx101SelectionBar != null && currentActionMode == null && !tgx101LinkOpen && android.os.SystemClock.uptimeMillis() > tgx101BarActionUntil) {
       tgx101SelectionBar.dismiss(); // the kept bar goes with the selection
+    } else if (selStart != selEnd && tgx101SelectionBar != null) {
+      tgx101SelectionBar.tgx101RefreshActive(); // the buttons of the styles in the new selection lit
     }
     // TGx101 diagnostics: a selection that collapses to a cursor while handles are dragged (positions only)
     if (tgx101LastSelStart != tgx101LastSelEnd && selStart == selEnd && tgx101LastSelStart >= 0) {
@@ -2346,6 +2402,59 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     return wrapCodeBlocks(InputWrapperWrapper.createWrapper(ic, editorInfo, callback));
   }
 
+  // TGx101 (user 2026-12-18): text erased from inside a bold / mono / … part and typed again at the same place takes that
+  // part's look — the spans are exclusive at their edges, so a digit retyped at the end of «**123**» used to come out plain
+
+  private @Nullable List<Object> tgx101StylePending;
+  private int tgx101StylePendingAt = -1;
+
+  private static boolean tgx101IsLook (Object span) {
+    return span instanceof android.text.style.CharacterStyle
+      && !(span instanceof android.text.style.ReplacementSpan)
+      && !(span instanceof android.text.style.ClickableSpan)
+      && !(span instanceof android.text.style.URLSpan)
+      && TD.canConvertToEntityType(span);
+  }
+
+  private void tgx101KeepStyleBefore (CharSequence s, int start, int count) {
+    if (isSettingText || !(s instanceof Spanned)) return;
+    if (count <= 0) return; // a plain insertion: whatever was recorded by the erase before it stays for onTextChanged
+    Spanned sp = (Spanned) s;
+    Object[] spans = sp.getSpans(start, start + count, Object.class);
+    List<Object> keep = null;
+    for (Object span : spans) {
+      if (!tgx101IsLook(span)) continue;
+      int st = sp.getSpanStart(span), en = sp.getSpanEnd(span);
+      if (st <= start && en >= start + count) {
+        if (keep == null) keep = new ArrayList<>();
+        keep.add(span);
+      }
+    }
+    tgx101StylePending = keep;
+    tgx101StylePendingAt = keep != null ? start : -1;
+  }
+
+  private void tgx101KeepStyleAfter (CharSequence s, int start, int count) {
+    if (isSettingText || !(s instanceof Spannable)) { tgx101StylePending = null; return; }
+    if (count <= 0) return; // an erase: wait for the text typed in its place
+    List<Object> keep = tgx101StylePending;
+    int at = tgx101StylePendingAt;
+    tgx101StylePending = null;
+    tgx101StylePendingAt = -1;
+    if (keep == null || at != start) return;
+    Spannable sp = (Spannable) s;
+    int end = start + count;
+    for (Object span : keep) {
+      int st = sp.getSpanStart(span), en = sp.getSpanEnd(span);
+      if (st < 0 || en < 0) {
+        sp.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); // the whole part was erased: it comes back on the new text
+      } else if (en < end || st > start) {
+        sp.setSpan(span, Math.min(st, start), Math.max(en, end), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("input: retyped text kept its look (" + keep.size() + " part(s), " + count + " char(s))");
+  }
+
   // TGx101 (user 2026-12-02): an image pasted into the field — from the keyboard or «Paste» — opens the send preview
 
   private void tgx101PreviewPasted (Uri uri) {
@@ -2369,6 +2478,29 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         org.thunderdog.challegram.Tgx101Diag.mark("input: pasted image unreadable — " + t.getClass().getSimpleName() + ": " + t.getMessage());
         UI.post(() -> UI.showToast(R.string.Tgx101PasteImageFailed, android.widget.Toast.LENGTH_SHORT));
         return;
+      }
+      // (vivo video 11:52 «картинку в превью не показывает»): a black drawing on a transparent background vanished on the
+      // viewer's black; in the chat it is sent as a photo on white anyway — so the preview shows (and sends) it on white
+      try {
+        android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeFile(out.getPath());
+        if (src != null && src.hasAlpha()) {
+          android.graphics.Bitmap flat = android.graphics.Bitmap.createBitmap(src.getWidth(), src.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+          android.graphics.Canvas cv = new android.graphics.Canvas(flat);
+          cv.drawColor(0xffffffff);
+          cv.drawBitmap(src, 0, 0, null);
+          File flatFile = new File(out.getParentFile(), "paste_" + System.currentTimeMillis() + "_w.png");
+          try (java.io.OutputStream os = new java.io.FileOutputStream(flatFile)) {
+            flat.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, os);
+          }
+          org.thunderdog.challegram.Tgx101Diag.mark("input: pasted image is transparent " + src.getWidth() + "×" + src.getHeight() + " — put on white");
+          //noinspection ResultOfMethodCallIgnored
+          out.delete();
+          out = flatFile;
+          flat.recycle();
+        }
+        if (src != null) src.recycle();
+      } catch (Throwable t) {
+        org.thunderdog.challegram.Tgx101Diag.mark("input: pasted image left as is — " + t.getClass().getSimpleName());
       }
       final File file = out;
       org.thunderdog.challegram.Tgx101Diag.mark("input: pasted image → preview (" + (file.length() / 1024) + " KB)");

@@ -982,6 +982,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   public void resetByMessage (MessageId highlightMessageId, int highlightMode) {
+    tgx101DropRestoreHold();
     clearHeaderMessage();
     this.highlightMessageId = highlightMessageId;
     this.highlightMode = highlightMode;
@@ -1046,6 +1047,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   public void scrollToStart (boolean force) {
+    tgx101DropRestoreHold();
     if (inSpecialMode()) {
       stopScroll();
       scrollToBottom(false);
@@ -1381,6 +1383,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   // Private Loaders
 
   private void loadFromStart (MessageId fromId, TGMessage startMessage) {
+    tgx101DropRestoreHold();
     adapter.reset(startMessage);
     scrollToPositionWithOffsetImpl(0, 0);
     loader.loadFromStart(fromId);
@@ -1388,6 +1391,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   private void loadFromMessage (MessageId messageId, int highlightMode, boolean force) {
+    tgx101DropRestoreHold();
     if (force) {
       adapter.reset(null);
     }
@@ -3766,6 +3770,36 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         }
       });
     }
+    RecyclerView list = controller.getMessagesView();
+    if (!tgx101RestoreTouchWatch && list != null) {
+      // (user's video 2026-12-16 17:06: a chat opened on its place, the list flung up 0.7 s later — 0.2 s after the fling
+      // the older page came, and the hold pulled the list back 1 200 px in one frame): the user's finger on the list ends
+      // the hold — it was checked only while the finger was still down, and a fling outlives it
+      tgx101RestoreTouchWatch = true;
+      list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+        @Override
+        public void onScrollStateChanged (@NonNull RecyclerView recyclerView, int newState) {
+          if (newState == RecyclerView.SCROLL_STATE_DRAGGING && tgx101RestoreMessageId != 0) {
+            tgx101RestoreMessageId = 0;
+            org.thunderdog.challegram.Tgx101Diag.mark("scroll restore hold: dropped by the finger");
+          }
+        }
+      });
+    }
+  }
+
+  private boolean tgx101RestoreTouchWatch;
+
+  /**
+   * TGx101 (group 2026-12-15 14:20, journal: the arrow tapped 1.2 s after opening a chat on its remembered place reloaded
+   * the chat from the end, and the hold — still on for 1.5 s — pulled the list back to that place as the newest came in;
+   * the arrow then hid, the end 18 000 px away): any jump of ours (the arrow, a reply, a reload) ends the hold
+   */
+  private void tgx101DropRestoreHold () {
+    if (tgx101RestoreMessageId != 0) {
+      tgx101RestoreMessageId = 0;
+      org.thunderdog.challegram.Tgx101Diag.mark("scroll restore hold: dropped by a jump");
+    }
   }
 
   /** A saved position was just restored and is still being held while pages load in around it */
@@ -3781,9 +3815,26 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       return;
     }
     int index = adapter.indexOfMessageContainer(tgx101RestoreMessageId);
-    if (index != -1) {
-      manager.scrollToPositionWithOffset(index, tgx101RestoreOffset);
+    if (index == -1) return;
+    // (user's video 2026-12-16 17:06, «это уже фиксил»): the hold is for pages that come BEFORE the list is laid out on the
+    // restored post — then the restore's index would mean another post. Once that post stands on screen the list keeps it
+    // itself through any insert; re-aiming then only pulled the list back to the place it opened on, wherever it was moved
+    // since. So the hold ends at the first page that comes after the post is on screen
+    boolean onScreen = false;
+    if (list != null) {
+      for (int i = 0; i < list.getChildCount() && !onScreen; i++) {
+        View child = list.getChildAt(i);
+        MessageView view = child instanceof MessageView ? (MessageView) child : child instanceof MessageViewGroup ? ((MessageViewGroup) child).getMessageView() : null;
+        TGMessage shown = view != null ? view.getMessage() : null;
+        onScreen = shown != null && shown.isDescendantOrSelf(tgx101RestoreMessageId);
+      }
     }
+    if (onScreen) {
+      tgx101RestoreMessageId = 0;
+      org.thunderdog.challegram.Tgx101Diag.mark("scroll restore hold: done, the post is on screen");
+      return;
+    }
+    manager.scrollToPositionWithOffset(index, tgx101RestoreOffset);
   }
 
   private boolean tgx101SavePosted;
@@ -5065,6 +5116,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   public void highlightMessage (MessageId messageId, int highlightMode, long[] returnToMessageIds, boolean allowSmooth) {
+    tgx101DropRestoreHold();
     if (isEventLog()) {
       return;
     }

@@ -666,6 +666,10 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
       // (user 2026-10-28 «время открытия меню у нас и в экстере», video 14:04: the menu itself opens as fast, but it came
       // ~360 ms after the tap — the whole 300 ms system double-tap window was waited first). Real double taps on the
       // user's phone come 130–165 ms apart (diagnostics log): 200 ms is enough and the menu is ~100 ms sooner
+      // (user 2026-12-16 «касание тоже исправляй», video with the touch screen's own times: the menu stood ~0.23 s after the
+      // finger left, 200 ms of it the wait): 170 ms — the user's double taps start 130–165 ms after the first finger left;
+      // each real one is written to the journal with its gap, to check the window against
+      tgx101MenuTapAt = android.os.SystemClock.uptimeMillis();
       postDelayed(pendingMenuTap, Math.min(TGX101_DOUBLE_TAP_WINDOW, android.view.ViewConfiguration.getDoubleTapTimeout()));
       return true;
     }
@@ -682,7 +686,8 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
     return tapMenu && onMessageClickImpl(x, y, null);
   }
 
-  private static final long TGX101_DOUBLE_TAP_WINDOW = 200;
+  private static final long TGX101_DOUBLE_TAP_WINDOW = 170;
+  private long tgx101MenuTapAt;
   private boolean doubleTapArmed;
   private CancellableRunnable pendingMenuTap;
   private TGMessage pendingMenuMessage;
@@ -1803,6 +1808,7 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
           pendingMenuTap = null;
           pendingMenuMessage = null;
           doubleTapArmed = true;
+          org.thunderdog.challegram.Tgx101Diag.mark("double tap: second finger " + (android.os.SystemClock.uptimeMillis() - tgx101MenuTapAt) + " ms after the first left");
         }
         MessagesController c = msg.messagesController();
         if (c.isEditingMessage()) {

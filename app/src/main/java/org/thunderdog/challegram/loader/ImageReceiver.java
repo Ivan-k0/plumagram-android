@@ -1273,7 +1273,7 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
           drawBitmap(c, bitmap, 0, 0, needMirrorHorizontally, needMirrorVertically, paint);
           if (paintState != null) {
             c.clipRect(0, 0, bitmap.getWidth(), bitmap.getHeight());
-            paintState.draw(c, 0, 0, bitmap.getWidth(), bitmap.getHeight());
+            paintState.draw(c, 0, 0, bitmap.getWidth(), bitmap.getHeight(), bitmap, null); // TGx101: the photo for mosaic strokes
           }
         }
 

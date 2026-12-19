@@ -93,6 +93,12 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
       protected void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
         if (item.getId() == R.id.btn_tgx101SwipeItem) {
           String entry = (String) item.getData();
+          if (mode() == MODE_DRAWER && Tgx101BarOrder.DRAWER_CREATE.equals(Tgx101BarOrder.bareKey(entry))) {
+            // (4PDA 2026-12-16 «переключатель новой кнопки "Создать" не двигается»): it shows whether «Create» is in the
+            // menu — that follows ✎ on the main screen; a tap says so
+            view.getToggler().setRadioEnabled(org.thunderdog.challegram.unsorted.Settings.instance().tgx101HideCompose(), isUpdate);
+            return;
+          }
           view.getToggler().setRadioEnabled(!entry.startsWith("-"), isUpdate);
         }
       }
@@ -163,7 +169,13 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
   private static int menuCount (int[] order) {
     int n = 1;
     boolean blocks = Tgx101MessageMenu.blocksView();
-    for (int id : order) if (sectionOf(id) == SECTION_MENU && !(blocks && Tgx101MessageMenu.isBlockIcon(id))) n++; // the row's icons are not in the list
+    for (int id : order) {
+      if (sectionOf(id) != SECTION_MENU || (blocks && Tgx101MessageMenu.isBlockIcon(id))) continue; // the row's icons are not in the list
+      // (vivo 12:31 «13 из 10»): the items the list leaves out (they are never shown in the menu) were counted too
+      if (id == R.id.btn_tgx101SelectInPlace) continue;
+      if ((id == R.id.btn_tgx101EditorWindow || id == R.id.btn_messageSelectText) && !Tgx101TextEditor.EDIT_WINDOW) continue;
+      n++;
+    }
     return n;
   }
 
@@ -226,7 +238,7 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
       if (section == SECTION_MENU) {
         // «In the menu · 9 of 9» (the long «In the menu: 5 to 9 items · 9 of 9» said it twice)
         title = Tgx101MessageMenu.blocksView() ? Lang.getString(R.string.Tgx101MenuSectionMenuShort) + " · " + menuCount(order)
-          : Lang.getString(R.string.Tgx101MenuSectionMenuShort) + " · " + Lang.getString(R.string.Tgx101MenuCountOf, menuCount(order), Tgx101MessageMenu.MAX_MENU_ITEMS);
+          : Lang.getString(R.string.Tgx101MenuSectionMenuShort) + " · " + Lang.getString(menuCount(order) > Tgx101MessageMenu.MAX_MENU_ITEMS ? R.string.Tgx101MenuCountOver : R.string.Tgx101MenuCountOf, menuCount(order), Tgx101MessageMenu.MAX_MENU_ITEMS);
       }
       addSection(items, title, rows);
       if (section == SECTION_MENU) {
@@ -346,7 +358,9 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
   }
 
   private int fixedHint (String key) {
-    if (mode() == MODE_DRAWER && Tgx101BarOrder.DRAWER_CREATE.equals(key)) return R.string.Tgx101DrawerCreateStays;
+    if (mode() == MODE_DRAWER && Tgx101BarOrder.DRAWER_CREATE.equals(Tgx101BarOrder.bareKey(key))) {
+      return org.thunderdog.challegram.unsorted.Settings.instance().tgx101HideCompose() ? R.string.Tgx101DrawerCreateStays : R.string.Tgx101DrawerCreateByPencil;
+    }
     return fixedHint();
   }
 
@@ -526,8 +540,21 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
     for (int section = 0; section < sections.size() && section < lists.size(); section++) {
       for (ListItem row : sections.get(section)) lists.get(section).add((Integer) row.getData());
     }
+    // (vivo 12:31 «не могу перемещать — пишет „Ещё остаётся в меню“»): «More…» has no handle, so it is not among the dragged
+    // rows — every move came out without it and was refused; it goes back to its place among the menu's items
+    int[] oldOrder = Tgx101MessageMenu.getOrder();
+    if (!menu.contains(R.id.btn_messageMore) && !more.contains(R.id.btn_messageMore) && !hidden.contains(R.id.btn_messageMore)) {
+      int at = 0;
+      for (int id : oldOrder) {
+        if (id == R.id.btn_messageMore) break;
+        if (sectionOf(id) == SECTION_MENU && menu.contains(id)) at++;
+      }
+      menu.add(Math.min(at, menu.size()), R.id.btn_messageMore);
+    }
     int count = menu.size() + 1; // «Select»
-    if (count > Tgx101MessageMenu.maxMenuItems()) {
+    // (vivo 12:31 «13 из 10»): a menu saved with more items than allowed now (another view, an older build) — a move that
+    // does not make it longer is fine, so it can be brought back under the limit
+    if (count > Tgx101MessageMenu.maxMenuItems() && count >= menuCount(oldOrder)) {
       UI.showToast(Lang.getString(R.string.Tgx101MenuTooMany, Tgx101MessageMenu.maxMenuItems()), android.widget.Toast.LENGTH_SHORT);
       rebuild();
       return;

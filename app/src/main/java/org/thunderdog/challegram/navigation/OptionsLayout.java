@@ -58,6 +58,20 @@ import me.vkryl.android.animator.Animated;
 import me.vkryl.core.StringUtils;
 
 public class OptionsLayout extends LinearLayout implements Animated, RootFrameLayout.MarginModifier {
+  /** (crash 2026-12-17 18:42, a title tap with an emoji status: «… cannot be cast to OptionsLayout») — the options list is
+   * no longer always the popup's second child: it is looked up wherever it sits, null when the popup holds none */
+  public static @Nullable OptionsLayout find (@Nullable View view) {
+    if (view instanceof OptionsLayout) return (OptionsLayout) view;
+    if (view instanceof android.view.ViewGroup) {
+      android.view.ViewGroup g = (android.view.ViewGroup) view;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        OptionsLayout found = find(g.getChildAt(i));
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
   private final CustomTextView textView;
   private final ScrollView textWrap;
   private final CustomTextView headerView;

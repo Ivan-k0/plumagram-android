@@ -378,6 +378,14 @@ public class ShareController extends TelegramViewController<ShareController.Args
       return this;
     }
 
+    private boolean tgx101FromOutside;
+
+    /** TGx101: shared from another app — the sheet shows the account's avatar, which switches the account */
+    public Args setTgx101FromOutside () {
+      this.tgx101FromOutside = true;
+      return this;
+    }
+
     public Args setNeedOpenChat (boolean needOpenChat) {
       this.needOpenChat = needOpenChat;
       return this;
@@ -451,6 +459,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
   @Override
   public void fillMenuItems (int id, HeaderView header, LinearLayout menu) {
     if (id == R.id.menu_search) {
+      // (user 2026-12-17 «и где меню три точки?», «не справа, а слева — сразу слева от кнопки поделиться»): ⋮ — «Change
+      // order», «Reset order»
+      if (TD.isChatListMain(displayingChatList) && !tgx101ListMode()) { // (the order comes later than the header)
+        header.addMoreButton(menu, this, getHeaderIconColorId());
+      }
       if (canCopyLink()) {
         header.addButton(menu, R.id.menu_btn_copy, getHeaderIconColorId(), this, R.drawable.baseline_link_24, Screen.dp(49f), R.drawable.bg_btn_header);
       }
@@ -458,17 +471,75 @@ public class ShareController extends TelegramViewController<ShareController.Args
       if (exportState != EXPORT_NONE) {
         header.addButton(menu, R.id.menu_btn_forward, getHeaderIconColorId(), this, R.drawable.tgx101_share_links_24, Screen.dp(49f), R.drawable.bg_btn_header);
       }
-      header.addSearchButton(menu, this, getHeaderIconColorId()).setTouchDownListener((v, e) -> {
-        resetTopEnsuredState();
-        hideSoftwareKeyboard();
-      });
+      if (tgx101ShowAccountAvatar()) {
+        tgx101AddAccountAvatar(header, menu);
+      }
+      if (!tgx101Bubbles()) { // (user 2026-12-17): the search is in the bottom row
+        header.addSearchButton(menu, this, getHeaderIconColorId()).setTouchDownListener((v, e) -> {
+          resetTopEnsuredState();
+          hideSoftwareKeyboard();
+        });
+      }
+      // the order mode's «Done», in place of the buttons while it is on
+      android.widget.TextView orderDone = new android.widget.TextView(context());
+      orderDone.setId(R.id.btn_tgx101ShareOrderDone);
+      orderDone.setText(Lang.getString(R.string.Tgx101ShareSearchDone));
+      orderDone.setTextColor(Theme.getColor(ColorId.textLink));
+      orderDone.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16f);
+      orderDone.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+      orderDone.setGravity(Gravity.CENTER);
+      orderDone.setPadding(Screen.dp(14f), 0, Screen.dp(16f), 0);
+      orderDone.setBackgroundResource(R.drawable.bg_btn_header);
+      orderDone.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      orderDone.setVisibility(tgx101ReorderMode ? View.VISIBLE : View.GONE);
+      orderDone.setOnClickListener(v -> tgx101SetReorderMode(false));
+      // «Reset»: the order of the first rows the user dragged is forgotten, the sheet sorts them by itself again
+      // (vivo 20:45: «Сбросить» and «Готово» squeezed the title and the hint) — an icon, as the ⋮ menu's own item
+      android.widget.ImageView orderReset = new android.widget.ImageView(context());
+      orderReset.setId(R.id.btn_tgx101ShareOrderReset);
+      orderReset.setImageResource(R.drawable.baseline_history_24);
+      orderReset.setColorFilter(Theme.getColor(ColorId.textNegative));
+      orderReset.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+      orderReset.setContentDescription(Lang.getString(R.string.Tgx101ShareOrderReset));
+      orderReset.setBackgroundResource(R.drawable.bg_btn_header);
+      orderReset.setLayoutParams(new LinearLayout.LayoutParams(Screen.dp(44f), ViewGroup.LayoutParams.MATCH_PARENT));
+      orderReset.setVisibility(View.GONE);
+      orderReset.setOnClickListener(v -> tgx101AskResetOrder());
+      header.addButton(menu, orderReset);
+      header.addButton(menu, orderDone);
     } else if (id == R.id.menu_clear) {
       header.addClearButton(menu, this);
+      if (TGX101_GRID_SEARCH && !tgx101ListMode()) {
+        // (mockup «выбор в поиске»): «Done» ends the search; the ticks stay, the picked ones go to the grid's front
+        android.widget.TextView done = new android.widget.TextView(context());
+        done.setId(R.id.btn_tgx101ShareSearchDone);
+        done.setText(Lang.getString(R.string.Tgx101ShareSearchDone));
+        done.setTextColor(Theme.getColor(ColorId.textLink));
+        done.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16f);
+        done.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+        done.setGravity(Gravity.CENTER);
+        done.setPadding(Screen.dp(10f), 0, Screen.dp(14f), 0);
+        done.setBackgroundResource(R.drawable.bg_btn_header);
+        done.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        done.setOnClickListener(v -> {
+          org.thunderdog.challegram.Tgx101Diag.mark("share search: done, " + tgx101SearchPicked.size() + " picked");
+          closeSearchMode(null);
+        });
+        header.addButton(menu, done);
+      }
     }
   }
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    if (tgx101BSearch) {
+      if (commit) tgx101CloseRowSearch();
+      return true;
+    }
+    if (tgx101ReorderMode) {
+      if (commit) tgx101SetReorderMode(false);
+      return true;
+    }
     if (inSearchMode()) {
       if (commit) {
         closeSearchMode(null);
@@ -483,7 +554,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }
     // (user 2026-10-20 «если открыть поле ввода и клавиатуру, то экран сворачивается при жесте назад»): back hides the
     // keyboard first, as everywhere else
-    if (inputView != null && inputView.hasFocus() && context().isKeyboardVisible()) {
+    // (user 2026-12-17 «клавиатура должна стоять на месте»): the ✕ with chats ticked asks at once, over the keyboard
+    if (inputView != null && inputView.hasFocus() && context().isKeyboardVisible() && !(fromTop && tgx101NeedsCloseConfirm())) {
       if (commit) {
         hideSoftwareKeyboard();
       }
@@ -498,6 +570,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
       if (getDisplayingChats() != null) {
         openSearchMode();
       }
+    } else if (id == R.id.menu_btn_more) {
+      tgx101ShowMoreMenu();
     } else if (id == R.id.menu_btn_copy) {
       copyLink();
     } else if (id == R.id.menu_btn_forward) {
@@ -1087,12 +1161,18 @@ public class ShareController extends TelegramViewController<ShareController.Args
     recyclerView = new CustomRecyclerView(context) {
       @Override
       public boolean onTouchEvent (MotionEvent e) {
-        return !(e.getAction() == MotionEvent.ACTION_DOWN && headerView != null && e.getY() < headerView.getTranslationY() - HeaderView.getSize(true)) && super.onTouchEvent(e);
+        // (vivo video 2026-12-18 «свайпал наверх — и окно просто исчезло»): the card pulled down moves the list with it, so the
+        // list's own Y was short by the pull — a touch on the chats looked like one above the card and went through to the
+        // dim behind it, which closes the sheet. The list's place on the screen counts now
+        return !(e.getAction() == MotionEvent.ACTION_DOWN && headerView != null && e.getY() + getTranslationY() < headerView.getTranslationY() - HeaderView.getSize(true)) && super.onTouchEvent(e);
       }
 
       @Override
       protected void onLayout (boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
+        if (!tgx101BUserScrolled) tgx101BApplyHold();
+        tgx101ApplyKeep();
+        tgx101TrimRoom();
         post(ShareController.this);
         if (getAdapter() != null) {
           launchOpenAnimation();
@@ -1133,19 +1213,167 @@ public class ShareController extends TelegramViewController<ShareController.Args
     recyclerView.setClipToPadding(false);
     recyclerView.setOverScrollMode(View.OVER_SCROLL_NEVER);
     tgx101AddPullToClose(recyclerView);
+    // (user 2026-12-17 «поле поиска теперь внизу — пусть клавиатура прячется от свайпа, порог пару сотен пикселей»):
+    // searching, a drag over the chats of ~60 dp (about 200 px on the vivo) either way takes the keyboard away; the
+    // field, the text and the sheet's place stay; a short or sideways touch does nothing (also when nothing can scroll)
+    recyclerView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+      private float downY, downX;
+      private boolean done, atTop, pulling;
+      private int pullAtDown;
+      private float rawDownY;
+      private long pullT;
+
+      /** (user 2026-12-18, variant 2 «тянуть окно вниз»): a swipe down from the grid's top takes the whole card down to the
+       *  thumb — the found chats with it; up again the same way. Where it is let go, it stays */
+      private float rawNow;
+
+      private boolean startPull (float dy, float dx) {
+        if (!tgx101BSearch || Math.abs(dy) < Screen.dp(8f) || Math.abs(dy) < dx * 1.5f) return false;
+        int half = tgx101HalfPull();
+        if (dy > 0 && (!tgx101AtHold() || tgx101BPull >= tgx101PullMax() || (half > 0 && tgx101BPull >= half - Screen.dp(4f)))) return false;
+        if (dy < 0 && tgx101BPull <= 0) return false;
+        pulling = true;
+        pullT = android.os.SystemClock.uptimeMillis();
+        if (tgx101PullAnimator != null) tgx101PullAnimator.cancel();
+        pullAtDown = tgx101BPull;
+        downY = lastY;
+        rawDownY = rawNow;
+        return true;
+      }
+
+      /** (user 2026-12-17, video 21:23 «первый бросок сверху должен опустить окно до начального состояния, клавиатура не
+       *  прячется; повторный бросок — "Готово", клавиатура прячется»; «лагает вверху список»): searching, a pull down from
+       *  the grid's top is taken whole — the grid doesn't move under it (it was dragged down and put back every frame) */
+      private long downT;
+      private float lastY, speed;
+      private long lastT;
+
+      /** (user 2026-12-18 «клавиатуру прячем тоже, но нужны предохранители»): a throw down from the grid's top ends the search
+       *  as «Done» — the keyboard and the sheet go down together. Guards: the grid at its top when the finger came down, mostly
+       *  downwards, and either quick (≥ 70 dp at ≥ 500 dp/s) or long (≥ 150 dp) — a short or slow pull does nothing */
+      private void pulled () {
+        done = true;
+        org.thunderdog.challegram.Tgx101Diag.mark("share row search: thrown down " + Math.round((lastY - downY) / Screen.density()) + " dp at " + Math.round(speed) + " dp/s — the search ends as by «Done»");
+        tgx101CloseRowSearch();
+      }
+
+      private void track (MotionEvent e) {
+        long dt = Math.max(1, e.getEventTime() - lastT);
+        speed = speed * .4f + (e.getY() - lastY) / dt * 1000f / Screen.density() * .6f;
+        lastY = e.getY();
+        lastT = e.getEventTime();
+      }
+
+      private boolean thrown (boolean up) {
+        float dy = (lastY - downY) / Screen.density();
+        return dy >= 150f || (dy >= TGX101_SWIPE_ENDS_SEARCH && (speed >= 500f || !up && speed >= 900f));
+      }
+
+      @Override
+      public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+        switch (e.getActionMasked()) {
+          case MotionEvent.ACTION_DOWN:
+            downX = e.getX();
+            downY = lastY = e.getY();
+            rawDownY = e.getRawY();
+            tgx101KeepUntil = 0; // the finger takes the sheet
+            lastT = downT = e.getEventTime();
+            speed = 0f;
+            done = pulling = false;
+            atTop = tgx101BSearch && tgx101AtHold();
+            if (tgx101BSearch && org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+              View f0 = rv.getLayoutManager() != null ? rv.getLayoutManager().findViewByPosition(0) : null;
+              org.thunderdog.challegram.Tgx101Diag.mark("share row search: finger down, at the top " + atTop + " (first " + (f0 != null ? f0.getTop() : "none") + ", hold " + tgx101BHold + ", start " + tgx101BHoldStart + ", raised " + tgx101BHoldRaised + ")");
+            }
+            break;
+          case MotionEvent.ACTION_MOVE: {
+            track(e);
+            float dy = e.getY() - downY, dx = Math.abs(e.getX() - downX);
+            // (user 2026-12-18, the simple scheme): a swipe over the chats only takes the keyboard away, as in every messenger;
+            // the search and its words stay — it ends by «Done» or back only
+            if (!done && tgx101BSearch && tgx101BEdit != null && context().isKeyboardVisible()) {
+              if (Math.abs(dy) > Screen.dp(TGX101_SWIPE_HIDES_KEYBOARD) && Math.abs(dy) > dx * 1.5f) {
+                done = true;
+                org.thunderdog.challegram.Tgx101Diag.mark("share row search: a swipe of " + Math.round(Math.abs(dy) / Screen.density()) + " dp hid the keyboard");
+                // (vivo video 2026-12-18 «резко всё опускается, клавиатура прыгает»): this phone dropped its keyboard in one
+                // frame and the field fell after it — the keyboard is driven down on the sheet's curve, the field riding it
+                if (!tgx101LowerWithOwnKeyboard(0, tgx101BEdit)) Keyboard.hide(tgx101BEdit);
+              }
+            }
+            rawNow = e.getRawY();
+            if (!pulling && atTop && startPull(dy, dx)) {
+              org.thunderdog.challegram.Tgx101Diag.mark("share row search: the card pulled " + (dy > 0 ? "down" : "up") + " from " + tgx101BPull + "px, at most " + tgx101PullMax() + "px");
+              return true;
+            }
+            break;
+          }
+          case MotionEvent.ACTION_UP:
+          case MotionEvent.ACTION_CANCEL:
+            pulling = false;
+            break;
+        }
+        return false;
+      }
+
+      @Override
+      public void onTouchEvent (@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+        switch (e.getActionMasked()) {
+          case MotionEvent.ACTION_MOVE:
+            track(e);
+            if (pulling && tgx101BSearch) {
+              // (vivo video 2026-12-18 «оп, оп — а должно аккуратно, как само окно»): the list moves with the card, so its own
+              // Y ran back under the finger and the pull came in halves; the screen's Y follows the finger one to one
+              tgx101SetPull(Math.round(pullAtDown + (e.getRawY() - rawDownY)));
+            }
+            break;
+          case MotionEvent.ACTION_UP:
+          case MotionEvent.ACTION_CANCEL:
+            if (pulling && tgx101BSearch) tgx101SettlePull(pullAtDown, e.getRawY() - rawDownY, e.getEventTime() - pullT);
+            pulling = false;
+            break;
+        }
+      }
+    });
     recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
       @Override
       public void onScrollStateChanged (@NonNull RecyclerView recyclerView, int newState) {
+        // (vivo 19:55 «иконки не свайпаются наверх»): what the list can do when a finger starts to scroll it
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && newState == RecyclerView.SCROLL_STATE_DRAGGING && !tgx101BSearch) {
+          GridLayoutManager glm = (GridLayoutManager) recyclerView.getLayoutManager();
+          org.thunderdog.challegram.Tgx101Diag.mark("share grid: finger scrolls — up " + recyclerView.canScrollVertically(1) + ", down " + recyclerView.canScrollVertically(-1) + ", offset " + recyclerView.computeVerticalScrollOffset() + ", range " + recyclerView.computeVerticalScrollRange() + ", extent " + recyclerView.computeVerticalScrollExtent() + ", items " + adapter.getItemCount() + ", seen " + (glm != null ? glm.findFirstVisibleItemPosition() + "–" + glm.findLastVisibleItemPosition() : "?") + ", pad " + recyclerView.getPaddingBottom() + ", h " + recyclerView.getHeight() + ", top " + recyclerView.getTop() + ", ty " + recyclerView.getTranslationY() + ", edge " + getTopEdge());
+          tgx101ScrollLogs = 6;
+        }
+        // (vivo video 11:41 «при выборе список не должен подстраиваться»): a tick moved the grid by ~270 px on its own —
+        // who starts a scroll without a finger: the caller is on the stack right here
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && newState == RecyclerView.SCROLL_STATE_SETTLING && tgx101LastScrollState != RecyclerView.SCROLL_STATE_DRAGGING) {
+          StringBuilder b = new StringBuilder();
+          StackTraceElement[] st = new Throwable().getStackTrace();
+          for (int k = 1; k < Math.min(st.length, 14); k++) b.append("\n    at ").append(st[k]);
+          org.thunderdog.challegram.Tgx101Diag.mark("share grid: a scroll without a finger, search " + tgx101BSearch + b);
+        }
+        tgx101LastScrollState = newState;
+        if (newState == RecyclerView.SCROLL_STATE_DRAGGING && tgx101BSearch) tgx101BUserScrolled = true;
         if (newState == RecyclerView.SCROLL_STATE_IDLE) {
           setAutoScrollFinished(true);
         } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
           resetTopEnsuredState();
-          hideSoftwareKeyboard();
+          if (!tgx101BSearch) hideSoftwareKeyboard(); // (user 2026-12-17): searching, only «Done» or back hides it
         }
       }
 
       @Override
       public void onScrolled (@NonNull RecyclerView recyclerView, int dx, int dy) {
+        tgx101TrimRoom();
+        // (vivo 20:56: searching, a swipe down took the sheet down with the grid and it jumped up and down) — while
+        // searching the first row never goes below its place; the pull down past it ends the search instead
+        if (tgx101BSearch && tgx101BHold != Integer.MIN_VALUE && recyclerView.getLayoutManager() != null) {
+          View first = recyclerView.getLayoutManager().findViewByPosition(0);
+          if (first != null && first.getTop() > tgx101BHold + 1) {
+            recyclerView.stopScroll();
+            recyclerView.scrollBy(0, first.getTop() - tgx101BHold);
+            return;
+          }
+        }
         checkHeaderPosition();
         TdlibChatListSlice displayingList = getDisplayingList();
         if (displayingList != null && displayingList.canLoad() && !inSearchMode()) {
@@ -1158,12 +1386,51 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
     });
     recyclerView.setHasFixedSize(true);
-    recyclerView.setLayoutManager(new RtlGridLayoutManager(context, 4));
+    recyclerView.setLayoutManager(new RtlGridLayoutManager(context, 4) {
+      @Override
+      public int scrollVerticallyBy (int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+        // (user 2026-12-18 «когда открыт поиск, окно не должно двигаться — вверху ещё как-то двигается»): searching, the
+        // grid stops dead at its first row's held place — it was let past it and pulled back every frame
+        if (dy < 0 && tgx101BSearch && tgx101BHold != Integer.MIN_VALUE) {
+          View first = findViewByPosition(0);
+          if (first != null) dy = Math.max(dy, Math.min(0, first.getTop() - tgx101BHold));
+          if (dy == 0) return 0;
+        }
+        if (dy < 0 && tgx101Keeping() && !tgx101BApplying && recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_DRAGGING) {
+          if (!tgx101KeepLogged) {
+            tgx101KeepLogged = true;
+            org.thunderdog.challegram.Tgx101Diag.mark("share: after «Done» the sheet was taken down by " + (-dy) + "px — held; from " + android.util.Log.getStackTraceString(new Throwable()).replace('\n', ' ').substring(0, 1200));
+          }
+          return 0;
+        }
+        if (dy > 0 && (tgx101BSearch || tgx101SearchExtraPadding > 0) && !tgx101BApplying) { // the held place moving (the rise, the pull) goes where it is put
+          // (user's video 2026-12-18 «внизу слишком много пустого места, которое потом возвращается»): the room under the
+          // grid (kept so the first row holds its place) let a swipe take the found chats off the screen into nothing, and
+          // the keyboard's going pulled them back with a jerk — the last row now stops over the field
+          View last = findViewByPosition(getItemCount() - 1);
+          if (last != null) {
+            int limit = tgx101GridVisibleBottom();
+            int bottom = getDecoratedBottom(last);
+            dy = Math.min(dy, Math.max(0, bottom - limit));
+            if (dy == 0) return 0;
+          }
+        }
+        int took = super.scrollVerticallyBy(dy, recycler, state);
+        if (tgx101ScrollLogs > 0 && !tgx101BSearch) {
+          tgx101ScrollLogs--;
+          org.thunderdog.challegram.Tgx101Diag.mark("share grid: asked " + dy + "px, took " + took + "px");
+        }
+        return took;
+      }
+    });
     recyclerView.setLayoutParams(params);
 
     final GridLayoutManager.SpanSizeLookup lookup = new GridLayoutManager.SpanSizeLookup() {
       @Override
       public int getSpanSize (int position) {
+        // (crash 2026-12-17 11:59, «Index -1 out of bounds»): a match fading out while the search glides has no position
+        // any more, the spacing asks for it anyway
+        if (position < 0 || position >= adapter.getItems().size()) return 1;
         return adapter.getItems().get(position).getViewType() == ListItem.TYPE_CHAT_VERTICAL_FULLWIDTH ? 1 : ((GridLayoutManager) recyclerView.getLayoutManager()).getSpanCount();
       }
     };
@@ -1186,17 +1453,31 @@ public class ShareController extends TelegramViewController<ShareController.Args
             for (int pos = 0; pos < i && totalSpanCount <= spanCount; pos++) {
               totalSpanCount += lookup.getSpanSize(pos);
             }
-            if (i <= spanCount) {
+            // only the first row: the picked chats' plates (a whole row) push the matches to the second (vivo 11:08: the
+            // match under the plates took the sheet's top room too and went out of sight below)
+            if (i <= spanCount && totalSpanCount < spanCount) {
               outRect.top = getContentOffset();
             }
           }
           final int itemCount = adapter.getItemCount();
-          int addSize = itemCount % spanCount;
-          if (addSize == 0)
-            addSize = spanCount;
-          if (i >= itemCount - addSize) {
-            int rowCount = (int) Math.ceil((float) itemCount / (float) spanCount);
-            int itemsHeight = rowCount * Screen.dp(86f) + Screen.dp(HORIZONTAL_PADDING_SIZE) + Screen.dp(VERTICAL_PADDING_SIZE);
+          // the rows counted by their spans: the picked chats' row and «nothing found» take a whole row each (vivo 12:51:
+          // with few matches the plates' row was taken for the last one, its room to the bottom pushed the rest away)
+          // counted from the start: counted from the end the last row was taken as full, so with 3 of 4 in it a cell of the
+          // row before got the room to the bottom too (emulator 20:34: two rows of empty space above the last one)
+          int lastRowStart = 0, inRow0 = spanCount;
+          for (int p = 0; p < itemCount; p++) {
+            int sp = lookup.getSpanSize(p);
+            if (inRow0 + sp > spanCount) { lastRowStart = p; inRow0 = 0; }
+            inRow0 += sp;
+          }
+          if (i >= lastRowStart) {
+            int rowCount = 0, inRow = spanCount;
+            for (int p = 0; p < itemCount; p++) {
+              int sp = lookup.getSpanSize(p);
+              if (inRow + sp > spanCount) { rowCount++; inRow = 0; }
+              inRow += sp;
+            }
+            int itemsHeight = rowCount * Screen.dp(org.thunderdog.challegram.widget.VerticalChatView.tgx101TwoLinesHeightDp()) + Screen.dp(HORIZONTAL_PADDING_SIZE) + Screen.dp(VERTICAL_PADDING_SIZE);
             outRect.bottom = Math.max(0, getValue().getMeasuredHeight() == 0 ? Screen.currentHeight() : getValue().getMeasuredHeight() - HeaderView.getSize(true) - itemsHeight - (canShareLink ? Screen.dp(56f) + extraBottomInset : 0));
           }
         }
@@ -1206,6 +1487,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
     ((GridLayoutManager) recyclerView.getLayoutManager()).setSpanSizeLookup(lookup);
 
     contentView.addView(recyclerView);
+    tgx101Skel = new Tgx101Skeleton(context);
+    tgx101Skel.setVisibility(View.GONE);
+    contentView.addView(tgx101Skel, new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
     params = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tgx101SendHeight() + extraBottomInset);
     params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
@@ -1251,6 +1535,17 @@ public class ShareController extends TelegramViewController<ShareController.Args
           items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendOnceOnline, Lang.getString(R.string.SendOnceOnline), R.drawable.baseline_visibility_24).bindToLastSeenAvailability(tdlib, userId));
         }
         items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendAndOpen, Lang.getString(R.string.SendAndOpen), R.drawable.baseline_forward_24));
+        return items;
+      }
+      if (tgx101Bubbles()) {
+        // (user 2026-12-18): sharing from another app, the bell and the calendar are buttons over the field; «Send and
+        // open» did nothing new — one chat opens after the send anyway (needOpenChat). The hold keeps «when online»
+        if (selectedChats.size() != 1) return null;
+        long chatId = selectedChats.valueAt(0).getChatId();
+        long userId = ChatId.isUserChat(chatId) && !tdlib.isSelfChat(chatId) ? tdlib.chatUserId(chatId) : 0;
+        if (userId == 0 || tdlib.isBotChat(chatId)) return null;
+        items = new ArrayList<>(1);
+        items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendOnceOnline, Lang.getString(R.string.SendOnceOnline), R.drawable.baseline_visibility_24).bindToLastSeenAvailability(tdlib, userId));
         return items;
       }
       if (selectedChats.size() == 1) {
@@ -1330,6 +1625,16 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
     inputView = new InputView(context, tdlib, this) {
       @Override
+      public boolean onKeyPreIme (int keyCode, android.view.KeyEvent event) {
+        // searching in the comment field, back ends the search at once (not only the keyboard)
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && tgx101BSearch) {
+          if (event.getAction() == android.view.KeyEvent.ACTION_UP) tgx101CloseRowSearch();
+          return true;
+        }
+        return super.onKeyPreIme(keyCode, event);
+      }
+
+      @Override
       protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         checkButtonsPosition();
@@ -1353,6 +1658,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
     inputView.setInputListener(new InputView.InputListener() {
       @Override
       public void onInputChanged (InputView v, String input) {
+        // (user 2026-12-16 «поле расти не должно, только во время печати»): empty, it is one line whatever the hint
+        int lines = input == null || input.isEmpty() ? 1 : 4;
+        if (v.getMaxLines() != lines) v.setMaxLines(lines);
         if (emojiLayout != null) {
           emojiLayout.onTextChanged(input);
         }
@@ -1394,18 +1702,50 @@ public class ShareController extends TelegramViewController<ShareController.Args
     inputView.setTextColor(Theme.textAccentColor());
     addThemeTextAccentColorListener(inputView);
     inputView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f);
-    inputView.setPadding(Screen.dp(60f), Screen.dp(12f), Screen.dp(55f), Screen.dp(12f));
+    inputView.setPadding(Screen.dp(60f), Screen.dp(12f), Screen.dp(tgx101Bubbles() ? 66f : 55f), Screen.dp(12f));
     inputView.setHintTextColor(Theme.textPlaceholderColor());
     addThemeHintTextColorListener(inputView, ColorId.textPlaceholder);
-    ViewSupport.setThemedBackground(inputView, ColorId.filling, this);
+    if (tgx101Bubbles()) {
+      // (user 2026-12-16 «поле ввода в нашем стиле»): a capsule on the sheet's filling, as the chat's field; it
+      // shortens when the «to the chat» bubble comes out
+      inputView.setBackground(new android.graphics.drawable.Drawable() {
+        @Override
+        public void draw (@NonNull android.graphics.Canvas c) {
+          android.graphics.Rect b = getBounds();
+          c.drawRect(b, Paints.fillingPaint(Theme.fillingColor()));
+          android.graphics.RectF r = Paints.getRectF();
+          r.set(b.left + Screen.dp(8f), b.top + Screen.dp(5f), b.right - Screen.dp(55f) - Screen.dp(47.5f) * Math.max(tgx101InChatFactor, Math.max(0f, Math.min(1f, tgx101SearchIcon))), b.bottom - Screen.dp(5f));
+          float radius = Math.min(r.height() / 2f, Screen.dp(19f));
+          // (user 2026-12-18 «поле фиолетовым — чтобы было понятно, что мы из поиска возвращаемся»): searching, the field
+          // is the violet of the lens pill; on «Done» it turns back to the comment's grey along with the nib
+          float searchF = Math.max(0f, Math.min(1f, tgx101SearchIcon));
+          int grey = me.vkryl.core.ColorUtils.fromToArgb(Theme.fillingColor(), Theme.textAccentColor(), .07f);
+          // (user 2026-12-18 «многовато фиолетового», variant В): the field stays grey; violet are the lens and «Done» only
+          c.drawRoundRect(r, radius, radius, Paints.fillingPaint(me.vkryl.core.ColorUtils.fromToArgb(grey, Theme.fillingColor(), searchF)));
+          if (searchF > 0f) {
+            // searching, the field is an outline — a paler violet than the lens and «Done»
+            android.graphics.Paint stroke = tgx101StrokePaint(me.vkryl.core.ColorUtils.alphaColor(searchF * .55f, tgx101SearchStroke()));
+            stroke.setStrokeWidth(Math.max(1, Screen.dp(1.5f)));
+            float half = stroke.getStrokeWidth() / 2f;
+            r.inset(half, half);
+            c.drawRoundRect(r, radius - half, radius - half, stroke);
+          }
+        }
+        @Override public void setAlpha (int alpha) { }
+        @Override public void setColorFilter (@Nullable android.graphics.ColorFilter cf) { }
+        @Override public int getOpacity () { return android.graphics.PixelFormat.OPAQUE; }
+      });
+    } else {
+      ViewSupport.setThemedBackground(inputView, ColorId.filling, this);
+    }
     inputView.setHighlightColor(Theme.fillingTextSelectionColor());
     addThemeHighlightColorListener(inputView, ColorId.textSelectionHighlight);
     inputView.setMinimumHeight(Screen.dp(48f));
-    inputView.setHint(Lang.getString(R.string.AddComment));
+    inputView.setHint(Lang.getString(tgx101Bubbles() ? R.string.Tgx101CommentHint : R.string.AddComment)); // (variant 3): the shorter field holds «Комментировать…» on one line (user 2026-12-17: with «…» at the end)
     inputView.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
     inputView.setInputType(inputView.getInputType() | EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES | EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE);
     inputView.setSingleLine(false);
-    inputView.setMaxLines(4);
+    inputView.setMaxLines(1); // grows to 4 lines only with typed text
     inputView.setSelectionChangeListener(this);
     inputView.setSpanChangeListener(this::onInputSpansChanged);
     bottomWrap.addView(inputView);
@@ -1428,7 +1768,138 @@ public class ShareController extends TelegramViewController<ShareController.Args
     params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
     params.addRule(RelativeLayout.ALIGN_TOP, R.id.share_bottom);
 
-    okButton = new CustomImageView(context);
+    if (tgx101Bubbles()) {
+      RelativeLayout.LayoutParams ip = new RelativeLayout.LayoutParams(Screen.dp(48f), Screen.dp(48f));
+      ip.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+      ip.addRule(RelativeLayout.ALIGN_TOP, R.id.share_bottom);
+      ip.rightMargin = Screen.dp(51f);
+      tgx101InChatButton = new View(context) {
+        @Override
+        protected void onDraw (android.graphics.Canvas c) {
+          int accent = Theme.getColor(ColorId.chatSendButton);
+          float cx = getWidth() / 2f, cy = getHeight() / 2f;
+          c.drawCircle(cx, cy, Screen.dp(20f), Paints.fillingPaint(me.vkryl.core.ColorUtils.fromToArgb(Theme.fillingColor(), accent, .16f)));
+          org.thunderdog.challegram.tool.Drawables.drawCentered(c, org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.tgx101_o_chat_24), cx, cy, Paints.getPorterDuffPaint(accent));
+        }
+      };
+      tgx101InChatButton.setId(R.id.btn_tgx101ShareToChat);
+      tgx101InChatButton.setLayoutParams(ip);
+      tgx101InChatButton.setVisibility(View.INVISIBLE);
+      tgx101InChatButton.setContentDescription(Lang.getString(R.string.Tgx101ShareToChat));
+      tgx101InChatButton.setOnClickListener(v -> tgx101GoToSelectedChat(v));
+      Views.setClickable(tgx101InChatButton);
+      contentView.addView(tgx101InChatButton);
+    }
+
+    okButton = new CustomImageView(context) {
+      private final android.text.TextPaint badgePaint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+      @Override
+      protected void onDraw (android.graphics.Canvas c) {
+        if (!tgx101Bubbles()) {
+          super.onDraw(c);
+          return;
+        }
+        // (user 2026-12-16, variant 3 «в нашем стиле»): a round bubble right of the field — grey until a chat is
+        // ticked, then the accent; with several chats it carries their count
+        int count = selectedChats.size();
+        int accent = Theme.getColor(ColorId.chatSendButton);
+        float cx = getWidth() / 2f, cy = getHeight() / 2f;
+        int idle = me.vkryl.core.ColorUtils.fromToArgb(Theme.fillingColor(), Theme.textAccentColor(), .08f);
+        // (user 2026-12-18 «вместо стрелочки справа появляется готово, галочка — чтобы просто подменялось»): searching,
+        // the bubble is «Done» — the accent with a tick; the nib and the tick cross over
+        final float raw = 0f; // (the simple scheme): «Done» is its own button; this one only fades and springs
+        final float s = Math.max(0f, raw);
+        int fill = me.vkryl.core.ColorUtils.fromToArgb(me.vkryl.core.ColorUtils.fromToArgb(idle, accent, tgx101SendReady), accent, s);
+        c.drawCircle(cx, cy, Screen.dp(20f), Paints.fillingPaint(fill));
+        int nibColor = me.vkryl.core.ColorUtils.fromToArgb(Theme.iconLightColor(), 0xffffffff, Math.max(tgx101SendReady, s));
+        if (s < 1f) {
+          c.save();
+          float k = 1f - .4f * raw; // past 1 on the spring
+          c.scale(k, k, cx, cy);
+          c.rotate(-90f * raw, cx, cy);
+          org.thunderdog.challegram.tool.Drawables.drawCentered(c, org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.tgx101_send_circle_24), cx, cy, Paints.getPorterDuffPaint(me.vkryl.core.ColorUtils.alphaColor(1f - s, nibColor))); // (vivo 10:24 «иконка здесь должна быть крупнее»)
+          c.restore();
+        }
+        if (s > 0f) {
+          c.save();
+          float k = .6f + .4f * s;
+          c.scale(k, k, cx, cy);
+          c.rotate(90f * (1f - s), cx, cy);
+          org.thunderdog.challegram.tool.Drawables.drawCentered(c, org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.baseline_check_24), cx, cy, Paints.getPorterDuffPaint(me.vkryl.core.ColorUtils.alphaColor(s, 0xffffffff)));
+          c.restore();
+          return;
+        }
+        if (count > 1) {
+          String text = String.valueOf(count);
+          badgePaint.setTextSize(Screen.dp(11f));
+          badgePaint.setTypeface(Fonts.getRobotoMedium());
+          float tw = badgePaint.measureText(text);
+          float bw = Math.max(Screen.dp(18f), tw + Screen.dp(10f)), bh = Screen.dp(18f);
+          // (user's video 2026-12-16 «цифры не влазят»): the badge stays inside the button, its top was cut off
+          float bx = Math.min(getWidth() - bw / 2f - Screen.dp(1f), cx + Screen.dp(15f)), by = bh / 2f + Screen.dp(1f);
+          android.graphics.RectF r = Paints.getRectF();
+          r.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
+          c.drawRoundRect(r, bh / 2f, bh / 2f, Paints.fillingPaint(Theme.fillingColor()));
+          r.inset(Screen.dp(1.5f), Screen.dp(1.5f));
+          c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, Paints.fillingPaint(accent));
+          badgePaint.setColor(0xffffffff);
+          c.drawText(text, bx - tw / 2f, by + Screen.dp(4f), badgePaint);
+        }
+      }
+    };
+    if (tgx101Bubbles()) {
+      // (user 2026-12-18, the simple scheme «справа текстовая кнопка "Готово" со счётчиком»): searching, «Send» and «to
+      // the chat» give way to one plain «Done» — with how many chats are ticked, so it is seen the picks are kept
+      RelativeLayout.LayoutParams dp = new RelativeLayout.LayoutParams(Screen.dp(98f), Screen.dp(48f));
+      dp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+      dp.addRule(RelativeLayout.ALIGN_TOP, R.id.share_bottom);
+      dp.rightMargin = Screen.dp(4f);
+      tgx101DoneButton = new View(context) {
+        private final android.text.TextPaint paint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        @Override
+        protected void onDraw (android.graphics.Canvas c) {
+          int accent = Theme.isDark() ? 0xffAFA9EC : 0xff534AB7; // (user 2026-12-18): violet — blue is «Send»
+          android.graphics.RectF r = Paints.getRectF();
+          r.set(Screen.dp(4f), getHeight() / 2f - Screen.dp(19f), getWidth() - Screen.dp(4f), getHeight() / 2f + Screen.dp(19f));
+          // (user 2026-12-18): an outline, not a fill
+          android.graphics.Paint stroke = tgx101StrokePaint(accent);
+          stroke.setStrokeWidth(Math.max(1, Screen.dp(1.5f)));
+          float half = stroke.getStrokeWidth() / 2f;
+          r.inset(half, half);
+          c.drawRoundRect(r, Screen.dp(19f) - half, Screen.dp(19f) - half, stroke);
+          String text = Lang.getString(R.string.Tgx101ShareSearchDone);
+          int count = selectedChats.size();
+          paint.setTypeface(Fonts.getRobotoMedium());
+          paint.setTextSize(Screen.dp(15f));
+          paint.setColor(accent);
+          float tw = paint.measureText(text);
+          String n = count > 0 ? String.valueOf(count) : null;
+          android.text.TextPaint small = paint;
+          float bw = 0f;
+          if (n != null) {
+            bw = Math.max(Screen.dp(20f), paint.measureText(n) * .85f + Screen.dp(10f));
+          }
+          float total = tw + (n != null ? Screen.dp(6f) + bw : 0f);
+          float x = r.centerX() - total / 2f, cy = r.centerY();
+          c.drawText(text, x, cy + Screen.dp(5f), paint);
+          if (n != null) {
+            float bx = x + tw + Screen.dp(6f);
+            android.graphics.RectF b = new android.graphics.RectF(bx, cy - Screen.dp(10f), bx + bw, cy + Screen.dp(10f));
+            c.drawRoundRect(b, Screen.dp(10f), Screen.dp(10f), Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(.18f, accent)));
+            small.setTextSize(Screen.dp(12.5f));
+            small.setColor(accent);
+            c.drawText(n, b.centerX() - small.measureText(n) / 2f, cy + Screen.dp(4.5f), small);
+          }
+        }
+      };
+      tgx101DoneButton.setLayoutParams(dp);
+      tgx101DoneButton.setVisibility(View.INVISIBLE);
+      tgx101DoneButton.setContentDescription(Lang.getString(R.string.Tgx101ShareSearchDone));
+      tgx101DoneButton.setOnClickListener(v -> tgx101CloseRowSearch());
+      Views.setClickable(tgx101DoneButton);
+    }
     okButton.setId(R.id.btn_done);
     okButton.setScaleType(ImageView.ScaleType.CENTER);
     okButton.setImageResource(R.drawable.deproko_baseline_send_24);
@@ -1438,6 +1909,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     okButton.setOnClickListener(this);
     okButton.setLayoutParams(params);
     contentView.addView(okButton);
+    if (tgx101DoneButton != null) contentView.addView(tgx101DoneButton);
     sendMenu.attachToView(okButton);
 
     params = new RelativeLayout.LayoutParams(Screen.dp(60f), Screen.dp(48f));
@@ -1475,6 +1947,25 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
     adapter = new SettingsAdapter(this) {
       @Override
+      protected SettingHolder initCustom (ViewGroup parent, int customViewType) {
+        if (customViewType == 1) {
+          android.widget.TextView nothing = new android.widget.TextView(context());
+          nothing.setText(Lang.getString(R.string.Tgx101ShareNothingFound));
+          nothing.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+          nothing.setTextColor(Theme.getColor(ColorId.textLight));
+          nothing.setGravity(Gravity.CENTER);
+          nothing.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(96f)));
+          return new SettingHolder(nothing);
+        }
+        return new SettingHolder(tgx101NewPlatesRow()); // the picked chats' plates in the search
+      }
+
+      @Override
+      protected void modifyCustom (SettingHolder holder, int position, ListItem item, int customViewType, View view, boolean isUpdate) {
+        if (view instanceof android.widget.HorizontalScrollView) tgx101FillPlates((android.widget.HorizontalScrollView) view);
+      }
+
+      @Override
       protected void setChatData (ListItem item, VerticalChatView chatView) {
         TGFoundChat chat = (TGFoundChat) item.getData();
         chatView.setPreviewActionListProvider(TD.isChatListMain(displayingChatList) ? null : ShareController.this); // TGx101 (user 2026-12-04): a hold moves the chat, no preview
@@ -1500,7 +1991,18 @@ public class ShareController extends TelegramViewController<ShareController.Args
     fixView.setLayoutParams(fp);
 
     wrapView = new FrameLayoutFix(context);
+    if (tgx101CardStatic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      wrapView.setOutlineProvider(new Tgx101CardOutline());
+      wrapView.setClipToOutline(true);
+      tgx101ApplyCardPadding();
+    }
     wrapView.addView(fixView);
+    // (vivo 18:33 frames: rising, the chat showed between the grid and the keyboard) — under the card, from its top down,
+    // the sheet's colour, only while the row search is open
+    tgx101CardFill = new View(context);
+    ViewSupport.setThemedBackground(tgx101CardFill, ColorId.filling, this);
+    tgx101CardFill.setVisibility(View.GONE);
+    wrapView.addView(tgx101CardFill, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     wrapView.addView(contentView);
     chatSearchView = generateChatSearchView(wrapView);
     ((ViewGroup.MarginLayoutParams) chatSearchView.getLayoutParams()).topMargin = HeaderView.getSize(true);
@@ -1514,6 +2016,22 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
     checkCommentPosition();
 
+    if (tgx101ListMode()) {
+      tgx101List = new Tgx101ShareList(context, tdlib, tgx101ListHost());
+      wrapView.addView(tgx101List, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      // the grid keeps working under it (loading, checks, sending) but isn't seen
+      contentView.setVisibility(View.INVISIBLE);
+      // the grid's fields must not keep the focus under the list: typed text went to the hidden comment
+      contentView.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+      if (chatSearchView instanceof ViewGroup) ((ViewGroup) chatSearchView).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+      headerView.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+      headerView.setVisibility(View.INVISIBLE);
+      fixView.setVisibility(View.INVISIBLE);
+      if (lickView != null) lickView.setVisibility(View.INVISIBLE);
+      if (chatSearchView != null) chatSearchView.setVisibility(View.INVISIBLE);
+      org.thunderdog.challegram.Tgx101Diag.mark("share picker: the list from the bottom");
+    }
+
     // Load message properties
 
     reloadMessageProperties(null);
@@ -1522,8 +2040,18 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
     if (TD.isChatListMain(displayingChatList)) {
       // TGx101: Saved Messages, two rows of private chats you share with most, then chats you share with most
-      Tgx101ShareOrder.load(tdlib, calculateSpanCount() * 2 - 1, chatIds -> { // Saved Messages + private chats = two rows
+      // (user 2026-12-17 «первые 3 строки заняты своими людьми»): Saved Messages + people = three rows
+      Tgx101ShareOrder.load(tdlib, calculateSpanCount() * 3 - 1, chatIds -> {
         if (!isDestroyed()) {
+          if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+            StringBuilder b = new StringBuilder();
+            List<Long> pinned = Tgx101ShareOrder.pinnedIds(tdlib);
+            for (int i = 0; i < Math.min(10, chatIds.size()); i++) {
+              long id = chatIds.get(i);
+              b.append(i).append(':').append(tdlib.isSelfChat(id) ? "saved" : tdlib.isBotChat(id) ? "bot" : tdlib.isUserChat(id) ? "user" : "group").append(pinned.contains(id) ? "(pinned)" : "").append(' ');
+            }
+            org.thunderdog.challegram.Tgx101Diag.mark("share order: " + chatIds.size() + " first, pinned " + pinned.size() + " — " + b);
+          }
           tgx101Promoted = chatIds;
           initializeChatList(displayingChatList);
         }
@@ -1541,6 +2069,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       bottomShadow.setAlpha(1f);
       onExpansionFinished(1f);
       tgx101UpdateSendEnabled();
+      if (tgx101Bubbles()) setSendButtonHidden(true); // (variant 3): the round bubbles by the field instead of the bar
     }
     return wrapView;
   }
@@ -1717,6 +2246,29 @@ public class ShareController extends TelegramViewController<ShareController.Args
             result.add(newChat(chatList, entries.get(i).chat));
           }
         }
+        // (user 2026-12-18 «зарезервировать место — последние 3 чата, в которых я был»): the third row starts with the
+        // chats opened last, so the one just left is always in the same place; one in the first two rows stays there
+        int span = calculateSpanCount(), at = Math.min(result.size(), span * 2);
+        int put = 0;
+        for (long id : Tgx101ShareOrder.openedIds(tdlib)) {
+          if (put >= Tgx101ShareOrder.OPENED_SHOWN) break;
+          if (tdlib.isSelfChat(id)) continue;
+          int was = -1;
+          for (int k = 0; k < result.size(); k++) if (result.get(k).getAnyId() == id) { was = k; break; }
+          if (was != -1 && was < at) continue;
+          TGFoundChat item;
+          if (was != -1) {
+            item = result.remove(was);
+          } else {
+            TdApi.Chat chat = tdlib.chat(id);
+            if (chat == null || !accept(chat)) continue;
+            item = newChat(chatList, chat);
+            tgx101PromotedShown.add(id); // not again when the list loads on
+          }
+          result.add(Math.min(at + put, result.size()), item);
+          put++;
+        }
+        if (put > 0) org.thunderdog.challegram.Tgx101Diag.mark("share order: " + put + " chat(s) opened last at the third row");
       } else {
         for (TdlibChatList.Entry entry : entries) {
           if (!tgx101PromotedShown.contains(entry.chat.id)) {
@@ -1940,8 +2492,17 @@ public class ShareController extends TelegramViewController<ShareController.Args
     if (!appliedRecyclerMargin && expandFactor != 0f) {
       top = Math.max(HeaderView.getTopOffset(), (int) (top + calculateRecyclerOffset()));
     }
+    if (tgx101BSearch && tgx101Card > 0f) {
+      // (user 2026-12-18 «свайпаю чуть вверх или вниз — окно растёт ещё на 10 пикселей»): the search's card stops a strip
+      // short of the top; a swipe over the grid scrolled the chats and the header rode up that strip too. It stays put —
+      // only the chats under it move
+      top = Math.max(top, HeaderView.getTopOffset() + Screen.dp(TGX101_CARD_GAP));
+    }
+    if (tgx101BSearch || tgx101BPull != 0) top += tgx101BPull; // the card pulled down to the thumb
     if (headerView != null) {
       headerView.setTranslationY(top);
+      if (tgx101Card > 0f && wrapView != null) wrapView.invalidateOutline(); // the card's top follows the header
+      if (tgx101CardFill != null) tgx101CardFill.setTranslationY(top);
       fixView.setTranslationY(top);
       final int topOffset = HeaderView.getTopOffset();
       top -= topOffset;
@@ -2126,6 +2687,237 @@ public class ShareController extends TelegramViewController<ShareController.Args
     return false;
   }
 
+  // TGx101 (user 2026-12-16, mockup «вариант 2»): the list from the bottom — see Tgx101ShareList
+
+  private Tgx101ShareList tgx101List;
+
+  private int tgx101ListFolder;
+  private static final String TGX101_SHARE_LIST_KEY = "tgx101_share_list";
+
+  public static boolean tgx101ListMode () {
+    return Settings.instance().pmc().getBoolean(TGX101_SHARE_LIST_KEY, false);
+  }
+
+  public static void setTgx101ListMode (boolean list) {
+    Settings.instance().pmc().putBoolean(TGX101_SHARE_LIST_KEY, list);
+  }
+
+  private boolean tgx101ListFolders () {
+    return Settings.instance().chatFoldersEnabled() && TD.isChatListMain(getArgumentsStrict().chatList != null ? getArgumentsStrict().chatList : ChatPosition.CHAT_LIST_MAIN) && tdlib.chatFolderCount() > 0;
+  }
+
+  /** sends with the list's comment; the options come only from the hold on «Send» (as the reference), never from saved chips */
+  private void tgx101ListSend (String comment, TdApi.MessageSendOptions options, boolean openChat, boolean hideAuthor, boolean removeCaptions) {
+    if (selectedChats.size() == 0) return;
+    needHideAuthor = hideAuthor;
+    needRemoveCaptions = removeCaptions;
+    forceSendWithoutSound = false;
+    if (inputView != null) inputView.setInput(comment, false, false);
+    org.thunderdog.challegram.Tgx101Diag.mark("share list: send to " + selectedChats.size() + " (no name " + hideAuthor + ", no captions " + removeCaptions + ", silent " + (options != null && options.disableNotification) + ", open " + openChat + ")");
+    performSend(false, options != null ? options : Td.newSendOptions(), openChat);
+  }
+
+  /** (user 2026-12-16 «как в айфоне»): a tap on a chat, nothing chosen yet — the chat opens over where the person was
+   *  (Back returns there) with the messages waiting over its field */
+  private boolean tgx101OpenWithForward (View view, TGFoundChat chat) {
+    if (mode != MODE_MESSAGES || selectedChats.size() > 0) return false;
+    return tgx101GoToChat(view, chat, false, false, null);
+  }
+
+  private boolean tgx101GoToChat (View view, TGFoundChat chat, boolean noName, boolean noCaptions, @Nullable String comment) {
+    final long chatId = chat.getAnyId();
+    if (messageProperties == null || showErrorMessage(view, chatId, false)) return true; // can't go there: the reason is shown
+    final TdApi.Message[] messages = getArgumentsStrict().messages;
+    org.thunderdog.challegram.Tgx101Diag.mark("share list: open the chat with " + messages.length + " message(s) over its field");
+    Tgx101ShareOrder.recordShare(tdlib, chat.getChatId());
+    tgx101Leaving = true;
+    popupLayout.hideWindow(true);
+    ViewController<?> top = context().navigation().getCurrentStackItem();
+    if (top instanceof MessagesController && ((MessagesController) top).compareChat(chatId, (TdApi.MessageTopic) null)) {
+      ((MessagesController) top).tgx101SetPendingForward(messages, noName, noCaptions, comment); // the same chat: only the bar
+      return true;
+    }
+    final Tdlib tdlib = this.tdlib;
+    final org.thunderdog.challegram.navigation.NavigationController navigation = context().navigation();
+    UI.post(() -> {
+      org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters open = new org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters().keepStack();
+      open.tgx101IgnoreTopics = true;
+      MessagesController.tgx101NoTopicsUnderChatId = chatId;
+      tdlib.ui().openChat(top != null ? top : this, chatId, open);
+      tgx101AttachForward(navigation, chatId, messages, noName, noCaptions, comment, 0);
+    }, 120);
+    return true;
+  }
+
+  private static void tgx101AttachForward (org.thunderdog.challegram.navigation.NavigationController navigation, long chatId, TdApi.Message[] messages, boolean noName, boolean noCaptions, @Nullable String comment, int tries) {
+    ViewController<?> c = navigation != null ? navigation.getCurrentStackItem() : null;
+    if (c instanceof MessagesController && ((MessagesController) c).compareChat(chatId, (TdApi.MessageTopic) null)) {
+      ((MessagesController) c).tgx101SetPendingForward(messages, noName, noCaptions, comment);
+    } else if (tries < 40) {
+      UI.post(() -> tgx101AttachForward(navigation, chatId, messages, noName, noCaptions, comment, tries + 1), 50);
+    } else {
+      org.thunderdog.challegram.Tgx101Diag.mark("share list: the chat didn't open in 2 s, the forward is dropped");
+    }
+  }
+
+  private boolean tgx101ListCanCopy () {
+    if (mode != MODE_MESSAGES || messageProperties == null) return false;
+    for (TdApi.MessageProperties p : messageProperties) if (!p.canBeCopied) return false;
+    return true;
+  }
+
+  private boolean tgx101ListCanDropCaptions () {
+    if (!tgx101ListCanCopy()) return false;
+    TdApi.Message[] messages = getArgumentsStrict().messages;
+    for (TdApi.Message m : messages) if (!Td.isText(m.content) && TD.canCopyText(m)) return true;
+    return false;
+  }
+
+  private Tgx101ShareList.Host tgx101ListHost () {
+    return new Tgx101ShareList.Host() {
+      @Override
+      public List<TGFoundChat> chats () {
+        List<TGFoundChat> chats = getDisplayingChats();
+        return chats != null ? chats : Collections.emptyList();
+      }
+
+      @Override
+      public boolean isChecked (long chatId) {
+        return ShareController.this.isChecked(chatId);
+      }
+
+      @Override
+      public boolean openChat (View view, TGFoundChat chat) {
+        return tgx101OpenWithForward(view, chat);
+      }
+
+      @Override
+      public void toggle (View view, TGFoundChat chat, Runnable after) {
+        if (!processSingleTap(chat)) {
+          toggleChecked(view, chat, ok -> after.run());
+        }
+      }
+
+      @Override
+      public CharSequence[] folderNames () {
+        if (!tgx101ListFolders()) return new CharSequence[] {Lang.getString(R.string.CategoryMain)};
+        TdApi.ChatFolderInfo[] folders = tdlib.chatFolders();
+        CharSequence[] names = new CharSequence[folders.length + 1];
+        names[0] = Lang.getString(R.string.CategoryMain);
+        for (int i = 0; i < folders.length; i++) names[i + 1] = TD.toCharSequence(folders[i].name);
+        return names;
+      }
+
+      @Override
+      public int currentFolder () {
+        return tgx101ListFolder;
+      }
+
+      @Override
+      public void selectFolder (int index) {
+        TdApi.ChatFolderInfo[] folders = tdlib.chatFolders();
+        if (index == 0 || index - 1 >= folders.length) {
+          tgx101ListFolder = 0;
+          displayChatList(Lang.getString(R.string.CategoryMain), ChatPosition.CHAT_LIST_MAIN);
+        } else {
+          tgx101ListFolder = index;
+          TdApi.ChatFolderInfo folder = folders[index - 1];
+          displayChatList(TD.toCharSequence(folder.name), new TdApi.ChatListFolder(folder.id));
+        }
+      }
+
+      @Override
+      public void search (String query, me.vkryl.core.lambda.RunnableData<List<TGFoundChat>> result) {
+        tdlib.client().send(new TdApi.SearchChats(query, null, 50), object -> {
+          List<TGFoundChat> found = new ArrayList<>();
+          if (object.getConstructor() == TdApi.Chats.CONSTRUCTOR) {
+            for (long chatId : ((TdApi.Chats) object).chatIds) {
+              TdApi.Chat chat = tdlib.chat(chatId);
+              if (chat != null) found.add(newChat(displayingChatList, chat));
+            }
+          }
+          result.runWithData(found);
+        });
+      }
+
+      @Override
+      public int selectedCount () {
+        return selectedChats.size();
+      }
+
+      @Override
+      public CharSequence selectedNames () {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < selectedChatIds.size(); i++) {
+          TGFoundChat chat = selectedChats.get(selectedChatIds.get(i));
+          if (chat == null) continue;
+          names.add(chat.isSelfChat() ? Lang.getString(R.string.SavedMessages) : chat.getSingleLineTitle().toString());
+        }
+        return android.text.TextUtils.join(", ", names);
+      }
+
+      @Override
+      public void send (String comment) {
+        tgx101ListSend(comment, null, false, false, false);
+      }
+
+      @Override
+      public void attachSendMenu (View sendButton, java.util.function.Supplier<String> comment) {
+        new HapticMenuHelper(view -> {
+          if (selectedChats.size() == 0) return null;
+          List<HapticMenuHelper.MenuItem> items = new ArrayList<>();
+          if (tgx101ListCanCopy()) {
+            items.add(new HapticMenuHelper.MenuItem(R.id.btn_hideAuthor, Lang.getString(R.string.Tgx101ForwardNoName), R.drawable.baseline_person_24));
+            if (tgx101ListCanDropCaptions()) {
+              items.add(new HapticMenuHelper.MenuItem(R.id.btn_removeCaptions, Lang.getString(R.string.Tgx101ForwardNoCaptions), R.drawable.baseline_file_caption_24));
+            }
+          }
+          boolean canSilent = false, hasSecret = false;
+          for (int i = 0; i < selectedChats.size(); i++) {
+            long chatId = selectedChats.valueAt(i).getChatId();
+            if (!tdlib.isSelfChat(chatId) && !ChatId.isSecret(chatId)) canSilent = true;
+            if (selectedChats.valueAt(i).isSecret()) hasSecret = true;
+          }
+          if (canSilent) items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendNoSound, Lang.getString(R.string.SendNoSound), R.drawable.baseline_notifications_off_24));
+          if (!hasSecret) items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled, Lang.getString(R.string.SendSchedule), R.drawable.baseline_date_range_24));
+          if (selectedChats.size() == 1) {
+            long chatId = selectedChats.valueAt(0).getChatId();
+            long userId = ChatId.isUserChat(chatId) && !tdlib.isSelfChat(chatId) ? tdlib.chatUserId(chatId) : 0;
+            if (userId != 0 && !tdlib.isBotChat(chatId)) {
+              items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendOnceOnline, Lang.getString(R.string.SendOnceOnline), R.drawable.baseline_visibility_24).bindToLastSeenAvailability(tdlib, userId));
+            }
+            items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendAndOpen, Lang.getString(R.string.SendAndOpen), R.drawable.baseline_forward_24));
+          }
+          return items;
+        }, (view, parentView, item) -> {
+          if (selectedChats.size() == 0) return false;
+          TdApi.MessageSendOptions defaults = getArgumentsStrict().defaultSendOptions;
+          String text = comment.get();
+          final int viewId = view.getId();
+          if (viewId == R.id.btn_hideAuthor) {
+            tgx101ListSend(text, Td.newSendOptions(defaults), false, true, false);
+          } else if (viewId == R.id.btn_removeCaptions) {
+            tgx101ListSend(text, Td.newSendOptions(defaults), false, true, true);
+          } else if (viewId == R.id.btn_sendNoSound) {
+            tgx101ListSend(text, Td.newSendOptions(defaults, null, true), false, false, false);
+          } else if (viewId == R.id.btn_sendScheduled) {
+            tdlib.ui().showScheduleOptions(ShareController.this, selectedChats.size() == 1 ? selectedChats.valueAt(0).getChatId() : 0, false, (sendOptions, disableMarkdown) -> tgx101ListSend(text, sendOptions, false, false, false), defaults, null);
+          } else if (viewId == R.id.btn_sendOnceOnline) {
+            tgx101ListSend(text, Td.newSendOptions(defaults, new TdApi.MessageSchedulingStateSendWhenOnline()), false, false, false);
+          } else if (viewId == R.id.btn_sendAndOpen) {
+            tgx101ListSend(text, Td.newSendOptions(defaults), true, false, false);
+          }
+          return true;
+        }, getThemeListeners(), null).attachToView(sendButton);
+      }
+
+      @Override
+      public void close () {
+        if (popupLayout != null) popupLayout.hideWindow(true);
+      }
+    };
+  }
+
   private boolean toggleChecked (View view, TGFoundChat chat, RunnableBool after) {
     return toggleCheckedImpl(view, chat, after, true);
   }
@@ -2135,6 +2927,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private boolean toggleCheckedImpl (View view, TGFoundChat chat, @Nullable RunnableBool after, boolean performAsyncChecks) {
     long chatId = chat.getAnyId();
     if (lockedChatIds.has(chatId)) {
+      org.thunderdog.challegram.Tgx101Diag.mark("share tick: a tap while the chat's info is still asked — not counted");
       return false;
     }
 
@@ -2176,6 +2969,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
       selectedChats.remove(chatId);
       selectedChatIds.remove(chatId);
     }
+    // (user 2026-12-18 «выбрал человека, нажал Готово, смахнул — не спросило»): each tick written, so the journal tells
+    org.thunderdog.challegram.Tgx101Diag.mark("share tick: " + (result ? "ticked" : "unticked") + (tgx101BSearch ? " in the search" : "") + ", " + selectedChatIds.size() + " ticked now");
     checkAbilityToSend();
     updateHeader();
     if (after != null) {
@@ -2219,13 +3014,26 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private boolean sendOnKeyboardCloseGoToChat;
 
   private void performSend (boolean needHideKeyboard, TdApi.MessageSendOptions finalSendOptions, boolean forceGoToChat) {
+    // (user 2026-12-18): searching, the field holds the search — the comment's own words come back before anything is sent
+    if (tgx101BSearch) tgx101CloseRowSearch();
     org.thunderdog.challegram.Tgx101Diag.mark("share picker: send (hide keyboard " + needHideKeyboard + ", go to chat " + forceGoToChat + ")");
+    // (vivo 12:01 «кнопка отправить опять не работает»): the keyboard was already down — the send waited for it to close,
+    // which never came, and every later tap was swallowed by the same wait; now: no keyboard, no wait — and a wait never
+    // lasts more than 700 ms
+    if (needHideKeyboard && !isKeyboardReallyVisible && !emojiShown) needHideKeyboard = false;
     if (needHideKeyboard) {
       if (!sendOnKeyboardClose) {
         sendOnKeyboardClose = true;
         sendOnKeyboardCloseSendOptions = finalSendOptions;
         sendOnKeyboardCloseGoToChat = forceGoToChat;
         hideSoftwareKeyboard();
+        runOnUiThread(() -> {
+          if (sendOnKeyboardClose && !isDestroyed()) {
+            org.thunderdog.challegram.Tgx101Diag.mark("share picker: the keyboard did not report closing in 700 ms — sending anyway");
+            sendOnKeyboardClose = false;
+            sendMessages(sendOnKeyboardCloseGoToChat, false, sendOnKeyboardCloseSendOptions);
+          }
+        }, 700);
       }
     } else {
       sendMessages(forceGoToChat, false, finalSendOptions);
@@ -2261,6 +3069,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
       } else {
         performSend(false, Td.newSendOptions(), false);
       }
+    } else if (viewId == R.id.btn_done && tgx101BSearch) {
+      tgx101CloseRowSearch(); // searching, the bubble is «Done»
     } else if (viewId == R.id.btn_done) {
       if (inputView != null && !selectedSelfChatOnly() && !tdlib.hasPremium() && inputView.hasOnlyPremiumFeatures()) {
         context().tooltipManager().builder(okButton)
@@ -2278,13 +3088,27 @@ public class ShareController extends TelegramViewController<ShareController.Args
         smoothScrollBy(top);
       }
     } else if (viewId == R.id.btn_emoji) {
+      if (tgx101BSearch) return; // searching, it is the lens
       processEmojiClick();
     } else {
       ListItem item = (ListItem) v.getTag();
       TGFoundChat chat = (TGFoundChat) item.getData();
       final int itemId = item.getId();
-      if (itemId == R.id.chat) {
-        if (autoScrollFinished) {
+      if (itemId == R.id.chat && tgx101ReorderMode) {
+        return; // the order mode: taps tick nothing
+      } else if (itemId == R.id.chat) {
+        if (tgx101BSearch || tgx101GridQuery != null || (TGX101_GRID_SEARCH && inSearchMode())) {
+          // (user 2026-12-17, mockup «выбор в поиске»: «во время поиска окно не должно закрываться — выбираю, аватарка
+          // остаётся выделенной, поиск продолжается, пока не нажму Готово»): a tick in the search keeps it open; the picked
+          // ones show as plates over the matches, and after «Done» glide to the grid's first places, the others making room
+          if (!processSingleTap(chat)) {
+            toggleChecked(v, chat, isChecked -> {
+              ((VerticalChatView) v).setIsChecked(isChecked, true);
+              if (isChecked) tgx101SearchPicked.put(chat.getAnyId(), chat); else tgx101SearchPicked.remove(chat.getAnyId());
+              tgx101UpdatePickedPlates();
+            });
+          }
+        } else if (autoScrollFinished) {
           if (!processSingleTap(chat)) {
             toggleChecked(v, chat, isChecked ->
               ((VerticalChatView) v).setIsChecked(isChecked, true)
@@ -2335,8 +3159,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
       totalScrollingBy = y;
       autoScrolling = true;
     }
-    recyclerView.smoothScrollBy(0, y);
+    // the search rise (and its way back) on the same soft curve as the comment field's, 300 ms whatever the distance
+    recyclerView.smoothScrollBy(0, y, TGX101_KEYBOARD_CURVE, 300);
   }
+
+  private static final boolean TGX101_OWN_SEARCH_RISE = true;
 
   @Override
   protected Interpolator getSearchTransformInterpolator () {
@@ -2389,15 +3216,21 @@ public class ShareController extends TelegramViewController<ShareController.Args
     });
   }
 
+  private boolean tgx101CardPulling;
+  private int tgx101CardPullFrom, tgx101CardOver;
+  private int tgx101ScrollLogs;
+  private int tgx101CardMoves;
+  private long tgx101PullDownT;
+
   private boolean tgx101OnPull (RecyclerView rv, MotionEvent e) {
     View root = getValue();
-    if (root == null || popupLayout == null) return false;
+    if (root == null || popupLayout == null || tgx101ReorderMode) return false; // the order mode: a pull carries a chat
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
         tgx101PullStartY = tgx101PullLastY = e.getRawY();
         tgx101PullLastT = e.getEventTime();
         tgx101PullSpeed = 0f;
-        tgx101Pulling = tgx101PullChecked = false;
+        tgx101Pulling = tgx101PullChecked = tgx101CardPulling = false;
         root.animate().cancel();
         return false;
       case MotionEvent.ACTION_MOVE: {
@@ -2406,12 +3239,47 @@ public class ShareController extends TelegramViewController<ShareController.Args
         tgx101PullSpeed = tgx101PullSpeed * .4f + (y - tgx101PullLastY) / dt * .6f;
         tgx101PullLastY = y;
         tgx101PullLastT = e.getEventTime();
+        if (tgx101CardPulling) {
+          int target = Math.round(tgx101CardPullFrom + (y - tgx101PullStartY));
+          tgx101SetPull(target);
+          if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && (++tgx101CardMoves % 4 == 1)) {
+            // (vivo video 2026-12-18 21:53 «посередине пути была резкая анимация»): the pull let go at 979 px, yet the sheet was
+            // seen ~800 px higher — what moved it besides the pull
+            org.thunderdog.challegram.Tgx101Diag.mark("share picker: card move — finger " + Math.round(y - tgx101PullStartY) + "px, pull " + tgx101BPull + ", scroll " + rv.computeVerticalScrollOffset() + ", top edge " + getTopEdge() + ", header " + (headerView != null ? Math.round(headerView.getTranslationY()) : 0) + ", rv ty " + Math.round(rv.getTranslationY()) + ", expand " + expandFactor);
+          }
+          // (vivo 19:51 «окно зависло внизу, иконки не свайпаются наверх»): up past the top the same move scrolls the chats on,
+          // as one sheet — the card comes up, then the icons go on under the finger
+          int over = target < 0 ? -target : 0;
+          if (over != tgx101CardOver) {
+            rv.scrollBy(0, over - tgx101CardOver);
+            tgx101CardOver = over;
+          }
+          return true;
+        }
         if (!tgx101Pulling) {
           if (tgx101PullChecked) return false;
           float dy = y - tgx101PullStartY;
           if (Math.abs(dy) < Screen.getTouchSlop()) return false;
           tgx101PullChecked = true;
-          if (dy <= 0 || rv.canScrollVertically(-1) || inSearchMode()) return false;
+          // (emulator 19:27: a swipe down while searching took the whole window away) — searching, it only hides the keyboard
+          if (!inSearchMode() && !tgx101BSearch && (dy > 0 ? !rv.canScrollVertically(-1) : tgx101BPull > 0)) {
+            int half = tgx101HalfEdge(), edge = getTopEdge();
+            // (vivo video 2026-12-18 «окно смахнулось с самого верха — должно только с середины»): the sheet up at the top
+            // with the list at its start (it stands there by more than the list's scroll) — a pull brings it down to the
+            // half place first, as the sheet does; only from there a pull takes it away
+            if (dy < 0 || (half > 0 && edge < half - Screen.dp(24f))) {
+              tgx101CardPulling = true;
+              tgx101CardOver = 0;
+              tgx101CardPullFrom = tgx101BPull;
+              tgx101PullStartY = y;
+              tgx101PullDownT = e.getEventTime();
+              rv.stopScroll();
+              if (rv.getParent() != null) rv.getParent().requestDisallowInterceptTouchEvent(true);
+              org.thunderdog.challegram.Tgx101Diag.mark("share picker: the sheet up (top " + edge + "px, half " + half + "px, scroll " + rv.computeVerticalScrollOffset() + ", expand " + expandFactor + ", margin " + appliedRecyclerMargin + ") — " + (dy > 0 ? "down to the half place, not away" : "back up"));
+              return true;
+            }
+          }
+          if (dy <= 0 || rv.canScrollVertically(-1) || inSearchMode() || tgx101BSearch) return false;
           tgx101Pulling = true;
           tgx101PullStartY = y;
           rv.stopScroll();
@@ -2423,11 +3291,31 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL: {
+        if (tgx101CardPulling) {
+          tgx101CardPulling = false;
+          if (tgx101CardOver > 0) {
+            // came up to the top and on into the chats: the throw goes on as the list's own
+            float speedPx = tgx101PullSpeed * 1000f; // px/s, negative upwards
+            org.thunderdog.challegram.Tgx101Diag.mark("share picker: the sheet came up and the chats scrolled on " + tgx101CardOver + "px, thrown at " + Math.round(speedPx / Screen.density()) + " dp/s");
+            if (speedPx < 0) rv.fling(0, Math.round(-speedPx));
+            tgx101CardOver = 0;
+            return true;
+          }
+          org.thunderdog.challegram.Tgx101Diag.mark("share picker: card let go — finger " + Math.round(e.getRawY() - tgx101PullStartY) + "px, pull " + tgx101BPull + ", scroll " + rv.computeVerticalScrollOffset() + ", top edge " + getTopEdge() + ", expand " + expandFactor);
+          tgx101CardMoves = 0;
+          tgx101SettlePull(tgx101CardPullFrom, e.getRawY() - tgx101PullStartY, e.getEventTime() - tgx101PullDownT);
+          return true;
+        }
         if (!tgx101Pulling) return false;
         tgx101Pulling = false;
         float by = root.getTranslationY();
         float speedDp = tgx101PullSpeed * 1000f / Screen.density(); // dp/s
         boolean away = e.getActionMasked() == MotionEvent.ACTION_UP && (by > root.getHeight() * .22f || (speedDp > 900f && by > Screen.dp(40f)));
+        if (away && tgx101NeedsCloseConfirm()) {
+          // chats are ticked: the window comes back under the finger's release, and asks
+          away = false;
+          root.postDelayed(() -> { if (popupLayout != null && !popupLayout.isWindowHidden()) tgx101AskClose(() -> {}); }, 120);
+        }
         org.thunderdog.challegram.Tgx101Diag.mark("share picker: pull let go at " + Math.round(by / Screen.density()) + " dp, " + Math.round(speedDp) + " dp/s → " + (away ? "closes" : "back"));
         float scale = Math.max(.1f, U.getAnimationScale(context()));
         if (away) {
@@ -2447,7 +3335,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         return true;
       }
     }
-    return tgx101Pulling;
+    return tgx101Pulling || tgx101CardPulling;
   }
 
   private int getTopEdge () {
@@ -2469,6 +3357,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   @Override
   protected void onEnterSearchMode () {
     super.onEnterSearchMode();
+    if (TGX101_GRID_SEARCH && !tgx101ListMode()) tgx101FilterGrid("");
     final int top = getTopEdge();
     if (top > 0) {
       // TGx101 (user 2026-10-07 16:59 «поиск в окне поделиться открывается рывками»): the sheet started to rise only after the
@@ -2484,10 +3373,14 @@ public class ShareController extends TelegramViewController<ShareController.Args
       org.thunderdog.challegram.Tgx101Diag.mark("share search: rise " + top + "px, scrollable " + range + "px, extra room " + tgx101SearchExtraPadding + "px");
       // user 2026-10-07 «окно должно выезжать вместе с клавиатурой, как в официальном»: the keyboard opens right away and
       // the sheet rises frame by frame with its animation (Android 11+); otherwise — the old own animation
-      if (tgx101RideIme(top, true)) {
+      if (tgx101RiseWithOwnKeyboard(top)) {
+        // the keyboard and the sheet: one animation, ours
+      } else if (tgx101RideIme(top, true)) {
         Keyboard.show(getSearchHeaderView(headerView).editView());
       } else {
         smoothScrollBy(top);
+        if (TGX101_OWN_SEARCH_RISE) Keyboard.show(getSearchHeaderView(headerView).editView()); // the keyboard with the tap, as before
+        org.thunderdog.challegram.Tgx101Diag.mark("share search: own rise " + top + "px, 300 ms");
       }
     } else {
       setAutoScrollFinished(true);
@@ -2526,6 +3419,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   /** Scrolls the sheet by {@code by} in step with the keyboard showing / hiding; false — no keyboard animation to ride */
   private boolean tgx101RideIme (int by, boolean showing) {
+    // (user 2026-12-16 «доработай анимацию при нажатии на лупу», vivo video by frames: the tap at 16.995, the sheet at the top of
+    // the screen by 17.104 — 748 px in ~40 ms: this phone's keyboard comes in one frame, «size changed by 1103px without
+    // animation», and the sheet rode it). The sheet goes up and down on its own curve, the keyboard comes as it comes
+    if (TGX101_OWN_SEARCH_RISE) return false;
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || popupLayout == null || by == 0) return false;
     tgx101EnsureImeCallback();
     android.view.WindowInsetsAnimation running = (android.view.WindowInsetsAnimation) tgx101RunningIme;
@@ -2559,6 +3456,200 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private int tgx101ImeToken;
+
+  // (user 2026-12-16 «клавиатура и окно вместе»; vivo video: this phone slides its keyboard in ~0.13 s, nearly all of it
+  // in the first frames, and the sheet that rode it jumped 748 px at once): the app drives the keyboard itself (Android 11+
+  // WindowInsetsController.controlWindowInsetsAnimation) — the keyboard and the sheet go up together, 300 ms, soft start
+  private static final long TGX101_RISE_MS = 300;
+
+  /** (vivo video 2026-12-18 «опускаю клавиатуру — оп, пролаг»; the phone's animator scale 0.5): the keyboard driven with
+   *  the sheet ran in half the time — down in two frames, as dropped. The keyboard and the sheet move in real time */
+  static long tgx101RealMs (long ms) {
+    float scale = 1f;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) scale = android.animation.ValueAnimator.getDurationScale();
+    return scale > 0f && scale < 1f ? Math.round(ms / scale) : ms;
+  }
+  private static final android.view.animation.Interpolator TGX101_RISE_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .1f, 1f);
+
+  private boolean tgx101RiseWithOwnKeyboard (int by) {
+    return tgx101RiseWithOwnKeyboard(by, getSearchHeaderView(headerView).editView());
+  }
+
+  private boolean tgx101RiseWithOwnKeyboard (int by, final android.widget.EditText edit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || by <= 0) return false;
+    final android.view.WindowInsetsController insetsController = edit != null ? edit.getWindowInsetsController() : null;
+    if (insetsController == null) return false;
+    android.view.WindowInsets now = edit.getRootWindowInsets();
+    if (now != null && now.isVisible(android.view.WindowInsets.Type.ime())) return false; // already up: nothing to drive
+    edit.requestFocus();
+    setAutoScrollFinished(false);
+    recyclerView.stopScroll();
+    final int[] done = {0};
+    final boolean[] started = {false}, over = {false};
+    final android.os.CancellationSignal cancel = new android.os.CancellationSignal();
+    final Runnable fallback = () -> {
+      if (over[0]) return;
+      over[0] = true;
+      int rest = by - done[0];
+      org.thunderdog.challegram.Tgx101Diag.mark("share search: keyboard not ours (" + (started[0] ? "cancelled" : "no answer") + "), own rise " + rest + "px");
+      Keyboard.show(edit);
+      if (rest != 0) smoothScrollBy(rest); else setAutoScrollFinished(true);
+    };
+    insetsController.controlWindowInsetsAnimation(android.view.WindowInsets.Type.ime(), -1, null, cancel, new android.view.WindowInsetsAnimationControlListener() {
+      private android.animation.ValueAnimator animator;
+
+      @Override
+      public void onReady (@NonNull android.view.WindowInsetsAnimationController controller, int types) {
+        if (over[0]) {
+          controller.finish(false);
+          return;
+        }
+        started[0] = true;
+        final int from = controller.getHiddenStateInsets().bottom, to = controller.getShownStateInsets().bottom;
+        org.thunderdog.challegram.Tgx101Diag.mark("share search: keyboard and sheet together, " + TGX101_RISE_MS + " ms, keyboard " + (to - from) + "px, sheet " + by + "px");
+        animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(tgx101RealMs(TGX101_RISE_MS));
+        animator.setInterpolator(TGX101_RISE_CURVE);
+        animator.addUpdateListener(a -> {
+          if (over[0]) return;
+          float f = (float) a.getAnimatedValue();
+          // (vivo video 2026-12-18 «окно резко сужается»): the system took the keyboard back half-way (the field lost its
+          // focus) — the sheet then stood still to the end and fell in one frame; it keeps its own curve now
+          if (controller.isReady()) controller.setInsetsAndAlpha(android.graphics.Insets.of(0, 0, 0, Math.round(from + (to - from) * f)), 1f, f);
+          if (tgx101BSearch) {
+            // (vivo 18:36 frames: the row search's field vanished while rising) — it rides on the keyboard's top
+            tgx101ImeNow = Math.round(from + (to - from) * f);
+            checkCommentPosition();
+          }
+          int target = Math.round(by * f);
+          if (tgx101BSearch && tgx101BHoldStart != Integer.MIN_VALUE) {
+            tgx101BHold = tgx101BHoldStart - target; // where the first row is now meant to be; a layout keeps to it
+            tgx101BApplyHold();
+            done[0] = target;
+          } else if (target != done[0]) {
+            recyclerView.scrollBy(0, target - done[0]);
+            done[0] = target;
+          }
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+          @Override
+          public void onAnimationEnd (android.animation.Animator animation) {
+            if (over[0]) return;
+            over[0] = true;
+            if (controller.isReady()) controller.finish(true);
+            if (tgx101BSearch) tgx101ImeNow = -1;
+            if (tgx101BSearch && tgx101BHoldStart != Integer.MIN_VALUE) {
+              tgx101BHold = tgx101BHoldStart - by;
+              tgx101BApplyHold();
+              done[0] = by;
+            } else if (done[0] != by) {
+              recyclerView.scrollBy(0, by - done[0]);
+              done[0] = by;
+            }
+            setAutoScrollFinished(true);
+          }
+        });
+        animator.start();
+      }
+
+      @Override
+      public void onFinished (@NonNull android.view.WindowInsetsAnimationController controller) { }
+
+      @Override
+      public void onCancelled (@Nullable android.view.WindowInsetsAnimationController controller) {
+        fallback.run(); // first: it marks the rise over, so the animator's end below does nothing
+        if (animator != null) animator.cancel();
+      }
+    });
+    // the keyboard app never answered (some keyboards refuse to be driven): the old way after 150 ms
+    recyclerView.postDelayed(() -> {
+      if (!started[0] && !over[0]) {
+        cancel.cancel();
+        fallback.run();
+      }
+    }, 150);
+    return true;
+  }
+
+  /** the keyboard driven down with the sheet: both on one curve, the field riding the keyboard's top. False — not driven */
+  private boolean tgx101LowerWithOwnKeyboard (int by, final android.widget.EditText edit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
+    final android.view.WindowInsetsController insetsController = edit.getWindowInsetsController();
+    android.view.WindowInsets now = edit.getRootWindowInsets();
+    if (insetsController == null || now == null || !now.isVisible(android.view.WindowInsets.Type.ime())) return false;
+    recyclerView.stopScroll();
+    final int[] done = {0};
+    final boolean[] started = {false}, over = {false};
+    final android.os.CancellationSignal cancel = new android.os.CancellationSignal();
+    final Runnable fallback = () -> {
+      if (over[0]) return;
+      over[0] = true;
+      tgx101ImeNow = -1;
+      checkCommentPosition();
+      org.thunderdog.challegram.Tgx101Diag.mark("share search: keyboard not ours going down (" + (started[0] ? "cancelled" : "no answer") + ")");
+      Keyboard.hide(edit);
+      int rest = by - done[0];
+      if (rest > 0) smoothScrollBy(-rest);
+    };
+    insetsController.controlWindowInsetsAnimation(android.view.WindowInsets.Type.ime(), -1, null, cancel, new android.view.WindowInsetsAnimationControlListener() {
+      private android.animation.ValueAnimator animator;
+
+      @Override
+      public void onReady (@NonNull android.view.WindowInsetsAnimationController controller, int types) {
+        if (over[0]) { controller.finish(true); return; }
+        started[0] = true;
+        final int from = controller.getShownStateInsets().bottom, to = controller.getHiddenStateInsets().bottom;
+        org.thunderdog.challegram.Tgx101Diag.mark("share search: keyboard and sheet down together, " + TGX101_RISE_MS + " ms, keyboard " + (from - to) + "px, sheet " + by + "px");
+        animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(tgx101RealMs(TGX101_RISE_MS));
+        // (vivo video 2026-12-18 «опускаю клавиатуру — оп, пролаг»): the rise's sharp curve put most of the way into the first
+        // 80 ms — down, the keyboard looked dropped; down it goes on the system's own even curve
+        animator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+        animator.addUpdateListener(a -> {
+          if (over[0]) return;
+          float f = (float) a.getAnimatedValue();
+          int ime = Math.round(from + (to - from) * f);
+          if (controller.isReady()) controller.setInsetsAndAlpha(android.graphics.Insets.of(0, 0, 0, ime), 1f, f);
+          tgx101ImeNow = ime;
+          checkCommentPosition();
+          int target = Math.round(by * f);
+          if (target != done[0]) {
+            recyclerView.scrollBy(0, -(target - done[0]));
+            done[0] = target;
+          }
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+          @Override
+          public void onAnimationEnd (android.animation.Animator animation) {
+            if (over[0]) return;
+            over[0] = true;
+            if (controller.isReady()) controller.finish(false);
+            tgx101ImeNow = -1;
+            checkCommentPosition();
+            if (done[0] != by) recyclerView.scrollBy(0, -(by - done[0]));
+            setAutoScrollFinished(true);
+          }
+        });
+        animator.start();
+      }
+
+      @Override
+      public void onFinished (@NonNull android.view.WindowInsetsAnimationController controller) { }
+
+      @Override
+      public void onCancelled (@Nullable android.view.WindowInsetsAnimationController controller) {
+        fallback.run();
+        if (animator != null) animator.cancel();
+      }
+    });
+    recyclerView.postDelayed(() -> {
+      if (!started[0] && !over[0]) {
+        cancel.cancel();
+        fallback.run();
+      }
+    }, 150);
+    return true;
+  }
 
   private float tgx101ImeFrom;
   private @Nullable Object tgx101RunningIme; // the keyboard animation in progress, if any
@@ -2600,12 +3691,23 @@ public class ShareController extends TelegramViewController<ShareController.Args
         if (tgx101ImeActive && tgx101ImeAnimation != null && running.contains((android.view.WindowInsetsAnimation) tgx101ImeAnimation)) {
           tgx101ImeStep(((android.view.WindowInsetsAnimation) tgx101ImeAnimation).getInterpolatedFraction());
         }
+        if (tgx101RunningIme != null && running.contains((android.view.WindowInsetsAnimation) tgx101RunningIme)) {
+          int was = tgx101ImeNow;
+          tgx101ImeNow = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+          if (was == -1) org.thunderdog.challegram.Tgx101Diag.mark("share: field follows the keyboard, ime " + tgx101ImeNow + ", laid out for " + extraBottomInset + " / " + extraBottomInsetWithoutIme);
+          checkCommentPosition();
+        }
         return insets;
       }
 
       @Override
       public void onEnd (@NonNull android.view.WindowInsetsAnimation animation) {
-        if (animation == tgx101RunningIme) tgx101RunningIme = null;
+        if (animation == tgx101RunningIme) {
+          tgx101RunningIme = null;
+          tgx101ImeNow = -1;
+          org.thunderdog.challegram.Tgx101Diag.mark("share: keyboard settled, laid out for " + extraBottomInset);
+          checkCommentPosition();
+        }
         if (animation == tgx101ImeAnimation) {
           tgx101ImeStep(1f);
           tgx101ImeActive = false;
@@ -2618,6 +3720,15 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   @Override
   protected void onLeaveSearchMode () {
+    if (TGX101_GRID_SEARCH && tgx101GridQuery != null) tgx101FilterGrid(null); // the whole grid back as the sheet goes down
+    if (!tgx101SearchPicked.isEmpty()) {
+      final List<TGFoundChat> promote = new ArrayList<>();
+      for (TGFoundChat c : tgx101SearchPicked.values()) if (isChecked(c.getAnyId())) promote.add(c);
+      tgx101SearchPicked.clear();
+      // after the sheet has gone down and the whole grid is laid out: moved earlier, the grid kept the filtered first cell
+      // in sight and followed it to its old place mid-list (vivo 10:52, «from 15»)
+      if (!promote.isEmpty()) recyclerView.postDelayed(() -> tgx101MoveToFront(promote), 420);
+    }
     super.onLeaveSearchMode();
     if (tgx101SearchExtraPadding != 0) {
       tgx101SearchExtraPadding = 0;
@@ -2670,9 +3781,863 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }
   }
 
+  // ---- TGx101 (user 2026-12-17, mockup «вариант А»): the lupa keeps the grid — the sheet rises, «All chats» turns into the
+  // field, the grid itself narrows to the chats that match, the comment and send stay over the keyboard. The separate
+  // full-screen list (people, recent) is not shown any more
+
+  private static final boolean TGX101_GRID_SEARCH = true;
+  private @Nullable String tgx101GridQuery;
+  private int tgx101GridSearchToken;
+
+  @Override
+  protected void onSearchInputChanged (String input) {
+    super.onSearchInputChanged(input);
+    if (TGX101_GRID_SEARCH && !tgx101ListMode()) tgx101FilterGrid(input);
+  }
+
+  @Override
+  protected void onAfterLeaveSearchMode () {
+    super.onAfterLeaveSearchMode();
+    if (TGX101_GRID_SEARCH && tgx101GridQuery != null) tgx101FilterGrid(null);
+  }
+
+  private static boolean tgx101Matches (String title, String q) {
+    if (title == null) return false;
+    String t = title.toLowerCase();
+    if (t.startsWith(q)) return true;
+    for (String word : t.split("[\\s\\-_.,()«»\"']+")) if (word.startsWith(q)) return true;
+    return t.contains(q) && q.length() > 2;
+  }
+
+  private void tgx101FilterGrid (@Nullable String input) {
+    List<TGFoundChat> all = getDisplayingChats();
+    String q = input == null ? "" : input.trim().toLowerCase();
+    final int token = ++tgx101GridSearchToken;
+    if (q.isEmpty() && input != null && (inSearchMode() || tgx101BSearch)) {
+      // (user 2026-12-17 «прими решение, чтобы было красиво, как на айфоне»): the search with nothing typed yet shows the
+      // whole grid under the picked chats' row — the row is there for the whole search, nothing comes and goes
+      tgx101GridQuery = "";
+      List<TGFoundChat> everyone = new ArrayList<>();
+      if (all != null) everyone.addAll(all);
+      if (tgx101BSearch) tgx101SwapFound(everyone); else tgx101ShowFound(everyone);
+      return;
+    }
+    if (q.isEmpty()) {
+      if (tgx101GridQuery == null) return;
+      tgx101GridQuery = null;
+      List<ListItem> items = new ArrayList<>();
+      if (all != null) addCells(all, items);
+      if (items.isEmpty()) items.add(emptyItem());
+      // (user 2026-12-18): «Done» with nothing typed laid the same grid out anew — every picture loaded again, the
+      // place lost; the same chats stay as they are, other ones glide in
+      if (tgx101SameItems(adapter.getItems(), items)) return;
+      tgx101ShowItems(items);
+      return;
+    }
+    tgx101GridQuery = q;
+    if (tgx101BSearch) {
+      // (vivo 20:03, «UI STALL 110–160 ms» on every letter; user 2026-12-17 «как в эталоне: загрузка идёт, пока иконки
+      // подстраиваются»): the names are matched on a worker; the grid shows grey stand-ins if that takes a moment, then
+      // the matches at once in their places — nothing glides over anything, no half-faded ghosts, no blank frame
+      final List<TGFoundChat> pool = all != null ? new ArrayList<>(all) : new ArrayList<>();
+      final String[] titles = new String[pool.size()];
+      for (int i = 0; i < titles.length; i++) titles[i] = pool.get(i).getFullTitle();
+      recyclerView.postDelayed(() -> {
+        if (!isDestroyed() && token == tgx101GridSearchToken && tgx101SkelReadyToken != token) tgx101SkelShow();
+      }, TGX101_SKELETON_AFTER);
+      TGX101_MATCHER.execute(() -> {
+        List<long[]> scored = new ArrayList<>();
+        for (int i = 0; i < titles.length; i++) {
+          if (token != tgx101GridSearchToken) return; // a newer letter
+          int score = Tgx101SmartMatch.score(titles[i], q);
+          if (score > 0) scored.add(new long[] {score, i});
+        }
+        Collections.sort(scored, (x, y) -> x[0] != y[0] ? Long.compare(y[0], x[0]) : Long.compare(x[1], y[1]));
+        runOnUiThreadOptional(() -> {
+          if (token != tgx101GridSearchToken || tgx101GridQuery == null || !tgx101BSearch) return;
+          List<TGFoundChat> found = new ArrayList<>();
+          java.util.Set<Long> seen = new java.util.HashSet<>();
+          for (long[] sc : scored) {
+            TGFoundChat chat = pool.get((int) sc[1]);
+            if (seen.add(chat.getAnyId())) found.add(chat);
+          }
+          tgx101SkelReadyToken = token;
+          tgx101SwapFound(found);
+          tgx101SearchRemote(input, q, token, found, seen);
+        });
+      });
+      return;
+    }
+    final List<TGFoundChat> found = new ArrayList<>();
+    final java.util.Set<Long> seen = new java.util.HashSet<>();
+    if (all != null) {
+      // (user 2026-12-17 «поиск умнее: клд — Клод»): letters left out, the other layout, the other alphabet; best first
+      List<long[]> scored = new ArrayList<>();
+      for (int i = 0; i < all.size(); i++) {
+        int score = Tgx101SmartMatch.score(all.get(i).getFullTitle(), q);
+        if (score > 0) scored.add(new long[] {score, i});
+      }
+      Collections.sort(scored, (a, b) -> a[0] != b[0] ? Long.compare(b[0], a[0]) : Long.compare(a[1], b[1]));
+      for (long[] sc : scored) {
+        TGFoundChat chat = all.get((int) sc[1]);
+        if (seen.add(chat.getAnyId())) found.add(chat);
+      }
+    }
+    tgx101ShowFound(found);
+    tgx101SearchRemote(input, q, token, found, seen);
+  }
+
+  private static final long TGX101_SKELETON_AFTER = 450L; // (user 2026-12-18): the grey stand-ins only when matching is really slow
+  private static final java.util.concurrent.ExecutorService TGX101_MATCHER = java.util.concurrent.Executors.newSingleThreadExecutor();
+  private int tgx101SkelReadyToken;
+
+  /** the public chats and the account's own search past the loaded part, at the grid's end as they come */
+  private void tgx101SearchRemote (@Nullable String input, String q, int token, List<TGFoundChat> found, java.util.Set<Long> seen) {
+    if (tgx101BSearch) {
+      // the global search under your own: public chats and people by their @name, at the end of the grid
+      String pub = q.startsWith("@") ? q.substring(1) : q;
+      if (pub.length() >= 3 && pub.matches("[a-z0-9_]+")) {
+        final TdApi.ChatList glist = displayingChatList;
+        tdlib.client().send(new TdApi.SearchPublicChats(pub, null), result -> {
+          if (!(result instanceof TdApi.Chats)) return;
+          long[] ids = ((TdApi.Chats) result).chatIds;
+          runOnUiThreadOptional(() -> {
+            if (token != tgx101GridSearchToken || tgx101GridQuery == null) return;
+            boolean added = false;
+            for (long id : ids) {
+              TdApi.Chat raw = tdlib.chat(id);
+              if (raw == null || !tdlib.canSendBasicMessage(raw) || !seen.add(raw.id)) continue;
+              found.add(newChat(glist, raw));
+              added = true;
+            }
+            if (added) tgx101ShowFoundSoon(found, token);
+          });
+        });
+      }
+    }
+    // chats past the loaded part of the list: what the account's own search finds, where one can write
+    final TdApi.ChatList list = displayingChatList;
+    for (String variant : Tgx101SmartMatch.serverVariants(input)) {
+      tdlib.client().send(new TdApi.SearchChats(variant, null, 50), result -> {
+        if (!(result instanceof TdApi.Chats)) return;
+        long[] ids = ((TdApi.Chats) result).chatIds;
+        runOnUiThreadOptional(() -> {
+          if (token != tgx101GridSearchToken || tgx101GridQuery == null) return;
+          boolean added = false;
+          for (long id : ids) {
+            TdApi.Chat raw = tdlib.chat(id);
+            if (raw == null || !tdlib.canSendBasicMessage(raw) || !seen.add(raw.id)) continue;
+            found.add(newChat(list, raw));
+            added = true;
+          }
+          if (added) tgx101ShowFoundSoon(found, token);
+        });
+      });
+    }
+  }
+
+  private final java.util.LinkedHashMap<Long, TGFoundChat> tgx101SearchPicked = new java.util.LinkedHashMap<>();
+  private @Nullable List<TGFoundChat> tgx101LastFound;
+
+  /** the chats picked in the search go to the grid's first places, in the order they were picked; the others glide on */
+  /** (user 2026-12-18 «добавь логи»: on the vivo the first row's avatars were blank and the names broke mid-word) — every
+   *  cell on screen, as it is laid out and drawn */
+  private void tgx101DumpCells (String why) {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG || recyclerView == null) return;
+    StringBuilder b = new StringBuilder("share cells (" + why + "): list " + recyclerView.getWidth() + "x" + recyclerView.getHeight() + ", scroll " + recyclerView.computeVerticalScrollOffset() + ", animating " + recyclerView.isAnimating() + ", hold " + tgx101BHold);
+    int n = Math.min(recyclerView.getChildCount(), 12);
+    for (int i = 0; i < n; i++) {
+      View v = recyclerView.getChildAt(i);
+      int pos = recyclerView.getChildAdapterPosition(v);
+      b.append("\n   #").append(pos).append(' ');
+      if (v instanceof org.thunderdog.challegram.widget.VerticalChatView) b.append(((org.thunderdog.challegram.widget.VerticalChatView) v).tgx101Describe());
+      else b.append(v.getClass().getSimpleName()).append(' ').append(v.getTop()).append(' ').append(v.getHeight());
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark(b.toString());
+  }
+
+  private void tgx101DumpCellsSoon (String why) {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG || recyclerView == null) return;
+    recyclerView.postDelayed(() -> { if (!isDestroyed()) tgx101DumpCells(why); }, 1000);
+  }
+
+  private void tgx101MoveToFront (List<TGFoundChat> chats) {
+    List<TGFoundChat> all = getDisplayingChats();
+    if (all == null || isDestroyed() || tgx101GridQuery != null) return;
+    androidx.recyclerview.widget.DefaultItemAnimator glide = new androidx.recyclerview.widget.DefaultItemAnimator();
+    glide.setMoveDuration(320L);
+    glide.setAddDuration(220L);
+    glide.setSupportsChangeAnimations(false);
+    recyclerView.setItemAnimator(glide);
+    // Saved Messages keep the first place, the picked ones come right after them; the cell before stays put, so the grid
+    // doesn't follow the moved ones
+    int base = !all.isEmpty() && tdlib.isSelfChat(all.get(0).getChatId()) ? 1 : 0;
+    int k = 0;
+    for (TGFoundChat chat : chats) {
+      if (all.size() > 0 && base == 1 && all.get(0).getAnyId() == chat.getAnyId()) continue; // Saved Messages themselves
+      tgx101MoveOne(all, chat, base + k);
+      k++;
+    }
+    recyclerView.invalidateItemDecorations();
+    recyclerView.postDelayed(() -> { if (!isDestroyed()) recyclerView.setItemAnimator(null); }, 700);
+    tgx101DumpCellsSoon("a second after the picked ones went first");
+  }
+
+  private void tgx101MoveOne (List<TGFoundChat> all, TGFoundChat chat, int to) {
+    long id = chat.getAnyId();
+    int at = -1;
+    for (int i = 0; i < all.size(); i++) if (all.get(i).getAnyId() == id) { at = i; break; }
+    if (at == to || to > all.size()) return;
+    List<ListItem> items = adapter.getItems();
+    if (at >= 0) {
+      TGFoundChat entry = all.remove(at);
+      all.add(to, entry);
+      if (at < items.size()) {
+        ListItem item = items.remove(at);
+        items.add(to, item);
+        adapter.notifyItemMoved(at, to);
+      }
+    } else {
+      all.add(to, chat); // found past the loaded part: it comes in at the front
+      items.add(to, valueOfChat(chat));
+      adapter.notifyItemInserted(to);
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("share search: a picked chat to the front from " + at + " to " + to);
+  }
+
+  /** the sheet's colour from the search field down, fading in a little above it */
+  private class Tgx101FieldFloor extends android.graphics.drawable.Drawable {
+    private final android.graphics.Paint fade = new android.graphics.Paint();
+    private int fadeTop = -1, fadeColor;
+
+    @Override
+    public void draw (@NonNull Canvas c) {
+      android.graphics.Rect b = getBounds();
+      int fill = Theme.fillingColor();
+      int top = tgx101BRow != null ? b.top + tgx101BRow.getTop() : b.top;
+      int fadeH = Screen.dp(18f);
+      if (top - fadeH != fadeTop || fill != fadeColor) {
+        fadeTop = top - fadeH;
+        fadeColor = fill;
+        fade.setShader(new android.graphics.LinearGradient(0, fadeTop, 0, top, fill & 0x00ffffff, fill, android.graphics.Shader.TileMode.CLAMP));
+      }
+      c.drawRect(b.left, Math.max(b.top, top - fadeH), b.right, top, fade);
+      c.drawRect(b.left, top, b.right, b.bottom, Paints.fillingPaint(fill));
+    }
+
+    @Override public void setAlpha (int alpha) { }
+    @Override public void setColorFilter (@Nullable android.graphics.ColorFilter colorFilter) { }
+    @Override public int getOpacity () { return android.graphics.PixelFormat.TRANSLUCENT; }
+  }
+
+  // ---- (user 2026-12-17 «как в эталоне»): grey stand-ins of the cells while the names are matched
+  private Tgx101Skeleton tgx101Skel;
+
+  private void tgx101SkelShow () {
+    if (tgx101Skel == null || !tgx101BSearch || tgx101BHold == Integer.MIN_VALUE) return;
+    if (tgx101Skel.getVisibility() != View.VISIBLE) {
+      GridLayoutManager lm = (GridLayoutManager) recyclerView.getLayoutManager();
+      int span = lm != null ? lm.getSpanCount() : 4;
+      int rowH = Screen.dp(VerticalChatView.tgx101TwoLinesHeightDp());
+      float[] cx = new float[span];
+      for (int i = 0; i < span; i++) cx[i] = recyclerView.getLeft() + recyclerView.getWidth() * (i + .5f) / span;
+      // the columns where the cells really stand (the grid's own side room)
+      int n = 0;
+      for (int i = 0; i < recyclerView.getChildCount() && n < span; i++) {
+        View v = recyclerView.getChildAt(i);
+        if (v instanceof VerticalChatView && Math.abs(v.getTop() - tgx101BHold) <= 2) {
+          cx[n++] = recyclerView.getLeft() + v.getLeft() + v.getWidth() / 2f;
+          rowH = v.getHeight();
+        }
+      }
+      if (n > 0 && n < span) {
+        float step = n > 1 ? (cx[n - 1] - cx[0]) / (n - 1) : recyclerView.getWidth() / (float) span;
+        for (int i = n; i < span; i++) cx[i] = cx[0] + step * i;
+      }
+      tgx101Skel.set(recyclerView.getTop() + tgx101BHold, rowH, cx);
+      tgx101Skel.setAlpha(0f);
+      tgx101Skel.setVisibility(View.VISIBLE);
+    }
+    tgx101Skel.animate().cancel();
+    tgx101Skel.animate().alpha(1f).setDuration(90L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+    recyclerView.animate().cancel();
+    recyclerView.animate().alpha(0f).setDuration(90L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+    org.thunderdog.challegram.Tgx101Diag.mark("share search: stand-ins shown");
+  }
+
+  private void tgx101SkelHide () {
+    if (tgx101Skel == null) return;
+    recyclerView.animate().cancel();
+    if (tgx101Skel.getVisibility() == View.VISIBLE) {
+      tgx101Skel.animate().cancel();
+      tgx101Skel.animate().alpha(0f).setDuration(160L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).withEndAction(() -> tgx101Skel.setVisibility(View.GONE)).start();
+      recyclerView.animate().alpha(1f).setDuration(180L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+    } else if (recyclerView.getAlpha() != 1f) {
+      recyclerView.setAlpha(1f);
+    }
+  }
+
+  private void tgx101SkelGone () {
+    tgx101SkelReadyToken = tgx101GridSearchToken;
+    if (tgx101Skel != null) {
+      tgx101Skel.animate().cancel();
+      tgx101Skel.setVisibility(View.GONE);
+    }
+    if (recyclerView != null) {
+      recyclerView.animate().cancel();
+      recyclerView.setAlpha(1f);
+    }
+  }
+
+  private static class Tgx101Skeleton extends View {
+    private float firstTop;
+    private int rowH;
+    private float[] cx = new float[0];
+    private final android.graphics.RectF rect = new android.graphics.RectF();
+
+    Tgx101Skeleton (Context context) {
+      super(context);
+    }
+
+    void set (float firstTop, int rowH, float[] cx) {
+      this.firstTop = firstTop;
+      this.rowH = Math.max(rowH, Screen.dp(80f));
+      this.cx = cx;
+      invalidate();
+    }
+
+    @Override
+    protected void onDraw (Canvas c) {
+      // a slow breath, as the stand-ins in the reference
+      float t = (android.os.SystemClock.uptimeMillis() % 1200L) / 1200f;
+      float pulse = .6f + .4f * (float) (.5 + .5 * Math.cos(t * 2 * Math.PI));
+      int color = ColorUtils.alphaColor(.09f * pulse, Theme.textAccentColor());
+      android.graphics.Paint paint = Paints.fillingPaint(color);
+      float r = Screen.dp(25f), barH = Screen.dp(7f);
+      for (float top = firstTop; top < getHeight(); top += rowH) {
+        for (float x : cx) {
+          c.drawCircle(x, top + Screen.dp(32f), r, paint);
+          rect.set(x - Screen.dp(22f), top + Screen.dp(64f), x + Screen.dp(22f), top + Screen.dp(64f) + barH);
+          c.drawRoundRect(rect, barH / 2, barH / 2, paint);
+          rect.set(x - Screen.dp(14f), top + Screen.dp(77f), x + Screen.dp(14f), top + Screen.dp(77f) + barH);
+          c.drawRoundRect(rect, barH / 2, barH / 2, paint);
+        }
+      }
+      postInvalidateOnAnimation();
+    }
+  }
+
+  /** the matches of a new query in the grid at once: no glide, the first row where the sheet holds it, the stand-ins away */
+  private void tgx101SwapFound (List<TGFoundChat> found) {
+    tgx101LastFound = found;
+    List<ListItem> items = tgx101FoundItems(found);
+    if (tgx101SameItems(adapter.getItems(), items)) { // the same grid (the field cleared at the opening): nothing laid out again
+      tgx101SkelHide();
+      return;
+    }
+    // (user 2026-12-18 «аватарки перерисовываются и мигают — должны переезжать, лишние уходить»): every cell was bound
+    // again with each letter (its picture cleared and loaded anew); now the cells that stay keep their pictures and glide
+    // to their new places, the rest fade out and in
+    tgx101ShowItems(items);
+    tgx101SkelHide();
+    tgx101CheckHoldSoon();
+  }
+
+  private static boolean tgx101SameItems (List<ListItem> a, List<ListItem> b) {
+    if (a.size() != b.size()) return false;
+    for (int i = 0; i < a.size(); i++) {
+      ListItem x = a.get(i), y = b.get(i);
+      if (x.getViewType() != y.getViewType() || x.getId() != y.getId()) return false;
+      Object dx = x.getData(), dy = y.getData();
+      if (dx instanceof TGFoundChat || dy instanceof TGFoundChat) {
+        if (!(dx instanceof TGFoundChat) || !(dy instanceof TGFoundChat) || ((TGFoundChat) dx).getAnyId() != ((TGFoundChat) dy).getAnyId()) return false;
+      }
+    }
+    return true;
+  }
+
+  /** (vivo 20:04, «вв»: four matches, the sheet down to one row) — after a new grid the first row must be at the hold */
+  private void tgx101CheckHoldSoon () {
+    recyclerView.post(() -> {
+      if (isDestroyed() || !tgx101BSearch || tgx101BHold == Integer.MIN_VALUE || recyclerView.getLayoutManager() == null) return;
+      tgx101EnsureSearchRoom();
+      View first = recyclerView.getLayoutManager().findViewByPosition(0);
+      int top = first != null ? first.getTop() : Integer.MIN_VALUE;
+      if (top == Integer.MIN_VALUE || Math.abs(top - tgx101BHold) > 2) {
+        org.thunderdog.challegram.Tgx101Diag.mark("share search: first row " + (first != null ? top : "gone") + " not at the hold " + tgx101BHold + ", pad " + recyclerView.getPaddingBottom() + ", items " + adapter.getItemCount() + " — put back");
+        ((LinearLayoutManager) recyclerView.getLayoutManager()).scrollToPositionWithOffset(0, tgx101HoldOffset());
+      }
+    });
+  }
+
+  /**
+   * (emulator 20:12, vivo 20:04 «вв»): the hold is the first cell's own top, while a scroll to a position places the top of
+   * its decoration — the sheet's room above the first row; given the hold as is, the row went down by that room and came
+   * back on the next layout (or, on the vivo, stayed down: the sheet a row high)
+   */
+  private int tgx101HoldOffset () {
+    return tgx101BHold - getContentOffset();
+  }
+
+  private static final float TGX101_SWIPE_ENDS_SEARCH = 70f;
+
+  /** the grid at its top while searching: the first row where the sheet holds it */
+  private boolean tgx101BApplying;
+  private long tgx101KeepUntil;
+  private int tgx101KeepTop = Integer.MIN_VALUE;
+
+  /** (emulator Android 13 20:17, the vivo's «иконки не свайпаются наверх»): the search's room under the grid — a whole screen —
+   *  stayed after «Done» to hold the sheet up; taller than the list, it made the list think it stood at its start while
+   *  scrolled (extent below zero): a swipe down went to the sheet instead of the chats. Out of the search only the room
+   *  that holds the sheet where it is stays, and less as the chats come down */
+  private void tgx101TrimRoom () {
+    if (tgx101BSearch || tgx101SearchExtraPadding <= 0 || recyclerView == null || recyclerView.getLayoutManager() == null) return;
+    if (tgx101Keeping()) return; // the sheet is being held right now
+    // (vivo video 2026-12-18 22:03 «в конце видно как завис список»): the sheet left at the half place by «Done» stood there
+    // by the card's shift over the list scrolled up by the search's room; the room taken, the list fell to its start and the
+    // shift stayed — the sheet twice as low (top 2224 of 3200). First the shift becomes the list's own place, then the room goes
+    if (tgx101BPull > 0 && !tgx101CardPulling && (tgx101PullAnimator == null || !tgx101PullAnimator.isRunning())) {
+      int scrolled = recyclerView.computeVerticalScrollOffset();
+      int back = Math.max(0, Math.min(tgx101BPull, scrolled));
+      if (back > 0) {
+        int was = tgx101BPull;
+        tgx101BApplying = true;
+        try {
+          tgx101SetPull(was - back);
+          recyclerView.scrollBy(0, -back);
+        } finally {
+          tgx101BApplying = false;
+        }
+        checkHeaderPosition();
+        org.thunderdog.challegram.Tgx101Diag.mark("share grid: the card's shift " + was + "px made the list's own place (back by " + back + ", scroll now " + recyclerView.computeVerticalScrollOffset() + ", top edge " + getTopEdge() + ")");
+      }
+    }
+    RecyclerView.LayoutManager lm = recyclerView.getLayoutManager();
+    View last = lm.findViewByPosition(adapter.getItemCount() - 1);
+    int need = last == null ? 0 : Math.max(0, recyclerView.getHeight() - lm.getDecoratedBottom(last) - tgx101InsetBottom - recyclerView.getPaddingTop());
+    if (need < tgx101SearchExtraPadding) {
+      org.thunderdog.challegram.Tgx101Diag.mark("share grid: the room under the grid " + tgx101SearchExtraPadding + " → " + need + "px");
+      tgx101SearchExtraPadding = need;
+      recyclerView.post(() -> {
+        if (!tgx101BSearch && recyclerView.getPaddingBottom() != tgx101InsetBottom + tgx101SearchExtraPadding) recyclerView.setPadding(0, 0, 0, tgx101InsetBottom + tgx101SearchExtraPadding);
+      });
+    }
+  }
+
+  /** after «Done», a layout that moved the first row down (the grid laid out again) puts it back */
+  private void tgx101ApplyKeep () {
+    if (!tgx101Keeping() || tgx101KeepTop == Integer.MIN_VALUE || recyclerView.getLayoutManager() == null) return;
+    View first = recyclerView.getLayoutManager().findViewByPosition(0);
+    if (first == null) return;
+    int delta = first.getTop() - tgx101KeepTop;
+    if (delta > 2) {
+      if (!tgx101KeepLogged) {
+        tgx101KeepLogged = true;
+        org.thunderdog.challegram.Tgx101Diag.mark("share: after «Done» a layout took the sheet down by " + delta + "px — put back");
+      }
+      tgx101BApplying = true;
+      try {
+        recyclerView.scrollBy(0, delta);
+      } finally {
+        tgx101BApplying = false;
+      }
+    }
+  }
+  private boolean tgx101KeepLogged;
+
+  private boolean tgx101Keeping () {
+    return tgx101KeepUntil != 0 && android.os.SystemClock.uptimeMillis() < tgx101KeepUntil && !tgx101BSearch;
+  }
+
+  /** (user 2026-12-18, variant 2): how far the whole card (title and grid) is pulled down while searching, to the thumb */
+  private int tgx101BPull;
+
+  /** the most the card is pulled: the first row just over the field */
+  private int tgx101PullMax () {
+    if (recyclerView == null || bottomWrap == null || recyclerView.getLayoutManager() == null) return 0;
+    View first = recyclerView.getLayoutManager().findViewByPosition(0);
+    if (first == null) return tgx101BPull;
+    int[] rv = new int[2], field = new int[2];
+    recyclerView.getLocationOnScreen(rv);
+    bottomWrap.getLocationOnScreen(field);
+    int rvTop = rv[1] - Math.round(recyclerView.getTranslationY());
+    int rowH = Screen.dp(VerticalChatView.tgx101TwoLinesHeightDp());
+    return Math.max(0, field[1] - Screen.dp(8f) - rowH - (rvTop + first.getTop()));
+  }
+
+  private void tgx101SetPull (int pull) {
+    int half = tgx101HalfPull();
+    pull = Math.max(0, Math.min(half > 0 ? half : tgx101PullMax(), pull));
+    if (pull == tgx101BPull) return;
+    tgx101BPull = pull;
+    recyclerView.setTranslationY(pull);
+    checkHeaderPosition();
+  }
+
+  /** the sheet's top before the search took it up: the half place it opens at */
+  private int tgx101HalfTop;
+  private @Nullable android.animation.ValueAnimator tgx101PullAnimator;
+
+  /** (user's video 2026-12-18 «вот как по-настоящему должен спускаться чат… смахнуть можно только в половинчатом
+   *  положении»): the pull that takes the card to the sheet's half place; 0 where there is none (the window itself rose) */
+  private int tgx101HalfPull () {
+    if (headerView == null || recyclerView == null) return 0;
+    // (vivo 19:26: after «Done» the sheet stays up, so the search opened from the top took «the half» as 0 — no settling):
+    // the half is the sheet's own opening place, from its layout, wherever it stood when the search opened
+    int halfTop = tgx101HalfEdge();
+    if (halfTop <= 0) return 0;
+    int edgeNow = getTopEdge() - tgx101BPull;
+    int half = halfTop - edgeNow;
+    return half >= Screen.dp(80f) ? half : 0;
+  }
+
+  /** the sheet's top edge at its half place (where it opens), from its layout */
+  private int tgx101HalfEdge () {
+    if (recyclerView == null) return 0;
+    int halfTop = getContentOffset() - HeaderView.getSize(false) + recyclerView.getTop() - Screen.dp(VERTICAL_PADDING_SIZE) - HeaderView.getTopOffset();
+    return halfTop > 0 ? halfTop : tgx101HalfTop;
+  }
+
+  /** let go: as the sheet itself — to the half place or back to the top, gliding; a further throw from the half closes it */
+  private void tgx101SettlePull (int from, float moved, long ms) {
+    int half = tgx101HalfPull();
+    if (half <= 0) return; // no half place here: it stays where it is let go
+    // (user 2026-12-18 «нужно сделать по уму»; vivo 21:53: up, back down, let go 46 dp above the half — it went back, and
+    // looked like a jerk): as the iPhone's sheets — where the sheet would come to by the finger's speed decides, the
+    // nearer of the two places; from where the pull began doesn't count
+    float speed = ms > 0 ? moved / ms * 1000f / Screen.density() : 0f;
+    // px/s at the release (+ down): the picker keeps the finger's last speed; the search's own pull only the whole move's
+    float speedPx = tgx101BSearch ? (ms > 0 ? moved / ms * 1000f : 0f) : tgx101PullSpeed * 1000f;
+    float projected = tgx101BPull + speedPx * .18f;
+    int to = projected >= half / 2f ? half : 0;
+    org.thunderdog.challegram.Tgx101Diag.mark("share row search: the card let go at " + tgx101BPull + "px (" + Math.round(speed) + " dp/s) → " + (to == 0 ? "the top" : "the half place " + to + "px"));
+    if (tgx101PullAnimator != null) tgx101PullAnimator.cancel();
+    tgx101PullAnimator = android.animation.ValueAnimator.ofInt(tgx101BPull, to);
+    tgx101PullAnimator.setDuration(tgx101RealMs(280L));
+    tgx101PullAnimator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+    tgx101PullAnimator.addUpdateListener(a -> {
+      if (recyclerView == null || isDestroyed()) { a.cancel(); return; }
+      tgx101BPull = (int) a.getAnimatedValue();
+      recyclerView.setTranslationY(tgx101BPull);
+      checkHeaderPosition();
+    });
+    tgx101PullAnimator.start();
+  }
+
+  /** the card back to its place (the search ends) */
+  private void tgx101ResetPull (boolean animated) {
+    if (tgx101PullAnimator != null) { tgx101PullAnimator.cancel(); tgx101PullAnimator = null; }
+    if (tgx101BPull == 0) return;
+    if (!animated || recyclerView == null) {
+      tgx101BPull = 0;
+      if (recyclerView != null) recyclerView.setTranslationY(0);
+      checkHeaderPosition();
+      return;
+    }
+    android.animation.ValueAnimator a = android.animation.ValueAnimator.ofInt(tgx101BPull, 0);
+    a.setDuration(TGX101_RISE_MS);
+    a.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+    a.addUpdateListener(v -> {
+      tgx101BPull = (int) v.getAnimatedValue();
+      recyclerView.setTranslationY(tgx101BPull);
+      checkHeaderPosition();
+    });
+    a.start();
+  }
+
+  private boolean tgx101AtHold () {
+    if (tgx101BHold == Integer.MIN_VALUE || recyclerView.getLayoutManager() == null) return false;
+    View first = recyclerView.getLayoutManager().findViewByPosition(0);
+    return first != null && first.getTop() >= tgx101BHold - Screen.dp(2f);
+  }
+
+  /** the room under the last row that lets the first one stay at the hold, however few the matches */
+  /** where the grid is seen to end while searching: over the field (and the keyboard under it), in the list's coordinates */
+  private int tgx101GridVisibleBottom () {
+    if (recyclerView == null || bottomWrap == null) return Integer.MAX_VALUE;
+    int[] rv = new int[2], field = new int[2];
+    recyclerView.getLocationOnScreen(rv);
+    bottomWrap.getLocationOnScreen(field);
+    return field[1] - rv[1] - Screen.dp(8f);
+  }
+
+  private void tgx101EnsureSearchRoom () {
+    int need = Screen.currentHeight();
+    if (tgx101SearchExtraPadding < need) {
+      org.thunderdog.challegram.Tgx101Diag.mark("share search: the room under the grid was " + tgx101SearchExtraPadding + ", back to " + need);
+      tgx101SearchExtraPadding = need;
+    }
+    if (recyclerView.getPaddingBottom() != tgx101InsetBottom + tgx101SearchExtraPadding) {
+      recyclerView.setPadding(0, 0, 0, tgx101InsetBottom + tgx101SearchExtraPadding);
+    }
+  }
+
+  // (user 2026-12-18 «нажимал буквы — аватарки начали быстро мигать»): the server's answers to one letter came one by
+  // one (several spellings searched at once) and each laid the grid out again — 40–50 ms apart; they are gathered now
+  // and shown with one move
+  private @Nullable List<TGFoundChat> tgx101FoundPending;
+  private int tgx101FoundPendingToken;
+  private final Runnable tgx101FoundFlush = () -> {
+    List<TGFoundChat> pending = tgx101FoundPending;
+    tgx101FoundPending = null;
+    if (pending == null || isDestroyed() || tgx101FoundPendingToken != tgx101GridSearchToken || tgx101GridQuery == null) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("share search: the server's answers shown at once (" + pending.size() + " chats)");
+    tgx101ShowFound(new ArrayList<>(pending));
+  };
+
+  private void tgx101ShowFoundSoon (List<TGFoundChat> found, int token) {
+    tgx101FoundPending = found;
+    tgx101FoundPendingToken = token;
+    UI.cancel(tgx101FoundFlush);
+    UI.post(tgx101FoundFlush, 160L);
+  }
+
+  private void tgx101ShowFound (List<TGFoundChat> found) {
+    tgx101LastFound = found;
+    List<ListItem> items = tgx101FoundItems(found);
+    tgx101ShowItems(items);
+  }
+
+  private List<ListItem> tgx101FoundItems (List<TGFoundChat> found) {
+    List<ListItem> items = new ArrayList<>(found.size() + 1);
+    // (user 2026-12-17 «держать место»): the plates' row is there from the search's first letter — with a hint while
+    // nothing is picked — so the first tick doesn't push the grid down
+    if (tgx101BSearch) {
+      // (user 2026-12-17 «без пузырей»): no plates — the ticked chats stand first once something is typed; with nothing
+      // typed the grid keeps its own order (vivo 10:26: a ticked chat stood first in the search and jumped to its own
+      // place at «Done»)
+      List<TGFoundChat> ordered = new ArrayList<>();
+      java.util.Set<Long> put = new java.util.HashSet<>();
+      // (vivo 11:4x «при выборе список не должен подстраиваться — всё стоит на месте»): the ticked ones no longer jump first
+      // in the search; they go first only after «Done»
+      for (int i = 0; false && i < selectedChatIds.size(); i++) {
+        TGFoundChat c = selectedChats.get(selectedChatIds.get(i));
+        if (c != null && put.add(c.getAnyId())) ordered.add(c);
+      }
+      for (TGFoundChat c : found) if (put.add(c.getAnyId())) ordered.add(c);
+      addCells(ordered, items);
+    } else {
+      items.add(new ListItem(ListItem.TYPE_CUSTOM, R.id.btn_tgx101SharePicked));
+      addCells(found, items);
+    }
+    if (found.isEmpty()) items.add(new ListItem(ListItem.TYPE_CUSTOM - 1, R.id.btn_tgx101ShareNothing));
+    return items;
+  }
+
+  /**
+   * (user's video 2026-12-18 «не думаю, что Стив Джобс хотел, чтобы так выглядело»: with each letter the cells left, then
+   * flew across the grid over each other, then the new ones came — three phases, half-empty grids between them): all at
+   * once now — the ones that go fade out where they stand, the new ones and the ones that jump far fade in at their places
+   * with a slight grow, only the ones a row away or less glide
+   */
+  private static class Tgx101GridAnimator extends androidx.recyclerview.widget.DefaultItemAnimator {
+    private final int glideLimit;
+
+    Tgx101GridAnimator (int rowHeight) {
+      this.glideLimit = Math.round(rowHeight * 1.1f);
+      setMoveDuration(200L);
+      setSupportsChangeAnimations(false);
+    }
+
+    // the cells fading out: a new letter ends them at once — left alone, a cancelled fade never told the grid it was
+    // done and the cell stayed on as a ghost (emulator 16:59: «Вик» left over in an empty place)
+    private final java.util.ArrayList<RecyclerView.ViewHolder> removing = new java.util.ArrayList<>();
+
+    @Override
+    public boolean animateRemove (RecyclerView.ViewHolder holder) {
+      final View v = holder.itemView;
+      v.animate().cancel();
+      dispatchRemoveStarting(holder);
+      removing.add(holder);
+      v.animate().alpha(0f).scaleX(.92f).scaleY(.92f).setDuration(120L).setStartDelay(0L).setInterpolator(AnimatorUtils.ACCELERATE_INTERPOLATOR).withEndAction(() -> finishRemove(holder)).start();
+      return false;
+    }
+
+    private void finishRemove (RecyclerView.ViewHolder holder) {
+      if (!removing.remove(holder)) return;
+      View v = holder.itemView;
+      v.setAlpha(1f);
+      v.setScaleX(1f);
+      v.setScaleY(1f);
+      dispatchRemoveFinished(holder);
+    }
+
+    @Override
+    public boolean isRunning () {
+      return !removing.isEmpty() || super.isRunning();
+    }
+
+    @Override
+    public void endAnimations () {
+      for (RecyclerView.ViewHolder h : new java.util.ArrayList<>(removing)) {
+        h.itemView.animate().cancel();
+        finishRemove(h);
+      }
+      super.endAnimations();
+    }
+
+    @Override
+    public boolean animateAdd (RecyclerView.ViewHolder holder) {
+      tgx101FadeIn(holder.itemView);
+      dispatchAddFinished(holder);
+      return false;
+    }
+
+    @Override
+    public boolean animateMove (RecyclerView.ViewHolder holder, int fromX, int fromY, int toX, int toY) {
+      int dx = toX - fromX, dy = toY - fromY;
+      if (Math.abs(dy) > glideLimit || (dy != 0 && Math.abs(dx) > 0)) {
+        // a far jump: no flight over the others — it shows up at its new place
+        holder.itemView.setTranslationX(0f);
+        holder.itemView.setTranslationY(0f);
+        tgx101FadeIn(holder.itemView);
+        dispatchMoveFinished(holder);
+        return false;
+      }
+      return super.animateMove(holder, fromX, fromY, toX, toY);
+    }
+
+    @Override
+    public void endAnimation (@NonNull RecyclerView.ViewHolder item) {
+      if (removing.contains(item)) {
+        item.itemView.animate().cancel();
+        finishRemove(item);
+      }
+      super.endAnimation(item);
+      item.itemView.setAlpha(1f);
+      item.itemView.setScaleX(1f);
+      item.itemView.setScaleY(1f);
+    }
+
+    private static void tgx101FadeIn (View v) {
+      v.animate().cancel();
+      v.setAlpha(0f);
+      v.setScaleX(.92f);
+      v.setScaleY(.92f);
+      v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180L).setStartDelay(40L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).withEndAction(null).start();
+    }
+  }
+
+  private void tgx101ShowItems (List<ListItem> items) {
+    // (user 2026-12-17 «аватарки должны плавно перетекать, а не резко вставать»): the matches that stay glide to their
+    // new places, the rest fade out and in — the old and the new list compared by chat
+    final List<ListItem> before = new ArrayList<>(adapter.getItems());
+    androidx.recyclerview.widget.DiffUtil.DiffResult diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
+      @Override public int getOldListSize () { return before.size(); }
+      @Override public int getNewListSize () { return items.size(); }
+      private long key (ListItem item) {
+        Object data = item.getData();
+        if (data instanceof TGFoundChat) return ((TGFoundChat) data).getChatId();
+        return Long.MIN_VALUE + item.getViewType() * 100000L + item.getId();
+      }
+      @Override public boolean areItemsTheSame (int a, int b) { return key(before.get(a)) == key(items.get(b)); }
+      @Override public boolean areContentsTheSame (int a, int b) { return areItemsTheSame(a, b); }
+    }, true);
+    UI.cancel(dropAnimator);
+    // a letter typed while the last glide runs: it ends at once (no half-faded ghosts under the new matches)
+    if (recyclerView.getItemAnimator() != null) recyclerView.getItemAnimator().endAnimations();
+    recyclerView.setItemAnimator(new Tgx101GridAnimator(Screen.dp(VerticalChatView.tgx101TwoLinesHeightDp())));
+    // the grid keeps its first row where it was: the diff alone held on to a cell further down (vivo 12:06: the search
+    // opened mid-list, the picked chats' row above, out of sight)
+    GridLayoutManager lm = (GridLayoutManager) recyclerView.getLayoutManager();
+    View first = lm != null ? lm.findViewByPosition(0) : null;
+    int firstTop = first != null ? lm.getDecoratedTop(first) : Integer.MIN_VALUE;
+    adapter.getItems().clear();
+    adapter.getItems().addAll(items);
+    diff.dispatchUpdatesTo(adapter);
+    tgx101DumpCellsSoon("a second after the found chats were shown");
+    if (lm != null && tgx101BSearch && tgx101BHold != Integer.MIN_VALUE) { lm.scrollToPositionWithOffset(0, tgx101HoldOffset()); tgx101BUserScrolled = false; }
+    else if (lm != null && firstTop != Integer.MIN_VALUE) lm.scrollToPositionWithOffset(0, firstTop);
+    recyclerView.invalidateItemDecorations();
+    UI.post(dropAnimator, 600L);
+  }
+
+  /** the plates of the picked chats over the matches: they come, go and change with every tick */
+  private void tgx101UpdatePickedPlates () {
+    if (tgx101GridQuery == null) {
+      adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+      return;
+    }
+    List<ListItem> items = adapter.getItems();
+    boolean has = !items.isEmpty() && items.get(0).getId() == R.id.btn_tgx101SharePicked;
+    boolean need = !tgx101BSearch; // the row stays while searching (a hint in it when nothing is picked); none in the row search
+    // (vivo 11:05, 11:08): inserted or removed with a notify at 0 the grid held on to the first match — the plates went out
+    // of sight above it, or the match itself was lost; the matches are laid out again with the plates or without them
+    if (need != has) {
+      if (tgx101LastFound != null) tgx101ShowFound(tgx101LastFound);
+    } else if (has) {
+      View row = recyclerView.getLayoutManager() != null ? recyclerView.getLayoutManager().findViewByPosition(0) : null;
+      if (row instanceof android.widget.HorizontalScrollView) tgx101FillPlates((android.widget.HorizontalScrollView) row); else adapter.notifyItemChanged(0);
+    }
+  }
+
+  private android.widget.HorizontalScrollView tgx101NewPlatesRow () {
+    android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(context());
+    scroll.setHorizontalScrollBarEnabled(false);
+    scroll.setClipToPadding(false);
+    LinearLayout row = new LinearLayout(context());
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(Screen.dp(10f), Screen.dp(8f), Screen.dp(10f), Screen.dp(2f));
+    scroll.addView(row);
+    scroll.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    return scroll;
+  }
+
+  private void tgx101FillPlates (android.widget.HorizontalScrollView scroll) {
+    LinearLayout row = (LinearLayout) scroll.getChildAt(0);
+    row.removeAllViews();
+    if (selectedChatIds.size() == 0) {
+      android.widget.TextView hint = new android.widget.TextView(context());
+      hint.setText(Lang.getString(R.string.Tgx101SharePickedHint));
+      hint.setSingleLine(true);
+      hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+      hint.setTextColor(Theme.getColor(ColorId.textLight));
+      hint.setGravity(Gravity.CENTER_VERTICAL);
+      hint.setPadding(Screen.dp(12f), 0, Screen.dp(12f), 0);
+      android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+      bg.setStroke(Screen.dp(1f), me.vkryl.core.ColorUtils.alphaColor(.25f, Theme.getColor(ColorId.textLight)), Screen.dp(4f), Screen.dp(3f));
+      bg.setCornerRadius(Screen.dp(15f));
+      hint.setBackground(bg);
+      hint.setAlpha(0f);
+      hint.animate().alpha(1f).setDuration(180).start();
+      row.addView(hint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(30f))); // the plates' height: nothing moves
+      return;
+    }
+    for (int i = 0; i < selectedChatIds.size(); i++) {
+      final TGFoundChat chat = selectedChats.get(selectedChatIds.get(i));
+      if (chat == null) continue;
+      android.widget.TextView plate = new android.widget.TextView(context());
+      plate.setText(chat.getFullTitle() + "  ×");
+      plate.setSingleLine(true);
+      plate.setMaxWidth(Screen.dp(180f));
+      plate.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+      plate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+      plate.setTextColor(Theme.getColor(ColorId.textLink));
+      plate.setGravity(Gravity.CENTER_VERTICAL);
+      plate.setPadding(Screen.dp(12f), 0, Screen.dp(10f), 0);
+      android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+      bg.setColor(me.vkryl.core.ColorUtils.alphaColor(.12f, Theme.getColor(ColorId.textLink)));
+      bg.setCornerRadius(Screen.dp(15f));
+      plate.setBackground(bg);
+      plate.setOnClickListener(v -> toggleChecked(v, chat, isChecked -> {
+        if (!isChecked) tgx101SearchPicked.remove(chat.getAnyId());
+        // the matches' ticks follow
+        for (int p = 0; p < adapter.getItemCount(); p++) if (adapter.getItems().get(p).getData() == chat || (adapter.getItems().get(p).getData() instanceof TGFoundChat && ((TGFoundChat) adapter.getItems().get(p).getData()).getAnyId() == chat.getAnyId())) adapter.notifyItemChanged(p);
+        tgx101UpdatePickedPlates();
+      }));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(30f));
+      lp.rightMargin = Screen.dp(6f);
+      row.addView(plate, lp);
+    }
+  }
+
   @Override
   protected void applySearchTransformFactor (float factor, boolean isOpening) {
     super.applySearchTransformFactor(factor, isOpening);
+    if (TGX101_GRID_SEARCH && !tgx101ListMode() && chatSearchView != null) {
+      chatSearchView.setVisibility(View.INVISIBLE); // the grid is the search: no list over it
+      contentView.setVisibility(View.VISIBLE);
+    }
     setSmoothScrollFactor(isOpening ? factor : 1f - factor);
     setScrollLocked(factor == 1f);
     if (!Settings.instance().useEdgeToEdge()) {
@@ -2738,6 +4703,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   @Override
   public boolean shouldTouchOutside (float x, float y) {
+    if (tgx101List != null) return false; // the whole screen is the list
     return headerView != null && y < headerView.getTranslationY() - HeaderView.getSize(true);
   }
 
@@ -2747,8 +4713,20 @@ public class ShareController extends TelegramViewController<ShareController.Args
     show(false);
   }
 
+  /** TGx101 (user 2026-12-18 «было 2 окна поделиться — надо закрывать старое»): the sheet opened by the last share from
+   *  another app; a new share closes it first */
+  private static @Nullable java.lang.ref.WeakReference<ShareController> tgx101OutsideOpen;
+
   public void show (boolean overlayStatusBar) {
     org.thunderdog.challegram.Tgx101Diag.mark("share picker: open (overlay status bar " + overlayStatusBar + ")");
+    if (getArguments() != null && getArguments().tgx101FromOutside) {
+      ShareController old = tgx101OutsideOpen != null ? tgx101OutsideOpen.get() : null;
+      if (old != null && old != this && !old.isDestroyed() && old.popupLayout != null) {
+        org.thunderdog.challegram.Tgx101Diag.mark("share: a new share from outside — the old sheet closed first");
+        old.popupLayout.hideWindow(false);
+      }
+      tgx101OutsideOpen = new java.lang.ref.WeakReference<>(this);
+    }
     // TGx101 (user 2026-12-03 10:29, log 10:28:58 «chat jump caught»): text shared from a browser over a chat left with
     // the keyboard up — the chat under the picker kept the keyboard's room (1315 px, no keyboard), the sent message glided
     // up in it, and the picker's close dropped the room to 212 mid-glide: the chat jerked and the message ended 106 px
@@ -2790,9 +4768,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
     popupLayout.setAlwaysApplyIme(true);
     popupLayout.setHideKeyboard();
     popupLayout.setNeedRootInsets();
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) tgx101EnsureImeCallback(); // the field follows the keyboard frame by frame
     popupLayout.setTouchProvider(this);
     popupLayout.setIgnoreHorizontal();
     popupLayout.tgx101SetKeepsDim(); // TGx101 (user 2026-12-01 11:53): a tap beside it on the chats must not be taken for one on them
+    tgx101SetCloseGuard();
     getValue();
     context().addFullScreenView(this, false);
   }
@@ -2804,6 +4784,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     tgx101InsetBottom = insets.bottom;
     recyclerView.setPadding(0, 0, 0, insets.bottom + tgx101SearchExtraPadding);
     setBottomInset(insets.bottom, insetsWithoutIme.bottom);
+    if (tgx101List != null) tgx101List.setBottomInset(insets.bottom);
   }
 
   @Override
@@ -2816,7 +4797,17 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private void launchOpenAnimation () {
     if (!openLaunched) {
       openLaunched = true;
-      popupLayout.showSimplePopupView(getValue(), calculateTotalHeight());
+      if (getArguments() != null && getArguments().tgx101FromOutside) {
+        // (user 2026-12-19 «окно поделиться из внешнего приложения появляется не плавно… не всегда»; emulator frames: it
+        // rose while the system was still zooming the window in, in ~5 frames at 0.5×): from another app it waits for
+        // the window to be in place, then rises in its own 400 ms
+        popupLayout.tgx101RealTimeIn = true;
+        context().tgx101RunWhenInPlace(() -> {
+          if (!isDestroyed() && popupLayout != null) popupLayout.showSimplePopupView(getValue(), calculateTotalHeight());
+        }, 700);
+      } else {
+        popupLayout.showSimplePopupView(getValue(), calculateTotalHeight());
+      }
     }
   }
 
@@ -2825,15 +4816,20 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private int getContentOffset () {
-    return getTargetHeight() / 2 - HeaderView.getSize(true) - (isExpanded ? calculateMovementDistance() : 0) + (canShareLink ? 0 : tgx101SendHeight() / 2 + extraBottomInset);
+    int offset = getTargetHeight() / 2 - HeaderView.getSize(true) - (isExpanded ? calculateMovementDistance() : 0) + (canShareLink ? 0 : tgx101SendHeight() / 2 + extraBottomInset);
+    // (user 2026-12-16, mockup Б «окно не выше 60 %»): it opens no higher than 60 % of the screen — the title and the
+    // lupa stay in the thumb's reach; pulling the chats up still brings the rest
+    return Math.max(offset, Math.round(getTargetHeight() * .40f) - HeaderView.getTopOffset());
   }
 
   private int calculateTotalHeight () {
+    if (tgx101List != null) return getTargetHeight();
     return getTargetHeight() - (getContentOffset() + HeaderView.getTopOffset());
   }
 
   @Override
   public int getCurrentPopupHeight () {
+    if (tgx101List != null) return getTargetHeight();
     return (getTargetHeight() - detectTopRecyclerEdge() - (int) ((float) HeaderView.getTopOffset() * (1f - (lickView != null ? lickView.factor : 0f))));
   }
 
@@ -2874,14 +4870,158 @@ public class ShareController extends TelegramViewController<ShareController.Args
     if (recyclerView != null) recyclerView.setItemAnimator(null);
   };
 
+  // ---- TGx101 (user 2026-12-17 «часто бывают ложные нажатия при перемещении» → variant 1, «режим изменить порядок»): a
+  // hold no longer picks a chat up; it switches the order mode on — the first rows sway, any of them goes under the
+  // finger at once, taps tick nothing; «Done» in the header or back ends it. Out of the mode nothing moves
+
+  private boolean tgx101ReorderMode;
+  private androidx.recyclerview.widget.ItemTouchHelper tgx101Dragger;
+  private boolean tgx101SwallowUp;
+
+  private void tgx101SetReorderMode (boolean on) {
+    if (tgx101ReorderMode == on) return;
+    tgx101ReorderMode = on;
+    org.thunderdog.challegram.Tgx101Diag.mark("share picker: order mode " + (on ? "on" : "off"));
+    int[] ids = {R.id.menu_btn_copy, R.id.menu_btn_forward, R.id.menu_btn_search, R.id.menu_btn_more};
+    for (int id : ids) headerView.updateCustomButton(R.id.menu_search, id, v -> v.setVisibility(on ? View.GONE : View.VISIBLE));
+    headerView.updateCustomButton(R.id.menu_search, R.id.btn_tgx101ShareOrderDone, v -> v.setVisibility(on ? View.VISIBLE : View.GONE));
+    headerView.updateCustomButton(R.id.menu_search, R.id.btn_tgx101ShareOrderReset, v -> v.setVisibility(on && !Tgx101ShareOrder.pinnedIds(tdlib).isEmpty() ? View.VISIBLE : View.GONE));
+    // (user 2026-12-17 «полоса, где колокольчик, ещё не ушла»): in the order mode the name, the bell, the calendar, the
+    // search, the comment and «Send» do nothing — they fade away and the grid runs on to the sheet's bottom
+    View[] bottom = {bottomWrap, sendButton, okButton, emojiButton, tgx101InChatButton, bottomShadow};
+    for (View v : bottom) {
+      if (v == null) continue;
+      if (on && v.getVisibility() != View.VISIBLE) continue; // hidden anyway: left as it is
+      v.animate().cancel();
+      if (on) {
+        v.animate().alpha(0f).setDuration(180L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).withEndAction(() -> { if (tgx101ReorderMode) v.setVisibility(View.INVISIBLE); }).start();
+      } else if (v.getVisibility() == View.INVISIBLE || v.getAlpha() < 1f) {
+        if (v.getVisibility() == View.INVISIBLE) v.setVisibility(View.VISIBLE);
+        v.animate().alpha(1f).setDuration(200L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+      }
+    }
+    // (emulator 20:52: with the bottom gone the chat showed through under the grid) — the sheet's own colour to its bottom
+    if (tgx101CardFill != null) {
+      if (on) {
+        tgx101CardFill.setTranslationY(headerView.getTranslationY());
+        tgx101CardFill.setVisibility(View.VISIBLE);
+      } else if (!tgx101BSearch) {
+        recyclerView.postDelayed(() -> { if (!tgx101ReorderMode && !tgx101BSearch) tgx101CardFill.setVisibility(View.GONE); }, 220L);
+      }
+    }
+    if (on) {
+      headerCell.setSubtitle(Lang.lowercase(Lang.getString(R.string.Tgx101ShareOrderHint)));
+      tgx101SwayStart = android.os.SystemClock.uptimeMillis();
+      recyclerView.postOnAnimation(tgx101Sway);
+    } else {
+      updateHeader();
+      for (int i = 0; i < recyclerView.getChildCount(); i++) recyclerView.getChildAt(i).setRotation(0f);
+    }
+  }
+
+  private long tgx101SwayStart;
+  private final Runnable tgx101Sway = new Runnable() {
+    @Override
+    public void run () {
+      if (!tgx101ReorderMode || recyclerView == null || isDestroyed()) return;
+      float t = (android.os.SystemClock.uptimeMillis() - tgx101SwayStart) / 1000f;
+      int limit = tgx101DragLimit();
+      for (int i = 0; i < recyclerView.getChildCount(); i++) {
+        View child = recyclerView.getChildAt(i);
+        int at = recyclerView.getChildAdapterPosition(child);
+        boolean sways = at >= 0 && at < limit && at < adapter.getItemCount() && adapter.getItems().get(at).getData() instanceof TGFoundChat && child.getScaleX() == 1f;
+        // a soft sway, each a little out of step with its neighbours, as on the iPhone's home screen
+        child.setRotation(sways ? (float) Math.sin(t * Math.PI * 2 * 3.2f + at * 1.7f) * 1.6f : 0f);
+      }
+      recyclerView.postOnAnimation(this);
+    }
+  };
+
+  private void tgx101AttachOrderMode () {
+    final android.view.GestureDetector hold = new android.view.GestureDetector(context(), new android.view.GestureDetector.SimpleOnGestureListener() {
+      @Override
+      public void onLongPress (@NonNull MotionEvent e) {
+        if (true) return; // (user 2026-12-17 «по долгому удержанию не должно быть вызвано меню перетаскивания»): only ⋮ turns it on
+        if (tgx101ReorderMode || !tgx101CanDrag() || tgx101GridQuery != null) return;
+        View child = recyclerView.findChildViewUnder(e.getX(), e.getY());
+        int at = child != null ? recyclerView.getChildAdapterPosition(child) : -1;
+        if (at < 0 || at >= tgx101DragLimit() || !(adapter.getItems().get(at).getData() instanceof TGFoundChat)) return;
+        tgx101SwallowUp = true; // the finger's lift after the hold must not tick the chat
+        UI.hapticVibrate(child, true);
+        tgx101SetReorderMode(true);
+      }
+    });
+    hold.setIsLongpressEnabled(true);
+    recyclerView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+      @Override
+      public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) tgx101SwallowUp = false;
+        if (tgx101ReorderMode) {
+          switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+              // (check 2026-12-17: a swipe down in the mode folded the sheet and asked to close; a drag scrolled the sheet
+              // with it): in the mode the sheet under the list does not take the finger
+              if (rv.getParent() != null) rv.getParent().requestDisallowInterceptTouchEvent(true);
+              View child = rv.findChildViewUnder(e.getX(), e.getY());
+              RecyclerView.ViewHolder holder = child != null ? rv.getChildViewHolder(child) : null;
+              int at = holder != null ? holder.getBindingAdapterPosition() : -1;
+              // (user 2026-12-17 «при перетаскивании должен работать свайп, чтобы нижние чаты поднимать; перетаскивание по
+              // небольшому удержанию»): a swipe scrolls the grid; a finger kept still a moment takes the chat — any chat,
+              // so one from far below can be carried up to the first rows
+              if (at >= 0 && adapter.getItems().get(at).getData() instanceof TGFoundChat) {
+                tgx101PressX = e.getX();
+                tgx101PressY = e.getY();
+                tgx101PressHolder = holder;
+                rv.removeCallbacks(tgx101TakeChat);
+                rv.postDelayed(tgx101TakeChat, TGX101_TAKE_AFTER);
+              }
+              break;
+            }
+            case MotionEvent.ACTION_MOVE: {
+              if (tgx101PressHolder != null && Math.hypot(e.getX() - tgx101PressX, e.getY() - tgx101PressY) > Screen.getTouchSlop()) {
+                rv.removeCallbacks(tgx101TakeChat); // a swipe: the grid scrolls
+                tgx101PressHolder = null;
+              }
+              break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+              rv.removeCallbacks(tgx101TakeChat);
+              tgx101PressHolder = null;
+              break;
+          }
+          return false;
+        }
+        hold.onTouchEvent(e);
+        if (tgx101SwallowUp && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
+          tgx101SwallowUp = false;
+          return true; // the chat gets a cancel, not a tap
+        }
+        return false;
+      }
+    });
+  }
+
+  private static final long TGX101_TAKE_AFTER = 180L;
+  private float tgx101PressX, tgx101PressY;
+  private @Nullable RecyclerView.ViewHolder tgx101PressHolder;
+  private final Runnable tgx101TakeChat = () -> {
+    RecyclerView.ViewHolder holder = tgx101PressHolder;
+    tgx101PressHolder = null;
+    if (holder == null || !tgx101ReorderMode || tgx101Dragger == null || holder.getBindingAdapterPosition() < 0) return;
+    tgx101Dragger.startDrag(holder);
+  };
+
   private void tgx101AttachDrag () {
-    new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.Callback() {
+    tgx101AttachOrderMode();
+    tgx101Dragger = new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.Callback() {
       private boolean moved;
+      private int furthest = -1;
 
       @Override
       public int getMovementFlags (@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder holder) {
         int at = holder.getBindingAdapterPosition();
-        if (!tgx101CanDrag() || at < 0 || at >= tgx101DragLimit() || !(adapter.getItems().get(at).getData() instanceof TGFoundChat)) return 0;
+        if (!tgx101ReorderMode || !tgx101CanDrag() || tgx101GridQuery != null || at < 0 || !(adapter.getItems().get(at).getData() instanceof TGFoundChat)) return 0;
         int all = androidx.recyclerview.widget.ItemTouchHelper.UP | androidx.recyclerview.widget.ItemTouchHelper.DOWN | androidx.recyclerview.widget.ItemTouchHelper.LEFT | androidx.recyclerview.widget.ItemTouchHelper.RIGHT;
         return makeMovementFlags(all, 0);
       }
@@ -2889,7 +5029,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
       @Override
       public boolean onMove (@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder from, @NonNull RecyclerView.ViewHolder to) {
         int a = from.getBindingAdapterPosition(), b = to.getBindingAdapterPosition();
-        if (a < 0 || b < 0 || b >= tgx101DragLimit() || !(adapter.getItems().get(b).getData() instanceof TGFoundChat)) return false;
+        // (user 2026-12-17 «перетаскивать можно все чаты!»): any chat to any place
+        if (a < 0 || b < 0 || !(adapter.getItems().get(b).getData() instanceof TGFoundChat)) return false;
+        furthest = Math.max(furthest, Math.max(a, b));
         List<TGFoundChat> chats = getChatsByChatList(displayingChatList);
         if (chats != null && a < chats.size() && b < chats.size()) {
           chats.add(b, chats.remove(a));
@@ -2909,10 +5051,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
           // instead of jumping; the list has no animator otherwise
           UI.cancel(dropAnimator);
           androidx.recyclerview.widget.DefaultItemAnimator glide = new androidx.recyclerview.widget.DefaultItemAnimator();
-          glide.setMoveDuration(200L);
+          glide.setMoveDuration(220L);
           glide.setSupportsChangeAnimations(false);
           recyclerView.setItemAnimator(glide);
-          holder.itemView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start();
+          holder.itemView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).start();
           UI.hapticVibrate(holder.itemView, false);
         }
       }
@@ -2926,7 +5068,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
         moved = false;
         List<Long> order = new ArrayList<>();
         List<ListItem> items = adapter.getItems();
-        for (int i = 0; i < items.size() && order.size() < tgx101DragLimit(); i++) {
+        // the grid as it stands, down to the furthest place a chat was carried from or to (at least the first rows): a chat
+        // put there stays there, also one ticked in the search and then moved
+        int keep = Math.max(tgx101DragLimit(), furthest + 1);
+        for (int i = 0; i < items.size() && order.size() < keep; i++) {
           Object data = items.get(i).getData();
           if (data instanceof TGFoundChat && ((TGFoundChat) data).getChatId() != 0) order.add(((TGFoundChat) data).getChatId());
         }
@@ -2938,11 +5083,28 @@ public class ShareController extends TelegramViewController<ShareController.Args
       @Override
       public void onSwiped (@NonNull RecyclerView.ViewHolder holder, int direction) { }
 
+      // (user 2026-12-17 «отзывчивость перемещения иконок по уму»): a neighbour gives way once the carried chat covers a
+      // quarter of it, not half — the grid answers the finger at once
+      @Override
+      public float getMoveThreshold (@NonNull RecyclerView.ViewHolder holder) {
+        return .25f;
+      }
+
+      // (vivo 20:45: carried up to the first row, the chat scrolled the list, and the sheet, whose top follows the first
+      // row, slid down with it) — with the first row in sight the list doesn't scroll back; on the way down it does, gently
+      @Override
+      public int interpolateOutOfBoundsScroll (@NonNull RecyclerView rv, int viewSize, int viewSizeOutOfBounds, int totalSize, long msSinceStartScroll) {
+        int by = super.interpolateOutOfBoundsScroll(rv, viewSize, viewSizeOutOfBounds, totalSize, msSinceStartScroll);
+        if (by < 0 && rv.getLayoutManager() != null && rv.getLayoutManager().findViewByPosition(0) != null) return 0;
+        return by;
+      }
+
       @Override
       public boolean isLongPressDragEnabled () {
-        return true;
+        return false; // only in the order mode, at once (see tgx101AttachOrderMode)
       }
-    }).attachToRecyclerView(recyclerView);
+    });
+    tgx101Dragger.attachToRecyclerView(recyclerView);
   }
 
   private @Nullable List<TGFoundChat> getChatsByChatList (TdApi.ChatList chatList) {
@@ -2972,9 +5134,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
       initializeChatList(chatList);
     }
     recyclerView.invalidateItemDecorations();
+    if (tgx101List != null) tgx101List.refresh();
   }
 
   private void displayChats (TdApi.ChatList chatList, List<TGFoundChat> chats) {
+    if (tgx101List != null) UI.post(() -> { if (tgx101List != null && !isDestroyed()) tgx101List.refresh(); });
     List<TGFoundChat> displayingChats = getChatsByChatList(chatList);
     if (displayingChats == null) {
       bindChatsToChatList(chatList, chats);
@@ -2983,7 +5147,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
       displayingChats.addAll(chats);
     }
 
-    if (isDisplayingChatList(chatList)) {
+    if (isDisplayingChatList(chatList) && tgx101GridQuery != null) {
+      tgx101FilterGrid(tgx101GridQuery); // a page came while searching: the matches in it join the grid
+    } else if (isDisplayingChatList(chatList)) {
       if (isEmptyItem(adapter.getItem(0))) {
         adapter.getItems().remove(0);
         adapter.notifyItemRemoved(0);
@@ -3018,7 +5184,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private static ListItem emptyItem () {
-    return new ListItem(ListItem.TYPE_PADDING, android.R.id.empty).setHeight(Screen.dp(86f) + Screen.dp(VERTICAL_PADDING_SIZE));
+    return new ListItem(ListItem.TYPE_PADDING, android.R.id.empty).setHeight(Screen.dp(org.thunderdog.challegram.widget.VerticalChatView.tgx101TwoLinesHeightDp()) + Screen.dp(VERTICAL_PADDING_SIZE));
   }
 
   private static boolean isEmptyItem (@Nullable ListItem item) {
@@ -3184,7 +5350,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       recyclerView.setTranslationY(y);
       checkCommentPosition();
       checkHeaderPosition();
-      if (!canShareLink) {
+      if (!canShareLink && !tgx101BSearch) {
         bottomShadow.setAlpha(expandFactor >= .2f ? 1f : expandFactor / .2f);
       }
       if (sendHint != null) {
@@ -3193,9 +5359,20 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }
   }
 
+  /** the keyboard's height this frame while it moves, -1 at rest */
+  private int tgx101ImeNow = -1;
+
+  /** (user 2026-12-17 «поле ввода прыгает», vivo video: the keyboard went down, the field stood and fell at once at the
+   * end): while the keyboard moves the field is shifted from where it is laid out to where the keyboard is this frame */
+  private float tgx101ImeFollow () {
+    if (tgx101ImeNow < 0 || !Settings.instance().useEdgeToEdge()) return 0f;
+    int now = Math.max(tgx101ImeNow, extraBottomInsetWithoutIme);
+    return extraBottomInset - now;
+  }
+
   private void checkCommentPosition () {
     if (bottomWrap != null) {
-      float y = (float) calculateMovementDistance() * (1f - expandFactor) - getKeyboardOffset();
+      float y = (float) calculateMovementDistance() * (1f - expandFactor) - getKeyboardOffset() + tgx101ImeFollow();
       bottomWrap.setTranslationY(y);
       if (OPEN_KEYBOARD_WITH_AUTOSCROLL) {
         stubInputView.setTranslationY(y);
@@ -3216,11 +5393,14 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
       float y = bottomWrap.getTranslationY() + add;
       okButton.setTranslationY(y);
+      if (tgx101DoneButton != null) tgx101DoneButton.setTranslationY(y);
       emojiButton.setTranslationY(y);
+      if (tgx101InChatButton != null) tgx101InChatButton.setTranslationY(y);
     }
   }
 
   private boolean needBottomOffset () {
+    if (tgx101Bubbles()) return isSendHidden && extraBottomInset > 0; // no bar under the field: it keeps off the system bar itself
     return isSendHidden && extraBottomInset > extraBottomInsetWithoutIme;
   }
 
@@ -3232,6 +5412,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   @Override
   protected void onBottomInsetChanged (int extraBottomInset, int extraBottomInsetWithoutIme, boolean isImeInset) {
     super.onBottomInsetChanged(extraBottomInset, extraBottomInsetWithoutIme, isImeInset);
+    if (tgx101Card > 0f && wrapView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) wrapView.invalidateOutline();
     if (keyboardFrameLayout != null) {
       keyboardFrameLayout.setExtraBottomInset(extraBottomInset, extraBottomInsetWithoutIme);
     }
@@ -3485,11 +5666,134 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   /** (user 2026-10-20 «её можно слегка сделать уже по высоте») — a bit lower when forwarding */
   private int tgx101SendHeight () {
+    if (tgx101Bubbles()) return 0;
     return Screen.dp(tgx101KeepBottom() ? 50f : 56f);
   }
 
   private boolean tgx101KeepBottom () {
     return !canShareLink;
+  }
+
+  // (user 2026-12-16, variant 3 «в нашем стиле»): forwarding, the field is a capsule with round bubbles at its right —
+  // «Send», and, when exactly one chat is ticked, «to the chat» coming out of it (one bubble again for several chats)
+  private boolean tgx101Bubbles () {
+    // (user 2026-12-18 «окно, когда делюсь из другого приложения, подвести под наш дизайн»): every share, not only forwarding
+    return tgx101KeepBottom();
+  }
+
+  private View tgx101InChatButton;
+  private float tgx101InChatFactor;
+  private android.animation.ValueAnimator tgx101InChatAnimator;
+  private float tgx101InChatTarget;
+
+  private void tgx101UpdateBubbles () {
+    if (!tgx101Bubbles() || okButton == null) return;
+    okButton.invalidate();
+    if (tgx101DoneButton != null) tgx101DoneButton.invalidate(); // its count
+    tgx101AnimateSendReady(selectedChats.size() > 0);
+    float target = selectedChats.size() == 1 && mode == MODE_MESSAGES ? 1f : 0f; // «to the chat» takes the messages along: forwarding only
+    if (tgx101InChatTarget == target) return;
+    tgx101InChatTarget = target;
+    if (tgx101InChatAnimator != null) tgx101InChatAnimator.cancel();
+    if (tgx101InChatButton == null) return;
+    // (user's video 2026-12-16 «смотри как пропадает кнопка в чат»: it was gone in 2 frames, «Send» turned grey at once)
+    // — both ways 320 ms on the standard curve; the field gives its room back only when the bubble is inside «Send»
+    if (target == 1f) tgx101SetFieldRoom(1f);
+    tgx101InChatAnimator = android.animation.ValueAnimator.ofFloat(tgx101InChatFactor, target);
+    tgx101InChatAnimator.setDuration(320);
+    tgx101InChatAnimator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f));
+    tgx101InChatAnimator.addUpdateListener(a -> tgx101SetInChatFactor((float) a.getAnimatedValue()));
+    tgx101InChatAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (tgx101InChatTarget == 0f && tgx101InChatFactor == 0f) tgx101SetFieldRoom(0f);
+      }
+    });
+    tgx101InChatAnimator.start();
+  }
+
+  private float tgx101SendReady;
+  private android.animation.ValueAnimator tgx101SendReadyAnimator;
+
+  private void tgx101AnimateSendReady (boolean ready) {
+    float target = ready ? 1f : 0f;
+    if (tgx101SendReadyAnimator != null) tgx101SendReadyAnimator.cancel();
+    if (tgx101SendReady == target) return;
+    tgx101SendReadyAnimator = android.animation.ValueAnimator.ofFloat(tgx101SendReady, target);
+    tgx101SendReadyAnimator.setDuration(240);
+    tgx101SendReadyAnimator.addUpdateListener(a -> {
+      tgx101SendReady = (float) a.getAnimatedValue();
+      if (okButton != null) okButton.invalidate();
+    });
+    tgx101SendReadyAnimator.start();
+  }
+
+  private void tgx101SetFieldRoom (float shown) {
+    inputView.setPadding(inputView.getPaddingLeft(), inputView.getPaddingTop(), Screen.dp(66f) + Math.round(Screen.dp(47.5f) * shown), inputView.getPaddingBottom());
+  }
+
+  private void tgx101SetInChatFactor (float f) {
+    tgx101InChatFactor = f;
+    float shown = Math.max(0f, Math.min(1f, f));
+    View b = tgx101InChatButton;
+    b.setVisibility(shown > 0f && !tgx101BSearch ? View.VISIBLE : View.INVISIBLE); // (check 2026-12-17): not over the search
+    b.setAlpha(shown);
+    b.setScaleX(.5f + .5f * f);
+    b.setScaleY(.5f + .5f * f);
+    b.setTranslationX((1f - f) * Screen.dp(47.5f)); // it comes out of «Send» and goes back into it
+    inputView.invalidate(); // the capsule follows; the text room changes once, not every frame
+  }
+
+  // ---- TGx101 (user 2026-12-18, mockup 3 «только кругленькая иконка профиля, крупненькая, на месте лупы»)
+
+  private boolean tgx101ShowAccountAvatar () {
+    return getArguments() != null && getArguments().tgx101FromOutside && context() instanceof org.thunderdog.challegram.MainActivity && ((org.thunderdog.challegram.MainActivity) context()).tgx101CanShareAs();
+  }
+
+  private void tgx101AddAccountAvatar (HeaderView header, LinearLayout menu) {
+    FrameLayout frame = new FrameLayout(context());
+    frame.setLayoutParams(new LinearLayout.LayoutParams(Screen.dp(56f), ViewGroup.LayoutParams.MATCH_PARENT));
+    frame.setBackgroundResource(R.drawable.bg_btn_header);
+    org.thunderdog.challegram.widget.AvatarView avatar = new org.thunderdog.challegram.widget.AvatarView(context());
+    avatar.setUser(tdlib.account());
+    FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(Screen.dp(36f), Screen.dp(36f), Gravity.CENTER);
+    frame.addView(avatar, ap);
+    frame.setContentDescription(tdlib.account().getLongName());
+    frame.setOnClickListener(v -> tgx101PickAccount());
+    Views.setClickable(frame);
+    header.addButton(menu, frame);
+  }
+
+  private void tgx101PickAccount () {
+    java.util.List<org.thunderdog.challegram.telegram.TdlibAccount> accounts = new ArrayList<>(org.thunderdog.challegram.telegram.TdlibManager.instance().accountsQueue());
+    if (accounts.size() < 2) return;
+    int[] ids = new int[accounts.size()];
+    String[] names = new String[accounts.size()];
+    int[] icons = new int[accounts.size()];
+    for (int i = 0; i < accounts.size(); i++) {
+      ids[i] = i + 1;
+      boolean current = accounts.get(i).id == tdlib.id();
+      names[i] = current ? accounts.get(i).getLongName() + " ✓" : accounts.get(i).getLongName();
+      icons[i] = R.drawable.baseline_account_circle_24;
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("share: account menu opened (" + accounts.size() + ")");
+    showOptions(Lang.getString(R.string.ShareAs), ids, names, null, icons, (itemView, id) -> {
+      org.thunderdog.challegram.telegram.TdlibAccount picked = accounts.get(id - 1);
+      if (picked.id == tdlib.id()) return true;
+      final org.thunderdog.challegram.MainActivity activity = (org.thunderdog.challegram.MainActivity) context();
+      if (popupLayout != null) popupLayout.hideWindow(true);
+      UI.post(() -> activity.tgx101ShareAs(picked), 280);
+      return true;
+    });
+  }
+
+  private void tgx101GoToSelectedChat (View view) {
+    if (selectedChats.size() != 1) return;
+    TGFoundChat chat = selectedChats.valueAt(0);
+    String comment = inputView != null ? inputView.getText().toString() : null;
+    org.thunderdog.challegram.Tgx101Diag.mark("share picker: «to the chat» (no name " + needHideAuthor + ", no captions " + needRemoveCaptions + ", comment " + (comment != null && !comment.isEmpty()) + ")");
+    hideSoftwareKeyboard();
+    tgx101GoToChat(view, chat, needHideAuthor, needRemoveCaptions, comment);
   }
 
   private void tgx101UpdateSendEnabled () {
@@ -3505,6 +5809,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   private void checkAbilityToSend () {
     tgx101UpdateOptionsRow();
+    tgx101UpdateBubbles();
     final int selectedCount = selectedChats.size();
     final boolean isReady = selectedCount > 0;
 
@@ -3532,13 +5837,19 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   private void setKeyboardVisible (boolean isVisible) {
     if (this.isKeyboardReallyVisible != isVisible) {
+      if (tgx101BSearch) org.thunderdog.challegram.Tgx101Diag.mark("share row search: keyboard " + isVisible + ", top " + getTopEdge() + ", ensured " + topEnsured);
       this.isKeyboardReallyVisible = isVisible;
       if (isVisible) {
-        ensureTopPosition();
+        // (vivo video 11:40 «окно не должно двигаться, зачем оно поднимается»): searching, the sheet is up and held already —
+        // the keyboard coming back moved the chats up under the header
+        if (!tgx101BSearch) ensureTopPosition();
+      } else if (tgx101BSearch) {
+        // (user's video 2026-12-17 «окно прыгает в поиске», choice «1+2»): searching, the sheet stays up whether the
+        // keyboard is out or not; it goes back down on «Done»
       } else if (!sendOnKeyboardClose) { // (user video 2026-10-28 20:06): sending, the sheet goes down from where it is, not from the middle it was put back to in one frame
         restoreEnsuredTopPosition();
       }
-      setSendButtonHidden(isVisible);
+      setSendButtonHidden(isVisible || tgx101Bubbles());
       if (!isVisible && sendOnKeyboardClose) {
         sendOnKeyboardClose = false;
         sendMessages(sendOnKeyboardCloseGoToChat, false, sendOnKeyboardCloseSendOptions);
@@ -3834,6 +6145,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private @Nullable LinearLayout tgx101OptionsRow;
   private @Nullable TextView tgx101NoName, tgx101NoCaptions;
   private @Nullable ImageView tgx101Silent, tgx101Later;
+  private @Nullable org.thunderdog.challegram.navigation.TooltipOverlayView.TooltipInfo tgx101SilentTip;
   private HapticMenuHelper tgx101LaterMenu;
   private boolean tgx101CanSilent;
 
@@ -3846,9 +6158,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
     return true;
   }
   private boolean tgx101OptionsInit;
+  private @Nullable View tgx101OptionsSpacer;
+  private @Nullable TextView tgx101SilentChip, tgx101LaterChip;
 
   private void tgx101AddOptionsRow (Context context) {
-    if (mode != MODE_MESSAGES) return;
+    if (mode != MODE_MESSAGES && !tgx101Bubbles()) return;
     LinearLayout row = new LinearLayout(context);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
@@ -3857,11 +6171,21 @@ public class ShareController extends TelegramViewController<ShareController.Args
     row.setClickable(true); // (user 2026-10-20) a tap between the buttons closed the whole window
     row.setClipChildren(false); // the chips' corner tick reaches over their top edge (variant В)
     row.setClipToPadding(false);
+    // (user 2026-12-18, mockup A «пузырь с меню»: two chips cut to «Без и…» and «Без п…» said nothing): one chip says how
+    // the messages go — «As is», «No name», «No captions», «No name and captions» — and a tap opens both choices with ticks
     tgx101NoName = tgx101Chip(context, R.string.Tgx101ForwardNoName, v -> {
-      needHideAuthor = !needHideAuthor;
-      Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", needHideAuthor);
-      tgx101UpdateOptionsRow();
+      if (!tgx101CanDropCaptions) {
+        needHideAuthor = !needHideAuthor; // one choice only: no menu for it
+        Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", needHideAuthor);
+        tgx101UpdateOptionsRow();
+        return;
+      }
+      tgx101OpenForwardMenu(v);
     });
+    tgx101NoName.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) v.post(this::tgx101FitForwardChip); });
+    // (sharing from another app): no messages, no «how they go» chip — the bell, the calendar and the lens keep to the right
+    tgx101OptionsSpacer = new View(context);
+    row.addView(tgx101OptionsSpacer, new LinearLayout.LayoutParams(0, Screen.dp(32f), 1f));
     row.addView(tgx101NoName);
     tgx101NoCaptions = tgx101Chip(context, R.string.Tgx101ForwardNoCaptions, v -> {
       needRemoveCaptions = !needRemoveCaptions;
@@ -3878,6 +6202,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
       if (!tgx101CanSilent) return;
       forceSendWithoutSound = !forceSendWithoutSound;
       tgx101UpdateOptionsRow();
+      // (user 2026-12-17 «при нажатии на колокольчик — короткое текстовое уведомление (Без звука); переключаешь назад —
+      // текста нет»)
+      if (tgx101SilentTip != null) { tgx101SilentTip.hide(true); tgx101SilentTip = null; }
+      if (forceSendWithoutSound) {
+        tgx101SilentTip = context().tooltipManager().builder(v).show(tdlib, Lang.getString(R.string.Tgx101NotifSilent)).hideDelayed(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+      }
     });
     LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Screen.dp(32f), Screen.dp(32f));
     sp.leftMargin = Screen.dp(8f);
@@ -3932,11 +6262,752 @@ public class ShareController extends TelegramViewController<ShareController.Args
     LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(Screen.dp(32f), Screen.dp(32f));
     rp.leftMargin = Screen.dp(8f);
     row.addView(tgx101Later, rp);
+    if (tgx101Bubbles()) {
+      // (user's video 2026-12-16 «кнопки над полем не отцентрованы»): the row stands on the bubbles' columns — the
+      // chip starts where the capsule starts and ends where it ends beside «to the chat», the bell is over «to the
+      // chat», the calendar over «Send»; the same whether one chat or several are ticked
+      final int size = Screen.dp(36f);
+      row.setPadding(Screen.dp(8f), Screen.dp(6f), Screen.dp(27.5f) - size / 2, 0);
+      for (View v : new View[] {tgx101NoName, tgx101NoCaptions}) {
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+        lp.height = size;
+        v.setMinimumHeight(size);
+      }
+      LinearLayout.LayoutParams bell = (LinearLayout.LayoutParams) tgx101Silent.getLayoutParams();
+      bell.width = bell.height = size;
+      bell.leftMargin = Screen.dp(102.5f - 75f) - size / 2; // the chip ends 102.5 dp from the edge, the bell's centre 75 dp
+      LinearLayout.LayoutParams cal = (LinearLayout.LayoutParams) tgx101Later.getLayoutParams();
+      cal.width = cal.height = size;
+      cal.leftMargin = Screen.dp(75f - 27.5f) - size;
+    }
+    if (mode != MODE_MESSAGES) {
+      // (user 2026-12-18 «внизу куча пустого места — вместо иконок без звука и календаря делай пузыри со словами»):
+      // sharing from another app there is no «how the messages go» chip — «Silent» and «Schedule» take the row with words
+      tgx101SilentChip = tgx101Chip(context, R.string.Tgx101NotifSilent, v -> {
+        if (!tgx101CanSilent) return;
+        forceSendWithoutSound = !forceSendWithoutSound;
+        tgx101UpdateOptionsRow();
+      });
+      tgx101LaterChip = tgx101Chip(context, R.string.Tgx101ShareScheduleChip, v -> { if (tgx101CanLater()) tgx101LaterMenu.openMenu(v); });
+      int at = row.indexOfChild(tgx101OptionsSpacer);
+      row.removeView(tgx101OptionsSpacer);
+      tgx101OptionsSpacer = null;
+      int h = tgx101Bubbles() ? Screen.dp(36f) : Screen.dp(32f);
+      tgx101SilentChip.setMinHeight(h);
+      tgx101LaterChip.setMinHeight(h);
+      row.addView(tgx101SilentChip, at, new LinearLayout.LayoutParams(0, h, 1f));
+      LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, h, 1f);
+      lp2.leftMargin = Screen.dp(8f);
+      row.addView(tgx101LaterChip, at + 1, lp2);
+      tgx101Silent.setVisibility(View.GONE);
+      tgx101Later.setVisibility(View.GONE);
+    }
     tgx101OptionsRow = row;
     // (user 2026-10-20, mockup «Пересылка: кнопка Отправить», variant 1): the options go over the comment field — the field
     // stands between them and «Send», which was easy to hit by mistake right under the options
     bottomWrap.addView(row, Math.max(0, bottomWrap.indexOfChild(inputView)), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    tgx101AddBottomSearch(context, row);
     tgx101UpdateOptionsRow();
+  }
+
+
+  // ---- TGx101 (user 2026-12-17, mockups «Поиск внизу» 1–3, «без пузырей», «делай»): the search is in the bottom row —
+  // «Find» beside a shorter «No name»; searching, the row turns into the field with «Done» on its right, right over the
+  // keyboard; what is found grows from the bottom up over it: your own chats on a band (the ticked ones first, always),
+  // the global search over them, the rest of the grid pale behind. The keyboard leaves only with «Done» or back
+
+  private boolean tgx101BSearch;
+  private final int[] tgx101BWasVisible = new int[4];
+  private @Nullable LinearLayout tgx101BRow, tgx101BPanel;
+  private @Nullable android.widget.EditText tgx101BEdit;
+  private android.graphics.drawable.GradientDrawable tgx101BPillBg;
+  private final List<org.thunderdog.challegram.widget.VerticalChatView> tgx101BCells = new ArrayList<>();
+  private List<TGFoundChat> tgx101BMine = new ArrayList<>(), tgx101BGlobal = new ArrayList<>();
+  private String tgx101BQuery = "";
+  private int tgx101BToken;
+
+  private void tgx101AddBottomSearch (Context context, LinearLayout options) {
+    if (!tgx101Bubbles()) return;
+    // (user 2026-12-17 «кнопка поиска по размеру как две нижние кнопки, без слов, только большая лупа», «пилюлей на
+    // область из двух кнопок»): a pill with a big lens right over «to the chat» and «Send»; the bell and the calendar
+    // stand beside «No name»
+    ImageView find = new ImageView(context) {
+      @Override
+      protected void onDraw (android.graphics.Canvas c) {
+        if (tgx101BPillBg != null) {
+          tgx101BPillBg.setBounds(0, 0, getWidth(), getHeight());
+          c.save();
+          c.translate(-getTranslationX(), 0); // the colour stays put; only the lens rides
+          tgx101BPillBg.draw(c);
+          c.restore();
+        }
+        super.onDraw(c);
+      }
+    };
+    find.setImageResource(R.drawable.baseline_search_24);
+    find.setScaleType(ImageView.ScaleType.CENTER);
+    // (user 2026-12-17 «новый корпоративный цвет… пилюлю фиолетовой: фон светлый, лупа тёмная»): violet, the blue being
+    // «Send»'s and the links'
+    final boolean dark = Theme.isDark();
+    find.setColorFilter(dark ? 0xffCECBF6 : 0xff3C3489);
+    find.setContentDescription(Lang.getString(R.string.Tgx101ShareFind));
+    find.setOnClickListener(tgx101Tick(v -> { if (tgx101BSearch) tgx101CloseRowSearch(); else tgx101OpenRowSearch(); }));
+    Views.setClickable(find);
+    LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(Screen.dp(83.5f), Screen.dp(36f));
+    fp.leftMargin = Screen.dp(8f);
+    for (View v : new View[] {tgx101Silent, tgx101Later}) {
+      if (v != null && v.getLayoutParams() instanceof LinearLayout.LayoutParams) ((LinearLayout.LayoutParams) v.getLayoutParams()).leftMargin = Screen.dp(8f);
+    }
+    options.setPadding(options.getPaddingLeft(), options.getPaddingTop(), Screen.dp(27.5f) - Screen.dp(36f) / 2, options.getPaddingBottom());
+    options.setClipChildren(false);
+    options.addView(find, fp);
+    // the pill's colour is a separate layer: it stretches to the field, the lens stays its size
+    // (user 2026-12-18 «не заливать — контурной, как "Без имени"»): an outline in the search's violet, no fill
+    tgx101BPillBg = tgx101Pill(0);
+    tgx101BPillBg.setStroke(Math.max(1, Screen.dp(1.5f)), tgx101SearchStroke());
+    // (user 2026-12-17 «первый экран поделиться тоже под новый дизайн — при поиске окно просто раскрывается»): the sheet is a
+    // card from the start; the search only raises it
+    tgx101CardStatic = true;
+    tgx101Card = 1f;
+    if (wrapView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      wrapView.setOutlineProvider(new Tgx101CardOutline());
+      wrapView.setClipToOutline(true);
+      tgx101ApplyCardPadding();
+    }
+
+    // the search row: the field and «Done»
+    LinearLayout row = new LinearLayout(context);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(Screen.dp(8f), Screen.dp(6f), Screen.dp(4f), Screen.dp(6f));
+    ViewSupport.setThemedBackground(row, ColorId.filling, this);
+    row.setClickable(true);
+    LinearLayout pill = new LinearLayout(context);
+    pill.setOrientation(LinearLayout.HORIZONTAL);
+    pill.setGravity(Gravity.CENTER_VERTICAL);
+    pill.setPadding(Screen.dp(10f), 0, Screen.dp(4f), 0);
+    android.graphics.drawable.GradientDrawable pillBg = new android.graphics.drawable.GradientDrawable();
+    pillBg.setCornerRadius(Screen.dp(18f));
+    // (user 2026-12-17 «поле поиска не нужно фиолетовым, только лупу внутри»): the field is grey as the comment's, the lens violet
+    pillBg.setColor(tgx101FieldGrey());
+    pill.setBackground(pillBg);
+    ImageView icon = new ImageView(context);
+    icon.setImageResource(R.drawable.baseline_search_24);
+    icon.setColorFilter(Theme.isDark() ? 0xffCECBF6 : 0xff3C3489);
+    pill.addView(icon, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
+    // (check 2026-12-17: back only hid the keyboard and left the search open) — back closes the search at once
+    android.widget.EditText edit = new android.widget.EditText(context) {
+      @Override
+      public boolean onKeyPreIme (int keyCode, android.view.KeyEvent event) {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && tgx101BSearch) {
+          if (event.getAction() == android.view.KeyEvent.ACTION_UP) tgx101CloseRowSearch();
+          return true;
+        }
+        return super.onKeyPreIme(keyCode, event);
+      }
+    };
+    edit.setBackground(null);
+    edit.setSingleLine(true);
+    edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+    edit.setTextColor(Theme.textAccentColor());
+    edit.setHintTextColor(Theme.textDecentColor());
+    edit.setHint(Lang.getString(R.string.Tgx101ShareFindHint));
+    edit.setPadding(Screen.dp(8f), 0, Screen.dp(4f), 0);
+    edit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+    edit.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    pill.addView(edit, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    ImageView clear = new ImageView(context);
+    clear.setImageResource(R.drawable.baseline_close_24);
+    clear.setColorFilter(Theme.textDecentColor());
+    clear.setScaleType(ImageView.ScaleType.CENTER);
+    clear.setVisibility(View.INVISIBLE);
+    clear.setOnClickListener(v -> edit.setText(""));
+    Views.setClickable(clear);
+    pill.addView(clear, new LinearLayout.LayoutParams(Screen.dp(32f), Screen.dp(32f)));
+    row.addView(pill, new LinearLayout.LayoutParams(0, Screen.dp(38f), 1f));
+    TextView done = new TextView(context);
+    done.setText(Lang.getString(R.string.Tgx101ShareSearchDone));
+    done.setTextColor(Theme.getColor(ColorId.textLink));
+    done.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
+    done.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+    done.setGravity(Gravity.CENTER);
+    done.setPadding(Screen.dp(12f), 0, Screen.dp(12f), 0);
+    done.setOnClickListener(v -> tgx101CloseRowSearch());
+    Views.setClickable(done);
+    row.addView(done, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(38f)));
+    row.setVisibility(View.GONE);
+    edit.addTextChangedListener(new android.text.TextWatcher() {
+      @Override public void beforeTextChanged (CharSequence s, int start, int count, int after) { }
+      @Override public void onTextChanged (CharSequence s, int start, int before, int count) { }
+      @Override
+      public void afterTextChanged (android.text.Editable s) {
+        clear.setVisibility(s.length() > 0 ? View.VISIBLE : View.INVISIBLE);
+        tgx101BSearchFor(s.toString());
+      }
+    });
+    // (vivo 18:21: the sheet rose, then fell back once the rows swapped and the bottom changed height) — the field lies over
+    // the comment row in the same column: its height is taken back by its own negative margin, the bottom never changes
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(50f));
+    rlp.topMargin = -Screen.dp(50f);
+    int at = bottomWrap.indexOfChild(inputView);
+    bottomWrap.addView(row, at >= 0 ? at + 1 : bottomWrap.getChildCount(), rlp);
+    tgx101BRow = row;
+    // (user 2026-12-18 «нижнее поле ввода остаётся тем же самым, но там вводишь уже не комментарий, а поиск»): the
+    // comment field itself takes the search; the row above it and the buttons stay as they are
+    tgx101BEdit = inputView;
+    inputView.addTextChangedListener(new android.text.TextWatcher() {
+      @Override public void beforeTextChanged (CharSequence s, int start, int count, int after) { }
+      @Override public void onTextChanged (CharSequence s, int start, int before, int count) { }
+      @Override
+      public void afterTextChanged (android.text.Editable s) {
+        if (tgx101BSearch && !tgx101BSwapping) tgx101BSearchFor(s.toString());
+      }
+    });
+
+    // what is found, over the row
+    LinearLayout panel = new LinearLayout(context);
+    panel.setOrientation(LinearLayout.VERTICAL);
+    panel.setGravity(Gravity.BOTTOM);
+    ViewSupport.setThemedBackground(panel, ColorId.filling, this);
+    panel.setClickable(true);
+    panel.setVisibility(View.GONE);
+    // (check 2026-12-17: in the bottom row's column it took its height from the grid, and the grid slid down) — it lies
+    // over the grid, standing on the row
+    RelativeLayout.LayoutParams pp = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    pp.addRule(RelativeLayout.ABOVE, R.id.share_bottom);
+    contentView.addView(panel, pp);
+    tgx101BPanel = panel;
+  }
+
+  // (vivo 18:26 trap: a layout pass in the middle of the rise put the list back to its start, the sheet fell) — while the
+  // row search is open the first row is held where it should be: every layout puts it back there
+  private int tgx101BHold = Integer.MIN_VALUE, tgx101BHoldStart = Integer.MIN_VALUE, tgx101BHoldRaised = Integer.MIN_VALUE;
+  private boolean tgx101BLowered; // searching, the sheet thrown down to where it was (the next pull down is «Done»)
+
+  private static int tgx101FieldGrey () {
+    return me.vkryl.core.ColorUtils.alphaColor(.08f, Theme.textAccentColor());
+  }
+
+  // (user 2026-12-18 «если не можешь победить сдвиг вверх — сразу на весь экран, без места сверху»): no strip over the card
+  private static final float TGX101_CARD_GAP = 0f, TGX101_CARD_INSET = 8f, TGX101_CARD_RADIUS = 20f, TGX101_CARD_BOTTOM = 6f;
+  private float tgx101Card;
+  private boolean tgx101CardStatic;
+  private View tgx101CardFill;
+  private android.animation.ValueAnimator tgx101CardAnimator;
+
+  /** the sheet as a card: inset from the sides, rounded on every corner — grows in with the rise, out with the fall */
+  private void tgx101AnimateCard (boolean on) {
+    if (tgx101CardStatic) {
+      if (wrapView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) wrapView.invalidateOutline();
+      return;
+    }
+    if (wrapView == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
+    if (wrapView.getOutlineProvider() == null || !(wrapView.getOutlineProvider() instanceof Tgx101CardOutline)) {
+      wrapView.setOutlineProvider(new Tgx101CardOutline());
+    }
+    if (tgx101CardAnimator != null) tgx101CardAnimator.cancel();
+    tgx101CardAnimator = android.animation.ValueAnimator.ofFloat(tgx101Card, on ? 1f : 0f);
+    tgx101CardAnimator.setDuration(300L);
+    tgx101CardAnimator.setInterpolator(TGX101_KEYBOARD_CURVE);
+    tgx101CardAnimator.addUpdateListener(a -> {
+      tgx101Card = (float) a.getAnimatedValue();
+      wrapView.setClipToOutline(tgx101Card > 0f);
+      wrapView.invalidateOutline();
+    });
+    tgx101CardAnimator.start();
+  }
+
+  private static final float TGX101_SWIPE_HIDES_KEYBOARD = 24f; // (user 2026-12-18 «клавиатура прячется не с первого раза»): was 60
+
+  private int tgx101CardBottomGap () {
+    int nav = extraBottomInsetWithoutIme > Screen.dp(32f) ? extraBottomInsetWithoutIme : 0; // three buttons, not the gesture line
+    return Math.round((Screen.dp(TGX101_CARD_BOTTOM) + nav) * tgx101Card);
+  }
+
+  private void tgx101ApplyCardPadding () {
+    if (wrapView == null) return;
+    int side = Math.round(Screen.dp(TGX101_CARD_INSET) * tgx101Card);
+    wrapView.setPadding(side, 0, side, Math.round(Screen.dp(TGX101_CARD_BOTTOM) * tgx101Card));
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) wrapView.invalidateOutline();
+  }
+
+  private final class Tgx101CardOutline extends android.view.ViewOutlineProvider {
+    @Override
+    public void getOutline (View view, android.graphics.Outline outline) {
+      int inset = Math.round(Screen.dp(TGX101_CARD_INSET) * tgx101Card);
+      int top = headerView != null ? Math.round(headerView.getTranslationY()) : 0;
+      // (vivo 19:02 screenshot: the card cut the send button and the comment row) — the content is laid inside the card by
+      // the wrap's padding, the outline only rounds it; with three buttons at the bottom it ends above them
+      outline.setRoundRect(inset, top, view.getWidth() - inset, view.getHeight() - tgx101CardBottomGap(), Screen.dp(TGX101_CARD_RADIUS));
+    }
+  }
+
+  private void tgx101BApplyHold () {
+    if (!tgx101BSearch || tgx101BHold == Integer.MIN_VALUE || recyclerView == null || recyclerView.getLayoutManager() == null) return;
+    View first = recyclerView.getLayoutManager().findViewByPosition(0);
+    if (first == null) return; // scrolled past it: the user's own scroll
+    int delta = first.getTop() - tgx101BHold;
+    if (Math.abs(delta) > 1) {
+      tgx101BApplying = true;
+      try {
+        recyclerView.scrollBy(0, delta);
+      } finally {
+        tgx101BApplying = false;
+      }
+    }
+  }
+
+  private final java.util.Set<Long> tgx101CheckedAtOpen = new java.util.HashSet<>();
+
+  private @Nullable CharSequence tgx101SavedComment, tgx101SavedHint;
+  private boolean tgx101BSwapping;
+  private float tgx101SearchIcon;
+  private @Nullable View tgx101DoneButton;
+  private @Nullable android.animation.ValueAnimator tgx101SearchIconAnimator;
+
+  /** the bubble right of the field: the nib (0) or «Done» with a tick (1) */
+  private void tgx101AnimateSearchIcon (boolean search) {
+    if (tgx101SearchIconAnimator != null) tgx101SearchIconAnimator.cancel();
+    android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(tgx101SearchIcon, search ? 1f : 0f);
+    a.setDuration(search ? 200L : 380L);
+    a.setInterpolator(search ? AnimatorUtils.DECELERATE_INTERPOLATOR : new android.view.animation.OvershootInterpolator(1.6f));
+    a.addUpdateListener(v -> {
+      tgx101SearchIcon = Math.max(-.25f, Math.min(1f, (float) v.getAnimatedValue()));
+      float raw = tgx101SearchIcon, f = Math.max(0f, raw);
+      if (okButton != null) {
+        okButton.setAlpha(1f - f);
+        okButton.setScaleX(1f - .4f * raw);
+        okButton.setScaleY(1f - .4f * raw);
+        okButton.setVisibility(f >= 1f ? View.INVISIBLE : View.VISIBLE);
+      }
+      if (tgx101DoneButton != null) {
+        tgx101DoneButton.setAlpha(f);
+        tgx101DoneButton.setScaleX(.85f + .15f * f);
+        tgx101DoneButton.setScaleY(.85f + .15f * f);
+        tgx101DoneButton.setVisibility(f > 0f ? View.VISIBLE : View.INVISIBLE);
+      }
+      inputView.invalidate(); // the capsule makes room for «Done»
+    });
+    tgx101SearchIconAnimator = a;
+    a.start();
+  }
+
+  private void tgx101OpenRowSearch () {
+    if (tgx101BSearch || tgx101BRow == null || tgx101BEdit == null) return;
+    if (tgx101ReorderMode) tgx101SetReorderMode(false);
+    if (tgx101ForwardMenu != null) tgx101ForwardMenu.dismiss();
+    tgx101BSearch = true;
+    org.thunderdog.challegram.Tgx101Diag.mark("share: bottom search opened");
+    tgx101BUserScrolled = false;
+    tgx101ResetPull(false);
+    tgx101DumpCells("search opening");
+    tgx101DumpCellsSoon("a second after the search opened");
+    tgx101SearchPicked.clear();
+    tgx101BLowered = false;
+    tgx101BHoldRaised = Integer.MIN_VALUE;
+    tgx101CheckedAtOpen.clear();
+    for (int i = 0; i < selectedChatIds.size(); i++) tgx101CheckedAtOpen.add(selectedChatIds.get(i));
+    // (user 2026-12-17 «перестала работать кнопка отправить»: closing put the hidden old «Send» back over the real one)
+    // — each comes back as it was
+    final View[] hide = {emojiButton, okButton, sendButton, tgx101InChatButton};
+    for (int k = 0; k < hide.length; k++) tgx101BWasVisible[k] = hide[k] != null ? hide[k].getVisibility() : View.GONE;
+    // (user 2026-12-18): nothing moves but the sheet going up with the keyboard — the comment field takes the search
+    // (its words kept aside till the search ends), the smile turns into the lens, the bubble into «Done»
+    tgx101SlideOptionsRow(false);
+    tgx101SavedComment = new android.text.SpannableStringBuilder(inputView.getText());
+    tgx101SavedHint = inputView.getHint();
+    inputView.setHint(Lang.getString(R.string.Tgx101ShareFindChatsHint));
+    tgx101SetFieldRoom(1f);
+    if (tgx101InChatButton != null) tgx101SetInChatFactor(tgx101InChatFactor); // hidden while searching
+    if (tgx101SavedComment.toString().trim().length() > 0) {
+      // (the simple scheme «комментарий не пропадает молча»): the words go aside, and it is said so
+      context().tooltipManager().builder(inputView).show(tdlib, Lang.getString(R.string.Tgx101ShareCommentKept)).hideDelayed(2000, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+    if (emojiButton != null) {
+      emojiButton.setImageResource(R.drawable.baseline_search_24);
+      emojiButton.setColorFilter(Theme.isDark() ? 0xffCECBF6 : 0xff3C3489);
+    }
+    tgx101AnimateSearchIcon(true);
+    // room to scroll past the last row, so the grid is never pushed down when the keyboard goes or the row changes
+    // (the same room the header search lends, kept through the keyboard's insets)
+    tgx101SearchExtraPadding = Screen.currentHeight();
+    recyclerView.setPadding(0, 0, 0, tgx101InsetBottom + tgx101SearchExtraPadding);
+    // (vivo 20:39: the sheet stayed down) — the first row's place is taken before the field is cleared: clearing it shows the
+    // whole grid again, and while that is laid out the row is not found, the hold was never set, nothing held the rise
+    View tgx101First = recyclerView.getLayoutManager() != null ? recyclerView.getLayoutManager().findViewByPosition(0) : null;
+    final int tgx101FirstTop = tgx101First != null ? tgx101First.getTop() : Integer.MIN_VALUE;
+    if (tgx101FirstTop == Integer.MIN_VALUE) org.thunderdog.challegram.Tgx101Diag.mark("share row search: the first row is not laid out at the opening");
+    tgx101BSwapping = true;
+    tgx101BEdit.setText("");
+    tgx101BSwapping = false;
+    // (vivo 18:15: the sheet stayed mid-screen — its own scroll was refused while the list was locked) — up once,
+    // together with the keyboard, frame by frame, as the header's search rises; back down on «Done»
+    // (user 2026-12-17, mockup «карточка как на iPhone»: «окно до верха, но не до конца, отдельным окошком, по краям загни»)
+    // — it stops a strip short of the top
+    final int top = getTopEdge() - Screen.dp(TGX101_CARD_GAP);
+    tgx101HalfTop = getTopEdge();
+    tgx101AnimateCard(true);
+    if (tgx101CardFill != null) {
+      tgx101CardFill.setTranslationY(headerView.getTranslationY());
+      tgx101CardFill.setVisibility(View.VISIBLE);
+    }
+    // (user 2026-12-17 «что за поле над полем ввода? убирай, оно же неюзабельно»): the hidden rows' room is clear — the
+    // grid runs on under it to the search field; the sheet's colour only under the field, a short fade above it
+    // (user 2026-12-18 «на эмуляторе в поиске ничего не видно — не у всех большие телефоны»; emulator Android 8.1): before
+    // Android 11 the window itself is pushed up by the keyboard (adjustPan) so the field shows over it — the sheet's own
+    // rise on top of that took the first row up past the screen's top: the found chats were laid out, out of sight.
+    // There the push is the rise; the first row is held where it stands
+    final boolean pushedByWindow = Build.VERSION.SDK_INT < Build.VERSION_CODES.R;
+    if (pushedByWindow) org.thunderdog.challegram.Tgx101Diag.mark("share row search: the window rises by itself here (Android " + Build.VERSION.SDK_INT + "), no own rise");
+    if (top > 0 && !pushedByWindow) {
+      topEnsured = true;
+      topEnsuredBy = top;
+      tgx101BHoldStart = tgx101FirstTop;
+      tgx101BHold = tgx101BHoldStart;
+      org.thunderdog.challegram.Tgx101Diag.mark("share row search: rise " + top + "px with the keyboard");
+      if (!tgx101RiseWithOwnKeyboard(top, tgx101BEdit)) {
+        // (emulator Android 8.1, 19:11: no driven keyboard there — the old smooth scroll fought the hold, the sheet stayed
+        // down and the found chats were scrolled away) — the held place itself glides up, on the keyboard's curve
+        if (tgx101BHoldStart != Integer.MIN_VALUE) {
+          android.animation.ValueAnimator rise = android.animation.ValueAnimator.ofFloat(0f, 1f);
+          rise.setDuration(300L);
+          rise.setInterpolator(TGX101_KEYBOARD_CURVE);
+          rise.addUpdateListener(a -> {
+            if (!tgx101BSearch) { a.cancel(); return; }
+            tgx101BHold = tgx101BHoldStart - Math.round(top * (float) a.getAnimatedValue());
+            tgx101BApplyHold();
+          });
+          rise.start();
+        } else {
+          smoothScrollBy(top);
+        }
+        tgx101BEdit.requestFocus();
+        Keyboard.show(tgx101BEdit);
+      }
+    } else {
+      // (emulator 19:25: the keyboard was already up for the comment, the sheet already at the top — the field swap laid
+      // the list out again and the sheet slid down behind the field) — it is held where it stands
+      tgx101BHoldStart = tgx101BHold = tgx101FirstTop;
+      tgx101BEdit.requestFocus();
+      Keyboard.show(tgx101BEdit);
+    }
+  }
+
+  /** (user 2026-12-18 «пусть верхняя полоса прячется полностью и аккуратно выезжает»): searching, the row of options goes
+   *  down behind the field and fades, then leaves its room to the grid; on «Done» it comes back up */
+  private void tgx101SlideOptionsRow (boolean show) {
+    final View row = tgx101OptionsRow;
+    if (row == null) return;
+    row.animate().cancel();
+    if (show) {
+      boolean wasGone = row.getVisibility() != View.VISIBLE;
+      row.setVisibility(View.VISIBLE);
+      if (wasGone) {
+        row.setAlpha(0f);
+        row.setTranslationY(Screen.dp(24f));
+      }
+      row.animate().alpha(1f).translationY(0f).setDuration(240L).setStartDelay(80L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).withEndAction(null).start();
+    } else {
+      row.animate().alpha(0f).translationY(Screen.dp(24f)).setDuration(160L).setStartDelay(0L).setInterpolator(AnimatorUtils.ACCELERATE_INTERPOLATOR).withEndAction(() -> {
+        if (tgx101BSearch) row.setVisibility(View.GONE);
+      }).start();
+    }
+  }
+
+  private static final android.graphics.Paint TGX101_STROKE = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+  static { TGX101_STROKE.setStyle(android.graphics.Paint.Style.STROKE); }
+
+  private static android.graphics.Paint tgx101StrokePaint (int color) {
+    TGX101_STROKE.setColor(color);
+    return TGX101_STROKE;
+  }
+
+  /** the search's outline: the lens pill, «Done», the field (paler) */
+  private static int tgx101SearchStroke () {
+    return Theme.isDark() ? 0xff8F87E6 : 0xff6A61C9;
+  }
+
+  private void tgx101CloseRowSearch () {
+    if (!tgx101BSearch) return;
+    // (vivo video 2026-12-18 «нажимаю Готово — оно спускается, а должно остаться»): the sheet stays — for a while after
+    // «Done» nothing but the finger takes it down; what tries is written to the journal
+    tgx101KeepUntil = android.os.SystemClock.uptimeMillis() + 900L;
+    tgx101KeepLogged = false;
+    recyclerView.postDelayed(this::tgx101TrimRoom, 960L);
+    View keepFirst = recyclerView.getLayoutManager() != null ? recyclerView.getLayoutManager().findViewByPosition(0) : null;
+    tgx101KeepTop = keepFirst != null ? keepFirst.getTop() : Integer.MIN_VALUE;
+    // (vivo video 2026-12-18 21:20 «почему окно раскрылось?»): the card pulled down to the half place in the search went back
+    // up to the top on «Done». Where the finger left it, it stays: the half place is the sheet's own outside the search too
+    int half = tgx101HalfPull();
+    if (tgx101BPull > 0 && half > 0 && tgx101BPull >= half - Screen.dp(24f)) {
+      if (tgx101PullAnimator != null) { tgx101PullAnimator.cancel(); tgx101PullAnimator = null; }
+      // (vivo video 2026-12-18 22:03 «в конце видно как завис список»): held by the card's shift over a list scrolled up by
+      // the search, the sheet went twice as low when the room under the grid was taken (scroll 1112 → 0, shift 1112 kept):
+      // the shift becomes the list's own place — scrolled back by it, the sheet stands at its half as it opened
+      int scrolled = recyclerView.computeVerticalScrollOffset();
+      int back = Math.max(0, Math.min(half, scrolled));
+      tgx101BApplying = true;
+      try {
+        tgx101SetPull(half - back);
+        if (back > 0) recyclerView.scrollBy(0, -back);
+      } finally {
+        tgx101BApplying = false;
+      }
+      checkHeaderPosition();
+      View nowFirst = recyclerView.getLayoutManager() != null ? recyclerView.getLayoutManager().findViewByPosition(0) : null;
+      tgx101KeepTop = nowFirst != null ? nowFirst.getTop() : Integer.MIN_VALUE;
+      org.thunderdog.challegram.Tgx101Diag.mark("share: «Done» with the card at the half place — it stays there (" + half + "px: list back by " + back + ", shift left " + tgx101BPull + ")");
+    } else {
+      tgx101ResetPull(true);
+    }
+    tgx101BHold = tgx101BHoldStart = tgx101BHoldRaised = Integer.MIN_VALUE;
+    tgx101BLowered = false;
+    tgx101AnimateCard(false);
+    if (tgx101CardFill != null) recyclerView.postDelayed(() -> { if (!tgx101BSearch) tgx101CardFill.setVisibility(View.GONE); }, 320L);
+    tgx101BSearch = false;
+    tgx101BToken++;
+    tgx101GridSearchToken++; // a match still on the worker is dropped
+    tgx101SkelGone();
+    // (vivo 20:59, user «выбраны 3 профиля, но вначале их нет»): three ticked in the search, «0 picked» at the close —
+    // a tick that went another way was not counted; now each chat ticked since the opening goes first
+    for (int i = 0; i < selectedChatIds.size(); i++) {
+      long id = selectedChatIds.get(i);
+      TGFoundChat c = selectedChats.get(id);
+      if (c != null && !tgx101CheckedAtOpen.contains(id) && tgx101SearchPicked.get(c.getAnyId()) == null) tgx101SearchPicked.put(c.getAnyId(), c);
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("share: bottom search closed, " + tgx101SearchPicked.size() + " picked in it");
+    tgx101DumpCellsSoon("a second after «Done»");
+    // (vivo video 10:26 «при нажатии на готово клавиатура съезжает — смотри, как прыгает»): the keyboard went down on its
+    // own, the app heard of it only at the end — the field stood over the empty place and fell; the sheet went down at
+    // once. Now the keyboard, the field and the sheet go down together, driven frame by frame as on the way up
+    // (user 2026-12-18 «по нажатию Готово окно пусть остаётся наверху — клавиатура съезжает, а окно нет, и не будет
+    // прыжка»): the sheet stays where the search took it; only the keyboard goes
+    topEnsured = false;
+    final boolean driven = tgx101BEdit != null && tgx101LowerWithOwnKeyboard(0, tgx101BEdit);
+    if (!driven && tgx101BEdit != null) Keyboard.hide(tgx101BEdit);
+    if (tgx101BEdit != null) {
+      // the focus leaves only when the keyboard is down: taken at once, it made the system pull the keyboard away from
+      // under the sheet's own curve
+      final android.widget.EditText edit = tgx101BEdit;
+      if (driven) recyclerView.postDelayed(() -> { if (!tgx101BSearch) edit.clearFocus(); }, TGX101_RISE_MS + 40L);
+      else edit.clearFocus();
+    }
+    tgx101AnimateSearchIcon(false);
+    // (user 2026-12-18 «нужна анимация, чтобы человек понял, что что-то произошло… "Готово" сменяется на иконку красиво, и
+    // вибрацией»): a light tick, the tick turns into the nib with a spring, the comment's words come up in the field
+    // (user 2026-12-18 «двойная вибрация»): the lens's own tick already played — one only
+    if (okButton != null && android.os.SystemClock.uptimeMillis() - tgx101LastTickAt > 200) okButton.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+    inputView.setAlpha(0f);
+    inputView.animate().alpha(1f).setDuration(220L).setStartDelay(60L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).start();
+    if (tgx101GridQuery != null) tgx101FilterGrid(null);
+    // the comment's own words and hint back, the lens a smile again
+    tgx101BSwapping = true;
+    inputView.setText(tgx101SavedComment != null ? tgx101SavedComment : "");
+    inputView.setSelection(inputView.getText() != null ? inputView.getText().length() : 0);
+    tgx101BSwapping = false;
+    tgx101SavedComment = null;
+    if (tgx101SavedHint != null) inputView.setHint(tgx101SavedHint);
+    tgx101SetFieldRoom(tgx101InChatTarget);
+    if (emojiButton != null) {
+      emojiButton.setImageResource(R.drawable.deproko_baseline_insert_emoticon_26);
+      emojiButton.setColorFilter(Theme.iconColor());
+    }
+    tgx101SlideOptionsRow(true);
+    inputView.setVisibility(View.VISIBLE);
+    View[] back = {emojiButton, okButton, sendButton};
+    for (int k = 0; k < back.length; k++) if (back[k] != null) back[k].setVisibility(tgx101BWasVisible[k]);
+    if (tgx101InChatButton != null) tgx101SetInChatFactor(tgx101InChatFactor);
+    // the room under the grid stays (taken away, a short list fell back down — the jump); the last row stops over the field
+    adapter.notifyItemRangeChanged(0, adapter.getItemCount()); // the ticks given in the search
+    if (!tgx101SearchPicked.isEmpty()) {
+      final List<TGFoundChat> promote = new ArrayList<>();
+      for (TGFoundChat c : tgx101SearchPicked.values()) if (isChecked(c.getAnyId())) promote.add(c);
+      tgx101SearchPicked.clear();
+      if (!promote.isEmpty()) recyclerView.postDelayed(() -> tgx101MoveToFront(promote), 260);
+    }
+  }
+
+  private void tgx101BSearchFor (String input) {
+    // (user 2026-12-17 «окно поиска поверх поделиться сбивает с толку… найдено 51, а показывает 8», mockup «лупа
+    // вырастает в поле»): the grid itself is what is found — all of it, scrolling
+    tgx101FilterGrid(input.trim().isEmpty() ? "" : input);
+    if (true) return;
+    final String q = input.trim();
+    tgx101BQuery = q;
+    final int token = ++tgx101BToken;
+    List<TGFoundChat> mine = new ArrayList<>();
+    if (!q.isEmpty()) {
+      List<TGFoundChat> all = getDisplayingChats();
+      List<long[]> scored = new ArrayList<>();
+      if (all != null) {
+        for (int i = 0; i < all.size(); i++) {
+          int score = Tgx101SmartMatch.score(all.get(i).getFullTitle(), q);
+          if (score > 0) scored.add(new long[] {score, i});
+        }
+      }
+      Collections.sort(scored, (a, b) -> a[0] != b[0] ? Long.compare(b[0], a[0]) : Long.compare(a[1], b[1]));
+      for (long[] s : scored) mine.add(all.get((int) s[1]));
+    }
+    tgx101BMine = mine;
+    tgx101BGlobal = new ArrayList<>();
+    tgx101BRender();
+    if (q.isEmpty()) return;
+    final TdApi.ChatList list = displayingChatList;
+    // the account's own chats past the loaded part of the list, the query as typed and in the other layout
+    for (String variant : Tgx101SmartMatch.serverVariants(q)) {
+      tdlib.client().send(new TdApi.SearchChats(variant, null, 50), result -> {
+        if (!(result instanceof TdApi.Chats)) return;
+        long[] ids = ((TdApi.Chats) result).chatIds;
+        runOnUiThreadOptional(() -> {
+          if (token != tgx101BToken) return;
+          boolean added = false;
+          for (long id : ids) {
+            TdApi.Chat raw = tdlib.chat(id);
+            if (raw == null || !tdlib.canSendBasicMessage(raw) || tgx101BHas(tgx101BMine, raw.id)) continue;
+            tgx101BMine.add(newChat(list, raw));
+            tgx101BGlobal.removeIf(c -> c.getAnyId() == raw.id);
+            added = true;
+          }
+          if (added) tgx101BRender();
+        });
+      });
+    }
+    // the global search: public chats and people by their @name
+    String pub = q.startsWith("@") ? q.substring(1) : q;
+    if (pub.length() >= 3 && pub.matches("[A-Za-z0-9_]+")) {
+      tdlib.client().send(new TdApi.SearchPublicChats(pub, null), result -> {
+        if (!(result instanceof TdApi.Chats)) return;
+        long[] ids = ((TdApi.Chats) result).chatIds;
+        runOnUiThreadOptional(() -> {
+          if (token != tgx101BToken) return;
+          boolean added = false;
+          for (long id : ids) {
+            TdApi.Chat raw = tdlib.chat(id);
+            if (raw == null || !tdlib.canSendBasicMessage(raw) || tgx101BHas(tgx101BMine, raw.id) || tgx101BHas(tgx101BGlobal, raw.id)) continue;
+            tgx101BGlobal.add(newChat(list, raw));
+            added = true;
+          }
+          if (added) tgx101BRender();
+        });
+      });
+    }
+  }
+
+  private static boolean tgx101BHas (List<TGFoundChat> list, long chatId) {
+    for (TGFoundChat c : list) if (c.getAnyId() == chatId) return true;
+    return false;
+  }
+
+  private org.thunderdog.challegram.widget.VerticalChatView tgx101BCell (int index) {
+    while (tgx101BCells.size() <= index) {
+      org.thunderdog.challegram.widget.VerticalChatView cell = new org.thunderdog.challegram.widget.VerticalChatView(context(), tdlib);
+      cell.setTgx101TwoLines();
+      cell.setThemeProvider(this);
+      cell.setOnClickListener(v -> {
+        Object tag = v.getTag();
+        if (!(tag instanceof TGFoundChat)) return;
+        TGFoundChat chat = (TGFoundChat) tag;
+        toggleChecked(v, chat, isChecked -> {
+          ((org.thunderdog.challegram.widget.VerticalChatView) v).setIsChecked(isChecked, true);
+          if (isChecked) tgx101SearchPicked.put(chat.getAnyId(), chat); else tgx101SearchPicked.remove(chat.getAnyId());
+          tgx101UpdateOptionsRow();
+          v.postDelayed(this::tgx101BRender, 220L); // the ticked one goes first, after its tick is seen
+        });
+      });
+      tgx101BCells.add(cell);
+    }
+    return tgx101BCells.get(index);
+  }
+
+  private void tgx101BRender () {
+    LinearLayout panel = tgx101BPanel;
+    if (panel == null) return;
+    if (!tgx101BSearch) {
+      panel.setVisibility(View.GONE);
+      return;
+    }
+    for (org.thunderdog.challegram.widget.VerticalChatView cell : tgx101BCells) {
+      if (cell.getParent() instanceof ViewGroup) ((ViewGroup) cell.getParent()).removeView(cell);
+    }
+    panel.removeAllViews();
+    final int span = calculateSpanCount();
+    // yours: the ticked ones first, always (they stay in sight whatever is typed), then the matches
+    List<TGFoundChat> mine = new ArrayList<>();
+    for (int i = 0; i < selectedChatIds.size(); i++) {
+      TGFoundChat c = selectedChats.get(selectedChatIds.get(i));
+      if (c != null) mine.add(c);
+    }
+    for (TGFoundChat c : tgx101BMine) if (!tgx101BHas(mine, c.getAnyId())) mine.add(c);
+    List<TGFoundChat> global = new ArrayList<>();
+    for (TGFoundChat c : tgx101BGlobal) if (!tgx101BHas(mine, c.getAnyId())) global.add(c);
+    int used = 0;
+    if (!global.isEmpty()) {
+      panel.addView(tgx101BLabel(Lang.getString(R.string.Tgx101ShareGlobalSearch)));
+      used = tgx101BRows(panel, global, Math.min(global.size(), span), span, used, false);
+    }
+    if (!mine.isEmpty()) {
+      panel.addView(tgx101BLabel(Lang.getString(R.string.Tgx101ShareMyChats, mine.size())));
+      used = tgx101BRows(panel, mine, Math.min(mine.size(), span * 2), span, used, true);
+    } else if (!tgx101BQuery.isEmpty() && global.isEmpty()) {
+      TextView nothing = tgx101BLabel(Lang.getString(R.string.Tgx101ShareNothingFound));
+      nothing.setGravity(Gravity.CENTER);
+      nothing.setPadding(0, Screen.dp(18f), 0, Screen.dp(18f));
+      nothing.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+      panel.addView(nothing);
+    }
+    // (choice «1+2»): one height for the whole search — room for the global row and two rows of yours, the rows standing
+    // on the field; what is typed changes only what is in them
+    int rowH = Screen.dp(org.thunderdog.challegram.widget.VerticalChatView.tgx101TwoLinesHeightDp());
+    panel.setMinimumHeight(Screen.dp(30f) * 2 + rowH * 3 + Screen.dp(8f));
+    panel.setVisibility(View.VISIBLE);
+  }
+
+  private TextView tgx101BLabel (String text) {
+    TextView label = new TextView(context());
+    label.setText(text);
+    label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+    label.setTextColor(Theme.textDecentColor());
+    label.setPadding(Screen.dp(14f), Screen.dp(8f), Screen.dp(14f), Screen.dp(2f));
+    return label;
+  }
+
+  private int tgx101BRows (LinearLayout panel, List<TGFoundChat> chats, int count, int span, int used, boolean band) {
+    LinearLayout box = new LinearLayout(context());
+    box.setOrientation(LinearLayout.VERTICAL);
+    if (band) {
+      android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+      bg.setCornerRadius(Screen.dp(14f));
+      bg.setColor(me.vkryl.core.ColorUtils.alphaColor(.10f, Theme.getColor(ColorId.textLink)));
+      box.setBackground(bg);
+    }
+    LinearLayout row = null;
+    for (int i = 0; i < count; i++) {
+      if (i % span == 0) {
+        row = new LinearLayout(context());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        box.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(org.thunderdog.challegram.widget.VerticalChatView.tgx101TwoLinesHeightDp())));
+      }
+      TGFoundChat chat = chats.get(i);
+      org.thunderdog.challegram.widget.VerticalChatView cell = tgx101BCell(used++);
+      boolean same = cell.getTag() == chat;
+      cell.setTag(chat);
+      cell.setChat(chat);
+      cell.setIsChecked(isChecked(chat.getAnyId()), false);
+      cell.attach();
+      if (!same) {
+        cell.setAlpha(0f);
+        cell.animate().alpha(1f).setDuration(140L).start();
+      }
+      row.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    }
+    if (row != null) {
+      for (int k = row.getChildCount(); k < span; k++) row.addView(new View(context()), new LinearLayout.LayoutParams(0, 1, 1f));
+    }
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.leftMargin = lp.rightMargin = Screen.dp(6f);
+    lp.bottomMargin = Screen.dp(4f);
+    panel.addView(box, lp);
+    return used;
   }
 
   /** TGx101 (user 2026-11-22, mockup «Кнопки «Без имени»», variant В): the words stand in the middle; switched on, the
@@ -3996,8 +7067,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   // (user 2026-10-20 «добавь туда самое легкое вибро»): the lightest tick on every switch of the forward options
+  private static long tgx101LastTickAt;
+
   private static View.OnClickListener tgx101Tick (View.OnClickListener click) {
     return v -> {
+      tgx101LastTickAt = android.os.SystemClock.uptimeMillis();
       v.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP ? android.view.HapticFeedbackConstants.CLOCK_TICK : android.view.HapticFeedbackConstants.KEYBOARD_TAP);
       tgx101Pop(v);
       click.onClick(v);
@@ -4065,9 +7139,21 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }
     if (!canSilent) forceSendWithoutSound = false;
     int accent = Theme.getColor(ColorId.textLink), plain = Theme.textAccentColor(), off = me.vkryl.core.ColorUtils.alphaColor(.08f, plain), on = me.vkryl.core.ColorUtils.alphaColor(.18f, accent);
-    tgx101StyleChip(tgx101NoName, canCopy, needHideAuthor, R.string.Tgx101ForwardNoName, accent, plain, on, off);
-    tgx101StyleChip(tgx101NoCaptions, canCopy && canDropCaptions, needRemoveCaptions, R.string.Tgx101ForwardNoCaptions, accent, plain, on, off);
+    tgx101CanDropCaptions = canCopy && canDropCaptions;
+    if (!tgx101CanDropCaptions) needRemoveCaptions = false;
+    tgx101StyleChip(tgx101NoName, canCopy, needHideAuthor || needRemoveCaptions, R.string.Tgx101ForwardNoName, accent, plain, on, off);
+    tgx101StyleChip(tgx101NoCaptions, false, needRemoveCaptions, R.string.Tgx101ForwardNoCaptions, accent, plain, on, off);
+    tgx101FitForwardChip();
+    if (tgx101OptionsSpacer != null) tgx101OptionsSpacer.setVisibility(tgx101NoName != null && tgx101NoName.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
     tgx101CanSilent = canSilent;
+    if (tgx101SilentChip != null) {
+      tgx101StyleChip(tgx101SilentChip, true, forceSendWithoutSound, R.string.Tgx101NotifSilent, accent, plain, on, off);
+      tgx101SilentChip.animate().alpha(canSilent ? 1f : .35f).setDuration(tgx101SilentChip.isShown() ? 180L : 0L).start();
+    }
+    if (tgx101LaterChip != null) {
+      tgx101StyleChip(tgx101LaterChip, true, false, R.string.Tgx101ShareScheduleChip, accent, plain, on, off);
+      tgx101LaterChip.animate().alpha(tgx101CanLater() ? 1f : .35f).setDuration(tgx101LaterChip.isShown() ? 180L : 0L).start();
+    }
     if (tgx101Silent != null) {
       // (user's video 2026-10-20): the bell came and went and squeezed the options, cutting «No captions» — it stays now,
       // pale while there's nothing to silence
@@ -4096,6 +7182,143 @@ public class ShareController extends TelegramViewController<ShareController.Args
       tgx101Later.setBackground(tgx101Pill(off));
       tgx101Later.setColorFilter(Theme.iconColor());
     }
+  }
+
+  private boolean tgx101CanDropCaptions;
+  private @Nullable android.widget.PopupWindow tgx101ForwardMenu;
+  private long tgx101ForwardMenuClosedAt;
+  private int tgx101LastScrollState;
+  /** (vivo video 2026-12-18 «выбираю или снимаю — чат прыгает»): the person scrolled the grid in the search — a layout
+   *  (a tick redraws its cell) no longer pulls the first row back to the held place */
+  private boolean tgx101BUserScrolled;
+
+  /** the chip's words: the longest that fits — at any font size the row keeps its shape */
+  private void tgx101FitForwardChip () {
+    TextView chip = tgx101NoName;
+    if (chip == null) return;
+    int[] options;
+    if (needHideAuthor && needRemoveCaptions) {
+      options = new int[] {R.string.Tgx101FwdNoBoth, R.string.Tgx101FwdNoBothShort, R.string.Tgx101FwdHiddenTwo};
+    } else if (needHideAuthor) {
+      options = new int[] {R.string.Tgx101ForwardNoName, R.string.Tgx101FwdHiddenOne};
+    } else if (needRemoveCaptions) {
+      options = new int[] {R.string.Tgx101ForwardNoCaptions, R.string.Tgx101FwdHiddenOne};
+    } else {
+      options = new int[] {tgx101CanDropCaptions ? R.string.Tgx101FwdAsIs : R.string.Tgx101ForwardNoName};
+    }
+    android.graphics.drawable.Drawable arrow = null;
+    if (tgx101CanDropCaptions) {
+      arrow = org.thunderdog.challegram.tool.Drawables.get(chip.getResources(), R.drawable.baseline_keyboard_arrow_down_20).mutate();
+      arrow.setBounds(0, 0, Screen.dp(18f), Screen.dp(18f));
+      arrow.setColorFilter(new android.graphics.PorterDuffColorFilter(chip.getCurrentTextColor(), android.graphics.PorterDuff.Mode.SRC_IN));
+    }
+    int room = chip.getWidth() - chip.getPaddingLeft() - chip.getPaddingRight() - (arrow != null ? Screen.dp(18f) + chip.getCompoundDrawablePadding() : 0);
+    String text = Lang.getString(options[options.length - 1]);
+    if (room > 0) {
+      for (int res : options) {
+        String t = Lang.getString(res);
+        if (chip.getPaint().measureText(t) <= room) { text = t; break; }
+      }
+    } else {
+      text = Lang.getString(options[0]);
+    }
+    if (!text.contentEquals(chip.getText())) chip.setText(text);
+    chip.setCompoundDrawables(null, null, arrow, null);
+    chip.setCompoundDrawablePadding(Screen.dp(2f));
+  }
+
+  /** both choices, each with its tick; the menu stays till a tap outside — two ticks need no second opening */
+  private void tgx101OpenForwardMenu (View anchor) {
+    if (tgx101ForwardMenu != null && tgx101ForwardMenu.isShowing()) { tgx101ForwardMenu.dismiss(); return; }
+    // (vivo 11:4x «по кнопке менюшка должна скрываться»): the tap on the chip closed the menu as a tap outside it, and the
+    // same tap opened it again — a tap that has just closed it opens nothing
+    if (android.os.SystemClock.uptimeMillis() - tgx101ForwardMenuClosedAt < 350) return;
+    Context context = anchor.getContext();
+    LinearLayout box = new LinearLayout(context);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(0, Screen.dp(6f), 0, Screen.dp(6f));
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+    bg.setColor(Theme.getColor(ColorId.filling));
+    bg.setCornerRadius(Screen.dp(14f));
+    bg.setStroke(Math.max(1, Screen.dp(.5f)), me.vkryl.core.ColorUtils.alphaColor(.14f, Theme.textAccentColor()));
+    box.setBackground(bg);
+    final int accent = Theme.getColor(ColorId.textLink);
+    final boolean[][] states = {{false}, {false}};
+    for (int k = 0; k < 2; k++) {
+      final boolean name = k == 0;
+      LinearLayout item = new LinearLayout(context);
+      item.setOrientation(LinearLayout.HORIZONTAL);
+      item.setGravity(Gravity.CENTER_VERTICAL);
+      item.setPadding(Screen.dp(14f), 0, Screen.dp(18f), 0);
+      View tick = new View(context) {
+        @Override
+        protected void onDraw (Canvas c) {
+          boolean on = name ? needHideAuthor : needRemoveCaptions;
+          float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Screen.dp(9f);
+          if (on) {
+            c.drawCircle(cx, cy, r, Paints.fillingPaint(accent));
+            android.graphics.Paint p = Paints.getProgressPaint(0xffffffff, Screen.dp(2f));
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(cx - Screen.dp(4f), cy + Screen.dp(.2f));
+            path.lineTo(cx - Screen.dp(1f), cy + Screen.dp(3f));
+            path.lineTo(cx + Screen.dp(4.5f), cy - Screen.dp(3f));
+            c.drawPath(path, p);
+          } else {
+            c.drawCircle(cx, cy, r - Screen.dp(.75f), Paints.getProgressPaint(Theme.textDecentColor(), Screen.dp(1.5f)));
+          }
+        }
+      };
+      item.addView(tick, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
+      TextView label = new TextView(context);
+      label.setText(Lang.getString(name ? R.string.Tgx101FwdMenuNoName : R.string.Tgx101FwdMenuNoCaptions));
+      label.setTextColor(Theme.textAccentColor());
+      label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+      label.setPadding(Screen.dp(10f), 0, 0, 0);
+      item.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      item.setOnClickListener(v -> {
+        if (name) {
+          needHideAuthor = !needHideAuthor;
+          Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", needHideAuthor);
+        } else {
+          needRemoveCaptions = !needRemoveCaptions;
+          Settings.instance().pmc().putBoolean("tgx101_fwd_no_captions", needRemoveCaptions);
+        }
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        tick.invalidate();
+        tgx101UpdateOptionsRow();
+      });
+      Views.setClickable(item);
+      box.addView(item, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(46f)));
+    }
+    // (vivo video 10:58: with the keyboard up the menu took the focus — the keyboard went, the sheet fell, the menu hung
+    // where it was, far from its chip) — it takes no focus; the keyboard and the sheet stay, and it rides on its chip
+    android.widget.PopupWindow menu = new android.widget.PopupWindow(box, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);
+    menu.setInputMethodMode(android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED);
+    menu.setOutsideTouchable(true);
+    menu.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) menu.setElevation(Screen.dp(8f));
+    menu.setAnimationStyle(android.R.style.Animation_Dialog);
+    box.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    // over the chip, its left edge on the chip's
+    final int dy = -anchor.getHeight() - box.getMeasuredHeight() - Screen.dp(6f);
+    menu.showAsDropDown(anchor, 0, dy);
+    final int[] at = new int[2], was = {Integer.MIN_VALUE};
+    final android.view.ViewTreeObserver.OnPreDrawListener follow = () -> {
+      if (!menu.isShowing()) return true;
+      if (!anchor.isShown() || isDestroyed()) { menu.dismiss(); return true; }
+      anchor.getLocationInWindow(at);
+      int y = at[1] + Math.round(anchor.getTranslationY() * 0f);
+      if (was[0] != Integer.MIN_VALUE && y != was[0]) menu.update(anchor, 0, dy, -1, -1);
+      was[0] = y;
+      return true;
+    };
+    anchor.getViewTreeObserver().addOnPreDrawListener(follow);
+    menu.setOnDismissListener(() -> {
+      anchor.getViewTreeObserver().removeOnPreDrawListener(follow);
+      tgx101ForwardMenuClosedAt = android.os.SystemClock.uptimeMillis();
+    });
+    tgx101ForwardMenu = menu;
+    org.thunderdog.challegram.Tgx101Diag.mark("share: forward options menu opened");
   }
 
   private void tgx101StyleChip (@Nullable TextView chip, boolean visible, boolean active, int textRes, int accent, int plain, int on, int off) {
@@ -4420,7 +7643,100 @@ public class ShareController extends TelegramViewController<ShareController.Args
       UI.showToast(R.string.Done, Toast.LENGTH_SHORT);
     }
 
+    tgx101Leaving = true;
     popupLayout.hideWindow(true);
+  }
+
+  private boolean tgx101Leaving;
+
+  /** something is ticked and not sent: a close by the hand asks first */
+  private boolean tgx101NeedsCloseConfirm () {
+    // (user 2026-12-18 «вышел из меню поделиться — окна предупреждения не было»; a share from another app, 1 chat ticked):
+    // asked before for forwarded messages only — any share with chats ticked asks now
+    return selectedChats.size() > 0 && !isSent && !tgx101Leaving && !isDestroyed();
+  }
+
+  private boolean tgx101Asking;
+
+  private void tgx101AskClose (Runnable proceed) {
+    if (tgx101Asking) return;
+    tgx101Asking = true;
+    List<TGFoundChat> chats = new ArrayList<>();
+    for (int i = 0; i < selectedChatIds.size(); i++) {
+      TGFoundChat chat = selectedChats.get(selectedChatIds.get(i));
+      if (chat != null) chats.add(chat);
+    }
+    // (user 2026-12-17 «если я остаюсь, то клавиатура должна оставаться на месте»): the keyboard is not taken away for the
+    // question; if the system hides it under the card, «Stay» (or a tap past the card) brings it back to the same field
+    final android.widget.EditText typing = context().isKeyboardVisible()
+      ? (tgx101BSearch && tgx101BEdit != null && tgx101BEdit.hasFocus() ? tgx101BEdit : inputView != null && inputView.hasFocus() ? inputView : null)
+      : null;
+    // (user 2026-12-17 «окно не подходит — затемнение всего экрана и окно по центру, как обычное меню из чатов (удалить)»):
+    // the centred card of the chat's «Delete», over the whole screen dimmed
+    StringBuilder names = new StringBuilder();
+    for (int i = 0; i < Math.min(2, chats.size()); i++) {
+      if (i > 0) names.append(", ");
+      names.append(chats.get(i).getFullTitle());
+    }
+    if (chats.size() > 2) names.append(" ").append(Lang.getString(R.string.Tgx101ShareCloseMore, chats.size() - 2));
+    org.thunderdog.challegram.Tgx101Diag.mark("share: asked before closing with " + chats.size() + " chat(s) ticked");
+    PopupLayout ask = showOptions(Lang.getString(R.string.Tgx101ShareCloseTitle) + "\n" + names,
+      new int[] {R.id.btn_tgx101ShareCloseLeave, R.id.btn_cancel},
+      new String[] {Lang.getString(R.string.Tgx101ShareCloseLeave), Lang.getString(R.string.Tgx101ShareCloseStay)},
+      new int[] {OptionColor.RED, OptionColor.NORMAL},
+      new int[] {R.drawable.baseline_close_24, R.drawable.baseline_check_24},
+      (itemView, optionId) -> {
+        if (optionId == R.id.btn_tgx101ShareCloseLeave) {
+          org.thunderdog.challegram.Tgx101Diag.mark("share: closed without sending");
+          tgx101Leaving = true;
+          if (popupLayout != null) popupLayout.hideWindow(true);
+          proceed.run();
+        } else {
+          org.thunderdog.challegram.Tgx101Diag.mark("share: stayed");
+        }
+        return true;
+      });
+    if (ask != null) {
+      ask.tgx101SetKeepsDim(); // the whole screen dimmed under the card, the share window too
+      if (typing != null) {
+        ask.setDismissListener(popup -> {
+          if (tgx101Leaving || isDestroyed() || !androidx.core.view.ViewCompat.isAttachedToWindow(typing)) return;
+          typing.requestFocus();
+          if (!context().isKeyboardVisible()) Keyboard.show(typing);
+        });
+      }
+    }
+    UI.post(() -> tgx101Asking = false, 400);
+  }
+
+  /** (user 2026-12-17 «нужно окно подтверждения при нажатии на эту кнопку»): the same centred card as «Delete» */
+  private void tgx101AskResetOrder () {
+    if (isDestroyed()) return;
+    hideSoftwareKeyboard();
+    PopupLayout ask = showOptions(Lang.getString(R.string.Tgx101ShareOrderResetTitle),
+      new int[] {R.id.btn_tgx101ShareOrderReset, R.id.btn_cancel},
+      new String[] {Lang.getString(R.string.Tgx101ShareOrderResetFull), Lang.getString(R.string.Cancel)},
+      new int[] {OptionColor.RED, OptionColor.NORMAL},
+      new int[] {R.drawable.baseline_history_24, R.drawable.baseline_cancel_24},
+      (itemView, optionId) -> {
+        if (optionId == R.id.btn_tgx101ShareOrderReset) {
+          Tgx101ShareOrder.setOrder(tdlib, new ArrayList<>());
+          org.thunderdog.challegram.Tgx101Diag.mark("share picker: the order of the first rows reset");
+          tgx101SetReorderMode(false);
+          UI.showToast(R.string.Tgx101ShareOrderResetDone, Toast.LENGTH_SHORT);
+        }
+        return true;
+      });
+    if (ask != null) ask.tgx101SetKeepsDim();
+  }
+
+  private void tgx101SetCloseGuard () {
+    if (popupLayout == null) return;
+    popupLayout.tgx101CloseGuard = proceed -> {
+      if (!tgx101NeedsCloseConfirm()) return false;
+      tgx101AskClose(() -> {}); // «Close» takes the share window away with the card (a step done)
+      return true;
+    };
   }
 
   private void onSent () {
@@ -4580,7 +7896,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
       return;
     FolderMenuWrap menu = new FolderMenuWrap(context);
     menu.init(getThemeListeners(), null);
-    menu.addItem(0, Lang.getString(R.string.CategoryMain), R.drawable.baseline_forum_24, null, v -> {
+    // (user 2026-12-17 «все чаты не такие жирные, как остальные иконки»): from the same icon pack as the folders under it
+    menu.addItem(0, Lang.getString(R.string.CategoryMain), TD.tgx101Pack(R.drawable.baseline_forum_24), null, v -> {
       PopupLayout popupLayout = PopupLayout.parentOf(v);
       popupLayout.hideWindow(true);
       displayChatList(Lang.getString(R.string.CategoryMain), ChatPosition.CHAT_LIST_MAIN);
@@ -4605,6 +7922,31 @@ public class ShareController extends TelegramViewController<ShareController.Args
     folderSelectorLayout.showMoreView(menu);
   }
 
+  private void tgx101ShowMoreMenu () {
+    if (headerView == null) return;
+    // (vivo 12:42: the row ran as a marquee): the folders' scrolling menu measures no rows, the plain one fits them
+    MenuMoreWrap menu = new MenuMoreWrap(context, false);
+    menu.init(getThemeListeners(), null);
+    menu.addItem(View.NO_ID, Lang.getString(R.string.Tgx101ShareOrderChange), R.drawable.baseline_drag_handle_24, null, v -> {
+      PopupLayout.parentOf(v).hideWindow(true);
+      hideSoftwareKeyboard();
+      tgx101SetReorderMode(true);
+    });
+    if (!Tgx101ShareOrder.pinnedIds(tdlib).isEmpty()) {
+      menu.addItem(View.NO_ID, Lang.getString(R.string.Tgx101ShareOrderResetFull), R.drawable.baseline_history_24, null, v -> {
+        PopupLayout.parentOf(v).hideWindow(true);
+        UI.post(this::tgx101AskResetOrder, 180L);
+      });
+    }
+    menu.setAnchorMode(MenuMoreWrap.ANCHOR_MODE_RIGHT);
+    menu.setTranslationY(headerView.getTranslationY());
+    PopupLayout more = new PopupLayout(context);
+    more.init(!Settings.instance().useEdgeToEdge());
+    more.setNeedRootInsets();
+    more.setOverlayStatusBar(true);
+    more.showMoreView(menu);
+  }
+
   private void hideFolderSelector () {
     if (folderSelectorLayout != null) {
       folderSelectorLayout.hideWindow(isFocused());
@@ -4614,6 +7956,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   @Override
   public void destroy () {
+    if (tgx101ForwardMenu != null) tgx101ForwardMenu.dismiss();
     org.thunderdog.challegram.Tgx101Diag.mark("share picker: closed");
     super.destroy();
     for (TdlibChatListSlice list : listByChatList.values()) {

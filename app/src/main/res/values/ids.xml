@@ -1651,6 +1651,7 @@
   <item name="btn_tgx101UserNote" type="id"/>
   <item name="btn_tgx101SharePin" type="id"/>
   <item name="btn_tgx101NameColor" type="id"/>
+  <item name="btn_tgx101EmojiStatus" type="id"/>
   <item name="btn_tgx101LocalPin" type="id"/>
   <item name="btn_tgx101LocalUnpin" type="id"/>
   <item name="btn_tgx101FakeNoPremium" type="id"/>
@@ -2118,6 +2119,14 @@
   <item name="btn_tgx101BrowserDesktop" type="id"/>
   <item name="btn_tgx101BrowserInApp" type="id"/>
   <item name="btn_tgx101BuiltinBrowser" type="id"/>
+  <item name="btn_tgx101ShareLook" type="id"/>
+  <item name="btn_tgx101ShareToChat" type="id"/>
+  <item name="btn_tgx101SharePicked" type="id"/>
+  <item name="btn_tgx101ShareSearchDone" type="id"/>
+  <item name="btn_tgx101ShareCloseLeave" type="id"/>
+  <item name="btn_tgx101ShareOrderDone" type="id"/>
+  <item name="btn_tgx101ShareNothing" type="id"/>
+  <item name="btn_tgx101ShareOrderReset" type="id"/>
   <item name="btn_tgx101OpenWithLink" type="id"/>
   <item name="btn_tgx101OpenWithImage" type="id"/>
   <item name="btn_tgx101OpenWithPdf" type="id"/>

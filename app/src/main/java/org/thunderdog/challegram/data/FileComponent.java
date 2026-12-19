@@ -944,10 +944,38 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     c.drawText(letter, right + gap - tgx101MarkBounds.left, cy - tgx101MarkBounds.exactCenterY(), paint);
   }
 
+  private static double tgx101Luminance (int color) {
+    double[] ch = {android.graphics.Color.red(color) / 255.0, android.graphics.Color.green(color) / 255.0, android.graphics.Color.blue(color) / 255.0};
+    for (int i = 0; i < 3; i++) ch[i] = ch[i] <= .03928 ? ch[i] / 12.92 : Math.pow((ch[i] + .055) / 1.055, 2.4);
+    return .2126 * ch[0] + .7152 * ch[1] + .0722 * ch[2];
+  }
+
+  private static double tgx101Contrast (int a, int b) {
+    double la = tgx101Luminance(a), lb = tgx101Luminance(b);
+    return (Math.max(la, lb) + .05) / (Math.min(la, lb) + .05);
+  }
+
+  /** {@code color}, moved towards {@code towards} just enough to stand out from {@code background} (contrast ≥ 3) */
+  static int tgx101Readable (int color, int background, int towards) {
+    color = ColorUtils.compositeColor(background, color | 0xff000000);
+    for (int step = 0; step <= 10; step++) {
+      int candidate = ColorUtils.fromToArgb(color, towards | 0xff000000, step / 10f);
+      if (tgx101Contrast(candidate, background) >= 3.0) return candidate;
+    }
+    return towards | 0xff000000;
+  }
+
   private void drawTranscribeButton (Canvas c, float cx, float cy, boolean outgoing, float alpha) {
     Tgx101Transcription.Result result = Tgx101Transcription.get(context.tdlib(), message);
     boolean shown = result != null && !result.collapsed && result.state != Tgx101Transcription.STATE_ERROR;
     int active = Theme.getColor(outgoing ? ColorId.bubbleOut_waveformActive : ColorId.waveformActive);
+    if (!outgoing) {
+      // user 2026-12-16 16:25 «почему у собеседника кнопка А сливается?»: in Night Deep, Night Blue, Twilight, Night Violet,
+      // Graphite and Moss waveformActive is nearly the incoming bubble (contrast 1.5–1.8) — lighten it towards the text
+      // until it reads (≥ 3), the themes where it already does keep their colour
+      int background = Theme.getColor(context.useBubbles() ? ColorId.bubbleIn_background : ColorId.filling);
+      active = tgx101Readable(active, background, Theme.getColor(context.useBubbles() ? ColorId.bubbleIn_text : ColorId.text));
+    }
     int inactive = Theme.getColor(outgoing ? ColorId.bubbleOut_waveformInactive : ColorId.waveformInactive);
     float halfW = Screen.dp(TRANSCRIBE_BUTTON_SIZE / 2f), halfH = Screen.dp(TRANSCRIBE_BUTTON_HEIGHT / 2f);
     // user 2026-10-06 18:46 «кнопка перевод в текст не читается» (dark themes: inactive ≈ active) — a light tint of the

@@ -2151,7 +2151,8 @@ public class SettingHolder extends RecyclerView.ViewHolder {
       case ListItem.TYPE_CHAT_VERTICAL_FULLWIDTH: {
         VerticalChatView chatView = new VerticalChatView(context, tdlib);
         if (viewType == ListItem.TYPE_CHAT_VERTICAL_FULLWIDTH) {
-          chatView.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(86f)));
+          chatView.setTgx101TwoLines();
+          chatView.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(VerticalChatView.tgx101TwoLinesHeightDp())));
         } else {
           chatView.setLayoutParams(new RecyclerView.LayoutParams(Screen.dp(72f), Screen.dp(95f)));
         }

@@ -191,6 +191,17 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     }
   }
 
+  /** TGx101: the frame on screen now, 192 px at most — the bird's «Досмотреть» shows it */
+  private @androidx.annotation.Nullable android.graphics.Bitmap tgx101BirdFrame () {
+    if (renderView == null || !renderView.isAvailable() || renderView.getWidth() <= 0) return null;
+    try {
+      float scale = Math.min(1f, 192f / Math.max(renderView.getWidth(), renderView.getHeight()));
+      return renderView.getBitmap(Math.max(1, Math.round(renderView.getWidth() * scale)), Math.max(1, Math.round(renderView.getHeight() * scale)));
+    } catch (Throwable t) {
+      return null;
+    }
+  }
+
   /** TGx101: the current frame shrunk into {@code into} (a few dozen pixels) — for the glow behind the video */
   public boolean tgx101GrabInto (android.graphics.Bitmap into) {
     if (renderView == null || !renderView.isAvailable() || renderView.getWidth() <= 0) return false;
@@ -987,6 +998,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     if (this.currentItem != null && player != null) {
       // (user 2026-12-10 «продолжение должно срабатывать, если я выхожу из видео любым способом»): kept in the
       // background the player still knows where it was
+      Tgx101VideoResume.rememberFrame(this.currentItem, tgx101BirdFrame());
       Tgx101VideoResume.save(this.currentItem, player.getCurrentPosition(), player.getDuration());
     }
     this.currentItem = mediaItem;
@@ -1442,6 +1454,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   public void detach () {
     if (!isDetached && player != null && currentItem != null) {
       // (user 2026-12-10): leaving the app with a video open — «Досмотреть» knows it already
+      Tgx101VideoResume.rememberFrame(currentItem, tgx101BirdFrame());
       Tgx101VideoResume.save(currentItem, player.getCurrentPosition(), player.getDuration());
     }
     if (org.thunderdog.challegram.player.Tgx101Cast.isCasting(tgx101CastSource)) {

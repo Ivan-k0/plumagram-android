@@ -79,6 +79,10 @@ public class VerticalChatView extends BaseView implements Destroyable, ChatListe
   }
 
   public void setIsChecked (boolean isChecked, boolean animated) {
+    if (!animated && checkBoxHelper != null && checkBoxHelper.isChecked() == isChecked) {
+      checkBoxHelper.setIsChecked(isChecked, false); // TGx101: ends a fade still under way (the view now shows another chat)
+      return;
+    }
     if (isChecked != (checkBoxHelper != null && checkBoxHelper.isChecked())) {
       if (checkBoxHelper == null) {
         checkBoxHelper = new SimplestCheckBoxHelper(this);
@@ -189,14 +193,86 @@ public class VerticalChatView extends BaseView implements Destroyable, ChatListe
     }
   }
 
+  /** (user 2026-12-19 «как в списке чатов»): the names follow the chat list's text size, the row grows with its two lines */
+  public static float tgx101TextScale () {
+    return org.thunderdog.challegram.component.dialogs.ChatView.textScale();
+  }
+
+  public static float tgx101TwoLinesHeightDp () {
+    return 102f + 34f * (tgx101TextScale() - 1f);
+  }
+  private boolean tgx101TwoLines;
+
+  public void setTgx101TwoLines () {
+    tgx101TwoLines = true;
+  }
+
+  private int tgx101TitleWidth;
+  private float tgx101TitleSize = 13f;
+
+  /** for the journal: what this cell holds and how its name and avatar were made */
+  public String tgx101Describe () {
+    return "«" + title + "» " + getLeft() + "," + getTop() + " " + getWidth() + "x" + getHeight()
+      + (getMeasuredWidth() != getWidth() ? " (measured " + getMeasuredWidth() + ")" : "")
+      + " alpha " + getAlpha() + " tx " + getTranslationX() + " ty " + getTranslationY() + " scale " + getScaleX()
+      + " | name built for " + tgx101TitleWidth + "px at " + tgx101TitleSize + "dp, " + (trimmedTitle != null ? trimmedTitle.getLineCount() + " lines" : "none")
+      + " | avatar " + (avatarReceiver.isEmpty() ? "EMPTY" : avatarReceiver.needPlaceholder() ? "placeholder" : "ok") + " a=" + avatarReceiver.getAlpha()
+      + " bounds " + avatarReceiver.getLeft() + "," + avatarReceiver.getTop() + "-" + avatarReceiver.getRight() + "," + avatarReceiver.getBottom()
+      + (isAttachedToWindow() ? "" : " DETACHED");
+  }
+
   private void buildTrimmedTitle () {
-    int availWidth = getMeasuredWidth() - Screen.dp(6f);
+    // two lines: the name takes the whole cell (the gaps between cells keep the names apart)
+    int availWidth = getMeasuredWidth() - (tgx101TwoLines ? 0 : Screen.dp(6f));
+    tgx101TitleWidth = availWidth;
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && tgx101TwoLines && title != null && availWidth > 0 && getParent() instanceof View && availWidth < ((View) getParent()).getWidth() / 5) {
+      org.thunderdog.challegram.Tgx101Diag.mark("share cell: the name «" + title + "» built for only " + availWidth + "px (list " + ((View) getParent()).getWidth() + "px, measured " + getMeasuredWidth() + ")");
+    }
     boolean isSecret = chat != null && chat.isSecret();
     if (isSecret) {
       availWidth -= Screen.dp(SECURE_OFFSET);
     }
     if (availWidth > 0 && !StringUtils.isEmpty(title)) {
-      trimmedTitle = new Text.Builder(title, availWidth, Paints.robotoStyleProvider(13), this).singleLine().build();
+      if (tgx101TwoLines) {
+        // TGx101 (user 2026-12-16, exteraGram's share grid: «должно помещаться по две полосы под именами»): a long name
+        // wraps to a second line, centered, instead of «Долги Кл…»
+        // (user 2026-12-19 «переносы должны быть грамотными»): a word is never cut in the middle («Избранно / е»):
+        // a word wider than the cell makes this name's letters a little smaller instead
+        final float base = Math.round(13f * tgx101TextScale() * 2f) / 2f;
+        final float least = Math.min(base, 10.5f * tgx101TextScale());
+        float size = base;
+        TextPaint measure = Paints.robotoStyleProvider(base).getTextPaint();
+        String[] words = title.split(" ");
+        float widest = 0f;
+        for (String word : words) {
+          widest = Math.max(widest, org.thunderdog.challegram.U.measureText(word, measure));
+        }
+        String shown = title;
+        if (widest > availWidth) {
+          size = Math.max(least, (float) Math.floor(base * availWidth / widest * 2f) / 2f);
+          if (widest * size / base > availWidth) {
+            // too long even small («Александрович»): the word ends with «…», never cut into two lines
+            TextPaint small = Paints.robotoStyleProvider(size).getTextPaint();
+            float room = availWidth - org.thunderdog.challegram.U.measureText("…", small) - Screen.dp(2f);
+            StringBuilder b = new StringBuilder();
+            for (String word : words) {
+              if (b.length() > 0) b.append(' ');
+              if (org.thunderdog.challegram.U.measureText(word, small) > availWidth) {
+                int end = word.length();
+                while (end > 1 && org.thunderdog.challegram.U.measureText(word, 0, end, small) > room) end--;
+                b.append(word, 0, end).append('…');
+              } else {
+                b.append(word);
+              }
+            }
+            shown = b.toString();
+          }
+        }
+        tgx101TitleSize = size;
+        trimmedTitle = new Text.Builder(shown, availWidth, Paints.robotoStyleProvider(size), this).maxLineCount(2).addFlags(Text.FLAG_ALIGN_CENTER).build();
+      } else {
+        trimmedTitle = new Text.Builder(title, availWidth, Paints.robotoStyleProvider(13), this).singleLine().build();
+      }
     } else {
       trimmedTitle = null;
     }
@@ -214,7 +290,9 @@ public class VerticalChatView extends BaseView implements Destroyable, ChatListe
         avatarReceiver.clear();
       }
     }
-    setTitle(chat.getSingleLineTitle().toString());
+    // (user 2026-12-17 «почему на некоторых именах нет второй строки?»): two lines hold the whole name, surname too;
+    // the single-line title of a person is the first name only
+    setTitle(tgx101TwoLines && !chat.isSelfChat() ? chat.getTitle().toString() : chat.getSingleLineTitle().toString());
     counter.setCount(chat.getUnreadCount(), !chat.notificationsEnabled(), isUpdate && isParentVisible());
     setMessageSender(chat.getMessageSenderId(), chat.isAnonymousAdmin());
   }
@@ -311,7 +389,7 @@ public class VerticalChatView extends BaseView implements Destroyable, ChatListe
     final float checkFactor = checkBoxHelper != null ? checkBoxHelper.getCheckFactor() : 0f;
     final int radius = Screen.dp(25f);
     final int centerX = getMeasuredWidth() / 2;
-    final int centerY = getMeasuredHeight() / 2 - Screen.dp(11f);
+    final int centerY = tgx101TwoLines ? Screen.dp(32f) : getMeasuredHeight() / 2 - Screen.dp(11f); // two lines: as in 86 dp, room below
     avatarReceiver.forceAllowOnline(checkBoxHelper == null || !checkBoxHelper.isChecked(), 1f - checkFactor);
 
     avatarReceiver.setBounds(centerX - radius, centerY - radius, centerX + radius, centerY + radius);
@@ -345,12 +423,14 @@ public class VerticalChatView extends BaseView implements Destroyable, ChatListe
       final int sourceColor = paint.getColor();
       boolean isSecret = chat != null && chat.isSecret();
       int startX;
-      int startY = getMeasuredHeight() / 2 + Screen.dp(22f);
+      int startY = tgx101TwoLines ? Screen.dp(65f) : getMeasuredHeight() / 2 + Screen.dp(22f);
       if (isSecret) {
         Drawable d = Icons.getSecureSmallDrawable();
         startX = getMeasuredWidth() / 2 - (trimmedTitle.getWidth() + d.getMinimumWidth()) / 2;
         Drawables.draw(c, d, startX, startY + trimmedTitle.getHeight() / 2 - d.getMinimumHeight() / 2, Paints.getGreenPorterDuffPaint());
         startX += d.getMinimumWidth();
+      } else if (tgx101TwoLines) {
+        startX = getMeasuredWidth() / 2 - trimmedTitle.getMaxWidth() / 2; // each line centers itself in the width
       } else {
         startX = getMeasuredWidth() / 2 - trimmedTitle.getWidth() / 2;
       }

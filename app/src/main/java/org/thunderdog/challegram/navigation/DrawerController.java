@@ -1062,6 +1062,11 @@ public class DrawerController extends ViewController<Void> implements
         case org.thunderdog.challegram.ui.Tgx101BarOrder.DRAWER_CALLS:
           if (!Settings.instance().chatFoldersEnabled()) continue;
           break;
+        case org.thunderdog.challegram.ui.Tgx101BarOrder.DRAWER_CREATE:
+          // (user 2026-12-15 17:24 «обязательна, но только если у человека выключен карандашик на главном»): with ✎ on the
+          // main screen there is a way to create already — no «Create» here
+          if (!Settings.instance().tgx101HideCompose()) continue;
+          break;
         case org.thunderdog.challegram.ui.Tgx101BarOrder.DRAWER_PROXY:
           if (!proxyAvailable) continue;
           proxyItem.setSelected(Settings.instance().getEffectiveProxyId() != Settings.PROXY_ID_NONE);
@@ -1093,11 +1098,7 @@ public class DrawerController extends ViewController<Void> implements
   private boolean tgx101UpdateShown;
 
   private static boolean tgx101HasUpdateRow () {
-    int state = org.thunderdog.challegram.service.Tgx101Updates.state();
-    return org.thunderdog.challegram.service.Tgx101Updates.release() != null
-      && (state == org.thunderdog.challegram.service.Tgx101Updates.STATE_AVAILABLE
-      || state == org.thunderdog.challegram.service.Tgx101Updates.STATE_DOWNLOADING
-      || state == org.thunderdog.challegram.service.Tgx101Updates.STATE_READY);
+    return org.thunderdog.challegram.service.Tgx101Updates.hasMenuRow(org.thunderdog.challegram.unsorted.AppContext.get());
   }
 
   @Override

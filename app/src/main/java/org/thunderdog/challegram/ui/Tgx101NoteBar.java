@@ -361,7 +361,7 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
   private void updateSendIcon () {
     if (recording || checkShown) return;
     boolean empty = field.getText().toString().trim().isEmpty();
-    send.setImageResource(empty ? R.drawable.baseline_mic_24 : R.drawable.baseline_send_24);
+    send.setImageResource(empty ? R.drawable.baseline_mic_24 : R.drawable.tgx101_send_field_24);
   }
 
   private void showCheck () {

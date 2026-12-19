@@ -1973,6 +1973,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setTgx101HideJoinButton(toggleResult); // 4PDA 2026-10-08: applies from the next opened chat
     } else if (id == R.id.btn_tgx101HideCompose) {
       Settings.instance().setTgx101HideCompose(toggleResult); // user 2026-10-08 «дай возможность убирать синий карандаш»
+      // (user 2026-12-15 17:24): the side menu's «Create» is there only while ✎ is hidden
+      if (context().getDrawer() != null) context().getDrawer().tgx101RebuildMenu();
       tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
     } else if (id == R.id.btn_tgx101CapsuleScrollHide) {
       Settings.instance().setTgx101CapsuleScrollHide(toggleResult); // user 2026-10-07 22:46 «дай возможность его не скрывать»

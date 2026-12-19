@@ -21,10 +21,29 @@ import tgx.flavor.TgxApplication
 class BaseApplication : TgxApplication(), Configuration.Provider {
   override fun attachBaseContext(base: Context) {
     super.attachBaseContext(base)
+    // TGx101 (user 2026-12-15): a crash opens the crash screen at once, in a process of its own («:crash»), which starts
+    // nothing of the app. Its handler goes first: the journal's and the crash file's wrap it and run before it
+    crashProcess = call("isCrashProcess", Context::class.java, base) == true
+    if (crashProcess) return
+    call("install", Context::class.java, base)
     diag("start", Context::class.java, base) // TGx101: only in diagnostics builds
   }
 
+  private var crashProcess = false
+
+  private fun call(method: String, type: Class<*>, arg: Any): Any? = try {
+    Class.forName("org.thunderdog.challegram.Tgx101CrashScreen").getMethod(method, type).invoke(null, arg)
+  } catch (t: Throwable) {
+    android.util.Log.w("tgx", "crash screen $method", t)
+    null
+  }
+
   override fun onCreate() {
+    if (crashProcess) {
+      super.onCreate()
+      return
+    }
+    call("track", android.app.Application::class.java, this)
     diag("mark", String::class.java, "Application.onCreate …")
     super.onCreate()
     diag("mark", String::class.java, "Application.onCreate: base ready")
@@ -46,6 +65,7 @@ class BaseApplication : TgxApplication(), Configuration.Provider {
 
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
+    if (crashProcess) return
     // TGx101: by name, like the startup — this class must not reference the rest of the app (Android 4, see onCreate)
     try {
       Class.forName("org.thunderdog.challegram.telegram.TdlibManager").getMethod("trimMemory", Int::class.javaPrimitiveType).invoke(null, level)

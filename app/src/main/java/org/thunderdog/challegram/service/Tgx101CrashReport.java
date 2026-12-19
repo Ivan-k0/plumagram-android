@@ -59,9 +59,15 @@ public final class Tgx101CrashReport {
       }
       String report = null;
       long when = 0;
-      File crash = newestCrashFile();
+      // the crash screen's own report (written even when the crash came before the app's crash file could be)
+      File own = new File(org.thunderdog.challegram.Tgx101CrashScreen.reportDir(context), org.thunderdog.challegram.Tgx101CrashScreen.LAST_REPORT);
+      if (own.exists() && own.lastModified() > seen) {
+        report = read(own, false);
+        when = own.lastModified();
+      }
+      File crash = report == null ? newestCrashFile() : null;
       if (crash != null && crash.lastModified() > seen) {
-        report = read(crash);
+        report = read(crash, true);
         when = crash.lastModified();
       }
       if (report == null && Build.VERSION.SDK_INT >= 30) {
@@ -81,6 +87,15 @@ public final class Tgx101CrashReport {
       }
       if (report == null) return;
       prefs(context).edit().putLong(KEY_SEEN, Math.max(when, System.currentTimeMillis())).apply();
+      // (user 2026-12-15) the crash screen showed it at once: sent from there — nothing to ask; shown and not sent — asked
+      // here only if «Open PlumaGram» was its answer (to send through the app's own chat picker)
+      long sent = org.thunderdog.challegram.Tgx101CrashScreen.readMark(context, org.thunderdog.challegram.Tgx101CrashScreen.MARK_SENT);
+      long shown = org.thunderdog.challegram.Tgx101CrashScreen.readMark(context, org.thunderdog.challegram.Tgx101CrashScreen.MARK_SHOWN);
+      long offer = org.thunderdog.challegram.Tgx101CrashScreen.readMark(context, org.thunderdog.challegram.Tgx101CrashScreen.MARK_OFFER_IN_APP);
+      org.thunderdog.challegram.Tgx101CrashScreen.writeMark(context, org.thunderdog.challegram.Tgx101CrashScreen.MARK_OFFER_IN_APP, 0);
+      long slack = 10_000; // the screen's time is the crash's, the files' a moment later
+      if (sent != 0 && when <= sent + slack) return;
+      if (shown != 0 && when <= shown + slack && offer == 0) return;
       final String text = report.length() > MAX_TEXT ? report.substring(0, MAX_TEXT) + "\n…" : report;
       c.showOptions(Lang.getString(R.string.Tgx101CrashReportTitle),
         new int[] {R.id.btn_share, R.id.btn_cancel},
@@ -132,9 +147,9 @@ public final class Tgx101CrashReport {
     return newest;
   }
 
-  private static String read (File f) throws Exception {
+  private static String read (File f, boolean withHeader) throws Exception {
     try (InputStream in = new FileInputStream(f)) {
-      return header() + "\n\n" + readAll(in);
+      return (withHeader ? header() + "\n\n" : "") + readAll(in);
     }
   }
 

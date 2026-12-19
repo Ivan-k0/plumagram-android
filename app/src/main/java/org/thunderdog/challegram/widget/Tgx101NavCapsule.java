@@ -35,7 +35,11 @@ public class Tgx101NavCapsule extends View {
     default boolean onTabLongClick (int tab) { return false; }
     default void onMenuItem (int id) { }
     default void onCollapsedChanged (boolean collapsed) { }
+    /** the finger came down on a tab; true — it's taken (a double tap), the rest of this touch is ignored */
+    default boolean onTabDown (int tab) { return false; }
   }
+
+  private boolean tgx101TouchTaken;
 
   private static final int[] ICONS = {
     R.drawable.baseline_chat_bubble_24,
@@ -617,6 +621,13 @@ public class Tgx101NavCapsule extends View {
         pressedTab = tabAt(x, y);
         if (pressedTab == -1)
           return false; // chats under the transparent area stay touchable
+        // (4PDA 2026-12-16 «перестал работать двойной тап по переключению аккаунтов»): the second tap counts when it comes
+        // down, as a message's double tap — not when the finger leaves, by then the tab's screen was already opening
+        tgx101TouchTaken = callback != null && callback.onTabDown(tabs[pressedTab]);
+        if (tgx101TouchTaken) {
+          pressedTab = -1;
+          return true;
+        }
         longPressed = false;
         dragging = false;
         verticalDrag = false;
@@ -663,6 +674,11 @@ public class Tgx101NavCapsule extends View {
       }
       case MotionEvent.ACTION_UP: {
         removeCallbacks(longPress);
+        if (tgx101TouchTaken) {
+          tgx101TouchTaken = false;
+          showLine(true);
+          return true;
+        }
         int tab = pressedTab;
         pressedTab = -1;
         showLine(true);

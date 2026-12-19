@@ -3284,6 +3284,84 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       });
     }
 
+    // (user 2026-12-15 «да, добавь»): a video not on the phone shows the cloud on its plate, as a chat's bubble does
+    // (MediaWrapper's streaming plate); a tap on the plate downloads it, the cloud goes once the whole file is here
+    private int cloudFileId;
+    private String cloudDuration;
+    private boolean cloudShown;
+    private @Nullable TdApi.File cloudFile;
+    private final org.thunderdog.challegram.telegram.TdlibFilesManager.SimpleListener cloudListener = file -> {
+      final int id = file.id;
+      final boolean missing = !file.local.isDownloadingCompleted;
+      UI.post(() -> {
+        if (id == cloudFileId) setCloud(missing);
+      });
+    };
+
+    private void bindCloud (@Nullable TdApi.Message visual, @Nullable String duration) {
+      int id = visual != null && visual.content.getConstructor() == TdApi.MessageVideo.CONSTRUCTOR ? ((TdApi.MessageVideo) visual.content).video.video.id : 0;
+      cloudDuration = duration;
+      if (id != cloudFileId) {
+        if (cloudFileId != 0) tdlib.files().unsubscribe(cloudFileId, cloudListener);
+        cloudFileId = id;
+        cloudFile = null;
+        cloudShown = false;
+        if (id != 0) {
+          if (androidx.core.view.ViewCompat.isAttachedToWindow(this)) tdlib.files().subscribe(id, cloudListener);
+          TdApi.File known = ((TdApi.MessageVideo) visual.content).video.video;
+          cloudFile = known;
+          setCloud(!known.local.isDownloadingCompleted);
+          tdlib.send(new TdApi.GetFile(id), (fresh, error) -> {
+            if (fresh == null) return;
+            final boolean missing = !fresh.local.isDownloadingCompleted;
+            UI.post(() -> {
+              if (fresh.id == cloudFileId) setCloud(missing);
+            });
+          });
+        }
+      }
+      if (id == 0) setCloud(false);
+      else setCloud(cloudShown);
+    }
+
+    private void setCloud (boolean show) {
+      cloudShown = show;
+      if (cloudDuration == null || cloudFileId == 0) show = false;
+      if (show) {
+        android.graphics.drawable.Drawable d = androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.baseline_cloud_download_16);
+        if (d != null) {
+          d = d.mutate();
+          d.setColorFilter(new android.graphics.PorterDuffColorFilter(0xffffffff, android.graphics.PorterDuff.Mode.SRC_IN));
+          d.setBounds(0, 0, Screen.dp(14f), Screen.dp(14f));
+        }
+        mediaBadge.setCompoundDrawables(d, null, null, null);
+        mediaBadge.setCompoundDrawablePadding(Screen.dp(4f));
+        mediaBadge.setText(cloudDuration);
+        final TdApi.File file = cloudFile;
+        mediaBadge.setOnClickListener(v -> {
+          if (fingerMoved || file == null) return;
+          tdlib.files().downloadFile(file); // the whole video, as a tap on a bubble's plate
+        });
+      } else {
+        mediaBadge.setCompoundDrawables(null, null, null, null);
+        if (cloudDuration != null) mediaBadge.setText("▶ " + cloudDuration);
+        mediaBadge.setOnClickListener(null);
+        mediaBadge.setClickable(false);
+      }
+    }
+
+    @Override
+    protected void onAttachedToWindow () {
+      super.onAttachedToWindow();
+      if (cloudFileId != 0) tdlib.files().subscribe(cloudFileId, cloudListener);
+    }
+
+    @Override
+    protected void onDetachedFromWindow () {
+      super.onDetachedFromWindow();
+      if (cloudFileId != 0) tdlib.files().unsubscribe(cloudFileId, cloudListener);
+    }
+
     private TextView badge (Context context) {
       TextView v = text(context, 12f, true);
       v.setTextColor(0xffffffff);
@@ -3509,6 +3587,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         String duration = durationOf(visual);
         mediaBadge.setText(duration != null ? "▶ " + duration : null);
         mediaBadge.setVisibility(duration != null ? VISIBLE : GONE);
+        bindCloud(sample || thumbs ? null : visual, duration);
         List<TdApi.Message> visualList = new ArrayList<>();
         for (TdApi.Message m : post.messages) if (isVisual(m)) visualList.add(m);
         boolean many = visualList.size() > 1;

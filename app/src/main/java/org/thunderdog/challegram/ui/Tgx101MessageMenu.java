@@ -609,8 +609,8 @@ public final class Tgx101MessageMenu {
     root.setBackground(background);
     host.background = background;
     android.animation.ValueAnimator fadeIn = android.animation.ValueAnimator.ofInt(0, 255);
-    fadeIn.setDuration(220);
-    fadeIn.setInterpolator(new android.view.animation.DecelerateInterpolator());
+    fadeIn.setDuration(ENTER_MS); // (user 2026-12-16 «как в exteraGram»): the dim grows with the card, one curve
+    fadeIn.setInterpolator(ENTER);
     fadeIn.addUpdateListener(a -> {
       background.setAlpha((int) a.getAnimatedValue());
       popup.tgx101SetBlurFactor((int) a.getAnimatedValue() / 255f);
@@ -1009,11 +1009,17 @@ public final class Tgx101MessageMenu {
     // A short scale-in from the corner
     column.setPivotX(leftHand ? 0 : pillWidth + cardEdgeGap - overhang);
     column.setAlpha(0f);
-    column.setScaleX(.92f);
-    column.setScaleY(.92f);
+    // (user 2026-12-16 «у них открывается быстрее», video by frames: both menus show ~0.29 s after the finger, but ours stood
+    // whole in the first frame — .92 on a decelerating curve — and the screen went dark at once, while exteraGram's grows out
+    // of the message for ~0.2 s): the card grows from .8 with the dim, on the reference's emphasized curve
+    column.setScaleX(.8f);
+    column.setScaleY(.8f);
     column.post(() -> {
-      column.setPivotY(column.getHeight());
-      column.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+      int[] at = new int[2];
+      column.getLocationOnScreen(at);
+      // grows out of the place the finger was (the message), not out of the card's bottom
+      column.setPivotY(Math.max(0f, Math.min(column.getHeight(), firstY - at[1])));
+      column.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS).setInterpolator(ENTER).start();
     });
 
     popup.setDismissListener(new PopupLayout.DismissListener() {
@@ -1477,6 +1483,11 @@ public final class Tgx101MessageMenu {
   }
 
   // an even start (the first curve jumped most of the way in two frames — 0.2.32 recorded on the vivo)
+  // (user 2026-12-16 «да, заметнее»: on .05/.7/.1/1 the card was 95 % grown in the first 40 ms — still «there at once»):
+  // a gentler curve, the growth seen for ~0.2 s as the reference's
+  private static final long ENTER_MS = 280;
+  private static final android.view.animation.Interpolator ENTER = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
+
   private static final android.view.animation.Interpolator MORPH = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
 
   private static void animatePanel (Host host, boolean open, @Nullable Runnable after) {

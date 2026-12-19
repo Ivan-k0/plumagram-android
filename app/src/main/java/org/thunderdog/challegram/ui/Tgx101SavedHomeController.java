@@ -2811,7 +2811,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
   private void updateSendIcon () {
     if (sendButton == null || recording || checkShown) return;
     boolean empty = noteField.getText().toString().trim().isEmpty();
-    sendButton.setImageResource(empty ? R.drawable.baseline_mic_24 : R.drawable.baseline_send_24);
+    sendButton.setImageResource(empty ? R.drawable.baseline_mic_24 : R.drawable.tgx101_send_field_24);
   }
 
   private boolean onVoiceTouch (View v, MotionEvent e) {

@@ -361,6 +361,37 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
     }
   }
 
+  private @Nullable String tgx101TitleChip;
+  private android.text.TextPaint tgx101ChipPaint;
+
+  /** TGx101 (user 2026-12-16, forward bar variant 4): a small accent pill after the title that reads as a switch */
+  public void tgx101SetTitleChip (@Nullable String chip) {
+    if (!StringUtils.equalsOrBothEmpty(this.tgx101TitleChip, chip)) {
+      this.tgx101TitleChip = chip;
+      invalidate();
+    }
+  }
+
+  private void tgx101DrawTitleChip (Canvas c, float x, float titleY, int lineHeight, float alpha) {
+    if (StringUtils.isEmpty(tgx101TitleChip) || alpha <= 0f) return;
+    if (tgx101ChipPaint == null) {
+      tgx101ChipPaint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+      tgx101ChipPaint.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+    }
+    tgx101ChipPaint.setTextSize(Screen.dp(12f));
+    int accent = Theme.getColor(ColorId.textLink);
+    float tw = tgx101ChipPaint.measureText(tgx101TitleChip);
+    float h = Screen.dp(18f), w = tw + Screen.dp(14f);
+    float right = getMeasuredWidth() - getPaddingRight() - Screen.dp(4f);
+    if (x + w > right) return; // no room: the title says enough
+    float cy = titleY + lineHeight / 2f;
+    android.graphics.RectF r = Paints.getRectF();
+    r.set(x, cy - h / 2f, x + w, cy + h / 2f);
+    c.drawRoundRect(r, h / 2f, h / 2f, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(.16f * alpha, accent)));
+    tgx101ChipPaint.setColor(me.vkryl.core.ColorUtils.alphaColor(alpha, accent));
+    c.drawText(tgx101TitleChip, x + Screen.dp(7f), cy + Screen.dp(4f), tgx101ChipPaint);
+  }
+
   private void tgx101DrawTitle (Canvas c, Text text, int x, int y, float alpha) {
     int peek = tgx101PeekNames && data != null ? org.thunderdog.challegram.data.Tgx101Peek.strengthInside(data.message.chatId, org.thunderdog.challegram.data.Tgx101Peek.PART_TITLE) : 0;
     if (peek <= 0) {
@@ -769,6 +800,7 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
       int titleY = tgx101TwoLine ? contextTextY - Screen.dp(2f) - (entry.item.content != null ? entry.item.content.getLineHeight(false) : Screen.dp(TEXT_SIZE)) : Screen.dp(7f);
       if (entry.item.content != null) {
         tgx101DrawTitle(c, entry.item.content, textX, titleY, entry.getVisibility());
+        tgx101DrawTitleChip(c, textX + entry.item.content.getWidth() + Screen.dp(8f), titleY, entry.item.content.getLineHeight(false), entry.getVisibility());
       }
       if (entry.item.drawable != null) {
         float textCenterY = titleY + (entry.item.content != null ? entry.item.content.getLineHeight(false) : Screen.dp(TEXT_SIZE)) / 2f;

@@ -384,8 +384,10 @@ public final class Tgx101SelectionBar {
       InputView input = (InputView) view;
       LinearLayout icons = new LinearLayout(context);
       icons.setOrientation(LinearLayout.HORIZONTAL);
+      formatIcons.clear();
       for (int entry : Tgx101FormatMenuController.getOrder()) {
-        if (entry <= 0 || entry == R.id.btn_plain) continue; // no «Clear formatting» in the row (user's choice, it gave its place to «Undo», now gone too)
+        // (user 2026-12-15 «обычный, да, пусть будет»): «Clear formatting» is back, at the end of the row by default
+        if (entry <= 0) continue;
         final int id = entry;
         ImageView icon = new ImageView(context);
         icon.setImageResource(Tgx101FormatMenuController.iconOf(id));
@@ -406,7 +408,18 @@ public final class Tgx101SelectionBar {
               input.tgx101ToggleSpan(id);
             }
           });
+          tgx101RefreshActive();
+          v.post(this::tgx101RefreshActive); // after the field's own rebuild of quotes and code blocks
         });
+        if (id == R.id.btn_monospace) {
+          // (user 2026-12-15, as the reference): holding the code button offers inline / block / block with highlighting
+          icon.setOnLongClickListener(v -> {
+            input.tgx101SaveUndo();
+            input.tgx101RunBarAction(() -> input.setSpan(id));
+            return true;
+          });
+        }
+        if (id != R.id.btn_plain) formatIcons.add(new Object[] {id, icon});
         icon.setScaleX(tgx101IconScale());
         icon.setScaleY(tgx101IconScale());
         icons.addView(icon, new LinearLayout.LayoutParams(0, row(), 1f));
@@ -416,6 +429,7 @@ public final class Tgx101SelectionBar {
       LinearLayout.LayoutParams iconsParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, row());
       iconsParams.topMargin = Screen.dp(3f);
       card.addView(icons, iconsParams);
+      tgx101RefreshActive();
     }
 
     // TGx101: a showing PopupWindow ignores setContentView — the bar refreshes inside the content it is showing, otherwise
@@ -431,6 +445,26 @@ public final class Tgx101SelectionBar {
     content.addView(card, cardParams);
     tail = new TailView(context, panel);
     content.addView(tail, new FrameLayout.LayoutParams(Screen.dp(16f), Screen.dp(8f)));
+  }
+
+  private final List<Object[]> formatIcons = new ArrayList<>();
+
+  /**
+   * TGx101 (user 2026-12-15 «эта кнопочка должна быть подсвечена»): the button of every style found in the selection
+   * stands on a light accent plate; a tap on it takes the style off the selected words
+   */
+  public void tgx101RefreshActive () {
+    if (!(textView instanceof InputView) || formatIcons.isEmpty()) return;
+    InputView input = (InputView) textView;
+    for (Object[] entry : formatIcons) {
+      int id = (Integer) entry[0];
+      View icon = (View) entry[1];
+      boolean active = input.tgx101HasStyle(id);
+      Object was = icon.getTag(R.id.btn_tgx101FormatToggle);
+      if (was instanceof Boolean && (Boolean) was == active) continue;
+      icon.setTag(R.id.btn_tgx101FormatToggle, active);
+      icon.setBackground(pressable(active ? ColorUtils.alphaColor(.16f, Theme.textAccentColor()) : 0, 9f));
+    }
   }
 
   private static TextView chip (Context context, String title, View.OnClickListener onClick) {
@@ -691,6 +725,14 @@ public final class Tgx101SelectionBar {
     lastX = x;
     lastY = y;
     lastWidth = width;
+    // (Azrael 2026-12-16, «при разделении экрана при выделении текста не появляется меню»): x and y are of the screen, the
+    // popup's are of our window — in the bottom half of a split screen the bar went that far below, off the window
+    if (view != null) {
+      int[] origin = new int[2];
+      view.getRootView().getLocationOnScreen(origin);
+      x -= origin[0];
+      y -= origin[1];
+    }
     if (window != null) {
       window.setContentView(content);
       window.update(x, y, width, height);

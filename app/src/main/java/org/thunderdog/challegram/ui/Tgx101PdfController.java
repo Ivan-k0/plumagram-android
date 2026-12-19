@@ -108,7 +108,7 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
   private org.thunderdog.challegram.navigation.HeaderButton darkButton;
 
   private int darkIcon () {
-    return Tgx101FilePlace.pdfDark() ? R.drawable.tgx101_sun_24 : R.drawable.baseline_brightness_2_24;
+    return (pdfView != null ? pdfView.isDark() : org.thunderdog.challegram.theme.Theme.isDark()) ? R.drawable.tgx101_sun_24 : R.drawable.baseline_brightness_2_24;
   }
 
   @Override
@@ -161,7 +161,6 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
     } else if (id == R.id.btn_tgx101PdfDark && pdfView != null) {
       boolean dark = !pdfView.isDark();
       pdfView.setDark(dark);
-      Tgx101FilePlace.setPdfDark(dark);
       if (darkButton != null) darkButton.setImageResource(darkIcon());
     } else if (id == R.id.btn_rotate && pdfView != null) {
       pdfView.rotatePage(pdfView.getCurrentPage());
@@ -227,7 +226,7 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
     Args args = getArgumentsStrict();
     headerCell = new DoubleHeaderView(context);
     headerCell.setThemedTextColor(this);
-    headerCell.initWithMargin(Screen.dp(49f), true);
+    headerCell.initWithMargin(Screen.dp(49f) * 2, true); // TGx101 (user 2026-12-16 14:15, photo): two buttons on the right — ☀ and ⋮; with room for one the name ran under ☀
     headerCell.setTitle(args.title != null ? args.title : new File(args.path).getName());
     headerCell.setSubtitle(Lang.getString(R.string.LoadingInformation));
 
@@ -295,7 +294,7 @@ public final class Tgx101PdfController extends ViewController<Tgx101PdfControlle
     selectionBar.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     wrap.addView(selectionBar);
 
-    pdfView.setDark(Tgx101FilePlace.pdfDark()); // TGx101: the last choice; before any — as the app's theme
+    pdfView.setDark(org.thunderdog.challegram.theme.Theme.isDark()); // TGx101 (user 2026-12-16 14:16 «цвет просмотрщика по умолчанию — цвет темы приложения»): every PDF opens in the app's theme, ☀ changes it for this one
     float[] place = Tgx101FilePlace.load(args.path);
     if (place != null) pdfView.setPlace((int) place[0], place[1]);
     pdfView.open(new File(args.path));

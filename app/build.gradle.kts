@@ -873,8 +873,22 @@ android {
       // 0.2 began at mod build 848 (2026-10-16), 0.3 at 1854 (2026-11-13, user «следующие версии уже идут под 0.3»): the
       // shown number is 0.3.<builds since then>; versionCode keeps the full count, so it still only grows.
       val modVersion = "0.3"
-      val modPatch = modBuild - 1854
-      require(modPatch >= 0) { "modBuild below the 0.3 start: $modBuild" }
+      val commitPatch = modBuild - 1854
+      require(commitPatch >= 0) { "modBuild below the 0.3 start: $modBuild" }
+      // (user 2026-12-19 «перед коммитом добавлять к цифре кол-во пройденных версий»): every build installed between
+      // commits gets the next number too; -Ptgx101NextBuild takes the next one, the number never goes back after a commit
+      // (computed once per build, not once per variant)
+      val modPatch = (project.extra.properties["tgx101ShownPatch"] as Int?) ?: run {
+        val shownFile = rootDir.resolve(".gradle/tgx101-shown-patch")
+        val lastShown = if (shownFile.exists()) shownFile.readText().trim().toIntOrNull() ?: 0 else 0
+        val shown = if (project.hasProperty("tgx101NextBuild")) {
+          maxOf(commitPatch, lastShown + 1).also { shownFile.parentFile.mkdirs(); shownFile.writeText(it.toString()) }
+        } else {
+          maxOf(commitPatch, lastShown)
+        }
+        project.extra["tgx101ShownPatch"] = shown
+        shown
+      }
 
       var baseVersionCode: Int? = null
       var baseVersionName: String? = null

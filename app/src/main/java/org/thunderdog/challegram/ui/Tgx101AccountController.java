@@ -21,6 +21,7 @@ import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.base.SettingView;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.telegram.TdlibCache;
@@ -79,6 +80,10 @@ public class Tgx101AccountController extends RecyclerViewController<Void> implem
           view.setData(Lang.getString(R.string.Tgx101NameColor));
           view.setName(SettingsController.tgx101NameColorName(me));
           view.setDrawModifier(new Tgx101ColorBadge(tdlib, view, me != null ? me.accentColorId : 0, me != null ? me.backgroundCustomEmojiId : 0));
+        } else if (id == R.id.btn_tgx101EmojiStatus) {
+          // (forum 2026-12-17: «bought Premium and can't find where to put an emoji next to my name») — its own row
+          view.setData(Lang.getString(R.string.Tgx101EmojiStatus));
+          view.setName(me == null || !me.isPremium ? Lang.getString(R.string.Tgx101EmojiStatusPremium) : me.emojiStatus != null ? Lang.getString(R.string.Tgx101EmojiStatusSet) : Lang.getString(R.string.Tgx101EmojiStatusNone));
         }
       }
     };
@@ -101,6 +106,8 @@ public class Tgx101AccountController extends RecyclerViewController<Void> implem
     // is shown locked on the screen itself
     items.add(new ListItem(ListItem.TYPE_SEPARATOR));
     items.add(new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_tgx101NameColor, R.drawable.baseline_palette_24, R.string.Tgx101NameColor));
+    items.add(new ListItem(ListItem.TYPE_SEPARATOR));
+    items.add(new ListItem(ListItem.TYPE_INFO_SETTING, R.id.btn_tgx101EmojiStatus, R.drawable.baseline_premium_star_24, R.string.Tgx101EmojiStatus));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
     items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_addAccount, R.drawable.baseline_add_24, R.string.AddAccount).setTextColorId(org.thunderdog.challegram.theme.ColorId.textNeutral));
@@ -115,7 +122,7 @@ public class Tgx101AccountController extends RecyclerViewController<Void> implem
 
   private void refresh () {
     runOnUiThreadOptional(() -> {
-      for (int id : new int[] {R.id.btn_tgx101EditName, R.id.btn_bio, R.id.btn_phone, R.id.btn_username, R.id.btn_birthdate, R.id.btn_tgx101NameColor}) {
+      for (int id : new int[] {R.id.btn_tgx101EditName, R.id.btn_bio, R.id.btn_phone, R.id.btn_username, R.id.btn_birthdate, R.id.btn_tgx101NameColor, R.id.btn_tgx101EmojiStatus}) {
         adapter.updateValuedSettingById(id);
       }
     });
@@ -161,6 +168,20 @@ public class Tgx101AccountController extends RecyclerViewController<Void> implem
       tdlib.ui().openBirthdateEditor(this, v, TdlibUi.BirthdateOpenOrigin.PROFILE);
     } else if (id == R.id.btn_tgx101NameColor) {
       SettingsController.tgx101PickNameColor(this, this::refresh);
+    } else if (id == R.id.btn_tgx101EmojiStatus) {
+      TdApi.User me = tdlib.myUser();
+      if (me == null || !me.isPremium) {
+        org.thunderdog.challegram.tool.UI.showToast(R.string.Tgx101EmojiStatusPremium, android.widget.Toast.LENGTH_SHORT);
+        return;
+      }
+      final int[] at = new int[2];
+      v.getLocationOnScreen(at);
+      new EmojiStatusSelectorEmojiPage.Wrapper(context, tdlib, this, new EmojiStatusSelectorEmojiPage.AnimationsEmojiStatusSetDelegate() {
+        @Override public void onAnimationStart () { }
+        @Override public void onAnimationEnd () { refresh(); }
+        @Override public int getDestX () { return at[0] + Screen.dp(36f); }
+        @Override public int getDestY () { return at[1] + v.getHeight() / 2; }
+      }).show();
     } else if (id == R.id.btn_addAccount) {
       tdlib.ui().addAccount(context, true, false);
     } else if (id == R.id.btn_logout) {

@@ -123,7 +123,6 @@ public class SendButton extends View implements FactorAnimator.Target, TooltipOv
   // TGx101 (approved mockup «Поле ввода — классика», variant Б): in the docked field the send arrow sits white on a
   // rounded square of the theme's send colour
   private boolean tgx101Square;
-  private Paint tgx101WhitePaint;
 
   public void setTgx101Square (boolean square) {
     if (this.tgx101Square != square) {
@@ -132,17 +131,80 @@ public class SendButton extends View implements FactorAnimator.Target, TooltipOv
     }
   }
 
+  // (user 2026-12-17 «без контура и фона», variant 9): the feather alone, drawn as an outline, no frame round it
   /** the rounded square under the send arrow / the mic in the docked field */
   public static void tgx101DrawSquare (Canvas c, float cx, float cy, float alpha) {
     if (alpha <= 0f) return;
-    float half = Screen.dp(18f);
+    // (user 2026-12-17, mockup «перо в нашем поле», variant 2): bigger, almost the field's height, the field's rounding
+    float half = Screen.dp(20f);
     android.graphics.RectF r = Paints.getRectF();
     r.set(cx - half, cy - half, cx + half, cy + half);
-    c.drawRoundRect(r, Screen.dp(10f), Screen.dp(10f), Paints.fillingPaint(ColorUtils.alphaColor(alpha, Theme.chatSendButtonColor())));
+    c.drawRoundRect(r, Screen.dp(12f), Screen.dp(12f), Paints.fillingPaint(ColorUtils.alphaColor(alpha, Theme.chatSendButtonColor())));
+  }
+
+  private float tgx101Morph = 1f;
+  private boolean tgx101MorphUp = true;
+  /** (user 2026-12-18 «кольцо немного меняло цвет — фиолетовый корпоративный»): the ring passes through the brand violet */
+  //  (user 2026-12-18 «фирменный цвет — это цвет поиска (кнопки)»): the violet of the Share sheet's search button
+  /** the ring comes fully while the old icon goes, and leaves fast once the new one grows, not to sit over it */
+  public static float tgx101RingAlpha (float ring, boolean newComing) {
+    return newComing ? Math.min(1f, ring * ring * ring * ring * 2.5f) : Math.min(1f, ring * ring * 1.8f);
+  }
+
+  public static int tgx101RingColor (int color, float ring) {
+    return ColorUtils.fromToArgb(color, Theme.isDark() ? 0xffAFA9EC : 0xff534AB7, .45f * ring);
+  }
+  public static final android.view.animation.Interpolator TGX101_GROW = new android.view.animation.OvershootInterpolator(1.6f);
+  private Paint tgx101RingPaint;
+
+  /** (user 2026-12-18 «чтобы все 3 иконки вырастали из друг друга»): the mic goes into a turning ring (0 → 0.5), the
+   *  feather grows out of it (0.5 → 1); back the same way */
+  public void tgx101SetMorph (float morph) {
+    if (this.tgx101Morph != morph) {
+      this.tgx101MorphUp = morph > this.tgx101Morph;
+      this.tgx101Morph = morph;
+      invalidate();
+    }
   }
 
   @Override
   protected void onDraw (Canvas c) {
+    final float morph = tgx101Morph;
+    if (morph >= 1f) {
+      tgx101DrawSend(c);
+      return;
+    }
+    final int cx = getMeasuredWidth() / 2;
+    final int cy = getMeasuredHeight() / 2;
+    final float turn = -200f + 400f * morph;
+    final float ring = 1f - Math.abs(morph * 2f - 1f);
+    if (ring > 0f) {
+      if (tgx101RingPaint == null) {
+        tgx101RingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tgx101RingPaint.setStyle(Paint.Style.STROKE);
+        tgx101RingPaint.setStrokeCap(Paint.Cap.ROUND);
+      }
+      tgx101RingPaint.setStrokeWidth(Screen.dp(2f));
+      tgx101RingPaint.setColor(ColorUtils.alphaColor(tgx101RingAlpha(ring, tgx101MorphUp == morph > .5f), tgx101RingColor(Theme.chatSendButtonColor(), ring)));
+      float r = Screen.dp(4.5f + 3f * ring);
+      android.graphics.RectF rect = Paints.getRectF();
+      rect.set(cx - r, cy - r, cx + r, cy + r);
+      c.drawArc(rect, turn * 1.5f - 90f, 300f, false, tgx101RingPaint);
+    }
+    if (morph > .5f) {
+      float k = me.vkryl.android.AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation((morph - .5f) * 2f);
+      int saved = c.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), (int) (255f * k), Canvas.ALL_SAVE_FLAG);
+      c.rotate(turn * (1f - k) * .5f, cx, cy);
+      // a light spring past the full size when it comes, none when it goes (it would jump before shrinking)
+      // going, it shrinks from the first frame (eased, it stood still for 5–6 frames as if the tap were late)
+      float grow = .35f + .65f * (tgx101MorphUp ? TGX101_GROW.getInterpolation((morph - .5f) * 2f) : (morph - .5f) * 2f);
+      c.scale(grow, grow, cx, cy);
+      tgx101DrawSend(c);
+      c.restoreToCount(saved);
+    }
+  }
+
+  private void tgx101DrawSend (Canvas c) {
     final int cx = getMeasuredWidth() / 2;
     final int cy = getMeasuredHeight() / 2;
 
@@ -150,13 +212,10 @@ public class SendButton extends View implements FactorAnimator.Target, TooltipOv
     final float sendScale = 1f - inlineFactor;
     final float activeFactor = isActiveAnimator.getFloatValue();
     final float editFactor = inEditModeAnimator.getFloatValue();
-    if (tgx101Square) {
-      tgx101DrawSquare(c, cx, cy, sendScale * (1f - editFactor));
-    }
 
     if (sendScale > 0f) {
       if (editFactor != 1f) {
-        final Paint paint = tgx101Square ? (tgx101WhitePaint != null ? tgx101WhitePaint : (tgx101WhitePaint = Paints.createPorterDuffPaint(null, 0xffffffff))) : Paints.getSendButtonPaint();
+        final Paint paint = Paints.getSendButtonPaint();
         final Paint paintBg = PorterDuffPaint.get(ColorId.iconLight);
         final int sourceAlpha = Color.alpha(Theme.chatSendButtonColor());
         final boolean saved = editFactor != 0f || sendScale != 1f;

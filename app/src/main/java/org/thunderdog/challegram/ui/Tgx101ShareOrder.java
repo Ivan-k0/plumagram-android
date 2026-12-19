@@ -97,6 +97,44 @@ final class Tgx101ShareOrder {
     Settings.instance().pmc().putString(pinnedKey(tdlib), b.toString());
   }
 
+  // (user 2026-12-18): the chats the user was in last — «был в чате, ушёл по ссылке, оплатил — поделиться тому же
+  // человеку, а его нет, мы мало общаемся». Ids only, newest first
+
+  private static final int OPENED_LIMIT = 8;
+  static final int OPENED_SHOWN = 3;
+
+  private static String openedKey (Tdlib tdlib) {
+    return "tgx101_share_opened_" + tdlib.id();
+  }
+
+  static void recordOpened (Tdlib tdlib, long chatId) {
+    if (tdlib.isSelfChat(chatId)) return; // Saved Messages has its own place
+    List<Long> ids = openedIds(tdlib);
+    if (!ids.isEmpty() && ids.get(0) == chatId) return;
+    ids.remove(chatId);
+    ids.add(0, chatId);
+    while (ids.size() > OPENED_LIMIT) ids.remove(ids.size() - 1);
+    StringBuilder b = new StringBuilder();
+    for (long id : ids) {
+      if (b.length() > 0) b.append(',');
+      b.append(id);
+    }
+    Settings.instance().pmc().putString(openedKey(tdlib), b.toString());
+  }
+
+  static List<Long> openedIds (Tdlib tdlib) {
+    List<Long> ids = new ArrayList<>();
+    String value = Settings.instance().pmc().getString(openedKey(tdlib), "");
+    if (value != null && !value.isEmpty()) {
+      for (String part : value.split(",")) {
+        try {
+          ids.add(Long.parseLong(part));
+        } catch (NumberFormatException ignored) { }
+      }
+    }
+    return ids;
+  }
+
   /** Counts a share sent through the Share sheet. */
   static void recordShare (Tdlib tdlib, long chatId) {
     LevelDB pmc = Settings.instance().pmc();
@@ -174,11 +212,13 @@ final class Tgx101ShareOrder {
     // Two rows of private chats: shared with most, then chatted with most
     for (long id : shareRank) {
       if (result.size() >= privateSlots) break;
-      if (id != selfChatId && tdlib.isUserChat(id)) result.add(id);
+      if (id != selfChatId && tdlib.isUserChat(id) && !tdlib.isBotChat(id)) result.add(id);
     }
+    // (user 2026-12-17 «премиум бот остался спереди — первые строки заняты своими людьми»): Telegram's «chatted with
+    // most» counts bots too; the rows of people don't take them
     for (long id : usersTop) {
       if (result.size() >= privateSlots) break;
-      if (id != selfChatId && tdlib.isUserChat(id)) result.add(id);
+      if (id != selfChatId && tdlib.isUserChat(id) && !tdlib.isBotChat(id)) result.add(id);
     }
     // Then any chats shared with most
     for (long id : shareRank) {

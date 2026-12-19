@@ -393,49 +393,136 @@ public final class Tgx101OpenWith {
       }
       Settings.instance().remove(key); // the app is gone: ask again
     }
+    // (user 2026-12-16 «Ссылки на приложения»): with no choice remembered for the site, the rule from Settings › Interface
+    final int rule = appLinks();
+    if (rule == APP_LINKS_AS_LINK) return false;
+    if (rule == APP_LINKS_APP) {
+      for (Option o : apps) {
+        if (launchLink(context, uri.toString(), o.pkg)) {
+          Tgx101Diag.mark("link: " + host + " — its app, by the rule");
+          return true;
+        }
+      }
+      return false;
+    }
     ViewController<?> c = context.navigation() != null ? context.navigation().getCurrentStackItem() : null;
     if (c == null) return false;
-    LinearLayout list = new LinearLayout(context);
-    list.setOrientation(LinearLayout.VERTICAL);
-    list.setPadding(0, Screen.dp(4f), 0, Screen.dp(4f));
-    CheckBox remember = new CheckBox(context);
-    remember.setChecked(true);
-    final AlertDialog[] dialog = new AlertDialog[1];
     final String site = host;
-    for (Option o : apps) {
-      addRow(list, o.icon, String.valueOf(o.label), false, v -> {
-        if (dialog[0] != null) dialog[0].dismiss();
-        if (!launchLink(context, uri.toString(), o.pkg)) {
-          org.thunderdog.challegram.tool.UI.showToast(R.string.NoAppToOpen, android.widget.Toast.LENGTH_SHORT);
-          here.run();
-          return;
-        }
-        if (remember.isChecked()) Settings.instance().putString(key, o.pkg);
-        Tgx101Diag.mark("link: " + site + " — an app" + (remember.isChecked() ? ", remembered" : ""));
-      });
-    }
-    addRow(list, context.getApplicationInfo().loadIcon(context.getPackageManager()), Lang.getString(R.string.Tgx101OpenLinkHere), false, v -> {
-      if (dialog[0] != null) dialog[0].dismiss();
-      if (remember.isChecked()) Settings.instance().putString(key, HERE);
-      Tgx101Diag.mark("link: " + site + " — the built-in browser" + (remember.isChecked() ? ", remembered" : ""));
-      here.run();
+    // (user 2026-12-16 «это окно, галочка, допотопная, сделай более современной»): a sheet from the bottom as «Share» — the
+    // apps as big icons, PlumaGram among them, a switch «Always open this way» instead of the old tick; a swipe or a tap
+    // outside closes it with nothing opened
+    final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    final androidx.appcompat.widget.SwitchCompat[] always = new androidx.appcompat.widget.SwitchCompat[1];
+    h[0] = Tgx101Sheet.show(c, null, body -> {
+      body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101OpenSiteTitle, site)));
+      TextView address = new TextView(context);
+      address.setText(uri.toString());
+      address.setSingleLine(true);
+      address.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+      address.setTextColor(Theme.textDecentColor());
+      address.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+      address.setPadding(Screen.dp(20f), 0, Screen.dp(20f), Screen.dp(10f));
+      body.addView(address);
+      android.widget.GridLayout grid = new android.widget.GridLayout(context);
+      grid.setColumnCount(4);
+      grid.setPadding(Screen.dp(8f), 0, Screen.dp(8f), Screen.dp(6f));
+      for (Option o : apps) {
+        grid.addView(appTile(context, o.icon, String.valueOf(o.label), v -> {
+          h[0].dismiss();
+          if (!launchLink(context, uri.toString(), o.pkg)) {
+            org.thunderdog.challegram.tool.UI.showToast(R.string.NoAppToOpen, android.widget.Toast.LENGTH_SHORT);
+            here.run();
+            return;
+          }
+          if (always[0].isChecked()) rememberSite(site, o.pkg);
+          Tgx101Diag.mark("link: " + site + " — an app" + (always[0].isChecked() ? ", remembered" : ""));
+        }));
+      }
+      grid.addView(appTile(context, context.getApplicationInfo().loadIcon(context.getPackageManager()), Lang.getString(R.string.Tgx101LinksPlumaGram), v -> {
+        h[0].dismiss();
+        if (always[0].isChecked()) rememberSite(site, HERE);
+        Tgx101Diag.mark("link: " + site + " — the built-in browser" + (always[0].isChecked() ? ", remembered" : ""));
+        here.run();
+      }));
+      body.addView(grid);
+      LinearLayout row = new LinearLayout(context);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+      row.setPadding(Screen.dp(20f), Screen.dp(4f), Screen.dp(16f), Screen.dp(8f));
+      row.setMinimumHeight(Screen.dp(52f));
+      TextView label = new TextView(context);
+      label.setText(Lang.getString(R.string.Tgx101OpenAlways));
+      label.setTextColor(Theme.textAccentColor());
+      label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
+      row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      always[0] = new androidx.appcompat.widget.SwitchCompat(context);
+      always[0].setChecked(false);
+      row.addView(always[0]);
+      row.setOnClickListener(v -> always[0].toggle());
+      body.addView(row);
     });
-    remember.setText(Lang.getString(R.string.Tgx101OpenLinkRememberSite, site));
-    remember.setTextColor(Theme.getColor(ColorId.text));
-    remember.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
-    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    rp.leftMargin = Screen.dp(18f);
-    rp.topMargin = Screen.dp(6f);
-    list.addView(remember, rp);
-    ScrollView scroll = new ScrollView(context);
-    scroll.addView(list);
-    AlertDialog.Builder b = new AlertDialog.Builder(context, Theme.dialogTheme());
-    b.setTitle(Lang.getString(R.string.Tgx101OpenWith));
-    b.setView(scroll);
-    b.setNegativeButton(Lang.getString(R.string.Cancel), null);
-    dialog[0] = c.showAlert(b);
     Tgx101Diag.mark("link: " + host + " — " + apps.size() + " app(s) take it, the choice shown");
     return true;
+  }
+
+  private static View appTile (android.content.Context context, @Nullable android.graphics.drawable.Drawable icon, String label, View.OnClickListener click) {
+    LinearLayout tile = new LinearLayout(context);
+    tile.setOrientation(LinearLayout.VERTICAL);
+    tile.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+    tile.setPadding(Screen.dp(4f), Screen.dp(8f), Screen.dp(4f), Screen.dp(8f));
+    org.thunderdog.challegram.tool.Views.setClickable(tile);
+    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(tile);
+    tile.setOnClickListener(click);
+    android.widget.ImageView image = new android.widget.ImageView(context);
+    image.setImageDrawable(icon);
+    tile.addView(image, new LinearLayout.LayoutParams(Screen.dp(52f), Screen.dp(52f)));
+    TextView name = new TextView(context);
+    name.setText(label);
+    name.setTextColor(Theme.textAccentColor());
+    name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+    name.setGravity(android.view.Gravity.CENTER);
+    name.setMaxLines(2);
+    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    np.topMargin = Screen.dp(6f);
+    tile.addView(name, np);
+    android.widget.GridLayout.LayoutParams gp = new android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED), android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f));
+    gp.width = 0;
+    tile.setLayoutParams(gp);
+    return tile;
+  }
+
+  // «Links to apps» (Settings › Interface): what a link an installed app takes does when its site has no choice remembered
+  public static final int APP_LINKS_ASK = 0, APP_LINKS_APP = 1, APP_LINKS_AS_LINK = 2;
+  private static final String KEY_APP_LINKS = "tgx101_app_links", KEY_SITES = KEY + "sites";
+
+  public static int appLinks () {
+    return Settings.instance().getInt(KEY_APP_LINKS, APP_LINKS_ASK);
+  }
+
+  public static void setAppLinks (int mode) {
+    Settings.instance().putInt(KEY_APP_LINKS, mode);
+  }
+
+  private static void rememberSite (String host, String value) {
+    Settings.instance().putString(KEY + "site_" + host, value);
+    String sites = Settings.instance().getString(KEY_SITES, "");
+    if (!(" " + sites + " ").contains(" " + host + " ")) Settings.instance().putString(KEY_SITES, (sites + " " + host).trim());
+  }
+
+  public static boolean hasRememberedSites () {
+    for (String host : Settings.instance().getString(KEY_SITES, "").split(" ")) {
+      if (!host.isEmpty() && Settings.instance().getString(KEY + "site_" + host, null) != null) return true;
+    }
+    return false;
+  }
+
+  public static void forgetAllSites () {
+    for (String host : Settings.instance().getString(KEY_SITES, "").split(" ")) {
+      if (!host.isEmpty()) Settings.instance().remove(KEY + "site_" + host);
+    }
+    Settings.instance().remove(KEY_SITES);
+    Tgx101Diag.mark("link: every remembered site forgotten");
   }
 
   /** the site's choice is forgotten: the next link asks again (the browser's menu) */

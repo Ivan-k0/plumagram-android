@@ -324,6 +324,15 @@
       android:name=".receiver.TGRemoveAllReceiver"
       android:exported="false" />
 
+    <!-- TGx101: the crash screen, in a process of its own (the app's own is dying when it opens) -->
+    <activity
+      android:name=".Tgx101CrashScreen"
+      android:process=":crash"
+      android:taskAffinity="${applicationId}.crash"
+      android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
+      android:exported="false" />
+
     <activity
       android:name=".voip.gui.VoIPFeedbackActivity"
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"

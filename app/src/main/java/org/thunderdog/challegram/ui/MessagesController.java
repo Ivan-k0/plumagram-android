@@ -1357,6 +1357,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
           // only the finger (and its fling) moves the pinned row — jumps, «↓» and other auto scrolls don't (2026-10-19:
           // the pinned «→» down hid it)
           if (newState == RecyclerView.SCROLL_STATE_DRAGGING) tgx101FingerScroll = true;
+          // (user 2026-12-18): the files' list opened over the chat folds back once the chat is dragged
+          if (newState == RecyclerView.SCROLL_STATE_DRAGGING && attachedFiles != null && attachedFiles.tgx101IsExpanded()) attachedFiles.tgx101SetExpanded(false, true);
           else if (newState == RecyclerView.SCROLL_STATE_IDLE) tgx101FingerScroll = false;
         }
 
@@ -1485,6 +1487,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
           public void onScrolled (@NonNull RecyclerView recyclerView, int dx, int dy) {
             if (bottomWrap != null) bottomWrap.invalidate();
             if (replyBarView != null && replyBarView.getAlpha() > 0f) replyBarView.invalidate(); // its blur follows the list too
+            // (vivo video 2026-12-18 22:08 «подложка меняет прозрачность при свайпах»): the files' strip has the same glass —
+            // it stayed with the picture of the chat as it was, then jumped to the new one when something else redrew it
+            if (attachedFiles != null && attachedFiles.getParent() != null && attachedFiles.getVisibleFactor() > 0f) attachedFiles.getRecyclerView().invalidate();
             if (scrollToBottomButtonWrap != null && scrollToBottomButtonWrap.getAlpha() > 0f && scrollToBottomButton != null) scrollToBottomButton.invalidate(); // and the arrow's
           }
         });
@@ -2316,9 +2321,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
       params.leftMargin = params.rightMargin = Screen.dp(FLOATING_INPUT_SIDE);
     }
 
-    sendButton = new SendButton(context, areScheduled ? R.drawable.dotvhs_baseline_send_schedule_24 : R.drawable.deproko_baseline_send_24);
+    sendButton = new SendButton(context, areScheduled ? R.drawable.dotvhs_baseline_send_schedule_24 : R.drawable.tgx101_send_field_24); // TGx101: the nib, a size up in the field
     sendButton.setIgnoreDrawMessageSender();
-    sendButton.setTgx101Square(!floatingLook && Settings.instance().tgx101InputWell());
+    // (user 2026-12-17, mockup «перо в нашем поле», variant 2): the feather on a blue rounded square in the floating field too
+    sendButton.setTgx101Square(floatingLook || Settings.instance().tgx101InputWell());
     sendButton.setOnClickListener(this);
     addThemeInvalidateListener(sendButton);
     sendButton.setId(R.id.msg_send);
@@ -3470,6 +3476,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       viewScheduledMessages(false);
     } else if (viewId == R.id.msg_bottomReply) {
       if (reply != null) {
+        // (vivo video 2026-12-18 22:18 «почему не подсвечивается медиа по цитате?»): the quote over the field is a reply's
+        // quote too — the message it answers lights up as from a quote in the chat (a photo inside its own picture)
+        org.thunderdog.challegram.component.chat.MessagesManager.tgx101AllowFlashOnce(reply.toMessageId().getMessageId());
         highlightMessage(reply.toMessageId());
       }
     } else if (viewId == R.id.btn_mute) {
@@ -3599,6 +3608,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       saveMessage(applyMarkdown);
     } else if (pendingAttachment != null) {
       sendPendingAttachment(sendOptions, applyMarkdown);
+    } else if (tgx101Forward != null) {
+      tgx101SendForward(sendOptions, applyMarkdown);
     } else if (hasAttachedFiles()) {
       if (isSendingText) {
         return;
@@ -5888,8 +5899,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onFocus () {
     tgx101ResetMotion("focus");
+    if (attachedFiles != null && attachedFiles.getAlpha() < 1f) {
+      attachedFiles.animate().cancel();
+      attachedFiles.animate().alpha(1f).setDuration(150L).start();
+    }
     tgx101Shown = new java.lang.ref.WeakReference<>(this);
     super.onFocus();
+    // (user 2026-12-18 «последние 3 чата, в которых я был, — зарезервировать место в «Поделиться»»): the chats opened last
+    if (chat != null && !isInForceTouchMode() && !inPreviewMode() && !areScheduledOnly()) Tgx101ShareOrder.recordOpened(tdlib, chat.id);
+    tgx101RedrawGlass("focus"); // (vivo 21:16 «после возврата в чат поле просвечивает»): the glass took the list mid-way in
     if (tgx101NeedTopicsUnder && chat != null) {
       tgx101NeedTopicsUnder = false;
       Tgx101TopicsController.ensureTopicsUnder(this, chat); // back from the group's feed — to its topics
@@ -6280,6 +6298,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onBlur () {
     tgx101Leaving = true;
+    // (vivo video 2026-12-18 22:54 «после сбросить как-то долго окно было»): the files' strip lives on the window's root,
+    // not in the chat — it stayed over the chat list ~10 frames after the chat had gone, then vanished at once. It fades
+    // out as the chat starts to leave, and back in if the chat is focused again
+    if (attachedFiles != null && attachedFiles.getParent() != null && attachedFiles.getAlpha() > 0f) {
+      float scale = U.getAnimationScale(context());
+      attachedFiles.animate().cancel();
+      attachedFiles.animate().alpha(0f).setDuration(scale > 0f && scale < 1f ? (long) (120 / scale) : 120L).start();
+    }
     if (tgx101Shown != null && tgx101Shown.get() == this) tgx101Shown = null;
     tgx101UpdateMicExclusion(false);
     if (tgx101StorageSwitch != null) tgx101StorageSwitch.setKeyboardShown(false); // TGx101: a keyboard closed elsewhere would leave it hidden
@@ -7543,7 +7569,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       return;
     }
 
-    OptionsLayout optionsLayout = (OptionsLayout) layout.getChildAt(1);
+    OptionsLayout optionsLayout = OptionsLayout.find(layout);
+    if (optionsLayout == null) return;
     EmojiPacksInfoView emojiPacksInfoView = new EmojiPacksInfoView(layout.getContext(), this, tdlib);
     emojiPacksInfoView.update(message.getFirstEmojiId(), emojiPackIds, new ClickableSpan() {
       @Override
@@ -10147,6 +10174,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       replyBarView.setEditingMessage(new MessageWithProperties(editContext.message, editContext.messageProperties), editContext.localPickedFile);
     } else if (pendingAttachment != null) {
       replyBarView.setPendingAttachment(pendingAttachmentPlaceholder(), pendingAttachment);
+    } else if (tgx101Forward != null) {
+      replyBarView.tgx101SetForward(tgx101Forward[0], tgx101ForwardTitle(), tgx101ForwardChip());
     } else if (reply != null) {
       replyBarView.setReplyTo(reply.message, reply.quote);
     } else {
@@ -10168,9 +10197,370 @@ public class MessagesController extends ViewController<MessagesController.Argume
       closeEdit(false);
     } else if (pendingAttachment != null) {
       setPendingAttachment(null);
+    } else if (tgx101Forward != null) {
+      tgx101SetPendingForward(null);
     } else {
       closeReply(true, true);
     }
+  }
+
+  // TGx101 (user 2026-12-16 «делай как в айфоне», iPhone screenshots): a chat tapped in the share list opens with the
+  // forwarded messages over the field — a comment, «Send» and its hold (without sound, later) as any message; a tap on
+  // the bar offers hiding the sender's name and captions
+
+  private @Nullable TdApi.Message[] tgx101Forward;
+  private boolean tgx101ForwardNoName, tgx101ForwardNoCaptions;
+
+  public void tgx101SetPendingForward (@Nullable TdApi.Message[] messages) {
+    tgx101SetPendingForward(messages, false, false, null);
+  }
+
+  /** (user 2026-12-16 «кнопка в чат»): from the share grid — its «no name» / «no captions» and the typed comment come along */
+  public void tgx101SetPendingForward (@Nullable TdApi.Message[] messages, boolean noName, boolean noCaptions, @Nullable String comment) {
+    tgx101Forward = messages != null && messages.length > 0 ? messages : null;
+    tgx101ForwardNoName = noName || noCaptions;
+    tgx101ForwardNoCaptions = noCaptions;
+    if (comment != null && !comment.trim().isEmpty() && inputView != null) {
+      inputView.setInput(comment, true, true);
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: " + (tgx101Forward != null ? tgx101Forward.length + " message(s)" : "removed"));
+    updateReplyBarVisibility(true);
+    checkSendButton(true);
+  }
+
+  private String tgx101ForwardTitle () {
+    return tgx101Forward.length == 1 ? Lang.getString(R.string.Tgx101ForwardOne) : Lang.getString(R.string.Tgx101ForwardMany, tgx101Forward.length);
+  }
+
+  // (user 2026-12-16, variant 4): the mode stands after the title as a small pill — it reads as a switch to tap
+  private String tgx101ForwardChip () {
+    if (tgx101ForwardNoCaptions) return Lang.getString(R.string.Tgx101ForwardNoCaptions);
+    if (tgx101ForwardNoName) return Lang.getString(R.string.Tgx101ForwardNoName);
+    return Lang.getString(R.string.Tgx101ForwardWithNameShort);
+  }
+
+  /** TGx101 (user 2026-12-16 «делай как ты предложил»): the forward's settings — the message as it will look on top
+   *  (the «Forwarded from» line comes and goes with the choice), the modes with icons, «Forward to another chat»,
+   *  «Don't forward» in red. A choice shows in the preview first, then the sheet goes down and the bar changes after it */
+  private void tgx101ForwardOptions () {
+    if (tgx101Forward == null) return;
+    final TdApi.Message[] messages = tgx101Forward;
+    boolean canDropCaptions = false;
+    for (TdApi.Message m : messages) if (!Td.isText(m.content) && TD.canCopyText(m)) canDropCaptions = true;
+    final boolean dropCaptions = canDropCaptions;
+    final Runnable[] after = new Runnable[1];
+    final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    final View[][] checks = new View[1][];
+    final View[] fromLine = new View[2]; // the «Forwarded from» line, the caption
+    org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: the settings opened");
+    // (user 2026-12-16 «окно не как в макете»): it stands right over the forward bar — the bar and the field stay seen
+    if (replyBarView != null && replyBarView.getHeight() > 0) {
+      int[] at = new int[2];
+      replyBarView.getLocationOnScreen(at);
+      View root = replyBarView.getRootView();
+      int nav = 0;
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && root.getRootWindowInsets() != null) nav = root.getRootWindowInsets().getStableInsetBottom();
+      Tgx101Sheet.tgx101NextLift = Math.max(0, root.getHeight() - nav - at[1]);
+    }
+    Tgx101Sheet.tgx101NextBare = true; // (user 2026-12-19 mockup): the bubble alone on the chat, the rows in a card under it
+    h[0] = Tgx101Sheet.show(this, () -> {
+      Runnable r = after[0];
+      after[0] = null;
+      if (r != null) r.run(); // after the sheet is down: the bar changes under no moving sheet
+    }, sheetBody -> {
+      final View preview = tgx101ForwardPreview(messages, fromLine); // (mockup А): no title — the preview says what it is
+      sheetBody.addView(preview);
+      final LinearLayout body = Tgx101Sheet.card(context());
+      sheetBody.addView(body, tgx101MenuCardParams(Screen.dp(6f)));
+      final int[] mode = {tgx101ForwardNoCaptions ? 2 : tgx101ForwardNoName ? 1 : 0};
+      final java.util.List<View> rows = new java.util.ArrayList<>();
+      // (user 2026-12-16 «предпросмотр как в эталоне — сейчас показывается на мгновение и меню уходит»): a mode only
+      // changes the preview, the sheet stays; the choice is taken when the sheet goes (back, a tap outside, a swipe)
+      // (user 2026-12-17 «не вижу кнопки применить изменения», as the reference): a mode only shows itself in the preview;
+      // «Apply changes» takes it, back or a tap outside leaves the forward as it was
+      final int startMode = mode[0];
+      final View[] apply = new View[1];
+      me.vkryl.core.lambda.RunnableInt choose = chosen -> {
+        if (mode[0] == chosen) return;
+        mode[0] = chosen;
+        for (int i = 0; i < checks[0].length; i++) tgx101MarkRow(checks[0][i], i == chosen);
+        if (android.os.Build.VERSION.SDK_INT >= 19 && preview instanceof ViewGroup) {
+          // the bubble grows and shrinks in place; the rows under it stay
+          android.transition.ChangeBounds t = new android.transition.ChangeBounds();
+          t.setDuration(200);
+          t.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+          android.transition.TransitionManager.beginDelayedTransition((ViewGroup) preview, t);
+        }
+        tgx101ShowForwardMode(fromLine, chosen);
+        if (apply[0] != null) tgx101MarkRow(apply[0], chosen != startMode);
+      };
+      rows.add(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_person_24, 0, Lang.getString(R.string.Tgx101ForwardWithName), null, true, v -> choose.runWithInt(0))));
+      rows.add(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.infanf_baseline_incognito_24, 0, Lang.getString(R.string.Tgx101ForwardNoName), null, true, v -> choose.runWithInt(1))));
+      if (dropCaptions) {
+        rows.add(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_eye_off_24, 0, Lang.getString(R.string.Tgx101ForwardNoCaptions), null, true, v -> choose.runWithInt(2))));
+      }
+      checks[0] = new View[rows.size()];
+      for (int i = 0; i < rows.size(); i++) {
+        View row = rows.get(i);
+        if (row instanceof ViewGroup) {
+          ViewGroup g = (ViewGroup) row;
+          g.getChildAt(g.getChildCount() - 1).setVisibility(View.GONE); // (mockup А) no tick: the chosen row is blue
+        }
+        checks[0][i] = row;
+        tgx101MarkRow(row, i == mode[0]);
+        if (i > 0) tgx101AddDivider(body);
+        body.addView(row);
+      }
+      // (user 2026-12-19 «нужно отделить подтвердить, другой чат и отмена от верхних кнопок»): the actions in a card of
+      // their own under the modes
+      final LinearLayout actions = Tgx101Sheet.card(context());
+      sheetBody.addView(actions, tgx101MenuCardParams(Screen.dp(6f)));
+      apply[0] = tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_check_circle_24, 0, Lang.getString(R.string.Tgx101ForwardApply), null, false, v -> {
+        final int chosen = mode[0];
+        if (chosen != startMode) {
+          after[0] = () -> {
+            tgx101ForwardNoName = chosen != 0;
+            tgx101ForwardNoCaptions = chosen == 2;
+            org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: mode " + (chosen == 0 ? "with the name" : chosen == 1 ? "no name" : "no captions"));
+            updateReplyBarVisibility(true);
+          };
+        }
+        h[0].dismiss();
+      }));
+      tgx101MarkRow(apply[0], false);
+      actions.addView(apply[0]);
+      tgx101AddDivider(actions);
+      actions.addView(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_forward_24, 0, Lang.getString(R.string.Tgx101ForwardElsewhere), null, false, v -> {
+        after[0] = () -> {
+          org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: to another chat");
+          tgx101SetPendingForward(null);
+          shareMessages(messages, false);
+        };
+        h[0].dismiss();
+      })));
+      View cancel = tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_close_24, 0, Lang.getString(R.string.Tgx101ForwardCancel), null, false, v -> {
+        after[0] = () -> tgx101SetPendingForward(null);
+        h[0].dismiss();
+      }));
+      tgx101PaintRed(cancel);
+      tgx101AddDivider(actions);
+      actions.addView(cancel);
+    });
+    // (user 2026-12-19 «пузырь плохо выглядит»): over the bare chat the bubble ran into its messages — the chat dims under
+    // this menu as under the message menu, the bubble stands out
+    h[0].popup.tgx101SetKeepsDim();
+  }
+
+  /** the preview follows the mode: the «Forwarded from» line and the caption fold away and come back, the bubble
+   *  resizing with them */
+  private static void tgx101ShowForwardMode (View[] lines, int mode) {
+    View from = lines[0], caption = lines[1];
+    if (from != null) from.setVisibility(mode == 0 ? View.VISIBLE : View.GONE);
+    if (caption != null) caption.setVisibility(mode == 2 ? View.GONE : View.VISIBLE);
+  }
+
+  /** (user 2026-12-19 «само меню громоздкое» → «окно меньше не стало… сделай его компактным»): the forward menu's rows as
+   *  a context menu's — lower, smaller words and icons */
+  private static View tgx101CompactRow (View row) {
+    row.setMinimumHeight(Screen.dp(40f));
+    row.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
+    if (row instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) row;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        View v = g.getChildAt(i);
+        if (v instanceof android.widget.TextView) {
+          ((android.widget.TextView) v).setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+        } else if (v instanceof ImageView && v.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+          LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) v.getLayoutParams();
+          p.width = p.height = Screen.dp(20f);
+          p.rightMargin = Screen.dp(12f);
+        }
+      }
+    }
+    return row;
+  }
+
+  /** a card of the forward menu: narrow, at the right under the bubble */
+  private static LinearLayout.LayoutParams tgx101MenuCardParams (int top) {
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Screen.dp(248f), ViewGroup.LayoutParams.WRAP_CONTENT);
+    p.gravity = Gravity.RIGHT;
+    p.topMargin = top;
+    p.rightMargin = Screen.dp(4f);
+    return p;
+  }
+
+  private void tgx101AddDivider (LinearLayout body) {
+    View divider = new View(context());
+    divider.setBackgroundColor(Theme.separatorColor());
+    body.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Screen.dp(.5f))));
+  }
+
+  /** the chosen mode: its icon and words in the accent, the others as usual */
+  private static void tgx101MarkRow (View row, boolean on) {
+    if (!(row instanceof ViewGroup)) return;
+    ViewGroup g = (ViewGroup) row;
+    for (int i = 0; i < g.getChildCount(); i++) {
+      View v = g.getChildAt(i);
+      if (v instanceof android.widget.TextView) {
+        ((android.widget.TextView) v).setTextColor(on ? Theme.getColor(ColorId.textLink) : Theme.textAccentColor());
+      } else if (v instanceof ImageView && v.getVisibility() == View.VISIBLE) {
+        ((ImageView) v).setColorFilter(Theme.getColor(on ? ColorId.iconActive : ColorId.icon));
+      }
+    }
+  }
+
+  private static void tgx101PaintRed (View v) {
+    if (v instanceof android.widget.TextView) {
+      ((android.widget.TextView) v).setTextColor(Theme.getColor(ColorId.textNegative));
+    } else if (v instanceof ImageView) {
+      ((ImageView) v).setColorFilter(Theme.getColor(ColorId.iconNegative));
+    } else if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) tgx101PaintRed(g.getChildAt(i));
+    }
+  }
+
+  /** the first message as the receiver will see it: our own outgoing bubble — «Forwarded from», the sender's picture
+   *  and name, the text in the chat's font size, the time and ticks in its corner — standing alone over the chat */
+  /** (user's video 2026-12-19 «Фотог / Пере / носы»): a wrap-content vertical LinearLayout leaves its match-parent
+   *  children out of its width — the bubble took the width of the time alone. Its lines wrap their own words */
+  private static LinearLayout.LayoutParams tgx101Wrap () {
+    return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+  }
+
+  private View tgx101ForwardPreview (TdApi.Message[] messages, View[] fromLineOut) {
+    TdApi.Message first = messages[0];
+    // (user 2026-12-19 «зачем там огромное пустое место и маленький пузырь? только маленький пузырь»): no card under it —
+    // the bubble alone, on the chat itself, as wide as its words
+    // (user 2026-12-17 «вид сообщения не как наш пузырь — должен быть такой же»): the chat's bubble — its colour and
+    // corners, the forward header as TGMessage draws it, the chat's font size
+    LinearLayout bubble = new LinearLayout(context());
+    bubble.setOrientation(LinearLayout.VERTICAL);
+    bubble.setPadding(Screen.dp(11f), Screen.dp(7f), Screen.dp(9f), Screen.dp(5f));
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+    bg.setColor(Theme.getColor(ColorId.bubbleOut_background));
+    bg.setCornerRadius(Screen.dp(Theme.getBubbleDefaultRadius()));
+    bubble.setBackground(bg);
+
+    TdApi.MessageSender origin = first.senderId;
+    String originName = null;
+    if (first.forwardInfo != null) {
+      TdApi.MessageOrigin o = first.forwardInfo.origin;
+      if (o instanceof TdApi.MessageOriginUser) origin = new TdApi.MessageSenderUser(((TdApi.MessageOriginUser) o).senderUserId);
+      else if (o instanceof TdApi.MessageOriginChat) origin = new TdApi.MessageSenderChat(((TdApi.MessageOriginChat) o).senderChatId);
+      else if (o instanceof TdApi.MessageOriginChannel) origin = new TdApi.MessageSenderChat(((TdApi.MessageOriginChannel) o).chatId);
+      else if (o instanceof TdApi.MessageOriginHiddenUser) { origin = null; originName = ((TdApi.MessageOriginHiddenUser) o).senderName; }
+    }
+    if (originName == null) originName = tdlib.senderName(origin, false);
+
+    LinearLayout head = new LinearLayout(context());
+    head.setOrientation(LinearLayout.VERTICAL);
+    android.widget.TextView label = new android.widget.TextView(context());
+    label.setText(Lang.getString(R.string.Tgx101ForwardedFrom));
+    label.setTextColor(Theme.getColor(ColorId.bubbleOut_messageAuthor));
+    label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+    label.setSingleLine(true);
+    head.addView(label, tgx101Wrap());
+    LinearLayout who = new LinearLayout(context());
+    who.setOrientation(LinearLayout.HORIZONTAL);
+    who.setGravity(Gravity.CENTER_VERTICAL);
+    if (origin != null) {
+      org.thunderdog.challegram.widget.AvatarView avatar = new org.thunderdog.challegram.widget.AvatarView(context());
+      avatar.setMessageSender(tdlib, origin);
+      LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f));
+      ap.rightMargin = Screen.dp(5f);
+      who.addView(avatar, ap);
+    }
+    android.widget.TextView name = new android.widget.TextView(context());
+    name.setText(originName);
+    name.setTextColor(Theme.getColor(ColorId.bubbleOut_messageAuthor));
+    name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+    name.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+    name.setSingleLine(true);
+    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    who.addView(name);
+    LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    wp.topMargin = Screen.dp(1f);
+    head.addView(who, wp);
+    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    hp.bottomMargin = Screen.dp(4f);
+    bubble.addView(head, hp);
+    fromLineOut[0] = head;
+
+    String text = TD.getTextFromMessage(first);
+    org.thunderdog.challegram.data.ContentPreview cp = !Td.isText(first.content) ? org.thunderdog.challegram.data.ContentPreview.getChatListPreview(tdlib, first.chatId, first, false) : null;
+    if (cp != null && cp.placeholderText != 0) {
+      // a media message: its kind on top, the caption under it is what «without captions» drops
+      android.widget.TextView kind = new android.widget.TextView(context());
+      kind.setText(Lang.getString(cp.placeholderText));
+      kind.setTextColor(Theme.getColor(ColorId.bubbleOut_textLink));
+      kind.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, Settings.instance().getChatFontSize());
+      bubble.addView(kind, tgx101Wrap());
+    }
+    if (StringUtils.isEmpty(text) && (cp == null || cp.placeholderText == 0)) text = Lang.getString(R.string.Tgx101ForwardOne);
+    android.widget.TextView body = null;
+    if (!StringUtils.isEmpty(text)) {
+      body = new org.thunderdog.challegram.widget.EmojiTextView(context());
+      body.setText(text);
+      body.setTextColor(Theme.getColor(ColorId.bubbleOut_text));
+      body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, Settings.instance().getChatFontSize());
+      body.setMaxLines(3);
+      body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      bubble.addView(body, tgx101Wrap());
+      if (cp != null && cp.placeholderText != 0) fromLineOut[1] = body;
+    }
+    if (messages.length > 1) {
+      android.widget.TextView more = new android.widget.TextView(context());
+      more.setText(Lang.getString(R.string.Tgx101ForwardMore, messages.length - 1));
+      more.setTextColor(Theme.getColor(ColorId.bubbleOut_textLink));
+      more.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+      bubble.addView(more, tgx101Wrap());
+    }
+    // the time and the ticks in the bubble's corner, as in the chat
+    LinearLayout meta = new LinearLayout(context());
+    meta.setOrientation(LinearLayout.HORIZONTAL);
+    meta.setGravity(Gravity.CENTER_VERTICAL);
+    android.widget.TextView time = new android.widget.TextView(context());
+    time.setText(Lang.time(System.currentTimeMillis() / 1000L, java.util.concurrent.TimeUnit.SECONDS));
+    time.setTextColor(Theme.getColor(ColorId.bubbleOut_time));
+    time.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12f);
+    meta.addView(time);
+    ImageView ticks = new ImageView(context());
+    ticks.setImageResource(R.drawable.deproko_baseline_check_double_24);
+    ticks.setColorFilter(Theme.getColor(ColorId.bubbleOut_ticks));
+    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(Screen.dp(16f), Screen.dp(16f));
+    tp.leftMargin = Screen.dp(2f);
+    meta.addView(ticks, tp);
+    LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    mp.gravity = Gravity.RIGHT;
+    mp.topMargin = -Screen.dp(2f);
+    bubble.addView(meta, mp);
+
+    tgx101ShowForwardMode(fromLineOut, tgx101ForwardNoCaptions ? 2 : tgx101ForwardNoName ? 1 : 0);
+    FrameLayoutFix.LayoutParams bp = FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.RIGHT | Gravity.BOTTOM);
+    bp.leftMargin = Screen.dp(56f); // an outgoing bubble keeps the chat's room on its left
+    FrameLayoutFix outer = new FrameLayoutFix(context());
+    outer.setPadding(Screen.dp(4f), 0, Screen.dp(4f), 0);
+    outer.addView(bubble, bp);
+    return outer;
+  }
+
+  private void tgx101SendForward (TdApi.MessageSendOptions sendOptions, boolean applyMarkdown) {
+    TdApi.Message[] messages = tgx101Forward;
+    if (messages == null) return;
+    boolean hasText = inputView != null && !inputView.isEmpty();
+    tgx101Forward = null; // the comment goes as a plain message first, as the iPhone app does
+    if (hasText) sendText(applyMarkdown, sendOptions);
+    ArrayList<TdApi.Function<?>> functions = new ArrayList<>();
+    TdApi.MessageSendOptions options = Td.newSendOptions(sendOptions, null, obtainSilentMode());
+    if (TD.forwardMessages(getChatId(), getMessageTopicId(), messages, tgx101ForwardNoName, tgx101ForwardNoCaptions, options, functions)) {
+      for (TdApi.Function<?> function : functions) tdlib.client().send(function, tdlib.messageHandler());
+      org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: sent " + messages.length + " (comment " + hasText + ", no name " + tgx101ForwardNoName + ", no captions " + tgx101ForwardNoCaptions + ")");
+    }
+    tgx101ForwardNoName = false;
+    tgx101ForwardNoCaptions = false;
+    updateReplyBarVisibility(true);
+    checkSendButton(true);
   }
 
   private MediaToReplacePickerManager mediaPickerManager;
@@ -10359,6 +10749,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public void onMessageHighlightRequested (ReplyBarView view, TdApi.Message message, @Nullable TdApi.InputTextQuote quote) {
+    if (!isEditingMessage() && pendingAttachment == null && tgx101Forward != null) {
+      tgx101ForwardOptions();
+      return;
+    }
     if (!isEditingMessage() && pendingAttachment != null) {
       // Tapping the attached file offers to replace it.
       openPendingAttachmentPicker();
@@ -10676,6 +11070,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             bottomWrap.invalidateOutline();
           }
+        }
+        // (vivo video 2026-12-18 22:21 «файлом и цитаты нет правильного соединения, видны прорезы»): the quote's clip kept
+        // its round top corners from before the files came over it — the chat showed in the two corners of the join
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && replyBarView.getVisibility() == View.VISIBLE) {
+          replyBarView.invalidateOutline();
+          replyBarView.invalidate();
         }
       }
     }
@@ -14256,7 +14656,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // sharp edge until a swipe — the keyboard moves the field and the list by their positions (no scroll), and a moved view
   // isn't drawn again, so its blur stayed the old place's. The glass is drawn again whenever the field or the list moved
   private final int[] tgx101GlassLoc = new int[2];
-  private int tgx101GlassLastFieldY = Integer.MIN_VALUE, tgx101GlassLastListY = Integer.MIN_VALUE;
+  private int tgx101GlassLastFieldY = Integer.MIN_VALUE, tgx101GlassLastListY = Integer.MIN_VALUE, tgx101GlassLastFieldX = Integer.MIN_VALUE;
   private int tgx101GlassMoves;
   private long tgx101GlassMovesSince;
 
@@ -14264,11 +14664,16 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (!floatingLook || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || bottomWrap == null || messagesView == null) return;
     bottomWrap.getLocationInWindow(tgx101GlassLoc);
     int fieldY = tgx101GlassLoc[1];
+    // (user video 2026-12-18 21:14, back into the chat): the chat slides in sideways — the field moved only in x and its glass
+    // kept the list as it was before the list was put at its place (−941 px), a dark band over the words for 2 frames, until
+    // the focus drew the glass again. x counts now: the glass follows the slide frame by frame
+    int fieldX = tgx101GlassLoc[0];
     messagesView.getLocationInWindow(tgx101GlassLoc);
     int listY = tgx101GlassLoc[1] + Math.round(messagesView.getTranslationY());
-    if (fieldY == tgx101GlassLastFieldY && listY == tgx101GlassLastListY) return;
+    if (fieldY == tgx101GlassLastFieldY && listY == tgx101GlassLastListY && fieldX == tgx101GlassLastFieldX) return;
     tgx101GlassLastFieldY = fieldY;
     tgx101GlassLastListY = listY;
+    tgx101GlassLastFieldX = fieldX;
     if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
       // (user 2026-12-14 «нагружает немножечко больше систему»): how often the glass is drawn again for a move — in 10 s
       tgx101GlassMoves++;
@@ -14282,6 +14687,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     bottomWrap.invalidate();
     if (replyBarView != null && replyBarView.getAlpha() > 0f) replyBarView.invalidate();
+    if (attachedFiles != null && attachedFiles.getParent() != null && attachedFiles.getVisibleFactor() > 0f) attachedFiles.getRecyclerView().invalidate();
     if (scrollToBottomButtonWrap != null && scrollToBottomButtonWrap.getAlpha() > 0f && scrollToBottomButton != null) scrollToBottomButton.invalidate();
     for (View v : new java.util.ArrayList<>(tgx101BlurViews)) {
       if (androidx.core.view.ViewCompat.isAttachedToWindow(v) && v.isShown()) v.invalidate();
@@ -14390,6 +14796,42 @@ public class MessagesController extends ViewController<MessagesController.Argume
     });
   }
 
+  // (vivo 21:16, log 17:02 «поле ввода просвечивает, стрелка тоже»): the glass records the list under it when it draws;
+  // coming into the chat it drew while the list was still empty or half laid out, and nothing drew it again — the field
+  // showed its thin filling over the sharp messages. Each piece of glass is drawn again once the chat is in front, and
+  // when rows come into the list (one redraw a frame)
+  private final java.util.Set<View> tgx101AllGlass = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+  private boolean tgx101ListChildrenListening, tgx101GlassRedrawPosted;
+
+  private void tgx101ListenListChildren () {
+    if (tgx101ListChildrenListening || messagesView == null) return;
+    tgx101ListChildrenListening = true;
+    messagesView.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
+      @Override
+      public void onChildViewAttachedToWindow (@NonNull View view) {
+        tgx101RedrawGlassSoon();
+      }
+
+      @Override
+      public void onChildViewDetachedFromWindow (@NonNull View view) { }
+    });
+  }
+
+  private void tgx101RedrawGlassSoon () {
+    if (tgx101GlassRedrawPosted || messagesView == null) return;
+    tgx101GlassRedrawPosted = true;
+    messagesView.postOnAnimation(() -> {
+      tgx101GlassRedrawPosted = false;
+      for (View v : new java.util.ArrayList<>(tgx101AllGlass)) tgx101InvalidateTree(v);
+    });
+  }
+
+  private void tgx101RedrawGlass (String why) {
+    if (tgx101AllGlass.isEmpty()) return;
+    if (BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("glass: " + tgx101AllGlass.size() + " pieces drawn again (" + why + ")");
+    for (View v : new java.util.ArrayList<>(tgx101AllGlass)) tgx101InvalidateTree(v);
+  }
+
   private static void tgx101InvalidateTree (View v) {
     v.invalidate();
     if (v instanceof ViewGroup) {
@@ -14468,6 +14910,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (w <= 0 || h <= 0) { note(view, "off: empty " + w + "x" + h); return false; }
       if (!messagesView.isAttachedToWindow()) tgx101MarkBlurStale(view);
       tgx101TrackBlurView(view);
+      tgx101AllGlass.add(view);
+      tgx101ListenListChildren();
       if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
         // (user 2026-12-12 «при возврате в чат окна без прозрачности»): whether the list under the glass is there
         // (audit 2026-12-13): only in the diagnostics builds — the public ones built this text on every frame for nothing
@@ -14794,7 +15238,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
           // the reply bar on top of the field: rounded on top, straight where it meets the field
           rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
           radius = Math.min(Screen.dp(FLOATING_INPUT_RADIUS), rect.height() / 2f);
-          radii[0] = radii[1] = radii[2] = radii[3] = radius;
+          // the attached files above it are the capsule's top then: its own top goes square to meet them
+          float top = radius * (1f - floatingAttachedFactor());
+          radii[0] = radii[1] = radii[2] = radii[3] = top;
           radii[4] = radii[5] = radii[6] = radii[7] = 0;
         } else {
           rect.set(bounds.left, bounds.top + tgx101TopReveal, bounds.right, bounds.bottom - view.getPaddingBottom()); // < 0: a shrinking field's top comes down
@@ -14813,7 +15259,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
           // and top — so the two make one outline; none across the join with the field
           float half = Math.max(1, Screen.dp(.5f)) / 2f;
           float l = rect.left + half, t = rect.top + half, r = rect.right - half, b = rect.bottom;
-          float rr = Math.max(0, radius - half);
+          float rr = Math.max(0, radii[0] - half);
+          if (floatingAttachedFactor() >= .5f) {
+            // the files above go on with the outline: the sides only, none across the join
+            c.drawLine(l, t, l, b, Paints.strokeSeparatorPaint(Theme.separatorColor()));
+            c.drawLine(r, t, r, b, Paints.strokeSeparatorPaint(Theme.separatorColor()));
+            return;
+          }
           path.reset();
           path.moveTo(l, b);
           path.lineTo(l, t + rr);
@@ -16060,7 +16512,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private void checkSendButton (boolean animated) {
-    setSendVisible(inputView.getText().length() > 0 || isEditingMessage() || hasAttachedFiles() || pendingAttachment != null, animated && getParentOrSelf().isAttachedToNavigationController());
+    setSendVisible(inputView.getText().length() > 0 || isEditingMessage() || hasAttachedFiles() || pendingAttachment != null || tgx101Forward != null, animated && getParentOrSelf().isAttachedToNavigationController());
   }
 
   private void displaySendButton () {
@@ -16109,17 +16561,37 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (this.sendFactor != factor) {
       this.sendFactor = factor;
 
-      float scale = .5f * factor;
-
-      float scale1 = .5f + scale;
-      sendButton.setAlpha(factor);
-      sendButton.setScaleX(scale1);
-      sendButton.setScaleY(scale1);
-
-      float scale2 = 1f - scale;
-      attachButtons.setAlpha(1f - factor);
-      attachButtons.setScaleX(scale2);
-      attachButtons.setScaleY(scale2);
+      // (user 2026-12-18 «чтобы все 3 иконки вырастали из друг друга»): the mic (or the camera) goes into a turning ring and
+      // the feather grows out of it, as the mic and the camera do; the clip and the rest only fade, quickly
+      sendButton.setAlpha(factor > 0f ? 1f : 0f);
+      sendButton.tgx101SetMorph(factor);
+      recordButton.tgx101SetSendMorph(factor);
+      // (user 2026-12-18 «прятать скрепку и все кнопки рядом так же, как перо»): the clip and its neighbours go as the mic
+      // does — smaller, a little turn, fading — one after another from the feather outwards; back, they grow in the same
+      // order with the feather's light spring. Their places stay: nothing beside them moves
+      boolean goingToSend = sendShown.getValue();
+      int k = 0;
+      for (int i = attachButtons.getChildCount() - 1; i >= 0; i--) {
+        View child = attachButtons.getChildAt(i);
+        if (child == recordButton || child.getVisibility() == View.GONE) continue;
+        float delay = Math.min(.3f, k * .08f);
+        k++;
+        float shown; // 1 — in its place, 0 — gone
+        float scale;
+        if (goingToSend) {
+          float out = MathUtils.clamp((factor - delay) / .45f);
+          shown = 1f - out;
+          scale = 1f - out;
+        } else {
+          float in = MathUtils.clamp(((1f - factor) - delay) / .5f);
+          shown = in;
+          scale = in >= 1f ? 1f : org.thunderdog.challegram.widget.SendButton.TGX101_GROW.getInterpolation(in);
+        }
+        child.setAlpha(Math.min(1f, shown * 1.4f));
+        child.setScaleX(Math.max(0f, scale));
+        child.setScaleY(Math.max(0f, scale));
+        child.setRotation(shown >= 1f ? 0f : -100f * (1f - shown)); // back the way it went
+      }
       messageSenderButton.setSendFactor(sendFactor);
       tgx101CheckPillFold();
 
@@ -16146,6 +16618,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
           displayAttachButtons();
         }
       }
+      float durationScale = android.animation.ValueAnimator.getDurationScale();
+      sendShown.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
+      sendShown.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340); // as the mic ↔ camera
       sendShown.setValue(isVisible, animated && isFocused());
       showMessageMenuTutorial();
     }
@@ -19754,8 +20229,81 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
     if (attachedFiles == null) {
       attachedFiles = new InlineResultsWrap(context) {
+        // (vivo video 2026-12-18 22:21 «фото пропадают до сих пор», journal: swipes on the strip moved nothing): the files'
+        // strip took every swipe though it had nothing to scroll — the chat under it couldn't be brought out. A vertical drag
+        // the strip can't use goes to the chat, as if the strip weren't there; taps and the crosses stay the strip's
+        private boolean tgx101ToChat;
+        private float tgx101DownX, tgx101DownY;
+        private long tgx101DownTime;
+        private final int[] tgx101ChatLoc = new int[2];
+
+        private void tgx101FeedChat (MotionEvent e, int action, float rawX, float rawY) {
+          messagesView.getLocationOnScreen(tgx101ChatLoc);
+          MotionEvent m = MotionEvent.obtain(tgx101DownTime, e.getEventTime(), action, rawX - tgx101ChatLoc[0], rawY - tgx101ChatLoc[1], e.getMetaState());
+          messagesView.dispatchTouchEvent(m);
+          m.recycle();
+        }
+
+        @Override
+        public boolean dispatchTouchEvent (MotionEvent e) {
+          if (!floatingLook || messagesView == null) return super.dispatchTouchEvent(e);
+          boolean rowTap = !tgx101ToChat && tgx101RowTap(e);
+          switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+              tgx101ToChat = false;
+              tgx101DownX = e.getRawX();
+              tgx101DownY = e.getRawY();
+              tgx101DownTime = e.getDownTime();
+              break;
+            case MotionEvent.ACTION_MOVE:
+              if (!tgx101ToChat) {
+                float dx = e.getRawX() - tgx101DownX, dy = e.getRawY() - tgx101DownY;
+                if (Math.abs(dy) > Screen.getTouchSlop() && Math.abs(dy) > Math.abs(dx) && (tgx101Folded() || !getRecyclerView().canScrollVertically(dy > 0 ? -1 : 1))) {
+                  tgx101ToChat = true;
+                  MotionEvent cancel = MotionEvent.obtain(e);
+                  cancel.setAction(MotionEvent.ACTION_CANCEL);
+                  super.dispatchTouchEvent(cancel);
+                  cancel.recycle();
+                  tgx101FeedChat(e, MotionEvent.ACTION_DOWN, tgx101DownX, tgx101DownY);
+                  org.thunderdog.challegram.Tgx101Diag.mark("attached files: a swipe on the strip goes to the chat (" + Math.round(dy) + "px)");
+                }
+              }
+              break;
+          }
+          if (tgx101ToChat) {
+            int action = e.getActionMasked();
+            if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+              tgx101FeedChat(e, action, e.getRawX(), e.getRawY());
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) tgx101ToChat = false;
+            return true;
+          }
+          if (rowTap) {
+            // the tap opened or folded the strip: the file under it isn't pressed
+            MotionEvent cancel = MotionEvent.obtain(e);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            return true;
+          }
+          boolean handled = super.dispatchTouchEvent(e);
+          if (!handled && e.getActionMasked() == MotionEvent.ACTION_DOWN && getVisibleFactor() > 0f) {
+            // (vivo video 2026-12-18 22:21, journal «file touch: caught» under the strip): a touch on the strip's drawn part fell
+            // through to the photo under it — it pressed the photo and the strip went see-through for a few frames. What is
+            // drawn as the strip keeps its touches; a drag from there goes to the chat above
+            int drawnTop = getRecyclerView().getTop() + Math.round(getRecyclerView().getTranslationY()) + detectRecyclerTopEdge();
+            if (e.getY() >= drawnTop) {
+              org.thunderdog.challegram.Tgx101Diag.mark("attached files: a touch on the strip kept from the chat under it (at " + Math.round(e.getY()) + ", strip from " + drawnTop + ")");
+              return true;
+            }
+          }
+          return handled;
+        }
+
         private int checkTopEdge (int top) {
-          int height = Math.min(getHeightLimit(), Math.max(getMinItemsHeight(), getRecyclerView().getMeasuredHeight() - top));
+          // (user 2026-12-18, the files' strip folds to one row): with the floating field the chat is lifted by the strip's
+          // height at rest (tgx101RestHeight) — opened over the chat it doesn't move the chat
+          int height = floatingLook ? tgx101RestHeight() : Math.min(getHeightLimit(), Math.max(getMinItemsHeight(), getRecyclerView().getMeasuredHeight() - top));
           if (attachedFilesLastHeight != height) {
             attachedFilesLastHeight = height;
             UI.post(MessagesController.this::updateReplyView);
@@ -19811,7 +20359,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
       };
       if (floatingLook) { // user 2026-10-07 11:47 «А должно быть так»: the attached file is one capsule with the input, like a reply
         attachedFiles.tgx101SetCapsule(Screen.dp(FLOATING_INPUT_SIDE), Screen.dp(FLOATING_INPUT_RADIUS));
+        attachedFiles.tgx101SetCollapsible(true);
         attachedFiles.tgx101SetCapsuleAlpha(() -> tgx101FieldAlpha(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S));
+        final FloatingBlur filesBlur = new FloatingBlur();
+        attachedFiles.tgx101SetGlass(filesBlur::draw);
       }
       attachedFilesAnimator = new CustomItemAnimator(AnimatorUtils.DECELERATE_INTERPOLATOR, 150L);
       attachedFiles.getRecyclerView().setItemAnimator(null);

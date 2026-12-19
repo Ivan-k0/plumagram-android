@@ -20,6 +20,18 @@
 -renamesourcefileattribute SourceFile
 -keepattributes SourceFile,LineNumberTable
 
+# TGx101 (2026-12-16, HUAWEI ARS-L22, Android 8.1: the app closed a second after launch since 0.3.580):
+# R8 9.5 (AGP 9.5.x; 9.4.24 was fine) removes an unused field set by `new Path()` together with the constructor
+# call, but keeps the `new-instance`. On Android 8.1 and older Path is freed by finalize(), which dereferences the
+# never-created native path: SIGSEGV in SkPathGlue::finalize on the FinalizerDaemon, no Java exception.
+# Seen in LineViewData (charts), konfetti's DrawShapesKt and an inlined view of NavigationController.
+# Fields of these finalized graphics types are kept, so their constructors stay. Check after an R8 update:
+# no `new-instance …Path;` without `Path;.<init>` in the dex (dexdump -d).
+-keepclassmembers,allowobfuscation class * {
+  android.graphics.Path *;
+  android.graphics.Region *;
+}
+
 # == TELEGRAM X ==
 
 # Keep native bridge

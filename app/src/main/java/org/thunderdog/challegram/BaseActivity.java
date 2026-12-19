@@ -1512,6 +1512,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   protected void onStart () {
     super.onStart();
+    tgx101WindowEntering = true; // the window is coming on the screen: the system animates it in
     tgx101Visible = true;
     tgx101StartedNotResumed = true;
     org.thunderdog.challegram.ui.Tgx101CallBubble.onAppShown(); // TGx101: the floating call button goes when the app is back
@@ -2382,6 +2383,46 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       }
     }
     Tgx101Diag.mark("open animation: system");
+  }
+
+  // TGx101 (user 2026-12-19 «окно поделиться из внешнего приложения появляется не плавно»; emulator frames: the share sheet
+  // rose while the system still zoomed the window in): what waits for the window to be in place runs after its animation
+  private boolean tgx101WindowEntering;
+  private final java.util.ArrayList<Runnable> tgx101AfterEnter = new java.util.ArrayList<>();
+
+  @Override
+  public void onEnterAnimationComplete () {
+    super.onEnterAnimationComplete();
+    Tgx101Diag.mark("window: in place (" + tgx101AfterEnter.size() + " waiting)");
+    tgx101WindowEntering = false;
+    tgx101FlushAfterEnter();
+  }
+
+  private void tgx101FlushAfterEnter () {
+    if (tgx101AfterEnter.isEmpty()) return;
+    java.util.ArrayList<Runnable> list = new java.util.ArrayList<>(tgx101AfterEnter);
+    tgx101AfterEnter.clear();
+    for (Runnable r : list) r.run();
+  }
+
+  /** runs {@code r} once the window's entering animation is over (at once if none goes), at most {@code maxWaitMs} later */
+  public void tgx101RunWhenInPlace (Runnable r, long maxWaitMs) {
+    if (!tgx101WindowEntering) {
+      r.run();
+      return;
+    }
+    final boolean[] done = {false};
+    Runnable once = () -> {
+      if (done[0]) return;
+      done[0] = true;
+      r.run();
+    };
+    tgx101AfterEnter.add(once);
+    getWindow().getDecorView().postDelayed(() -> {
+      if (!done[0]) Tgx101Diag.mark("window: no «in place» in " + maxWaitMs + " ms — going on");
+      tgx101AfterEnter.remove(once);
+      once.run();
+    }, maxWaitMs);
   }
 
   private boolean tgx101EnterAfterScreenOff, tgx101RisePending;

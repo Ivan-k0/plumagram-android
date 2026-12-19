@@ -39,6 +39,31 @@ import org.thunderdog.challegram.widget.PopupLayout;
 public final class Tgx101Sheet {
   private Tgx101Sheet () { }
 
+  /** TGx101: the next sheet stands this many pixels higher (over the forward bar: the bar and the field stay in sight) */
+  public static int tgx101NextLift;
+
+  /** TGx101 (user 2026-12-19 «только маленький пузырь», mockup): the next sheet has no card of its own — its content
+   *  brings its own card (see {@link #card}), so a preview can stand over it on the chat itself */
+  public static boolean tgx101NextBare;
+
+  /** the sheet's own look — tone, hairline, rounded corners — for a card inside a bare sheet */
+  public static LinearLayout card (Context context) {
+    LinearLayout card = new LinearLayout(context);
+    card.setOrientation(LinearLayout.VERTICAL);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(Theme.tgx101WindowColor());
+    bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.tgx101WindowEdge(Theme.isDark()));
+    bg.setCornerRadius(Screen.dp(16f));
+    card.setBackground(bg);
+    card.setPadding(0, Screen.dp(2f), 0, Screen.dp(2f));
+    card.setClickable(true); // a tap between its rows stays in it
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+      card.setElevation(Screen.dp(10f));
+      card.setClipToOutline(true);
+    }
+    return card;
+  }
+
   public static final class Handle {
     public final PopupLayout popup;
     public final LinearLayout body;
@@ -97,14 +122,20 @@ public final class Tgx101Sheet {
 
     final DragSheet sheet = new DragSheet(context);
     sheet.setOrientation(LinearLayout.VERTICAL);
-    sheet.setPadding(0, Screen.dp(10f), 0, Screen.dp(14f));
-    GradientDrawable bg = new GradientDrawable();
-    // (user 2026-11-29, variant В): a tone of its own, a hairline and a soft shadow — no dim under it any more
-    bg.setColor(Theme.tgx101WindowColor());
-    bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.tgx101WindowEdge(Theme.isDark()));
-    bg.setCornerRadius(Screen.dp(22f));
-    sheet.setBackground(bg);
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) sheet.setElevation(Screen.dp(10f));
+    final boolean bare = tgx101NextBare;
+    tgx101NextBare = false;
+    if (bare) {
+      sheet.setPadding(0, 0, 0, 0);
+    } else {
+      sheet.setPadding(0, Screen.dp(10f), 0, Screen.dp(14f));
+      GradientDrawable bg = new GradientDrawable();
+      // (user 2026-11-29, variant В): a tone of its own, a hairline and a soft shadow — no dim under it any more
+      bg.setColor(Theme.tgx101WindowColor());
+      bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.tgx101WindowEdge(Theme.isDark()));
+      bg.setCornerRadius(Screen.dp(22f));
+      sheet.setBackground(bg);
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) sheet.setElevation(Screen.dp(10f));
+    }
     sheet.setClickable(true); // taps on the sheet stay in it
 
     // (user 2026-11-01 «убрать ручки везде»): no grip on top
@@ -142,6 +173,10 @@ public final class Tgx101Sheet {
     final FrameLayout wrap = new FrameLayout(context);
     FrameLayout.LayoutParams sheetParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
     sheetParams.leftMargin = sheetParams.rightMargin = sheetParams.bottomMargin = Screen.dp(8f);
+    // (user 2026-12-16, the forward settings «как в макете»): a sheet may stand over a part of the screen it belongs to
+    final int lift = tgx101NextLift;
+    tgx101NextLift = 0;
+    sheetParams.bottomMargin += lift;
     wrap.addView(sheet, sheetParams);
     final int topRoom = org.thunderdog.challegram.navigation.HeaderView.getTopOffset() + Screen.dp(8f); // never under the status bar
     // TGx101 (a user's screenshot 2026-11-10, three-button navigation: the bottom button of «Sync contacts» lay under the
@@ -150,14 +185,60 @@ public final class Tgx101Sheet {
     wrap.setPadding(0, topRoom, 0, tgx101NavigationInset(c));
     wrap.setClickable(true);
     // (user 2026-11-05 «закрывалось тоже нормально»): the keyboard goes down together with the sheet, not after it is gone
+    // TGx101 (user's video 2026-12-16 «закрывается рывком», frame by frame: the sheet was gone in ~50 ms and the blur under
+    // it at once): the sheet goes down by itself, on the window's own out-curve, by exactly its way off the screen, while
+    // the popup only fades what lies under it (its own move is 0 then). Back, a tap outside and a swipe all come here
+    final boolean[] closing = {false};
     final Runnable close = () -> {
-      if (popup.isWindowHidden()) return;
+      if (popup.isWindowHidden() || closing[0]) return;
+      closing[0] = true;
       View field = findInput(body);
       if (field != null && field.hasFocus()) org.thunderdog.challegram.tool.Keyboard.hide(field);
+      if (lift > 0) {
+        // (user's video 2026-12-19 «анимация ухода меню — плохо»: a sheet over the forward bar flew ~1000 px down over the
+        // bar and the field in 220 ms): it sinks a little toward the bar it came from and fades
+        // (emulator frames: on one curve the fade was over in ~65 ms) — the move eases out, the fade keeps it in sight
+        // most of the way and takes it at the end
+        sheet.setPivotX(sheet.getWidth() / 2f);
+        sheet.setPivotY(sheet.getHeight());
+        // (2026-12-19: the phone and the emulator run animations at 0.5× — the 220 ms went in ~60 ms) 260 ms in real time at
+        // any animation scale; the dim lightens with it and the window goes after, not before
+        final float fromY = sheet.getTranslationY();
+        float animScale = 1f;
+        try { animScale = android.provider.Settings.Global.getFloat(context.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); } catch (Throwable ignored) { }
+        android.animation.ValueAnimator out = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        out.setDuration(animScale > 0f && animScale < 1f ? Math.round(260 / animScale) : 260);
+        out.setInterpolator(new android.view.animation.LinearInterpolator());
+        out.addUpdateListener(a -> {
+          float f = (float) a.getAnimatedValue();
+          float move = org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE.getInterpolation(f);
+          sheet.setTranslationY(fromY + Screen.dp(28f) * move);
+          sheet.setScaleX(1f - .04f * move);
+          sheet.setScaleY(1f - .04f * move);
+          sheet.setAlpha(1f - f * f);
+          popup.tgx101SetDimScale(1f - move);
+        });
+        out.addListener(new android.animation.AnimatorListenerAdapter() {
+          @Override
+          public void onAnimationEnd (android.animation.Animator animation) {
+            popup.hideWindow(false);
+          }
+        });
+        out.start();
+        return;
+      } else {
+        float way = wrap.getHeight() - sheet.getTop() - sheet.getTranslationY();
+        sheet.animate().translationY(Math.max(way, sheet.getHeight() + Screen.dp(8f))).setDuration(220).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE).start();
+      }
       popup.hideWindow(true);
     };
     sheet.closer = close;
+    popup.setBackListener((fromTop, commit) -> {
+      if (commit) close.run();
+      return true;
+    });
     wrap.setOnClickListener(v -> close.run()); // a tap outside only closes the sheet
+    if (bare) body.setOnClickListener(v -> close.run()); // a bare sheet's empty room beside its cards is outside too
     sheet.popup = popup;
 
     // above the keyboard (the sheet sits in the activity's own window)
@@ -275,7 +356,11 @@ public final class Tgx101Sheet {
       if (onDismiss != null) onDismiss.run();
     });
     sheet.measure(View.MeasureSpec.makeMeasureSpec(Screen.currentWidth() - Screen.dp(16f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(Screen.currentHeight(), View.MeasureSpec.AT_MOST));
-    popup.showSimplePopupView(wrap, sheet.getMeasuredHeight() + Screen.dp(8f) + Screen.getNavigationBarHeight());
+    // TGx101 (user's video 2026-12-16, the forward settings «закрывается за один кадр»): going down, the popup moved the
+    // whole full-screen wrap by its own height (~3000 px in 220 ms) — the sheet was off the screen in 1–2 frames. It goes
+    // by the sheet's own height now, as it came in
+    popup.setPopupHeightProvider(() -> closing[0] ? 0 : sheet.getHeight() + Screen.dp(8f) + lift + wrap.getPaddingBottom());
+    popup.showSimplePopupView(wrap, sheet.getMeasuredHeight() + Screen.dp(8f) + lift + Screen.getNavigationBarHeight());
     Handle handle = new Handle(popup, body);
     handle.closer = close;
     return handle;

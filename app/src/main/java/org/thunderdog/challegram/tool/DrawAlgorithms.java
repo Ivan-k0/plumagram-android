@@ -680,7 +680,8 @@ public class DrawAlgorithms {
         c.restore();
         if (paintState != null) {
           c.clipRect(x, y, x + bitmapWidth, y + bitmapHeight);
-          paintState.draw(c, x, y, bitmapWidth, bitmapHeight);
+          android.graphics.Matrix tgx101M = new android.graphics.Matrix(); tgx101M.setTranslate(x, y); // TGx101 (user 2026-12-17, video: the blur strokes were gone after ✓): the photo under them, for mosaic strokes
+          paintState.draw(c, x, y, bitmapWidth, bitmapHeight, bitmap, tgx101M);
         }
         c.restore();
       } else {
@@ -699,7 +700,8 @@ public class DrawAlgorithms {
         c.restore();
         if (paintState != null && !paintState.isEmpty()) {
           c.clipRect(0, 0, viewWidth, viewHeight);
-          paintState.draw(c,  0, 0, viewWidth, viewHeight);
+          android.graphics.Matrix tgx101M = new android.graphics.Matrix(); tgx101M.setScale(viewWidth / (float) bitmap.getWidth(), viewHeight / (float) bitmap.getHeight()); // TGx101 (user 2026-12-17, video: the blur strokes were gone after ✓): the photo under them, for mosaic strokes
+          paintState.draw(c,  0, 0, viewWidth, viewHeight, bitmap, tgx101M);
         }
         if (saved) {
           c.restore();
@@ -728,7 +730,8 @@ public class DrawAlgorithms {
     if (scaleX != 1f || scaleY != 1f) {
       c.scale(scaleX, scaleY, dst.centerX(), dst.centerY());
     }
-    state.draw(c, x, y, bitmap.getWidth(), bitmap.getHeight());
+    android.graphics.Matrix tgx101M = new android.graphics.Matrix(); tgx101M.setTranslate(x, y); // TGx101 (user 2026-12-17, video: the blur strokes were gone after ✓): the photo under them, for mosaic strokes
+    state.draw(c, x, y, bitmap.getWidth(), bitmap.getHeight(), bitmap, tgx101M);
     c.restore();
   }
 

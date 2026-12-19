@@ -738,12 +738,90 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       return;
     }
     long localChatId = tdlib.settings().getLocalChatId(chat.id);
-    androidx.core.content.pm.ShortcutInfoCompat shortcut = new androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, "tgx101_pin_" + tdlib.id() + "_" + localChatId)
-      .setShortLabel(chat.title)
-      .setIntent(org.thunderdog.challegram.telegram.TdlibNotificationUtils.newCoreIntent(tdlib.id(), localChatId, 0))
-      .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(ctx, R.mipmap.app_launcher))
-      .build();
-    androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(ctx, shortcut, null);
+    final int accountId = tdlib.id();
+    final String title = chat.title;
+    // (Azrael 2026-12-16 10:10 «ярлык создаётся с иконкой PlumaGram; в оригинале — с аватаркой чата»): the chat's own round
+    // picture — its photo, or its letters on its colour; read off the main thread (the photo may need a second to come)
+    final org.thunderdog.challegram.telegram.Tdlib tdlib = this.tdlib;
+    new Thread(() -> {
+      android.graphics.Bitmap icon = null;
+      try {
+        icon = tgx101ShortcutIcon(tdlib, chat);
+      } catch (Throwable ignored) { }
+      final android.graphics.Bitmap result = icon;
+      UI.post(() -> {
+        androidx.core.content.pm.ShortcutInfoCompat shortcut = new androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, "tgx101_pin_" + accountId + "_" + localChatId)
+          .setShortLabel(title)
+          .setIntent(org.thunderdog.challegram.telegram.TdlibNotificationUtils.newCoreIntent(accountId, localChatId, 0))
+          .setIcon(result != null ? androidx.core.graphics.drawable.IconCompat.createWithAdaptiveBitmap(result) : androidx.core.graphics.drawable.IconCompat.createWithResource(ctx, R.mipmap.app_launcher))
+          .build();
+        androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(ctx, shortcut, null);
+      });
+    }, "tgx101-shortcut").start();
+  }
+
+  /**
+   * (user 2026-12-16 17:03, vivo: the round picture stood in the launcher's white plate) an adaptive icon, 108 dp of 432 px:
+   * the photo fills it to the edges and the launcher cuts it to its own shape (vivo's rounded square, a circle elsewhere);
+   * without a photo — the letters on the chat's colour, inside the 72 dp every shape keeps
+   */
+  private static android.graphics.Bitmap tgx101ShortcutIcon (org.thunderdog.challegram.telegram.Tdlib tdlib, TdApi.Chat chat) {
+    final int size = 432;
+    android.graphics.Bitmap photo = null;
+    TdApi.File file = chat.photo != null ? (chat.photo.big != null ? chat.photo.big : chat.photo.small) : null;
+    if (file != null) {
+      tdlib.files().syncFile(file, null, 500);
+      if (!TD.isFileLoadedAndExists(file)) {
+        tdlib.files().downloadFileSync(file, org.thunderdog.challegram.telegram.TdlibFilesManager.PRIORITY_NOTIFICATION_AVATAR, 3000, null, null, null);
+      }
+      if (TD.isFileLoadedAndExists(file)) {
+        android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+        opts.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeFile(file.local.path, opts);
+        int sample = 1;
+        while (Math.min(opts.outWidth, opts.outHeight) / (sample * 2) >= size) sample *= 2;
+        opts.inJustDecodeBounds = false;
+        opts.inSampleSize = sample;
+        photo = android.graphics.BitmapFactory.decodeFile(file.local.path, opts);
+      }
+    }
+    android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+    android.graphics.Canvas c = new android.graphics.Canvas(out);
+    android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+    if (photo != null) {
+      android.graphics.BitmapShader shader = new android.graphics.BitmapShader(photo, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+      float scale = size / (float) Math.min(photo.getWidth(), photo.getHeight());
+      android.graphics.Matrix matrix = new android.graphics.Matrix();
+      matrix.setScale(scale, scale);
+      matrix.postTranslate((size - photo.getWidth() * scale) / 2f, (size - photo.getHeight() * scale) / 2f);
+      shader.setLocalMatrix(matrix);
+      paint.setShader(shader);
+      c.drawRect(0, 0, size, size, paint);
+    } else {
+      final int themeId = tdlib.settings().globalTheme();
+      org.thunderdog.challegram.telegram.TdlibAccentColor accent = tdlib.chatAccentColor(chat);
+      paint.setColor(org.thunderdog.challegram.theme.Theme.toColorInt(accent.getPrimaryComplexColor(), themeId));
+      c.drawRect(0, 0, size, size, paint);
+      org.thunderdog.challegram.util.text.Letters letters = tdlib.isSelfChat(chat) ? null : tdlib.chatLetters(chat);
+      if (letters != null && letters.text != null && !letters.text.isEmpty()) {
+        android.text.TextPaint text = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        text.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+        text.setColor(org.thunderdog.challegram.theme.Theme.toColorInt(accent.getPrimaryContentComplexColor(), themeId));
+        text.setTextSize(size * .26f);
+        android.graphics.Paint.FontMetrics fm = text.getFontMetrics();
+        c.drawText(letters.text, size / 2f - text.measureText(letters.text) / 2f, size / 2f - (fm.ascent + fm.descent) / 2f, text);
+      } else if (tdlib.isSelfChat(chat)) {
+        android.graphics.drawable.Drawable bookmark = org.thunderdog.challegram.tool.Drawables.get(R.drawable.baseline_bookmark_24);
+        if (bookmark != null) {
+          bookmark = bookmark.mutate();
+          bookmark.setColorFilter(new android.graphics.PorterDuffColorFilter(0xffffffff, android.graphics.PorterDuff.Mode.SRC_IN));
+          int half = size / 6;
+          bookmark.setBounds(size / 2 - half, size / 2 - half, size / 2 + half, size / 2 + half);
+          bookmark.draw(c);
+        }
+      }
+    }
+    return out;
   }
 
   private void openPrivacyExceptions () {
@@ -1775,6 +1853,20 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       headerCell.setAllowEmptyClick();
       headerCell.initWithController(this, false);
       headerCell.setPhotoOpenCallback(this);
+      // (vivo 15:34 «нажимаю на эмодзи у имени — иконка не меняется»): on one's own profile the emoji by the name opened the
+      // name's menu; it opens the emoji status picker, as on the settings screen
+      if (chat != null && tdlib.isSelfChat(chat)) {
+        headerCell.setOnEmojiStatusClickListener(v -> {
+          org.thunderdog.challegram.Tgx101Diag.mark("profile: own emoji status tapped — the picker");
+          EmojiStatusSelectorEmojiPage.Wrapper c = new EmojiStatusSelectorEmojiPage.Wrapper(context, tdlib, ProfileController.this, new EmojiStatusSelectorEmojiPage.AnimationsEmojiStatusSetDelegate() {
+            @Override public void onAnimationStart () { headerCell.setIgnoreDrawEmojiStatus(true); }
+            @Override public void onAnimationEnd () { headerCell.setIgnoreDrawEmojiStatus(false); }
+            @Override public int getDestX () { return headerCell.getEmojiStatusLastDrawX() + Screen.dp(12); }
+            @Override public int getDestY () { return headerCell.getEmojiStatusLastDrawY() + Screen.dp(12); }
+          });
+          c.show();
+        });
+      }
       loadTgx101PhotoCount();
 
       baseRecyclerView = new ComplexRecyclerView(context, this) {
@@ -1959,6 +2051,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
         final int itemId = item.getId();
         if (itemId == R.id.btn_useExplicitDice) {
           view.getToggler().setRadioEnabled(Settings.instance().getNewSetting(item.getLongId()), isUpdate);
+        } else if (itemId == R.id.btn_tgx101NameColor) {
+          view.setData(SettingsController.tgx101NameColorValue(tdlib.myUser()));
         } else if (itemId == R.id.btn_username) {
           view.setName(getUsernameName());
           view.setData(getUsernameData());
@@ -2731,6 +2825,12 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
     if (!isMe) {
       items.add(newNotificationItem());
+      items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+    } else if (mode != Mode.SECRET) {
+      // (vivo 15:48 «в своём аккаунте нет смены цвета ника и фона — нахожу только поиском в настройках»): one's own profile
+      // has the row of the screen «Цвет и узор» too, as the account screen
+      items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101NameColor, R.drawable.baseline_palette_24, R.string.Tgx101NameColor));
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     }
 
@@ -5371,6 +5471,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       tdlib.ui().handleProfileClick(this, v, v.getId(), user, false);
     } else if (viewId == R.id.btn_useExplicitDice) {
       Settings.instance().setNewSetting(((ListItem) v.getTag()).getLongId(), baseAdapter.toggleView(v));
+    } else if (viewId == R.id.btn_tgx101NameColor) {
+      SettingsController.tgx101PickNameColor(this, () -> runOnUiThreadOptional(() -> updateValuedItem(R.id.btn_tgx101NameColor)));
     } else if (viewId == R.id.btn_peer_id) {
       showOptions(tgx101PeerIdText(), new int[]{R.id.btn_peer_id_copy}, new String[]{Lang.getString(R.string.Copy)}, null, new int[]{R.drawable.baseline_content_copy_24});
     } else if (viewId == R.id.btn_username) {

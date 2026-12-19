@@ -180,6 +180,7 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
               }
               if (e.getY() < top) {
                 updatePosition(true);
+                if (tgx101IsExpanded()) tgx101SetExpanded(false, true);
                 ignoreTouch = true;
                 break;
               }
@@ -206,22 +207,52 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
       public void draw (Canvas c) {
         int top = detectRecyclerTopEdge();
         int width = getMeasuredWidth();
-        android.graphics.Paint fill = Paints.fillingPaint(adapter.useDarkMode() ? Theme.getColor(ColorId.filling, ThemeId.NIGHT_BLACK) : Theme.fillingColor());
+        // (vivo video 2026-12-19 00:07 «прозрачность то хуже, то не читается»): the shared filling paint was taken before the
+        // glass drew — the glass records the chat (white bubbles, photos) with that same shared paint once a frame, so the
+        // strip got whatever colour the chat's last drawing left in it: light one frame, dark the next. The strip's own paint
+        android.graphics.Paint fill = tgx101FillPaint;
+        fill.setColor(adapter.useDarkMode() ? Theme.getColor(ColorId.filling, ThemeId.NIGHT_BLACK) : Theme.fillingColor());
         if (tgx101CapsuleRadius > 0 && tgx101Alpha != null && !adapter.useDarkMode()) {
           // TGx101 (user 2026-11-26 «на файлах полоска в поле ввода отличается… обычно темнее»): the see-through filling of
           // the field and its reply bar, not a solid one
           fill.setColor(me.vkryl.core.ColorUtils.alphaColor(tgx101Alpha.get(), Theme.fillingColor()));
         }
         if (tgx101CapsuleRadius > 0) {
+          int listTop = top;
+          top = tgx101DrawnTop(top, getMeasuredHeight());
           // TGx101: the top of the floating input capsule — rounded on top, the input below goes on straight
           float r = Math.min(tgx101CapsuleRadius, (getMeasuredHeight() - top) / 2f);
           tgx101Radii[0] = tgx101Radii[1] = tgx101Radii[2] = tgx101Radii[3] = r;
           tgx101Path.reset();
           tgx101Path.addRoundRect(new android.graphics.RectF(0, top, width, getMeasuredHeight()), tgx101Radii, android.graphics.Path.Direction.CW);
+          // (vivo 21:17 «закреп файлов в поле выглядит неправильно»): the field's glass under it — the messages blurred,
+          // not seen sharp through the thin filling — and its hairline on the sides and the top, one outline with the field
+          if (tgx101Glass != null && !adapter.useDarkMode()) {
+            tgx101Rect.set(0, top, width, getMeasuredHeight());
+            tgx101Glass.draw(c, this, tgx101Rect, tgx101Path);
+          }
           c.save();
           c.clipPath(tgx101Path);
           c.drawPath(tgx101Path, fill);
+          if (top != listTop) c.translate(0, top - listTop);
           super.draw(c);
+          c.restore();
+          if (tgx101Glass != null && !adapter.useDarkMode()) {
+            float half = Math.max(1, Screen.dp(.5f)) / 2f;
+            float l = half, t = top + half, rgt = width - half, b = getMeasuredHeight();
+            float rr = Math.max(0, r - half);
+            tgx101Line.reset();
+            tgx101Line.moveTo(l, b);
+            tgx101Line.lineTo(l, t + rr);
+            tgx101Line.arcTo(new android.graphics.RectF(l, t, l + rr * 2, t + rr * 2), 180, 90, false);
+            tgx101Line.lineTo(rgt - rr, t);
+            tgx101Line.arcTo(new android.graphics.RectF(rgt - rr * 2, t, rgt, t + rr * 2), 270, 90, false);
+            tgx101Line.lineTo(rgt, b);
+            c.drawPath(tgx101Line, Paints.strokeSeparatorPaint(Theme.separatorColor()));
+          }
+          c.save();
+          c.clipPath(tgx101Path);
+          tgx101DrawTab(c, top, width);
           c.restore();
           return;
         }
@@ -295,11 +326,23 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
   public interface Tgx101Alpha { float get (); }
   private Tgx101Alpha tgx101Alpha;
 
+  /** the field's glass: draws what's under {@code rect} blurred, clipped to {@code clip}; false — none here */
+  public interface Tgx101Glass { boolean draw (Canvas c, View view, android.graphics.RectF rect, android.graphics.Path clip); }
+  private Tgx101Glass tgx101Glass;
+  private final android.graphics.RectF tgx101Rect = new android.graphics.RectF();
+  private final android.graphics.Path tgx101Line = new android.graphics.Path();
+
+  public void tgx101SetGlass (Tgx101Glass glass) {
+    tgx101Glass = glass;
+    recyclerView.invalidate();
+  }
+
   public void tgx101SetCapsuleAlpha (Tgx101Alpha alpha) {
     tgx101Alpha = alpha;
     invalidate();
   }
   private final android.graphics.Path tgx101Path = new android.graphics.Path();
+  private final android.graphics.Paint tgx101FillPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
   private final float[] tgx101Radii = new float[8];
 
   public void tgx101SetCapsule (int sideMargin, int radius) {
@@ -766,6 +809,9 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
 
     setLayoutManagerMode(lastType == -1 ? LAYOUT_MODE_LINEAR : InlineResult.isGridType(lastType) ? LAYOUT_MODE_GRID : InlineResult.isFlowType(lastType) ? LAYOUT_MODE_FLOW : LAYOUT_MODE_LINEAR);
     this.currentItems = items;
+    if (tgx101ExpandAnimator != null) tgx101ExpandAnimator.cancel();
+    tgx101Expanded = tgx101LayoutOpen = false;
+    tgx101Expand = 0f;
     this.adapter.setItems(items);
     this.recyclerView.invalidateItemDecorations();
     ((LinearLayoutManager) this.recyclerView.getLayoutManager()).scrollToPositionWithOffset(0, 0);
@@ -912,8 +958,190 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
   public int provideHeight () {
     // height of the offset
     final int totalHeight = rootView != null ? rootView.getMeasuredHeight() - bottomInset - lastBottomMargin : 0;
-    int itemsHeight = measureItemsHeight();
+    int itemsHeight = tgx101CappedItemsHeight();
     return Math.max(topOffset, totalHeight - Math.min(totalHeight / 2, itemsHeight));
+  }
+
+  // (user 2026-12-18 «прокрутка не подходит. нужно другое решение», chose one row that opens): with two files and more
+  // the strip shows one row — the first file and a tab «N more ⌃» on its top edge. The tab opens the list over the chat
+  // (up to half the screen); the tab again, a touch on the chat or a drag of it folds it back. The chat is lifted by the
+  // one row only, open or not
+  private boolean tgx101Collapsible, tgx101Expanded, tgx101LayoutOpen;
+  private float tgx101Expand;
+  private android.animation.ValueAnimator tgx101ExpandAnimator;
+
+  public void tgx101SetCollapsible (boolean collapsible) {
+    this.tgx101Collapsible = collapsible;
+  }
+
+  private boolean tgx101CanFold () {
+    int count = currentItems != null ? currentItems.size() : 0;
+    return tgx101Collapsible && count > 1 && layoutMode == LAYOUT_MODE_LINEAR;
+  }
+
+  /** the strip shows one row and can't be scrolled: vertical drags on it belong to the chat */
+  public boolean tgx101Folded () {
+    return tgx101CanFold() && !tgx101LayoutOpen;
+  }
+
+  public boolean tgx101IsExpanded () {
+    return tgx101CanFold() && tgx101Expanded;
+  }
+
+  // (vivo video 2026-12-18 23:52 «открытие бывает без анимации»): the list's own height jumped in one frame there. The list
+  // is laid out open at once; the opening is drawn — the strip's top rises from the one row and the rows slide up with it
+  public void tgx101SetExpanded (boolean expanded, boolean animated) {
+    if (!tgx101CanFold()) expanded = false;
+    if (tgx101Expanded == expanded) return;
+    tgx101Expanded = expanded;
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("attached files: " + (expanded ? "opened" : "folded") + " (" + (currentItems != null ? currentItems.size() : 0) + " files)");
+    if (tgx101ExpandAnimator != null) tgx101ExpandAnimator.cancel();
+    if (expanded && !tgx101LayoutOpen) {
+      tgx101LayoutOpen = true;
+      ((LinearLayoutManager) recyclerView.getLayoutManager()).scrollToPositionWithOffset(0, 0);
+      updateOffset();
+    }
+    if (!animated) {
+      tgx101Expand = expanded ? 1f : 0f;
+      if (!expanded) tgx101CloseLayout();
+      recyclerView.invalidate();
+      return;
+    }
+    tgx101ExpandAnimator = android.animation.ValueAnimator.ofFloat(tgx101Expand, expanded ? 1f : 0f);
+    float scale = android.provider.Settings.Global.getFloat(getContext().getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+    long duration = expanded ? 340 : 280;
+    // the opening is the same at any animation speed of the phone
+    tgx101ExpandAnimator.setDuration(scale > 0f && scale < 1f ? (long) (duration / scale) : duration);
+    // (user 2026-12-19 «переход топорный», emulator frames: most of the rise in the first 4 frames): an ease in and out,
+    // not a jump that then crawls
+    tgx101ExpandAnimator.setInterpolator(new android.view.animation.PathInterpolator(.3f, 0f, .15f, 1f));
+    tgx101ExpandAnimator.addUpdateListener(a -> {
+      tgx101Expand = (float) a.getAnimatedValue();
+      recyclerView.invalidate();
+    });
+    tgx101ExpandAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+      private boolean cancelled;
+      @Override
+      public void onAnimationCancel (android.animation.Animator animation) {
+        cancelled = true;
+      }
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (!cancelled && !tgx101Expanded) tgx101CloseLayout();
+      }
+    });
+    tgx101ExpandAnimator.start();
+  }
+
+  private void tgx101CloseLayout () {
+    tgx101LayoutOpen = false;
+    ((LinearLayoutManager) recyclerView.getLayoutManager()).scrollToPositionWithOffset(0, 0);
+    updateOffset();
+  }
+
+  private int tgx101TotalHeight () {
+    return rootView != null ? rootView.getMeasuredHeight() - bottomInset - lastBottomMargin : 0;
+  }
+
+  private int tgx101RowHeight () {
+    int count = currentItems != null ? currentItems.size() : 0;
+    return count > 0 ? measureItemsHeight() / count : 0;
+  }
+
+  private int tgx101OpenHeight () {
+    return Math.max(tgx101RowHeight(), Math.min(tgx101TotalHeight() / 2, measureItemsHeight()));
+  }
+
+  private int tgx101CappedItemsHeight () {
+    if (!tgx101CanFold()) return measureItemsHeight();
+    return tgx101LayoutOpen ? tgx101OpenHeight() : tgx101RowHeight();
+  }
+
+  /** the strip's height at rest, as provideHeight leaves it over the field: one row when it folds */
+  public int tgx101RestHeight () {
+    final int totalHeight = tgx101TotalHeight();
+    return Math.min(totalHeight / 2, tgx101CanFold() ? tgx101RowHeight() : measureItemsHeight());
+  }
+
+  /** where the strip's top is drawn: the list's top, lowered while it opens or folds */
+  private int tgx101DrawnTop (int top, int bottom) {
+    if (!tgx101CanFold() || !tgx101LayoutOpen) return top;
+    int row = tgx101RowHeight();
+    float visible = row + (bottom - top - row) * tgx101Expand;
+    return Math.max(top, Math.round(bottom - visible));
+  }
+
+  private final android.graphics.RectF tgx101TabRect = new android.graphics.RectF();
+  private final android.graphics.Path tgx101Chevron = new android.graphics.Path();
+  private static final float TGX101_CROSS_ZONE = 56f;
+
+  // (vivo video 2026-12-18 23:52 «кнопка рядом со стрелкой не подходит… раскрытие по всему файлу, но "ещё" указать»): the
+  // «N more ⌃» sits in the top row, by its cross, on the size's line — a solid pill, readable over any picture
+  private void tgx101DrawTab (Canvas c, int top, int width) {
+    if (!tgx101CanFold()) return;
+    int count = currentItems.size();
+    boolean open = tgx101Expanded;
+    String text = open ? Lang.getString(R.string.Tgx101FilesCollapse) : Lang.getString(R.string.Tgx101FilesMore, count - 1);
+    android.text.TextPaint paint = Paints.getMediumTextPaint(12f, Theme.getColor(ColorId.textNeutral), false);
+    float textWidth = paint.measureText(text);
+    float h = Screen.dp(22f), padding = Screen.dp(8f), chevron = Screen.dp(8f), gap = Screen.dp(4f);
+    float w = padding + textWidth + gap + chevron + padding;
+    float right = width - Screen.dp(TGX101_CROSS_ZONE);
+    float cy = top + tgx101RowHeight() * .66f;
+    tgx101TabRect.set(right - w, cy - h / 2f, right, cy + h / 2f);
+    int fillColor = adapter.useDarkMode() ? Theme.getColor(ColorId.filling, ThemeId.NIGHT_BLACK) : Theme.fillingColor();
+    tgx101FillPaint.setColor(fillColor);
+    c.drawRoundRect(tgx101TabRect, h / 2f, h / 2f, tgx101FillPaint);
+    c.drawRoundRect(tgx101TabRect, h / 2f, h / 2f, Paints.strokeSeparatorPaint(Theme.separatorColor()));
+    float tx = tgx101TabRect.left + padding;
+    android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+    c.drawText(text, tx, cy - (fm.ascent + fm.descent) / 2f, paint);
+    float cx = tx + textWidth + gap + chevron / 2f;
+    float half = chevron / 2f, rise = Screen.dp(2.5f);
+    // ⌃ while it opens up, ⌄ while it folds down; turned by the opening
+    float k = 1f - 2f * (tgx101LayoutOpen ? tgx101Expand : 0f);
+    tgx101Chevron.reset();
+    tgx101Chevron.moveTo(cx - half, cy + rise * k);
+    tgx101Chevron.lineTo(cx, cy - rise * k);
+    tgx101Chevron.lineTo(cx + half, cy + rise * k);
+    c.drawPath(tgx101Chevron, Paints.getProgressPaint(Theme.getColor(ColorId.textNeutral), Screen.dp(1.5f)));
+  }
+
+  private boolean tgx101RowDown;
+  private float tgx101RowX, tgx101RowY;
+
+  /** a tap on a file (not its cross) opens or folds the strip; true for the UP of such a tap — the row must get a CANCEL */
+  public boolean tgx101RowTap (MotionEvent e) {
+    if (!tgx101CanFold()) {
+      tgx101RowDown = false;
+      return false;
+    }
+    switch (e.getActionMasked()) {
+      case MotionEvent.ACTION_DOWN: {
+        float x = e.getX() - recyclerView.getLeft() - recyclerView.getTranslationX();
+        float y = e.getY() - recyclerView.getTop() - recyclerView.getTranslationY();
+        int top = tgx101DrawnTop(detectRecyclerTopEdge(), recyclerView.getMeasuredHeight());
+        tgx101RowDown = y >= top && y <= recyclerView.getMeasuredHeight() && x < recyclerView.getMeasuredWidth() - Screen.dp(TGX101_CROSS_ZONE);
+        tgx101RowX = e.getX();
+        tgx101RowY = e.getY();
+        return false;
+      }
+      case MotionEvent.ACTION_MOVE:
+        if (tgx101RowDown && Math.hypot(e.getX() - tgx101RowX, e.getY() - tgx101RowY) > Screen.getTouchSlop()) tgx101RowDown = false;
+        return false;
+      case MotionEvent.ACTION_UP:
+        if (tgx101RowDown) {
+          tgx101RowDown = false;
+          UI.hapticVibrate(this, false);
+          tgx101SetExpanded(!tgx101Expanded, true);
+          return true;
+        }
+        return false;
+      case MotionEvent.ACTION_CANCEL:
+        tgx101RowDown = false;
+        return false;
+    }
+    return false;
   }
 
   private int topOffset, bottomInset;

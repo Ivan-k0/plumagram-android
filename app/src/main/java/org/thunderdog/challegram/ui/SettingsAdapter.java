@@ -1628,6 +1628,7 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingHolder> impleme
         // SettingItem item = settingItems.get(position - 1);
         DrawerItemView view = (DrawerItemView) holder.itemView;
         view.setIcon(Screen.dp(18f), Screen.dp(13.5f), item.getIconResource());
+        view.tgx101ApplyUiScale(); // (user 2026-12-19) the side menu follows «Large interface (menus, lists)»
         view.setText(item.getString().toString());
         setDrawerItem(item, view, null, false);
         break;
@@ -1656,6 +1657,7 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingHolder> impleme
         FrameLayoutFix frameLayoutFix = (FrameLayoutFix) holder.itemView;
         DrawerItemView view = (DrawerItemView) frameLayoutFix.getChildAt(0);
         view.setIcon(Screen.dp(18f), Screen.dp(13.5f), item.getIconResource());
+        view.tgx101ApplyUiScale(); // (user 2026-12-19) the side menu follows «Large interface (menus, lists)»
         view.setText(item.getString().toString());
         TogglerView button = (TogglerView) frameLayoutFix.getChildAt(1);
         button.setRadioEnabled(item.isSelected(), false);

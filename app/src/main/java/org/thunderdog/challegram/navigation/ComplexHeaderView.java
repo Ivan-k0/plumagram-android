@@ -1631,7 +1631,8 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
       return;
     }
 
-    OptionsLayout optionsLayout = (OptionsLayout) layout.getChildAt(1);
+    OptionsLayout optionsLayout = OptionsLayout.find(layout);
+    if (optionsLayout == null) return;
     optionsLayout.setInfo(null, null, false, Text.LINE_COUNT_UNLIMITED);
 
     final long[] sets = new long[]{ sticker.setId };

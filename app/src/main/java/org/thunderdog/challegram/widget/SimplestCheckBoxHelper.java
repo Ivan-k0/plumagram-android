@@ -57,6 +57,13 @@ public class SimplestCheckBoxHelper implements FactorAnimator.Target {
   }
 
   public void setIsChecked (boolean isChecked, boolean isAnimated) {
+    // TGx101 (vivo 20:56, a tick fading on «Алена»): unanimated, a fade still under way ends at once — a view bound to
+    // another chat while its old tick faded out kept fading it over the new chat
+    if (!isAnimated && this.isChecked == isChecked && animator != null && animator.isAnimating()) {
+      animator.forceFactor(isChecked ? 1f : 0f);
+      setCheckFactor(isChecked ? 1f : 0f);
+      return;
+    }
     if (this.isChecked != isChecked) {
       this.isChecked = isChecked;
       final float toFactor = isChecked ? 1f : 0f;

@@ -520,7 +520,20 @@ public class Tgx101BirdView extends View {
     int capsule = callback != null ? callback.birdBottomInset() : 0;
     if (capsule > 0) max = Math.max(min, Math.min(max, bottomRoom() - capsule - Screen.dp(BUTTON / 2f + 6f))); // never on the bottom menu
     float cy = fromBottomDp > 0 ? bottomRoom() - Screen.dp(fromBottomDp) : bottomRoom() - Screen.dp(navButtons() ? BUTTON / 2f + 4f : 90f);
+    if (splitWindow()) {
+      // (user 2026-12-16 10:57, photo; vivo 15:46: in the top half the bird stood in the chat's header under ⋮, in the bottom
+      // half over a bubble): the place the user picked is of the whole screen — in half of it the same distance from the
+      // bottom is half the window up. In a split window the bird sits at its lowest place, over the field, as by default
+      cy = max;
+    }
     return Math.max(min, Math.min(max, cy));
+  }
+
+  /** the app shares the screen with another one (Android 7+ split screen or a free window) */
+  private boolean splitWindow () {
+    if (Build.VERSION.SDK_INT < 24) return false;
+    android.app.Activity activity = org.thunderdog.challegram.tool.UI.getContext(getContext());
+    return activity != null && activity.isInMultiWindowMode();
   }
 
   /** the centre of the bird where it sits at its edge */
@@ -941,6 +954,10 @@ public class Tgx101BirdView extends View {
   }
 
   /** «Досмотреть»: the eighth, straight out from the bird, beyond the rows (user 2026-11-27 22:14) */
+  private final android.graphics.Rect frameSrc = new android.graphics.Rect();
+  private final android.graphics.Path framePath = new android.graphics.Path();
+  private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
   private boolean isResume (int i) {
     return !accountsRing && i < items.length && items[i].id == org.thunderdog.challegram.ui.Tgx101Bird.ACTION_RESUME_VIDEO;
   }
@@ -1078,7 +1095,8 @@ public class Tgx101BirdView extends View {
     right = x > getWidth() / 2f;
     float min = minCy(), max = maxCy();
     float cy = Math.max(min, Math.min(max, y));
-    fromBottomDp = Math.max(1, Math.round((bottomRoom() - cy) / Screen.dp(1f)));
+    // in a split window only the side is kept: the height there is always the lowest, the full screen's stays as it was
+    if (!splitWindow()) fromBottomDp = Math.max(1, Math.round((bottomRoom() - cy) / Screen.dp(1f)));
     Settings.instance().setTgx101BirdSpot(landscape(), (right ? 1 : -1) * (fromBottomDp + 1));
     readGeneration = ++placeGeneration;
     if (!Settings.instance().tgx101BirdMoveLearned()) Settings.instance().setTgx101BirdMoveLearned(true);
@@ -1231,6 +1249,22 @@ public class Tgx101BirdView extends View {
           fill.setColor((alpha << 24) | (item.color & 0xffffff));
           c.drawCircle(x, y, r, fill);
           if (isResume(i)) {
+            // (user 2026-12-19 «превью видео… на кнопке»): the frame the video was left at, under a shade, the ring and ▶ over it
+            android.graphics.Bitmap frame = org.thunderdog.challegram.mediaview.Tgx101VideoResume.lastFrame();
+            if (frame != null && !frame.isRecycled()) {
+              float side = Math.min(frame.getWidth(), frame.getHeight());
+              frameSrc.set(Math.round((frame.getWidth() - side) / 2f), Math.round((frame.getHeight() - side) / 2f), Math.round((frame.getWidth() + side) / 2f), Math.round((frame.getHeight() + side) / 2f));
+              rect.set(x - r, y - r, x + r, y + r);
+              framePath.reset();
+              framePath.addCircle(x, y, r, android.graphics.Path.Direction.CW);
+              c.save();
+              c.clipPath(framePath);
+              framePaint.setAlpha(alpha);
+              c.drawBitmap(frame, frameSrc, rect, framePaint);
+              fill.setColor(((int) (alpha * .38f) << 24));
+              c.drawCircle(x, y, r, fill);
+              c.restore();
+            }
             // (user 2026-12-09, icon «А»): play inside a ring of how much was watched
             org.thunderdog.challegram.mediaview.Tgx101VideoResume.Last last = org.thunderdog.challegram.mediaview.Tgx101VideoResume.last();
             float part = last != null && last.durationMs > 0 ? Math.max(.03f, Math.min(1f, last.positionMs / (float) last.durationMs)) : 0f;

@@ -322,10 +322,12 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
           v.getToggler().setRadioEnabled(Settings.instance().needOutboundCallsPrompt(), isUpdate);
         } else if (itemId == R.id.btn_hideChatKeyboard) {
           v.getToggler().setRadioEnabled(Settings.instance().needHideChatKeyboardOnScroll(), isUpdate);
+        } else if (itemId == R.id.btn_tgx101ShareLook) {
+          v.setData(Lang.getString(ShareController.tgx101ListMode() ? R.string.Tgx101ShareLookList : R.string.Tgx101ShareLookGrid));
         } else if (itemId == R.id.btn_useInAppBrowser) {
-          v.getToggler().setRadioEnabled(Settings.instance().useInAppBrowser(), isUpdate);
+          v.setData(Lang.getString(tgx101LinksModeName(tgx101LinksMode())));
         } else if (itemId == R.id.btn_tgx101BuiltinBrowser) {
-          v.getToggler().setRadioEnabled(Settings.instance().tgx101BuiltinBrowser(), isUpdate);
+          v.setData(Lang.getString(tgx101AppLinksName(Tgx101OpenWith.appLinks())));
         } else if (tgx101OpenWithKind(itemId) != null) {
           v.setData(Tgx101OpenWith.choiceName(context(), tgx101OpenWithKind(itemId)));
         } else if (itemId == R.id.btn_switchRtl) {
@@ -538,12 +540,16 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_autoplayGIFs, 0, R.string.Tgx101AutoplayVideos)); // TGx101: everywhere / chosen channels / nowhere
       if (Config.IN_APP_BROWSER_AVAILABLE) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-        items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_useInAppBrowser, 0, R.string.UseInAppBrowser, Settings.instance().useInAppBrowser()));
-        if (Settings.instance().useInAppBrowser()) {
+        // (user 2026-12-16, a 4PDA screenshot: two «Встроенный браузер» ticks, Telegram X's and ours — «расписать, чтобы было
+        // понятно», «компактнее»): two rows with a choice each — where links open, and links an installed app takes
+        items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_useInAppBrowser, 0, R.string.Tgx101LinksOpen));
+        if (Settings.instance().useInAppBrowser()) { // the phone's browser decides app links itself
           items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-          items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101BuiltinBrowser, 0, R.string.Tgx101BuiltinBrowser, Settings.instance().tgx101BuiltinBrowser()));
+          items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101BuiltinBrowser, 0, R.string.Tgx101AppLinks));
         }
       }
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL)); // TGx101 (user 2026-12-16 «вариант 2»): the share window's look
+      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101ShareLook, 0, R.string.Tgx101ShareLook));
       if (Config.FORCE_TOUCH_ENABLED && Config.HOLD_TO_PREVIEW_AVAILABLE) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_useHoldToPreview, 0, R.string.HoldToPreview, Settings.instance().needPreviewChatOnHold()));
@@ -1292,10 +1298,12 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       Settings.instance().setUseCustomVibrations(adapter.toggleView(v));
     } else if (viewId == R.id.btn_confirmCalls) {
       Settings.instance().setNeedOutboundCallsPrompt(adapter.toggleView(v));
+    } else if (viewId == R.id.btn_tgx101ShareLook) {
+      tgx101PickShareLook();
     } else if (viewId == R.id.btn_useInAppBrowser) {
-      Settings.instance().setUseInAppBrowser(adapter.toggleView(v));
+      tgx101PickLinksMode();
     } else if (viewId == R.id.btn_tgx101BuiltinBrowser) {
-      Settings.instance().setTgx101BuiltinBrowser(adapter.toggleView(v));
+      tgx101PickAppLinks();
     } else if (tgx101OpenWithKind(viewId) != null) {
       String kind = tgx101OpenWithKind(viewId);
       Tgx101OpenWith.pick(this, kind, ((ListItem) v.getTag()).getString().toString(), true, pkg -> adapter.updateValuedSettingById(viewId));
@@ -2001,6 +2009,93 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
   }
 
   @androidx.annotation.Nullable
+  // links: 0 — PlumaGram's browser, 1 — a Chrome tab, 2 — the phone's browser (Telegram X's «In-app browser» and ours)
+  private static int tgx101LinksMode () {
+    if (!Settings.instance().useInAppBrowser()) return 2;
+    return Settings.instance().tgx101BuiltinBrowser() ? 0 : 1;
+  }
+
+  private static int tgx101LinksModeName (int mode) {
+    return mode == 0 ? R.string.Tgx101LinksPlumaGram : mode == 1 ? R.string.Tgx101LinksChromeTab : R.string.Tgx101LinksPhoneBrowser;
+  }
+
+  private static int tgx101AppLinksName (int mode) {
+    return mode == Tgx101OpenWith.APP_LINKS_APP ? R.string.Tgx101AppLinksApp : mode == Tgx101OpenWith.APP_LINKS_AS_LINK ? R.string.Tgx101AppLinksAsLink : R.string.Tgx101AppLinksAsk;
+  }
+
+  private void tgx101PickShareLook () {
+    final boolean list = ShareController.tgx101ListMode();
+    Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    h[0] = Tgx101Sheet.show(this, null, body -> {
+      body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101ShareLook)));
+      body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(R.string.Tgx101ShareLookGrid), null, !list, v -> {
+        ShareController.setTgx101ListMode(false);
+        h[0].dismiss();
+        adapter.updateValuedSettingById(R.id.btn_tgx101ShareLook);
+      }));
+      body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(R.string.Tgx101ShareLookList), null, list, v -> {
+        ShareController.setTgx101ListMode(true);
+        h[0].dismiss();
+        adapter.updateValuedSettingById(R.id.btn_tgx101ShareLook);
+      }));
+    });
+  }
+
+  private void tgx101PickLinksMode () {
+    final int current = tgx101LinksMode();
+    Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    h[0] = Tgx101Sheet.show(this, null, body -> {
+      body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101LinksOpen)));
+      for (int mode = 0; mode < 3; mode++) {
+        final int m = mode;
+        body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(tgx101LinksModeName(m)), null, m == current, v -> {
+          boolean wasPhone = current == 2;
+          Settings.instance().setUseInAppBrowser(m != 2);
+          if (m != 2) Settings.instance().setTgx101BuiltinBrowser(m == 0);
+          h[0].dismiss();
+          adapter.updateValuedSettingById(R.id.btn_useInAppBrowser);
+          if (wasPhone != (m == 2)) {
+            int at = adapter.indexOfViewById(R.id.btn_useInAppBrowser);
+            if (m == 2) {
+              int row = adapter.indexOfViewById(R.id.btn_tgx101BuiltinBrowser);
+              if (row != -1) adapter.removeRange(row - 1, 2); // the separator and the row
+            } else if (at != -1 && adapter.indexOfViewById(R.id.btn_tgx101BuiltinBrowser) == -1) {
+              adapter.addItems(at + 1, new ListItem(ListItem.TYPE_SEPARATOR_FULL), new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101BuiltinBrowser, 0, R.string.Tgx101AppLinks));
+            }
+          }
+        }));
+      }
+    });
+  }
+
+  private void tgx101PickAppLinks () {
+    final int current = Tgx101OpenWith.appLinks();
+    Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    h[0] = Tgx101Sheet.show(this, null, body -> {
+      body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101AppLinks)));
+      android.widget.TextView hint = new android.widget.TextView(context);
+      hint.setText(Lang.getString(R.string.Tgx101AppLinksHint));
+      hint.setTextColor(org.thunderdog.challegram.theme.Theme.textDecentColor());
+      hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+      hint.setPadding(org.thunderdog.challegram.tool.Screen.dp(20f), 0, org.thunderdog.challegram.tool.Screen.dp(20f), org.thunderdog.challegram.tool.Screen.dp(6f));
+      body.addView(hint);
+      for (int mode : new int[] {Tgx101OpenWith.APP_LINKS_ASK, Tgx101OpenWith.APP_LINKS_APP, Tgx101OpenWith.APP_LINKS_AS_LINK}) {
+        body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(tgx101AppLinksName(mode)), null, mode == current, v -> {
+          Tgx101OpenWith.setAppLinks(mode);
+          h[0].dismiss();
+          adapter.updateValuedSettingById(R.id.btn_tgx101BuiltinBrowser);
+        }));
+      }
+      if (Tgx101OpenWith.hasRememberedSites()) {
+        body.addView(Tgx101Sheet.row(context, R.drawable.baseline_delete_24, 0, Lang.getString(R.string.Tgx101AppLinksForget), null, false, v -> {
+          Tgx101OpenWith.forgetAllSites();
+          h[0].dismiss();
+          org.thunderdog.challegram.tool.UI.showToast(R.string.Done, android.widget.Toast.LENGTH_SHORT);
+        }));
+      }
+    });
+  }
+
   private static String tgx101OpenWithKind (int id) {
     if (id == R.id.btn_tgx101OpenWithLink) return Tgx101OpenWith.KIND_LINK;
     if (id == R.id.btn_tgx101OpenWithImage) return Tgx101OpenWith.KIND_IMAGE_SEARCH;

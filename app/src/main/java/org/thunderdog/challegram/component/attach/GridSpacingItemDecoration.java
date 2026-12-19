@@ -121,6 +121,7 @@ public class GridSpacingItemDecoration extends RecyclerView.ItemDecoration {
   @Override
   public void getItemOffsets(Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
     final int adapterPosition = parent.getChildAdapterPosition(view); // item position
+    if (adapterPosition == RecyclerView.NO_POSITION) return; // TGx101: an item fading out of an animated change keeps its offsets
     int position = adapterPosition;
     int itemCount = parent.getAdapter().getItemCount();
     int column;

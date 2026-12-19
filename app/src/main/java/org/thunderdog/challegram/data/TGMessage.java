@@ -8273,7 +8273,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   public void tgx101SetHighlightedChild (long messageId) {
-    tgx101HighlightedChildId = combinedMessages != null && combinedMessages.size() > 1 && getMessage(messageId) != null ? messageId : 0;
+    // (vivo 21:16 «не подсвечивается пузырь с файлами»): only a photo album draws one item's outline — a group of files
+    // took the item and drew nothing; it lights up whole
+    tgx101HighlightedChildId = this instanceof TGMessageMedia && combinedMessages != null && combinedMessages.size() > 1 && getMessage(messageId) != null ? messageId : 0;
   }
 
   /** TGx101: a light bluish wash over the bubble (or one album item), ~12 % lighter */

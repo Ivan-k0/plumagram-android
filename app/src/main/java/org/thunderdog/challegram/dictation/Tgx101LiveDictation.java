@@ -45,6 +45,10 @@ public final class Tgx101LiveDictation {
   private static final int BYTES_PER_MS = 32;
   private static final int MAX_PUSH = 320 * BYTES_PER_MS;
   private static final int AUTO_MS = 5000;
+  // (user 2026-12-16 13:01 «русскую речь иногда определяет как украинскую… может, 10–15 с вместо 5»): at 5 s the language is
+  // changed only when it is heard very surely; the real look is at 12 s, at up to 15 s of speech
+  private static final int AUTO_SURE_MS = 12000, AUTO_WINDOW_MS = 15000;
+  private static final float EARLY_SURE = .8f, LATE_SURE = .5f;
 
   private final Listener listener;
   private final String[] languages; // of all the packs on the phone
@@ -163,29 +167,29 @@ public final class Tgx101LiveDictation {
    * {@code lang}; else null
    */
   @Nullable
-  private String recheck (String lang) {
+  private String recheck (String lang, float needSure) {
     String spoken;
     float sure;
     synchronized (Tgx101Asr.class) {
-      spoken = Tgx101Asr.detect(copy(0, Math.min(size(), 9000 * BYTES_PER_MS)), languages, null);
+      spoken = Tgx101Asr.detect(copy(0, Math.min(size(), AUTO_WINDOW_MS * BYTES_PER_MS)), languages, null);
       sure = Tgx101Asr.lastConfidence;
     }
     // (2026-12-11: a 2 s «Корзинка с крышкой» came out uk 14% / ru 5% and was written in Ukrainian): an unsure pick
     // keeps the guess
-    if (spoken == null || sure < .5f) return null;
+    if (spoken == null || sure < needSure) return null;
     org.thunderdog.challegram.unsorted.Settings.instance().pmc().putString("tgx101_live_last_heard", spoken);
     return spoken.equals(lang) ? null : spoken;
   }
 
   private void session (int gen, int from) {
     String lang = language;
-    boolean check = false;
+    int check = 0; // looks at the language still to come: 2 — at 5 s and at 12 s
     if (AUTO.equals(lang)) {
       // (user 2026-12-11 «у них текст сразу появляется, а у нас через 5 секунд — зачем столько ждать?»): the text goes at
       // once in the likely language; at 5 s the language is heard, and if it is another one, all is read again in it
       if (heard == null) {
         heard = guess();
-        check = languages.length > 1 && from == 0;
+        check = languages.length > 1 && from == 0 ? 2 : 0;
         post();
       }
       lang = heard;
@@ -209,9 +213,11 @@ public final class Tgx101LiveDictation {
       while (alive(gen)) {
         boolean stop = stopping;
         int sz = size();
-        if (check && (sz >= AUTO_MS * BYTES_PER_MS || stop)) {
-          check = false;
-          String other = recheck(lang);
+        if (check > 0 && (sz >= (check == 2 ? AUTO_MS : AUTO_SURE_MS) * BYTES_PER_MS || stop)) {
+          // stopped sooner: one look at what there is, as at 12 s
+          boolean early = check == 2 && !stop;
+          check = early ? 1 : 0;
+          String other = recheck(lang, early ? EARLY_SURE : LATE_SURE);
           if (other != null && alive(gen)) {
             Tgx101Diag.mark("dictation: heard " + other + ", not " + lang + " — reading again");
             synchronized (this) {

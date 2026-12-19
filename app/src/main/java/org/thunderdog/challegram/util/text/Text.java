@@ -2848,8 +2848,17 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
   }
 
   private int[] getLineSize (int lineIndex) {
-    if (lineIndex < 0 || lineIndex >= getLineCount())
-      throw new IllegalArgumentException("lineIndex == " + lineIndex);
+    if (lineIndex < 0 || lineIndex >= getLineCount()) {
+      // TGx101 (vivo, 0.3.589, 2026-12-16 15:40): drawing the avatar letters of «Next channel» asked for line 0 of a text
+      // with parts and no lines, and the whole app closed from onDraw. A part with no line is drawn as of zero width
+      // (or as of the last line) instead — the journal tells which text it was
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+        String t = originalText != null ? originalText : "";
+        org.thunderdog.challegram.Tgx101Diag.mark("text: lineIndex " + lineIndex + " of " + getLineCount() + " lines, «" + (t.length() > 24 ? t.substring(0, 24) : t) + "», " + (parts != null ? parts.size() : 0) + " parts");
+      }
+      if (lineSizes == null || lineSizes.isEmpty()) return new int[] {0, getLineHeight()};
+      return lineSizes.get(Math.max(0, Math.min(lineIndex, lineSizes.size() - 1)));
+    }
     return lineSizes.get(lineIndex);
   }
 

@@ -1775,6 +1775,11 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       }
 
       @Override
+      public boolean onTabDown (int tab) {
+        return tgx101CheckSecondTapDown(tab);
+      }
+
+      @Override
       public void onMenuItem (int id) {
         tgx101OnCapsuleMenuItem(id);
       }
@@ -2338,7 +2343,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
    *  «срабатывает редко, потому что сначала открывает профиль и он не ждёт второго касания… как двойной тап для
    *  реакции»): with two accounts or more the first tap waits 200 ms for a second one — as the message's double tap —
    *  and only then opens the tab; a second tap in that time switches the account and nothing opens */
-  private static final long TGX101_TAB_DOUBLE_TAP_WINDOW = 200;
+  private static final long TGX101_TAB_DOUBLE_TAP_WINDOW = 170; // as a message's double tap (user 2026-12-16)
   private me.vkryl.core.lambda.CancellableRunnable tgx101PendingTab;
   private int tgx101PendingTabId = -1;
 
@@ -2370,18 +2375,50 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       }
     }
     if ((tab != Tgx101NavCapsule.TAB_SETTINGS && tab != Tgx101NavCapsule.TAB_PROFILE) || !tgx101HasOtherAccounts()) return false;
-    // (user 2026-12-14 «переключение как в эталоне», journal: Settings and Profile opened 200 ms after the tap — they waited
-    // out the double tap window): the tab opens at once; a second tap within the window still switches the account
+    // (user 2026-12-14 «переключение как в эталоне»: the tab opened at once — then the double tap broke, 4PDA 2026-12-16;
+    // a version that opened the tab and took it back on the second tap «выглядит не очень» → user 2026-12-16 «делай по
+    // принципу как сообщение»): with two accounts or more the first tap waits 170 ms, as a message's double tap; a second
+    // finger in that time switches the account (counted when it comes down), nothing opens
     tgx101PendingTabId = tab;
     tgx101PendingTab = new me.vkryl.core.lambda.CancellableRunnable() {
       @Override
       public void act () {
         tgx101PendingTab = null;
         tgx101PendingTabId = -1;
+        if (!isDestroyed()) tgx101OnTabClickNow(tab);
       }
     };
     UI.post(tgx101PendingTab, TGX101_TAB_DOUBLE_TAP_WINDOW);
-    return false;
+    return true;
+  }
+
+  /** (4PDA 2026-12-16; broken by 14.12 «the tab opens at once»: the second tap, counted on release, came while «Settings»
+   *  was already opening and switched nothing one could see): the second finger on the same tab within the window switches
+   *  the account at once and brings the new account's chats, whatever the first tap opened */
+  private boolean tgx101CheckSecondTapDown (int tab) {
+    if (tgx101PendingTab == null || tgx101PendingTabId != tab) return false;
+    tgx101PendingTab.cancel();
+    tgx101PendingTab = null;
+    tgx101PendingTabId = -1;
+    org.thunderdog.challegram.Tgx101Diag.mark("bottom menu: second tap on tab " + tab + " — account switch, back to chats");
+    NavigationController navigation = context().navigation();
+    ViewController<?> current = navigation != null ? navigation.getCurrentStackItem() : null;
+    if (current != this && navigation != null) {
+      tgx101Capsule.setSelectedTab(Tgx101NavCapsule.TAB_CHATS, true);
+      tgx101BackThenSwitch(navigation, 0); // the tab the first tap opened goes; the switch follows on the chats
+    } else {
+      tgx101SwitchToNextAccount();
+    }
+    return true;
+  }
+
+  private void tgx101BackThenSwitch (NavigationController navigation, int tries) {
+    if (navigation.isAnimating() && tries < 20) { // the tab is still coming in: «back» would be refused now
+      UI.post(() -> tgx101BackThenSwitch(navigation, tries + 1), 25);
+      return;
+    }
+    if (navigation.getCurrentStackItem() != this) navigation.navigateBack();
+    UI.post(this::tgx101SwitchToNextAccount, 120);
   }
 
   private void tgx101OnTabClick (int tab) {
@@ -4087,7 +4124,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         }
       };
       final TdApi.FormattedText[] caption = new TdApi.FormattedText[1];
-      c.setArguments(new ShareController.Args(delegate).setNeedOpenChat(true).setTgx101CommentSink(text -> caption[0] = text).setAfter(() -> UI.post(() -> {
+      c.setArguments(new ShareController.Args(delegate).setTgx101FromOutside().setNeedOpenChat(true).setTgx101CommentSink(text -> caption[0] = text).setAfter(() -> UI.post(() -> {
         if (picked.size() > 1) {
           // several chats: no preview, the video goes to each of them as before
           for (int i = 0; i < picked.size(); i++) {
@@ -4268,7 +4305,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         }
       };
 
-      c.setArguments(new ShareController.Args(shareDelegate).setNeedOpenChat(true).setTgx101CommentSink(text -> comment[0] = text));
+      c.setArguments(new ShareController.Args(shareDelegate).setTgx101FromOutside().setNeedOpenChat(true).setTgx101CommentSink(text -> comment[0] = text));
       // TGx101: shared into the app while a chat with the keyboard was open — the keyboard came back over the chat
       // picker and only the keyboard was visible: hide it first, show the picker once it is down
       tgx101ShowOverKeyboard(c);

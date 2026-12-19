@@ -269,7 +269,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   private ViewController<?> boundController;
 
   public boolean performOnBackPressed (boolean byHeaderBackPress, boolean commit) {
-    return (backListener != null && backListener.onBackPressed(byHeaderBackPress, commit)) || (boundController != null && boundController.performOnBackPressed(false, commit)) || (boundView != null && boundView instanceof BackListener && ((BackListener) boundView).onBackPressed(byHeaderBackPress, commit));
+    return (backListener != null && backListener.onBackPressed(byHeaderBackPress, commit)) || (boundController != null && boundController.performOnBackPressed(byHeaderBackPress && boundController instanceof org.thunderdog.challegram.ui.ShareController /* TGx101: its ✕ asks over the keyboard */, commit)) || (boundView != null && boundView instanceof BackListener && ((BackListener) boundView).onBackPressed(byHeaderBackPress, commit));
   }
 
   public void setBoundController (ViewController<?> boundController) {
@@ -597,6 +597,9 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   }
 
   private boolean needRevealStartDelay;
+
+  /** comes in at its own pace in real time, whatever the system's animation scale */
+  public boolean tgx101RealTimeIn;
 
   public void showSimplePopupView (View view, int height) {
     if (view == null || view.getParent() != null) {
@@ -1021,9 +1024,24 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     return isHidden;
   }
 
+  /** TGx101 (user 2026-12-17 «страховка от случайного смахивания»): asked before the window goes; true — it stays for now,
+   *  {@code proceed} closes it later */
+  public interface Tgx101CloseGuard {
+    boolean holdClose (Runnable proceed);
+  }
+
+  public @Nullable Tgx101CloseGuard tgx101CloseGuard;
+
   public void hideWindow (boolean animated) {
     if (isHidden || tgx101StepHolding) { // (a step is up over it: the menu's own «hide after the choice» waits for the step)
       return;
+    }
+    if (tgx101CloseGuard != null) {
+      Tgx101CloseGuard guard = tgx101CloseGuard;
+      if (guard.holdClose(() -> {
+        tgx101CloseGuard = null;
+        hideWindow(animated);
+      })) return;
     }
 
     isHidden = true;
@@ -1247,7 +1265,15 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       boolean in = toFactor > factor;
       // exactly the official app's BottomSheet: in — 400 ms «ease out quint», out — 180 ms «ease out»
       animator.setInterpolator(in ? androidx.core.view.animation.PathInterpolatorCompat.create(.23f, 1f, .32f, 1f) : TGX101_OUT_CURVE);
-      animator.setDuration(in ? 400l : 220l);
+      long duration = in ? 400l : 220l;
+      if (in && tgx101RealTimeIn) {
+        // (user 2026-12-19 «окно поделиться из внешнего приложения появляется не плавно»): at 0.5× animations its 400 ms
+        // went in ~5 frames — this one keeps its time whatever the scale
+        float scale = 1f;
+        try { scale = android.provider.Settings.Global.getFloat(getContext().getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); } catch (Throwable ignored) { }
+        if (scale > 0f && scale < 1f) duration = Math.round(duration / scale);
+      }
+      animator.setDuration(duration);
     }
     if (toFactor == 1f && needRevealStartDelay) {
       animator.setStartDelay(MenuMoreWrap.REVEAL_DURATION);
@@ -1316,7 +1342,9 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   public static int tgx101Dim () {
     // (user 2026-11-23, next to the reference: «затемнение не такое сильное, как у нас») 40 % dark, 27 % light (was 55 / 35)
-    return ColorUtils.color(Theme.isDark() ? 102 : 70, 0);
+    // (user 2026-12-16 «чего у нас так сильно экран темнеет… у них более симпатично», video: the screen 50 % darker under
+    // our menu, 30–38 % under exteraGram's → «как в exteraGram»): 30 % dark, 20 % light, the same for every window after it
+    return ColorUtils.color(Theme.isDark() ? 77 : 51, 0);
   }
 
   private class BackgroundView extends View {

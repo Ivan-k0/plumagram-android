@@ -58,8 +58,10 @@ public final class CodeBlockEditable extends SpannableStringBuilder {
   }
 
   @Nullable
-  private Watcher findWatcher (Object span) {
-    if (watchers != null && isWrappedClass(span.getClass())) {
+  private Watcher findWatcher (@Nullable Object span) {
+    // TGx101 (4PDA crash 2026-12-16, TCL 5015D, Android 5.1, twice): closing the spelling suggestions Android 5 calls
+    // removeSpan(null) — span.getClass() threw and the app went down
+    if (span != null && watchers != null && isWrappedClass(span.getClass())) {
       for (Watcher watcher : watchers) {
         if (watcher.watcher == span) {
           return watcher;
@@ -94,7 +96,7 @@ public final class CodeBlockEditable extends SpannableStringBuilder {
       // Code isn't spell checked: its names would be underlined
       return;
     }
-    if (isWrappedClass(what.getClass())) {
+    if (what != null && isWrappedClass(what.getClass())) {
       Watcher watcher = findWatcher(what);
       if (watcher == null) {
         if (watchers == null) {

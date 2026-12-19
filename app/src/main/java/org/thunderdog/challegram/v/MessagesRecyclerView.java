@@ -937,6 +937,10 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
       // (requestDisallowInterceptTouchEvent) — the swipe back to the chat list did not work while scrolling.
       // Stop the fling first: the list then treats it as a fresh touch and the back swipe can take it
       stopScroll();
+      // (user's video 2026-12-16 17:06: flick, a tap to stop, a tap on a video — nothing, only a third tap opened it): the
+      // stop above ends the fling, and that end counted as a fling ending by itself, so the next 0.3 s swallowed the second
+      // tap as well. The finger that stopped the list is the only one it keeps
+      tgx101FlingEndTime = 0;
       tgx101StoppedFling = true; // this touch only stops the list — not a tap on a message (user 2026-10-05 19:54)
       // (user 2026-10-27 «в списке чатов жест назад срабатывает и сразу после прокрутки»): as ChatsRecyclerView — the
       // list keeps this finger itself, a message under it never takes it and so never holds it from the back swipe
