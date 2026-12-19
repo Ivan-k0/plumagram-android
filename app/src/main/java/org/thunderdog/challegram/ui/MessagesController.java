@@ -2065,6 +2065,24 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
 
     attachButtons = new AttachLinearLayout(context) {
+      // TGx101 (user 2026-12-19 «скрепка спряталась, нажимаю на пустое место, где она была, — срабатывает»): the clip and
+      // its neighbours only fade and shrink while typing, they stay in place — a touch on a faded one is not taken
+      @Override
+      public boolean dispatchTouchEvent (MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+          for (int i = getChildCount() - 1; i >= 0; i--) {
+            View child = getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || e.getX() < child.getLeft() || e.getX() >= child.getRight()) continue;
+            if (child != recordButton && child.getAlpha() < .5f) {
+              org.thunderdog.challegram.Tgx101Diag.mark("input: a touch on a hidden button beside the field — not taken");
+              return false;
+            }
+            break;
+          }
+        }
+        return super.dispatchTouchEvent(e);
+      }
+
       @Override
       protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
