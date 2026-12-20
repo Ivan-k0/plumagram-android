@@ -1303,6 +1303,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       })
       .viewProvider(viewProvider)
       .build();
+    tgx101Pattern.tgx101SetMediaStill(); // the pattern stands still: an animated emoji played in it forever
   }
 
   private void tgx101DrawPattern (Canvas c, android.graphics.Path clip, float left, float top, float right, float bottom, boolean rtl, int color, ComplexReceiver receiver) {
@@ -1325,6 +1326,13 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       Views.restore(c, one);
     }
     Views.restore(c, saved);
+    // (vivo and emulator 2026-12-20 08:02, «redraw asked: … gif … key 100000» 30 times a second in a chat at rest): even
+    // still, the pattern's emoji was told of every frame of the same emoji played elsewhere and asked the message to
+    // redraw each time. Once its picture is there, it asks no more
+    for (int i = 0; i < pattern.getMediaCount(); i++) {
+      org.thunderdog.challegram.loader.gif.GifReceiver gif = receiver.getGifReceiver(TGX101_PATTERN_KEY + i);
+      gif.tgx101SetHeld(!gif.needPlaceholder());
+    }
   }
 
   /** the author's colour made of two or three paints: the line is striped with them, as theirs is */

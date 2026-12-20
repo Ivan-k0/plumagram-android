@@ -118,11 +118,6 @@ public final class Tgx101Diag {
     });
     // A native crash can't be caught here: the log of the previous launch shows it
     writer.post(Tgx101Diag::dumpSystemLog);
-    // (Huawei Y Max, Android 8.1, 2026-12-15: every start dies in FinalizerDaemon — a Path with no native path behind it,
-    // freed by the garbage collector 1–5 s later, so nothing tells who made it) Android 8 only: the collector is run every
-    // 100 ms for the first 40 s, each run written first with where the main thread is — the crash comes in the run right
-    // after the Path was made, and the journal's last lines tell between which two moments
-    if (Build.VERSION.SDK_INT == 26 || Build.VERSION.SDK_INT == 27) startGcProbe();
   }
 
   /** How strong the phone is: the journal of a slow old phone starts with it (group 2026-11-03: 2 cores, 1 GB, Android 4.2) */
@@ -569,31 +564,6 @@ public final class Tgx101Diag {
     }
   }
 
-  private static void startGcProbe () {
-    final Thread main = android.os.Looper.getMainLooper().getThread();
-    Thread probe = new Thread(() -> {
-      long end = android.os.SystemClock.uptimeMillis() + 40_000;
-      int n = 0;
-      String last = null;
-      while (android.os.SystemClock.uptimeMillis() < end) {
-        n++;
-        StringBuilder b = new StringBuilder();
-        StackTraceElement[] stack = main.getStackTrace();
-        for (int i = 0; i < stack.length && i < 14; i++) b.append("\n      ").append(stack[i]);
-        String where = b.toString();
-        mark("gc probe " + n + ", main thread " + (where.equals(last) ? "where it was" : "at:" + where));
-        last = where;
-        flush(); // on disk before the collector runs: a crash in it takes the process at once
-        System.gc();
-        System.runFinalization();
-        mark("gc probe " + n + " ok");
-        try { Thread.sleep(100); } catch (InterruptedException e) { return; }
-      }
-      mark("gc probe: 40 s with no crash, stopped");
-    }, "TGx101GcProbe");
-    probe.setDaemon(true);
-    probe.start();
-  }
 
   public static void mark (String step) {
     if (!BuildConfig.TGX101_DIAG || writer == null) {

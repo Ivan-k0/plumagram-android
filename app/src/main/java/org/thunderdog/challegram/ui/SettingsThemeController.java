@@ -548,8 +548,10 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
           items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101BuiltinBrowser, 0, R.string.Tgx101AppLinks));
         }
       }
-      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL)); // TGx101 (user 2026-12-16 «вариант 2»): the share window's look
-      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101ShareLook, 0, R.string.Tgx101ShareLook));
+      if (ShareController.TGX101_LIST_AVAILABLE) { // TGx101 (user 2026-12-16 «вариант 2»): the share window's look
+        items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+        items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101ShareLook, 0, R.string.Tgx101ShareLook));
+      }
       if (Config.FORCE_TOUCH_ENABLED && Config.HOLD_TO_PREVIEW_AVAILABLE) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_useHoldToPreview, 0, R.string.HoldToPreview, Settings.instance().needPreviewChatOnHold()));

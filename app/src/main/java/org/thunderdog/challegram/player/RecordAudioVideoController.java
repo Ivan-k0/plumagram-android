@@ -1123,6 +1123,10 @@ public class RecordAudioVideoController implements
         if (v != null && v.getHeight() != want) stale = true;
       }
       if (stale && !tgx101RelayoutPosted) {
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && android.os.SystemClock.uptimeMillis() - tgx101StaleLoggedAt > 1000) {
+          tgx101StaleLoggedAt = android.os.SystemClock.uptimeMillis();
+          org.thunderdog.challegram.Tgx101Diag.mark("record bar: laid out again, want " + want + ", button " + voiceVideoButtonView.getHeight() + ", timer " + (durationView != null ? durationView.getHeight() : -1) + ", bar " + inputOverlayView.getHeight() + ", open " + isOpen());
+        }
         tgx101RelayoutPosted = true;
         rootLayout.post(() -> {
           tgx101RelayoutPosted = false;
@@ -1137,6 +1141,7 @@ public class RecordAudioVideoController implements
     }
   }
 
+  private long tgx101StaleLoggedAt;
   private int overallTranslation;
   private int tgx101PlacedKey;
   private String tgx101LastPlace;

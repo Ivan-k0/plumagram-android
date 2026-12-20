@@ -892,9 +892,24 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private @Nullable View tgx101BottomHaze;
   private static final float TGX101_HAZE_FADE = 28f, TGX101_HAZE_ALPHA = .72f;
 
-  private void tgx101UpdateBottomHaze (int height) {
+  private void tgx101UpdateBottomHaze (int height, int underKeyboard) {
     if (tgx101BottomHaze == null) return;
-    Views.setLayoutHeight(tgx101BottomHaze, height + Screen.dp(TGX101_HAZE_FADE));
+    // (vivo 2026-12-20 05:40, perfetto of the keyboard opened and closed, h64: the veil's own layer was 1440×1247 with the
+    // keyboard up — the part behind the keyboard too — drawn again on every frame of the ride): the part the keyboard
+    // covers is left out, the veil stands on the keyboard's top instead. Its top edge stays where it was
+    int cut = Math.max(0, Math.min(underKeyboard, height));
+    ViewGroup.LayoutParams params = tgx101BottomHaze.getLayoutParams();
+    int newHeight = height - cut + Screen.dp(TGX101_HAZE_FADE);
+    if (params instanceof ViewGroup.MarginLayoutParams) {
+      ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
+      if (margins.height != newHeight || margins.bottomMargin != cut) {
+        margins.height = newHeight;
+        margins.bottomMargin = cut;
+        tgx101BottomHaze.setLayoutParams(margins);
+      }
+    } else {
+      Views.setLayoutHeight(tgx101BottomHaze, height + Screen.dp(TGX101_HAZE_FADE));
+    }
   }
 
   private void tgx101UpdateNavScrim () {
@@ -1469,6 +1484,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       android.view.ViewTreeObserver.OnPreDrawListener paddingCheck = () -> {
         // Never cancel a frame: on Android 11+ the keyboard itself is moved by the app's frames — cancelled frames froze
         // its slide and it popped up at once (adb test 10:54: exteraGram slides, PlumaGram Т didn't)
+        long tgx101T0 = BuildConfig.TGX101_DIAG ? System.nanoTime() : 0;
         tgx101PaddingChanged = false;
         updateFloatingListPadding();
         // (user 2026-12-14 «латки убрать, приложение лёгкое, журнал оставить»): the reply bar is kept in step where it moves
@@ -1478,6 +1494,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
         tgx101UpdateKeyboardFiller();
         tgx101GlassFollowMoves();
         tgx101CheckStuckReveal();
+        if (BuildConfig.TGX101_DIAG) {
+          tgx101FrameWorkNs += System.nanoTime() - tgx101T0;
+          if (++tgx101FrameWorkN == 300) {
+            org.thunderdog.challegram.Tgx101Diag.mark("chat frame check: " + (tgx101FrameWorkNs / 300 / 1000) + " µs a frame (300 frames)");
+            tgx101FrameWorkN = 0;
+            tgx101FrameWorkNs = 0;
+          }
+        }
         return true;
       };
       if (floatingLook && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -13912,6 +13936,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private int tgx101LastImeHeight;
 
+  private long tgx101FrameWorkNs;
+  private int tgx101FrameWorkN;
+
   private boolean tgx101ImeMoving () {
     return tgx101ImeRiding || (tgx101ImeGlide != null && tgx101ImeGlide.isRunning()) || (tgx101GrowGlide != null && tgx101GrowGlide.isRunning());
   }
@@ -13930,7 +13957,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** The field glides from where it is drawn now to its place, 250 ms (a keyboard that came without a real animation) */
   private void tgx101GlideImeFrom (float from) {
-    org.thunderdog.challegram.Tgx101Diag.mark("keyboard: came in one step (" + Math.round(from) + " px) — gliding by itself");
+    org.thunderdog.challegram.Tgx101Diag.mark("keyboard: the field glides by itself from " + Math.round(from) + " px");
     if (tgx101ImeGlide != null) tgx101ImeGlide.cancel();
     tgx101ImeGlide = android.animation.ValueAnimator.ofFloat(from, 0f);
     tgx101ImeGlide.setDuration(250);
@@ -13968,6 +13995,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101ImeShift == shift) return;
     tgx101ImeShift = shift;
     tgx101ApplyFieldShift();
+    if (shift == 0f && bottomWrap != null) {
+      // the ride is over: the glass kept its blur while it rode (FloatingBlur.draw) — made anew on the next frame
+      bottomWrap.postOnAnimation(() -> {
+        for (View glass : new java.util.ArrayList<>(tgx101AllGlass)) tgx101InvalidateTree(glass);
+      });
+    }
   }
 
   // TGx101 chat motion (user 2026-10-08 01:0x «делай движок как полагается», like exteraGram / official): ONE rule — the
@@ -14011,6 +14044,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     updateReplyView();
     if (bottomWrap != null) updateButtonsY();
+    // (group 2026-12-19 22:07 «открытие клавиатуры и её скрытие как-то не плавно», emulator journal 2026-12-20 02:48): the
+    // field moved here, before the frame's layout, but the list's room followed only in the pre-draw — laid out a frame
+    // later: opening, the newest message went under the field by up to 287 px; closing, a 322 px gap opened under it.
+    // While the field rides, the room is put now, so the list is laid out in this same frame
+    if (tgx101ImeMoving() && messagesView != null && !messagesView.isInLayout()) updateFloatingListPadding();
     if (tgx101FieldShift() == 0f) {
       tgx101UpdateMicExclusion(); // the field came to rest: the mic's no-back-gesture strip where it stands now
       if (BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("chat motion: field in place (top " + (bottomWrap != null ? bottomWrap.getTop() : -1) + ", translation " + (bottomWrap != null ? bottomWrap.getTranslationY() : 0) + ")");
@@ -14139,6 +14177,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
             context().tgx101ReleaseHeldDraw(); // the real keyboard animation: the shift is in place, draw on
           }
           tgx101ImeStarted = true;
+          // (vivo 2026-12-20 09:31, the same keyboard opened in «Клод TGX» recorded here and in the reference, the keys and the
+          // field found in every frame): the reference's field stays 201 px over the keys in every frame — it follows the
+          // keyboard's own animation. An own 250 ms curve (tried 12-20) started slower than the keyboard: it covered the
+          // field for 4 frames and the field caught up 50 → 9 px behind it. The field follows the keyboard's progress
           tgx101UpdateKeyboardFiller(); // the panel goes before the first frame of the slide
           tgx101RunPendingReply(); // a reply waiting for the keyboard slides in with it
           org.thunderdog.challegram.Tgx101Diag.mark("keyboard ride: from " + tgx101ImeStart + " to " + tgx101ImeEnd + "px, " + animation.getDurationMillis() + " ms, bounds " + bounds.getLowerBound().bottom + "…" + bounds.getUpperBound().bottom);
@@ -14161,7 +14203,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           if (tgx101ProgressLogs < 4) {
             tgx101ProgressLogs++;
             org.thunderdog.challegram.Tgx101Diag.mark("keyboard ride: progress " + Math.round(ime.getInterpolatedFraction() * 100) + " %, inset " + tgx101BottomInset(insets));
-            if (tgx101ProgressLogs == 1 && ime.getInterpolatedFraction() >= .9f && Math.abs(tgx101ImeEnd - tgx101ImeStart) >= Screen.dp(40f)) {
+            if (!ownGlide && tgx101ProgressLogs == 1 && ime.getInterpolatedFraction() >= .9f && Math.abs(tgx101ImeEnd - tgx101ImeStart) >= Screen.dp(40f)) {
               ownGlide = true;
               tgx101GlideImeFrom(tgx101ImeShift);
             }
@@ -14858,56 +14900,33 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
-  /**
-   * TGx101 (audit 2026-12-13): what lies under the glass — the wallpaper and the message list in the window's coordinates —
-   * recorded once a frame and shared by every {@link FloatingBlur} of this chat (each recorded the whole list itself before:
-   * the field, its reply bar and the arrow made the list be recorded three-four times a frame). Android 12+ only
-   */
-  private static final class BlurSource {
-    private Object node; // android.graphics.RenderNode
-    private long frame = Long.MIN_VALUE;
-    private int width, height;
-    private final int[] loc = new int[2];
+  private static final float TGX101_BLUR_DOWN = 4f;
 
-    @Nullable android.graphics.RenderNode get (View wallpaper, View messages) {
-      View root = messages.getRootView();
-      int w = root != null ? root.getWidth() : 0, h = root != null ? root.getHeight() : 0;
-      if (w <= 0 || h <= 0) return null;
-      android.graphics.RenderNode node = (android.graphics.RenderNode) this.node;
-      // the frame's time is the same for every view drawn in one frame (Choreographer locks it while drawing)
-      long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
-      if (node != null && now == frame && w == width && h == height) return node;
-      if (node == null) {
-        node = new android.graphics.RenderNode("tgx101BlurSource");
-        this.node = node;
+  private static float tgx101DiagProp (String name, float otherwise) {
+    try {
+      String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, name);
+      if (value != null && !value.isEmpty()) {
+        float f = Float.parseFloat(value);
+        org.thunderdog.challegram.Tgx101Diag.mark("field blur: " + name + " = " + f);
+        return f;
       }
-      frame = now;
-      width = w;
-      height = h;
-      node.setPosition(0, 0, w, h);
-      android.graphics.RecordingCanvas rc = node.beginRecording(w, h);
-      try {
-        for (View under : new View[] {wallpaper, messages}) {
-          if (under.getVisibility() != View.VISIBLE || under.getWidth() == 0) continue;
-          under.getLocationInWindow(loc);
-          int save = rc.save();
-          rc.translate(loc[0], loc[1]);
-          under.draw(rc);
-          rc.restoreToCount(save);
-        }
-      } finally {
-        node.endRecording();
-      }
-      return node;
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("field blur: " + name + " not read: " + t.getClass().getSimpleName());
     }
+    return otherwise;
   }
-
-  private final BlurSource blurSource = new BlurSource();
 
   /** TGx101: the wallpaper and messages under a floating control, blurred (Android 12+) — the field, its reply bar, the arrow */
   private final class FloatingBlur {
-    private final int[] loc = new int[2];
+    private final int[] loc = new int[2], underLoc = new int[2];
     private Object node; // android.graphics.RenderNode on Android 12+
+    private int recordedW, recordedH;
+    // (vivo 2026-12-20 05:54, h64: coloured squares in the lower half of the field's glass — texels of the quarter-size picture
+    // the GPU never drew; not seen on the emulator) diagnostics builds only: «adb shell setprop debug.tgx101.blurdown 1» (full
+    // size) and «… debug.tgx101.blurkeep 0» (made anew every frame of the ride) tell which of the two leaves them, without a
+    // new build; read when the chat opens
+    private final float down = org.thunderdog.challegram.BuildConfig.TGX101_DIAG ? tgx101DiagProp("debug.tgx101.blurdown", TGX101_BLUR_DOWN) : TGX101_BLUR_DOWN;
+    private final boolean mayKeep = !org.thunderdog.challegram.BuildConfig.TGX101_DIAG || tgx101DiagProp("debug.tgx101.blurkeep", 1f) != 0f;
 
     /** Draws what's under {@code rect} of {@code view}, blurred and clipped to {@code clip}. False — no blur here. */
     private String lastReason;
@@ -14917,6 +14936,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
         lastReason = reason;
         org.thunderdog.challegram.Tgx101Diag.mark("field blur: " + (view == replyBarView ? "reply bar" : view == bottomWrap ? "field" : "other") + " " + reason + " (alpha " + view.getAlpha() + ", layer " + view.getLayerType() + ")");
       }
+    }
+
+    private void drawUnder (Canvas rc, View under) {
+      if (under.getVisibility() != View.VISIBLE || under.getWidth() == 0) return;
+      under.getLocationInWindow(underLoc);
+      int save = rc.save();
+      rc.translate(underLoc[0], underLoc[1]);
+      under.draw(rc);
+      rc.restoreToCount(save);
     }
 
     boolean draw (Canvas c, View view, android.graphics.RectF rect, android.graphics.Path clip) {
@@ -14939,7 +14967,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       android.graphics.RenderNode node = (android.graphics.RenderNode) this.node;
       if (node == null) {
         node = new android.graphics.RenderNode("tgx101InputBlur");
-        float r = Screen.dp(FLOATING_INPUT_BLUR_DP);
+        float r = Screen.dp(FLOATING_INPUT_BLUR_DP) / down;
         node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
         this.node = node;
       }
@@ -14947,24 +14975,40 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // the field too (a margin of two radii), not the edges of what's under it stretched — a light message near the
       // field lights its edge up softly, like frosted glass
       int m = (int) (Screen.dp(FLOATING_INPUT_BLUR_DP) * 2);
-      node.setPosition(0, 0, w + m * 2, h + m * 2);
-      view.getLocationInWindow(loc);
-      float fieldX = loc[0] + rect.left - m, fieldY = loc[1] + rect.top - m;
-      // (audit 2026-12-13): the wallpaper and the list are recorded once a frame for all the glass (field, reply bar, arrow,
-      // the voice's card): each piece only draws that shared picture at its place and blurs it
-      android.graphics.RenderNode source = blurSource.get(wallpaperView, messagesView);
-      android.graphics.RecordingCanvas rc = node.beginRecording(w + m * 2, h + m * 2);
-      try {
-        if (source != null) {
+      // (group 2026-12-19 22:07 «нет лёгкости», vivo 2026-12-20 03:35, the keyboard opened and closed in «Клод TGX»: with the
+      // glass 10.5 % of the frames late and 11 ms a frame, without it 1.2 % and 8 ms): the blur was made at full size, every
+      // frame, for every piece of glass. It is made at a quarter now — 16 times fewer points to blur — and drawn stretched
+      // back: a blurred picture loses nothing by it (the reference blurs a small picture too)
+      int bw = Math.max(1, Math.round((w + m * 2) / down)), bh = Math.max(1, Math.round((h + m * 2) / down));
+      // (vivo 2026-12-20 03:50, h58, framestats of the keyboard opened and closed: drawing 0.6 ms, layout 0.2, but 5 ms giving
+      // the frame to the GPU — the whole chat drawn again under every piece of glass and blurred again, each frame): while
+      // the keyboard rides, the glass keeps the blur it has (it moves with the field); once the ride ends it is made anew
+      boolean keep = mayKeep && recordedW == bw && recordedH == bh && node.hasDisplayList() && tgx101ImeMoving();
+      if (!keep) {
+        node.setPosition(0, 0, bw, bh);
+        view.getLocationInWindow(loc);
+        float fieldX = loc[0] + rect.left - m, fieldY = loc[1] + rect.top - m;
+        // (vivo 2026-12-20 04:05, perfetto of the keyboard opened and closed, h59): the picture shared by all the glass
+        // (BlurSource, 2026-12-13) was a whole-window node — the GPU drew the whole chat again into a 1440×3200 layer
+        // every frame («drawLayer [tgx101BlurSource]» 806 of 837 frames, «flush layers» 1.6 ms a frame). Each piece
+        // draws only the part under itself now, at a quarter, straight into its own small blurred node
+        android.graphics.RecordingCanvas rc = node.beginRecording(bw, bh);
+        try {
+          rc.scale(1f / down, 1f / down);
           rc.translate(-fieldX, -fieldY);
-          rc.drawRenderNode(source);
+          rc.clipRect(fieldX, fieldY, fieldX + w + m * 2, fieldY + h + m * 2);
+          drawUnder(rc, wallpaperView);
+          drawUnder(rc, messagesView);
+        } finally {
+          node.endRecording();
         }
-      } finally {
-        node.endRecording();
+        recordedW = bw;
+        recordedH = bh;
       }
       int save = c.save();
       c.clipPath(clip);
       c.translate(rect.left - m, rect.top - m);
+      c.scale((w + m * 2) / (float) bw, (h + m * 2) / (float) bh);
       c.drawRenderNode(node);
       c.restoreToCount(save);
       return true;
@@ -15356,7 +15400,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (bottomSpace.setLayoutHeight(height, false)) {
         onMessagesFrameChanged();
       }
-      tgx101UpdateBottomHaze(height);
+      tgx101UpdateBottomHaze(height, extraBottomInset - extraBottomInsetWithoutIme);
     }
   }
 

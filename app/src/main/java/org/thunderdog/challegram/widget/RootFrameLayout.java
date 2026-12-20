@@ -194,7 +194,14 @@ public class RootFrameLayout extends FrameLayoutFix {
       if (keyboardListener != null) {
         ViewTreeObserver observer = getViewTreeObserver();
         observer.removeOnPreDrawListener(onPreDrawListener);
-        observer.addOnPreDrawListener(onPreDrawListener);
+        // TGx101 (vivo 2026-12-20 09:48, perfetto of the keyboard opened in «Клод TGX»: «Canceling draw.
+        // cancelDueToPreDrawListener=true» on the first frame of the slide, the next drawn 30 ms later; the recording shows
+        // the keyboard and the field standing still for 2 frames, then 37 % of the way up at once — the reference slides
+        // from 6 %): on Android 11+ the keyboard is moved by the app's own frames, a cancelled frame freezes its slide.
+        // The frames are cancelled only where the window just resizes (before Android 11)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+          observer.addOnPreDrawListener(onPreDrawListener);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
           keyboardListener.onKeyboardStateChanged(isVisible);
           UI.post(lastAction = new CancellableRunnable() {

@@ -315,6 +315,14 @@ public class Tgx101BirdView extends View {
     tgx101ApplyAway();
   }
 
+  // (vivo 2026-12-20 05:40, perfetto of the keyboard opened and closed, h64): the bird covers the whole window, and while it
+  // faded away with the keyboard the GPU drew the whole window again into a layer of its own («alpha caused saveLayer
+  // 1440x3200») each frame of the ride. Its parts are drawn with the fade each, no layer
+  @Override
+  public boolean hasOverlappingRendering () {
+    return false;
+  }
+
   private void tgx101ApplyAway () {
     boolean away = tgx101AwayForPlayer || tgx101AwayForKeyboard || tgx101AwayForBottom || tgx101AwayForMenu;
     if (tgx101MadeRoom == away) return;

@@ -280,7 +280,7 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
           }
 
           // TODO move into SimplestCheckbox
-          int checkBoxCenterX = Screen.dp(29f);
+          int checkBoxCenterX = tgx101IconCenterX();
           int progressCy = getMeasuredHeight() / 2;
           int progressRadius = Screen.dp(9f);
           RectF rectF = Paints.getRectF();
@@ -296,14 +296,14 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
 
           SimplestCheckBox.draw(
             canvas,
-            Screen.dp(29f), getMeasuredHeight() / 2,
+            tgx101IconCenterX(), getMeasuredHeight() / 2,
             selectionFactor, null, null,
             fillingColor, checkColor,
             SimplestCheckBox.MODE_NORMAL, 1f
           );
         } else if (finalIcon != null) {
           canvas.save();
-          canvas.translate(Screen.dp(29) - finalIcon.getMinimumWidth() / 2f, (getMeasuredHeight() - finalIcon.getMinimumHeight()) / 2f);
+          canvas.translate(tgx101IconCenterX() - finalIcon.getMinimumWidth() / 2f, (getMeasuredHeight() - finalIcon.getMinimumHeight()) / 2f);
           if (menuItem.iconResId == 0) {
             finalIcon.draw(canvas);
           } else {
@@ -327,7 +327,7 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     }
     frameLayout.setWillNotDraw(false);
     if (receiver != null) {
-      receiver.setBounds(Screen.dp(19), Screen.dp(ITEM_HEIGHT / 2f - 10), Screen.dp(39), Screen.dp(ITEM_HEIGHT / 2f + 10));
+      receiver.setBounds(tgx101IconCenterX() - Screen.dp(10), Screen.dp(ITEM_HEIGHT / 2f - 10), tgx101IconCenterX() + Screen.dp(10), Screen.dp(ITEM_HEIGHT / 2f + 10));
       receiver.setUpdateListener(r -> frameLayout.invalidate());
     }
 
@@ -340,10 +340,10 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     titleTextItem.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(ITEM_HEIGHT)));
     if (!StringUtils.isEmpty(menuItem.subtitle)) {
       titleTextItem.setGravity(Gravity.TOP | Lang.gravity());
-      titleTextItem.setPadding(Screen.dp(59f), Screen.dp(5f), textRightOffset, 0);
+      titleTextItem.setPadding(tgx101TextLeft(), Screen.dp(5f), textRightOffset, 0);
     } else {
       titleTextItem.setGravity(Gravity.CENTER_HORIZONTAL | Lang.gravity());
-      titleTextItem.setPadding(Screen.dp(59f), 0, textRightOffset, 0);
+      titleTextItem.setPadding(tgx101TextLeft(), 0, textRightOffset, 0);
       titleTextItem.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Lang.gravity()));
     }
     titleTextItem.setMaxWidth(Math.max(maxWidth, Screen.currentWidth() - Screen.dp(32f)));
@@ -358,7 +358,7 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
       subtitleTextItem.setSingleLine(true);
       subtitleTextItem.setEllipsize(TextUtils.TruncateAt.END);
       subtitleTextItem.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(ITEM_HEIGHT)));
-      subtitleTextItem.setPadding(Screen.dp(59f), 0, textRightOffset, Screen.dp(8f));
+      subtitleTextItem.setPadding(tgx101TextLeft(), 0, textRightOffset, Screen.dp(8f));
       subtitleTextItem.setMaxWidth(maxWidth);
 
       if (forcedTheme != null) {
@@ -439,6 +439,16 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
 
   // TGx101 (user 2026-11-27 «значки мелковаты… вот размер у эталона»): the menu's icons 30 dp (they were the outlined
   // 24 dp, thin and grey) and lighter — between the icon and the text colour
+  // (2026-12-20, emulator h64: «No name» with its tick stood ~5 dp left of «Send without sound»): rows with a tick, an
+  // avatar or a subtitle put their mark and text where the plain rows do — after the 29 dp icon, not the old 24
+  private static int tgx101IconCenterX () {
+    return Screen.dp(17f) + tgx101IconSize() / 2;
+  }
+
+  private static int tgx101TextLeft () {
+    return Screen.dp(17f + 18f) + tgx101IconSize();
+  }
+
   public static int tgx101IconSize () {
     return Screen.dp(29f);
   }

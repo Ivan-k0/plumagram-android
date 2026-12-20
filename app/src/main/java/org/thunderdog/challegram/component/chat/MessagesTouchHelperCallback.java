@@ -49,6 +49,7 @@ public class MessagesTouchHelperCallback extends CustomTouchHelper.Callback {
       return 0;
     }
     TGMessage m = MessagesHolder.findMessageView(holder.itemView).getMessage();
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101Note("swipe: touch on " + m.tgx101SwipeState());
     if (!m.canSwipe() ||
         m.isSending() ||
         m.getChatId() == 0) {
@@ -73,6 +74,15 @@ public class MessagesTouchHelperCallback extends CustomTouchHelper.Callback {
     return makeMovementFlags(0, flags);
   }
 
+  private String tgx101LastNote;
+
+  private void tgx101Note (String note) {
+    if (!note.equals(tgx101LastNote)) {
+      tgx101LastNote = note;
+      org.thunderdog.challegram.Tgx101Diag.mark(note);
+    }
+  }
+
   @Override
   public boolean isLongPressDragEnabled () {
     return false;
@@ -86,6 +96,10 @@ public class MessagesTouchHelperCallback extends CustomTouchHelper.Callback {
   @Override
   public boolean onBeforeSwipe (RecyclerView.ViewHolder holder, int direction) {
     final TGMessage msg = MessagesHolder.findMessageView(holder.itemView).getMessage();
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+      TGMessage.SwipeQuickAction chosen = msg.getSwipeHelper().getChosenQuickAction();
+      org.thunderdog.challegram.Tgx101Diag.mark("swipe: let go, direction " + direction + ", message " + msg.getId() + ", translation " + Math.round(msg.getTranslation()) + ", action " + msg.tgx101ActionKind(chosen) + ", bubbles " + msg.useBubbles());
+    }
     if (direction == CustomTouchHelper.DOWN || direction == CustomTouchHelper.UP) {
       return true;
     }
@@ -126,6 +140,7 @@ public class MessagesTouchHelperCallback extends CustomTouchHelper.Callback {
     helper.ignoreSwipe(holder, swipeDir);
 
     TGMessage msg = MessagesHolder.findMessageView(holder.itemView).getMessage();
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("swipe: done, direction " + swipeDir + ", message " + msg.getId() + ", translation " + Math.round(msg.getTranslation()) + ", action " + msg.tgx101ActionKind(msg.getSwipeHelper().getChosenQuickAction()));
     if (msg.getTranslation() != 0f) {
       TGMessage.SwipeQuickAction action = msg.getSwipeHelper().getChosenQuickAction();
       msg.completeTranslation();

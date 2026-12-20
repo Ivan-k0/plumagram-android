@@ -4521,9 +4521,16 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   private int tgx101ForwardBottomLineWidth () {
     // (user 2026-11-27 23:49, ours next to the reference: «дата не напротив строки, а перенеслась, хотя места достаточно»):
     // a forwarded photo / video with a caption keeps the time on the caption's last line too
-    if (!(this instanceof TGMessageText || this instanceof TGMessageMedia) || hasFooter()) return BOTTOM_LINE_EXPAND_HEIGHT;
+    // (user 2026-12-20 04:40, ours next to the reference: «пузырь великоват» — a forwarded file with the caption «Вот» put
+    // the time on a row of its own, 72 px taller than the reference): a forwarded file with a caption does the same
+    if (!(this instanceof TGMessageText || this instanceof TGMessageMedia || tgx101TimeBesideForwardedCaption()) || hasFooter()) return BOTTOM_LINE_EXPAND_HEIGHT;
     int width = getBottomLineContentWidth();
     return width >= 0 ? width + tgx101FwdIndent() : width;
+  }
+
+  /** TGx101: a forwarded message of this kind keeps the time on its caption's last line when it fits (see tgx101ForwardBottomLineWidth) */
+  protected boolean tgx101TimeBesideForwardedCaption () {
+    return false;
   }
 
   private String tgx101LastTimeLine;
@@ -4552,7 +4559,8 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
           case BOTTOM_LINE_KEEP_WIDTH:
             break;
           case BOTTOM_LINE_DEFINE_BY_FACTOR: {
-            final int extendedWidth = getAnimatedBottomLineWidth(bubbleTimePartWidth);
+            int extendedWidth = getAnimatedBottomLineWidth(bubbleTimePartWidth);
+            if (extendedWidth != -1 && useForward()) extendedWidth += tgx101FwdIndent(); // the forward draws its content in from the bar
             // (user 2026-11-04 14:33 «А опять смещена»): a voice keeps its own width — the time that doesn't fit after the last
             // line of the transcription took the bubble wider, the «A» stayed at the own width. It takes its own line instead
             if (!allowHorizontalExtend && extendedWidth != -1 && extendedWidth + bubbleTimePartWidth > bubbleWidth) {
@@ -4593,7 +4601,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
         // TGx101 (user 2026-11-07 14:02, screenshots of the official app: «пузыри тоньше, короткие на одну строку, иначе часы»):
         // why the time takes a line of its own — the numbers of each text message's decision
-        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && this instanceof TGMessageText && android.os.SystemClock.uptimeMillis() - tgx101MadeAt < 3000) {
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && (this instanceof TGMessageText || this instanceof TGMessageFile) && android.os.SystemClock.uptimeMillis() - tgx101MadeAt < 3000) {
           String tgx101Line = "time line: " + msg.chatId + "/" + msg.id + " last line " + bottomLineContentWidth + " + time " + bubbleTimePartWidth
             + " vs max " + (allowHorizontalExtend ? pRealContentMaxWidth : Math.min(pRealContentMaxWidth, bubbleWidth)) + " (bubble " + defaultBubbleWidth + "), own line " + (timeAddedHeight > 0)
             + ", reactions vis " + messageReactions.getVisibility() + " expand " + messageReactions.getTimeHeightExpand() + " big " + useReactionBubbles()
@@ -10724,6 +10732,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         TdApi.Message message = child != null ? child : getNewestMessage();
         getMessageProperties(message.id, properties -> {
           runOnUiThreadOptional(() -> {
+            if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("swipe reply: reply bar for message " + message.id + (child != null ? " (in an album)" : ""));
             messagesController().showReply(new MessageWithProperties(message, properties), null, 0, "", true, true);
           });
         });
@@ -11081,6 +11090,24 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     }
     org.thunderdog.challegram.Tgx101Diag.mark("double tap: reaction " + TD.makeReactionKey(reactionType));
     return true;
+  }
+
+  /** TGx101 journal: which kind a swipe action is (no texts of the message) */
+  public String tgx101ActionKind (@Nullable SwipeQuickAction action) {
+    if (action == null) return "none";
+    if (action.isQuickReaction) return "reaction";
+    if (action.text != null && action.text.equals(replyText)) return "reply";
+    if (action.text != null && action.text.equals(shareText)) return "share";
+    return "other";
+  }
+
+  /** TGx101 journal (a tester's «свайп на ответ не работает», 2026-12-20): why the swipe to reply is there or not — ids and flags only */
+  public String tgx101SwipeState () {
+    MessagesController c = messagesController();
+    return "message " + getId() + " " + getClass().getSimpleName() + ": canSwipe " + canSwipe() + ", sending " + isSending()
+      + ", quick reply setting " + Settings.instance().needChatQuickReply() + ", can write " + (c != null && c.canWriteMessagesOrWaitingForReply())
+      + ", tabs " + (c != null && c.needTabs()) + ", can reply " + canReplyTo() + ", own swipe actions " + Settings.instance().tgx101SwipeActions()
+      + ", actions left " + leftActions.size() + " right " + rightActions.size() + ", bubbles " + useBubbles();
   }
 
   public ArrayList<SwipeQuickAction> getLeftQuickReactions () {

@@ -198,6 +198,13 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
     this.forcedTheme = forcedTheme;
   }
 
+  /** TGx101: a view over the menu's rows (with its own LinearLayout.LayoutParams and a fixed height); null — none */
+  public interface Tgx101Header {
+    @Nullable View create (android.content.Context context);
+  }
+
+  public @Nullable Tgx101Header tgx101Header;
+
   public HapticMenuHelper attachToView (View view) {
     hapticView = view;
     view.setOnLongClickListener(this);
@@ -323,6 +330,10 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
       }
     });
     moreWrap.init(themeListeners, forcedTheme);
+    if (tgx101Header != null) {
+      View header = tgx101Header.create(view.getContext());
+      if (header != null) moreWrap.addView(header);
+    }
     for (MenuItem item : items) {
       item.boundView = moreWrap.addItem(item.tdlib, item, itemView -> onMenuItemClick(item, itemView, view));
       item.boundView.setVisibility(item.isVisible() ? View.VISIBLE : View.GONE);

@@ -1034,9 +1034,9 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
     // can be tapped — the ones between days too, not only the top one while scrolling
     int pillHeight = Screen.dp(26f), hitBound = Screen.dp(4f), hitCx = getMeasuredWidth() / 2;
     for (int i = itemDecoration.tgx101Hits.size() - 1; i >= 0; i--) {
-      Object[] hit = itemDecoration.tgx101Hits.get(i);
-      TGMessage m = (TGMessage) hit[0];
-      int top = (Integer) hit[1];
+      DateHit hit = itemDecoration.tgx101Hits.get(i);
+      TGMessage m = hit.msg;
+      int top = hit.top;
       int cyHit = top + Screen.dp(manager.useBubbles() ? 5f : 8f) + pillHeight / 2;
       int half = m.getDateWidth() / 2 + m.getDatePadding() + hitBound;
       if (x >= hitCx - half && x < hitCx + half && y >= cyHit - pillHeight / 2f - hitBound && y < cyHit + pillHeight / 2f + hitBound) {
@@ -1072,11 +1072,18 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
     return false;
   }
 
+  private static final class DateHit {
+    TGMessage msg;
+    int top;
+  }
+
   private class MessagesItemDecoration extends ItemDecoration {
     protected TGMessage lastMessage;
     protected int lastTop;
     protected float lastAlpha;
-    protected final java.util.ArrayList<Object[]> tgx101Hits = new java.util.ArrayList<>(); // {message with the date, pill top}
+    // (group 2026-12-19 22:07 «лёгкость»): kept between frames — a new pair for every date on every frame was garbage while scrolling
+    protected final java.util.ArrayList<DateHit> tgx101Hits = new java.util.ArrayList<>(); // the message with the date, pill top
+    private final java.util.ArrayList<DateHit> tgx101HitPool = new java.util.ArrayList<>();
 
     // (user 2026-12-15, the reference: a date is a row there, it fades out in ~120 ms when its day's last message goes):
     // the dates of messages being deleted are kept {message, pill top, date text}; once the list has dropped them, a date
@@ -1089,9 +1096,9 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
     private void tgx101NoteLeaving (java.util.Collection<TGMessage> leaving) {
       tgx101LeavingDates.clear();
       tgx101LeavingAt = android.os.SystemClock.uptimeMillis();
-      for (Object[] hit : tgx101Hits) {
-        TGMessage m = (TGMessage) hit[0];
-        if (leaving.contains(m)) tgx101LeavingDates.add(new Object[] {m, hit[1], m.getDrawDateText()});
+      for (DateHit hit : tgx101Hits) {
+        TGMessage m = hit.msg;
+        if (leaving.contains(m)) tgx101LeavingDates.add(new Object[] {m, hit.top, m.getDrawDateText()});
       }
     }
 
@@ -1102,8 +1109,8 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
         if (now - tgx101LeavingAt < 3000) {
           for (Object[] leaving : tgx101LeavingDates) {
             boolean stays = false;
-            for (Object[] hit : tgx101Hits) {
-              String text = ((TGMessage) hit[0]).getDrawDateText();
+            for (DateHit hit : tgx101Hits) {
+              String text = hit.msg.getDrawDateText();
               if (text != null && text.equals(leaving[2])) { stays = true; break; } // another message of that day took it
             }
             if (!stays) tgx101Ghosts.add(new Object[] {leaving[0], leaving[1], now});
@@ -1125,7 +1132,12 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
     }
 
     private void tgx101Hit (TGMessage msg, int top, float alpha) {
-      if (alpha > .1f) tgx101Hits.add(new Object[] {msg, top});
+      if (alpha > .1f) {
+        DateHit hit = tgx101HitPool.isEmpty() ? new DateHit() : tgx101HitPool.remove(tgx101HitPool.size() - 1);
+        hit.msg = msg;
+        hit.top = top;
+        tgx101Hits.add(hit);
+      }
     }
 
     @Override
@@ -1169,6 +1181,8 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
 
     @Override
     public void onDrawOver (Canvas c, RecyclerView parent, State state) {
+      for (DateHit hit : tgx101Hits) hit.msg = null;
+      tgx101HitPool.addAll(tgx101Hits);
       tgx101Hits.clear();
       this.lastMessage = null;
       this.lastTop = 0;

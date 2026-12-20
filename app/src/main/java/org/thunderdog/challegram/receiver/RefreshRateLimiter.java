@@ -118,11 +118,33 @@ public class RefreshRateLimiter implements ComplexReceiverUpdateListener, Receiv
 
   @Override
   public void onRequestInvalidate (Receiver receiver, long key) {
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101Note(receiver, key);
     invalidate();
   }
 
   @Override
   public void onRequestInvalidate (Receiver receiver) {
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101Note(receiver, -1);
     invalidate();
+  }
+
+  // TGx101 (vivo and emulator 2026-12-20, a message drawn again 30 times a second at rest): what asks for it, once in 5 s
+  private long tgx101NotedAt;
+
+  private void tgx101Note (Receiver receiver, long key) {
+    long now = SystemClock.uptimeMillis();
+    if (now - tgx101NotedAt < 5000) return;
+    tgx101NotedAt = now;
+    String what = receiver != null ? receiver.getClass().getSimpleName() : "null";
+    if (receiver instanceof org.thunderdog.challegram.loader.gif.GifReceiver) {
+      org.thunderdog.challegram.loader.gif.GifFile f = ((org.thunderdog.challegram.loader.gif.GifReceiver) receiver).getCurrentFile();
+      what += f != null ? " gif type " + f.getGifType() + " file " + f.getFileId() + " still " + f.isStill() + " key " + f.toString() : " no file";
+    }
+    String host = target.getClass().getSimpleName();
+    if (target instanceof org.thunderdog.challegram.component.chat.MessageView) {
+      org.thunderdog.challegram.data.TGMessage m = ((org.thunderdog.challegram.component.chat.MessageView) target).getMessage();
+      if (m != null) host += " " + m.getId();
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("redraw asked: " + host + " by " + what + ", key " + key);
   }
 }

@@ -89,7 +89,7 @@ import me.vkryl.core.lambda.RunnableData;
 import tgx.td.ChatId;
 import tgx.td.Td;
 
-public class MessageView extends SparseDrawableView implements Destroyable, DrawableProvider, MessagesManager.MessageProvider {
+public class MessageView extends SparseDrawableView implements org.thunderdog.challegram.Tgx101RedrawWatch.Describable, Destroyable, DrawableProvider, MessagesManager.MessageProvider {
   private static final int FLAG_USE_COMMON_RECEIVER = 1;
   private static final int FLAG_CAUGHT_CLICK = 1 << 1;
   private static final int FLAG_CAUGHT_MESSAGE_TOUCH = 1 << 2;
@@ -221,6 +221,7 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
 
   @Override
   public void invalidate () {
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101NoteInvalidator();
     super.invalidate();
     if (msg != null) {
       if (msg.needViewGroup()) {
@@ -232,6 +233,7 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
 
   @Override
   public void invalidate (int l, int t, int r, int b) {
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101NoteInvalidator();
     super.invalidate(l, t, r, b);
     if (msg != null) {
       if (msg.needViewGroup()) {
@@ -282,6 +284,31 @@ public class MessageView extends SparseDrawableView implements Destroyable, Draw
       msg.layoutAvatar(view, avatarReceiver);
       msg.requestReply(replyReceiver, replyTextMediaReceiver);
     }
+  }
+
+  // TGx101 (vivo and emulator 2026-12-20 07:43, «redraw: 96 frames in 3000 ms, dirty: MessageView ×91» in a chat at rest):
+  // which message is drawn again and who asks for it — sampled once a second, in the diagnostics builds only
+  private long tgx101InvalidatorAt;
+  private String tgx101Invalidator;
+
+  private void tgx101NoteInvalidator () {
+    long now = android.os.SystemClock.uptimeMillis();
+    if (now - tgx101InvalidatorAt < 1000) return;
+    tgx101InvalidatorAt = now;
+    StackTraceElement[] st = new Throwable().getStackTrace();
+    StringBuilder b = new StringBuilder();
+    for (int i = 1, n = 0; i < st.length && n < 6; i++, n++) {
+      if (b.length() > 0) b.append(" < ");
+      String cls = st[i].getClassName();
+      b.append(cls.substring(cls.lastIndexOf('.') + 1)).append('.').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber());
+    }
+    tgx101Invalidator = b.toString();
+  }
+
+  @Override
+  public String tgx101Describe () {
+    TGMessage m = msg;
+    return (m != null ? m.getClass().getSimpleName() + " " + m.getId() : "no message") + ", invalidated by " + tgx101Invalidator;
   }
 
   // message

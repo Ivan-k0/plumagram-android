@@ -601,6 +601,9 @@ android {
         if (selectedMinSdk < 21) {
           proguardFile("proguard-r8-bug-android-4.x-workaround.pro")
         }
+        if (project.findProperty("tgx101Diag") != "true") {
+          proguardFile("proguard-no-diag.pro") // TGx101: the journal's calls and their text out of builds without it
+        }
 
         if (selectedMinSdk > Sdk.VARIANTS[Sdk.LEGACY]!!.minSdk) {
           lint {

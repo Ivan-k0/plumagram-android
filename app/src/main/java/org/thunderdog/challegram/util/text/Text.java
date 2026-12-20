@@ -3264,6 +3264,12 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     return media != null && !media.isEmpty();
   }
 
+  /** TGx101: every media of this text shows its first frame only (see TextMedia.tgx101SetStill) */
+  public void tgx101SetMediaStill () {
+    if (media == null) return;
+    for (TextMedia m : media.values()) m.tgx101SetStill();
+  }
+
   public int getMediaCount () {
     return hasMedia() ? media.size() : 0;
   }

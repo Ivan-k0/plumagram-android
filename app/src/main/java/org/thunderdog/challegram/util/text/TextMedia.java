@@ -132,6 +132,16 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
 
   private boolean isEmojiStatus;
 
+  // TGx101 (vivo and emulator 2026-12-20 07:51, «redraw: 96 frames in 3000 ms» in a chat at rest: a reply's background
+  // pattern — the sender's animated custom emoji — played at 30 frames a second without end): a still media shows its
+  // first frame only, as a pattern should
+  private boolean tgx101Still;
+
+  public void tgx101SetStill () {
+    tgx101Still = true;
+    if (gifFile != null) gifFile.setIsStill(true);
+  }
+
   public void setIsEmojiStatus (@Nullable String sharedUsageId) {
     isEmojiStatus = true;
     if (gifFile != null) {
@@ -161,6 +171,9 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
         this.gifFile.setScaleType(GifFile.FIT_CENTER);
         this.gifFile.setOptimizationMode(GifFile.OptimizationMode.EMOJI);
         this.gifFile.setRequestedSize(Math.max(width, height));
+        if (tgx101Still) {
+          this.gifFile.setIsStill(true);
+        }
         if (isEmojiStatus) {
           this.gifFile.setRepeatCount(2);
         }

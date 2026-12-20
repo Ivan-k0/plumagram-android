@@ -54,6 +54,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.BaseActivity;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
@@ -474,7 +475,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
       if (tgx101ShowAccountAvatar()) {
         tgx101AddAccountAvatar(header, menu);
       }
-      if (!tgx101Bubbles()) { // (user 2026-12-17): the search is in the bottom row
+      // (user 2026-12-20 «вернуть как было кнопку поиска (лупу) наверх — освободить место снизу»): the lens is the header's
+      // again (the list has its own search at the bottom)
+      if (!tgx101ListMode()) {
         header.addSearchButton(menu, this, getHeaderIconColorId()).setTouchDownListener((v, e) -> {
           resetTopEnsuredState();
           hideSoftwareKeyboard();
@@ -532,6 +535,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    if (tgx101List != null && tgx101List.emojiShown()) {
+      if (commit) tgx101List.onBackPressed(); // the list's emoji panel goes first
+      return true;
+    }
     if (tgx101BSearch) {
       if (commit) tgx101CloseRowSearch();
       return true;
@@ -1527,14 +1534,16 @@ public class ShareController extends TelegramViewController<ShareController.Args
       if (mode == MODE_MESSAGES) {
         // (mockup «Пересылка: капсулы») without name / captions, silent and later are the row over the field: the hold
         // keeps only the rare two
-        if (selectedChats.size() != 1) return null;
+        // (user 2026-12-20, mockup 2): «Open in chat» — a tick, kept, off by default — instead of «Send and open»
         items = new ArrayList<>(2);
-        long chatId = selectedChats.valueAt(0).getChatId();
-        long userId = ChatId.isUserChat(chatId) && !tdlib.isSelfChat(chatId) ? tdlib.chatUserId(chatId) : 0;
-        if (userId != 0 && !tdlib.isBotChat(chatId)) {
-          items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendOnceOnline, Lang.getString(R.string.SendOnceOnline), R.drawable.baseline_visibility_24).bindToLastSeenAvailability(tdlib, userId));
+        items.add(new HapticMenuHelper.MenuItem(R.id.btn_tgx101ShareToChat, Lang.getString(R.string.Tgx101ShareOpenInChat), R.drawable.tgx101_o_chat_24).setIsCheckbox(true, tgx101OpenInChatOn()));
+        if (selectedChats.size() == 1) {
+          long chatId = selectedChats.valueAt(0).getChatId();
+          long userId = ChatId.isUserChat(chatId) && !tdlib.isSelfChat(chatId) ? tdlib.chatUserId(chatId) : 0;
+          if (userId != 0 && !tdlib.isBotChat(chatId)) {
+            items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendOnceOnline, Lang.getString(R.string.SendOnceOnline), R.drawable.baseline_visibility_24).bindToLastSeenAvailability(tdlib, userId));
+          }
         }
-        items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendAndOpen, Lang.getString(R.string.SendAndOpen), R.drawable.baseline_forward_24));
         return items;
       }
       if (tgx101Bubbles()) {
@@ -1579,6 +1588,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
       TdApi.MessageSendOptions defaultSendOptions = getArgumentsStrict().defaultSendOptions;
       boolean needHideKeyboard = parentView.getId() == R.id.btn_done;
       final int viewId = view.getId();
+      if (viewId == R.id.btn_tgx101ShareToChat) {
+        Settings.instance().pmc().putBoolean(TGX101_OPEN_IN_CHAT_KEY, item.isCheckboxSelected);
+        org.thunderdog.challegram.Tgx101Diag.mark("share grid: open in chat " + item.isCheckboxSelected);
+        if (okButton != null) okButton.invalidate();
+        return true; // a tick: the menu stays
+      }
       if (viewId == R.id.btn_settings) {
         reloadMessageProperties(this::showShareSettings);
       } else if (viewId == R.id.btn_sendScheduled) {
@@ -1702,7 +1717,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     inputView.setTextColor(Theme.textAccentColor());
     addThemeTextAccentColorListener(inputView);
     inputView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f);
-    inputView.setPadding(Screen.dp(60f), Screen.dp(12f), Screen.dp(tgx101Bubbles() ? 66f : 55f), Screen.dp(12f));
+    inputView.setPadding(Screen.dp(60f), Screen.dp(12f), Screen.dp(tgx101Bubbles() ? TGX101_BIG_SEND_ROOM + 8f : 55f), Screen.dp(12f));
     inputView.setHintTextColor(Theme.textPlaceholderColor());
     addThemeHintTextColorListener(inputView, ColorId.textPlaceholder);
     if (tgx101Bubbles()) {
@@ -1714,8 +1729,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
           android.graphics.Rect b = getBounds();
           c.drawRect(b, Paints.fillingPaint(Theme.fillingColor()));
           android.graphics.RectF r = Paints.getRectF();
-          r.set(b.left + Screen.dp(8f), b.top + Screen.dp(5f), b.right - Screen.dp(55f) - Screen.dp(47.5f) * Math.max(tgx101InChatFactor, Math.max(0f, Math.min(1f, tgx101SearchIcon))), b.bottom - Screen.dp(5f));
-          float radius = Math.min(r.height() / 2f, Screen.dp(19f));
+          r.set(b.left + Screen.dp(8f), b.top + Screen.dp(5f), b.right - Screen.dp(TGX101_BIG_SEND_ROOM), b.bottom - Screen.dp(5f)); // «Send» on the right, two rows tall
+          float radius = Math.min(r.height() / 2f, Screen.dp(Theme.getBubbleDefaultRadius()) * r.height() / Screen.dp(48f)); // as the chat's field
           // (user 2026-12-18 «поле фиолетовым — чтобы было понятно, что мы из поиска возвращаемся»): searching, the field
           // is the violet of the lens pill; on «Done» it turns back to the comment's grey along with the nib
           float searchF = Math.max(0f, Math.min(1f, tgx101SearchIcon));
@@ -1768,29 +1783,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
     params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
     params.addRule(RelativeLayout.ALIGN_TOP, R.id.share_bottom);
 
-    if (tgx101Bubbles()) {
-      RelativeLayout.LayoutParams ip = new RelativeLayout.LayoutParams(Screen.dp(48f), Screen.dp(48f));
-      ip.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-      ip.addRule(RelativeLayout.ALIGN_TOP, R.id.share_bottom);
-      ip.rightMargin = Screen.dp(51f);
-      tgx101InChatButton = new View(context) {
-        @Override
-        protected void onDraw (android.graphics.Canvas c) {
-          int accent = Theme.getColor(ColorId.chatSendButton);
-          float cx = getWidth() / 2f, cy = getHeight() / 2f;
-          c.drawCircle(cx, cy, Screen.dp(20f), Paints.fillingPaint(me.vkryl.core.ColorUtils.fromToArgb(Theme.fillingColor(), accent, .16f)));
-          org.thunderdog.challegram.tool.Drawables.drawCentered(c, org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.tgx101_o_chat_24), cx, cy, Paints.getPorterDuffPaint(accent));
-        }
-      };
-      tgx101InChatButton.setId(R.id.btn_tgx101ShareToChat);
-      tgx101InChatButton.setLayoutParams(ip);
-      tgx101InChatButton.setVisibility(View.INVISIBLE);
-      tgx101InChatButton.setContentDescription(Lang.getString(R.string.Tgx101ShareToChat));
-      tgx101InChatButton.setOnClickListener(v -> tgx101GoToSelectedChat(v));
-      Views.setClickable(tgx101InChatButton);
-      contentView.addView(tgx101InChatButton);
-    }
-
+    // (user 2026-12-20 «кнопку "в чат" тоже убираем, но добавляем галочку по удержанию на кнопку отправить»): no «to the
+    // chat» bubble — «Open in chat» is a tick in «Send»'s hold menu
     okButton = new CustomImageView(context) {
       private final android.text.TextPaint badgePaint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
@@ -1800,51 +1794,44 @@ public class ShareController extends TelegramViewController<ShareController.Args
           super.onDraw(c);
           return;
         }
-        // (user 2026-12-16, variant 3 «в нашем стиле»): a round bubble right of the field — grey until a chat is
-        // ticked, then the accent; with several chats it carries their count
+        // (user 2026-12-20, mockup «Отправить на 4 клетки»): a big rounded square right of the options and the field, two rows
+        // tall — grey until a chat is ticked, then the accent. «Open in chat» on: a small chat badge on its corner; with
+        // several chats ticked the badge is their count
         int count = selectedChats.size();
         int accent = Theme.getColor(ColorId.chatSendButton);
-        float cx = getWidth() / 2f, cy = getHeight() / 2f;
         int idle = me.vkryl.core.ColorUtils.fromToArgb(Theme.fillingColor(), Theme.textAccentColor(), .08f);
-        // (user 2026-12-18 «вместо стрелочки справа появляется готово, галочка — чтобы просто подменялось»): searching,
-        // the bubble is «Done» — the accent with a tick; the nib and the tick cross over
-        final float raw = 0f; // (the simple scheme): «Done» is its own button; this one only fades and springs
-        final float s = Math.max(0f, raw);
-        int fill = me.vkryl.core.ColorUtils.fromToArgb(me.vkryl.core.ColorUtils.fromToArgb(idle, accent, tgx101SendReady), accent, s);
-        c.drawCircle(cx, cy, Screen.dp(20f), Paints.fillingPaint(fill));
-        int nibColor = me.vkryl.core.ColorUtils.fromToArgb(Theme.iconLightColor(), 0xffffffff, Math.max(tgx101SendReady, s));
-        if (s < 1f) {
-          c.save();
-          float k = 1f - .4f * raw; // past 1 on the spring
-          c.scale(k, k, cx, cy);
-          c.rotate(-90f * raw, cx, cy);
-          org.thunderdog.challegram.tool.Drawables.drawCentered(c, org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.tgx101_send_circle_24), cx, cy, Paints.getPorterDuffPaint(me.vkryl.core.ColorUtils.alphaColor(1f - s, nibColor))); // (vivo 10:24 «иконка здесь должна быть крупнее»)
-          c.restore();
-        }
-        if (s > 0f) {
-          c.save();
-          float k = .6f + .4f * s;
-          c.scale(k, k, cx, cy);
-          c.rotate(90f * (1f - s), cx, cy);
-          org.thunderdog.challegram.tool.Drawables.drawCentered(c, org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.baseline_check_24), cx, cy, Paints.getPorterDuffPaint(me.vkryl.core.ColorUtils.alphaColor(s, 0xffffffff)));
-          c.restore();
-          return;
-        }
+        int fill = me.vkryl.core.ColorUtils.fromToArgb(idle, accent, tgx101SendReady);
+        android.graphics.RectF r = new android.graphics.RectF(Screen.dp(8f), Screen.dp(6f), getWidth() - Screen.dp(8f), getHeight() - Screen.dp(5f));
+        float radius = Math.min(Screen.dp(Theme.getBubbleDefaultRadius()), Math.min(r.width(), r.height()) / 2f); // the bubbles' corner
+        c.drawRoundRect(r, radius, radius, Paints.fillingPaint(fill));
+        int nibColor = me.vkryl.core.ColorUtils.fromToArgb(Theme.iconLightColor(), 0xffffffff, tgx101SendReady);
+        c.save();
+        c.scale(1.6f, 1.6f, r.centerX(), r.centerY());
+        org.thunderdog.challegram.tool.Drawables.drawCentered(c, org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.tgx101_send_circle_24), r.centerX(), r.centerY(), Paints.getPorterDuffPaint(nibColor));
+        c.restore();
+        float bx = r.right - Screen.dp(5f), by = r.top + Screen.dp(5f);
         if (count > 1) {
           String text = String.valueOf(count);
-          badgePaint.setTextSize(Screen.dp(11f));
+          badgePaint.setTextSize(Screen.dp(12f));
           badgePaint.setTypeface(Fonts.getRobotoMedium());
           float tw = badgePaint.measureText(text);
-          float bw = Math.max(Screen.dp(18f), tw + Screen.dp(10f)), bh = Screen.dp(18f);
-          // (user's video 2026-12-16 «цифры не влазят»): the badge stays inside the button, its top was cut off
-          float bx = Math.min(getWidth() - bw / 2f - Screen.dp(1f), cx + Screen.dp(15f)), by = bh / 2f + Screen.dp(1f);
-          android.graphics.RectF r = Paints.getRectF();
-          r.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
-          c.drawRoundRect(r, bh / 2f, bh / 2f, Paints.fillingPaint(Theme.fillingColor()));
-          r.inset(Screen.dp(1.5f), Screen.dp(1.5f));
-          c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, Paints.fillingPaint(accent));
-          badgePaint.setColor(0xffffffff);
-          c.drawText(text, bx - tw / 2f, by + Screen.dp(4f), badgePaint);
+          float bh = Screen.dp(22f), bw = Math.max(bh, tw + Screen.dp(12f));
+          bx = Math.min(bx, getWidth() - bw / 2f - Screen.dp(1f));
+          android.graphics.RectF br = Paints.getRectF();
+          br.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
+          c.drawRoundRect(br, bh / 2f, bh / 2f, Paints.fillingPaint(Theme.fillingColor()));
+          br.inset(Screen.dp(1.5f), Screen.dp(1.5f));
+          // (user 2026-12-20 «иконки сливаются»): a dark chip, not the button's blue
+          c.drawRoundRect(br, br.height() / 2f, br.height() / 2f, Paints.fillingPaint(me.vkryl.core.ColorUtils.fromToArgb(Theme.fillingColor(), accent, .16f)));
+          badgePaint.setColor(Theme.getColor(ColorId.textLink));
+          c.drawText(text, bx - tw / 2f, by + Screen.dp(4.5f), badgePaint);
+        } else if (tgx101OpenInChatOn()) {
+          c.drawCircle(bx, by, Screen.dp(11f), Paints.fillingPaint(Theme.fillingColor()));
+          c.drawCircle(bx, by, Screen.dp(9.5f), Paints.fillingPaint(me.vkryl.core.ColorUtils.fromToArgb(Theme.fillingColor(), accent, .16f)));
+          c.save();
+          c.scale(.58f, .58f, bx, by);
+          org.thunderdog.challegram.tool.Drawables.drawCentered(c, org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.tgx101_o_chat_24), bx, by, Paints.getPorterDuffPaint(Theme.getColor(ColorId.textLink)));
+          c.restore();
         }
       }
     };
@@ -1907,6 +1894,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     addThemeFilterListener(okButton, ColorId.chatSendButton);
     okButton.setVisibility(View.INVISIBLE);
     okButton.setOnClickListener(this);
+    if (tgx101Bubbles()) params.width = Screen.dp(TGX101_BIG_SEND_ROOM); // its height follows the options row (checkButtonsPosition)
     okButton.setLayoutParams(params);
     contentView.addView(okButton);
     if (tgx101DoneButton != null) contentView.addView(tgx101DoneButton);
@@ -2016,6 +2004,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
     checkCommentPosition();
 
+    org.thunderdog.challegram.Tgx101Diag.mark("share grid: " + calculateSpanCount() + " per row, " + Math.round(Screen.currentWidth() / Screen.density()) + " dp wide");
+
     if (tgx101ListMode()) {
       tgx101List = new Tgx101ShareList(context, tdlib, tgx101ListHost());
       wrapView.addView(tgx101List, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2029,6 +2019,14 @@ public class ShareController extends TelegramViewController<ShareController.Args
       fixView.setVisibility(View.INVISIBLE);
       if (lickView != null) lickView.setVisibility(View.INVISIBLE);
       if (chatSearchView != null) chatSearchView.setVisibility(View.INVISIBLE);
+      // (2026-12-20, emulator h66 and vivo h64): the grid's card — its side insets and its rounded outline from the
+      // grid's top down — cut the list too: the title and the veil gone, the list a card from the middle; the list is the
+      // whole window
+      wrapView.setPadding(0, 0, 0, 0);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        wrapView.setClipToOutline(false);
+        wrapView.setOutlineProvider(null);
+      }
       org.thunderdog.challegram.Tgx101Diag.mark("share picker: the list from the bottom");
     }
 
@@ -2694,8 +2692,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private int tgx101ListFolder;
   private static final String TGX101_SHARE_LIST_KEY = "tgx101_share_list";
 
+  /** (group 2026-12-19 14:18 «оставляем только одно окно поделиться (сетка), второе ещё не доработано»): the list is kept
+   *  in the code, its setting hidden and a choice made before not taken — everyone gets the grid */
+  public static final boolean TGX101_LIST_AVAILABLE = false;
+
   public static boolean tgx101ListMode () {
-    return Settings.instance().pmc().getBoolean(TGX101_SHARE_LIST_KEY, false);
+    return TGX101_LIST_AVAILABLE && Settings.instance().pmc().getBoolean(TGX101_SHARE_LIST_KEY, false);
   }
 
   public static void setTgx101ListMode (boolean list) {
@@ -2764,6 +2766,56 @@ public class ShareController extends TelegramViewController<ShareController.Args
     if (mode != MODE_MESSAGES || messageProperties == null) return false;
     for (TdApi.MessageProperties p : messageProperties) if (!p.canBeCopied) return false;
     return true;
+  }
+
+  private HapticMenuHelper.MenuItem tgx101NoNameItem, tgx101NoCaptionsItem;
+
+  private List<HapticMenuHelper.MenuItem> tgx101ListOptionItems () {
+    List<HapticMenuHelper.MenuItem> items = new ArrayList<>(2);
+    // (emulator h69: «No captions» on, the person bubble crossed out, but «No name» unticked) — the tick shows what is sent
+    tgx101NoNameItem = new HapticMenuHelper.MenuItem(R.id.btn_hideAuthor, Lang.getString(R.string.Tgx101ForwardNoName), R.drawable.baseline_person_24).setIsCheckbox(true, tgx101ListNoName());
+    items.add(tgx101NoNameItem);
+    tgx101NoCaptionsItem = null;
+    if (tgx101ListCanDropCaptions()) {
+      tgx101NoCaptionsItem = new HapticMenuHelper.MenuItem(R.id.btn_removeCaptions, Lang.getString(R.string.Tgx101ForwardNoCaptions), R.drawable.baseline_file_caption_24).setIsCheckbox(true, tgx101ListNoCaptions());
+      items.add(tgx101NoCaptionsItem);
+    }
+    return items;
+  }
+
+  private static void tgx101SetTick (@Nullable HapticMenuHelper.MenuItem item, boolean on) {
+    if (item == null || item.isCheckboxSelected == on) return;
+    item.isCheckboxSelected = on;
+    if (item.isCheckboxSelectedAnimated != null) item.isCheckboxSelectedAnimated.setValue(on, true);
+  }
+
+  private boolean tgx101ListOptionClick (View view, HapticMenuHelper.MenuItem item, Tgx101ShareList.MenuDecor decor) {
+    boolean on = item.isCheckboxSelected;
+    if (view.getId() == R.id.btn_hideAuthor) {
+      Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", on);
+      if (!on) { // the name back: captions can't be dropped without dropping it
+        Settings.instance().pmc().putBoolean("tgx101_fwd_no_captions", false);
+        tgx101SetTick(tgx101NoCaptionsItem, false);
+      }
+    } else {
+      Settings.instance().pmc().putBoolean("tgx101_fwd_no_captions", on);
+      if (on) { // no captions means no name
+        Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", true);
+        tgx101SetTick(tgx101NoNameItem, true);
+      }
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("share list: " + (view.getId() == R.id.btn_hideAuthor ? "no name " : "no captions ") + on);
+    decor.onOptionsChanged();
+    return true;
+  }
+
+  /** the list's «without the name» (kept, the same as the grid's chip); «without captions» drops the name too */
+  private boolean tgx101ListNoName () {
+    return tgx101ListCanCopy() && (Settings.instance().pmc().getBoolean("tgx101_fwd_no_name", false) || tgx101ListNoCaptions());
+  }
+
+  private boolean tgx101ListNoCaptions () {
+    return tgx101ListCanDropCaptions() && Settings.instance().pmc().getBoolean("tgx101_fwd_no_captions", false);
   }
 
   private boolean tgx101ListCanDropCaptions () {
@@ -2846,6 +2898,16 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
 
       @Override
+      public List<TGFoundChat> selectedChats () {
+        List<TGFoundChat> chats = new ArrayList<>(selectedChatIds.size());
+        for (int i = 0; i < selectedChatIds.size(); i++) {
+          TGFoundChat chat = selectedChats.get(selectedChatIds.get(i));
+          if (chat != null) chats.add(chat);
+        }
+        return chats;
+      }
+
+      @Override
       public CharSequence selectedNames () {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < selectedChatIds.size(); i++) {
@@ -2858,20 +2920,61 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
       @Override
       public void send (String comment) {
-        tgx101ListSend(comment, null, false, false, false);
+        tgx101ListSend(comment, null, false, tgx101ListNoName(), tgx101ListNoCaptions());
       }
 
       @Override
-      public void attachSendMenu (View sendButton, java.util.function.Supplier<String> comment) {
-        new HapticMenuHelper(view -> {
+      public boolean noNameAvailable () {
+        return tgx101ListCanCopy();
+      }
+
+      @Override
+      public boolean noNameOn () {
+        return tgx101ListNoName();
+      }
+
+      @Override
+      public boolean noCaptionsAvailable () {
+        return tgx101ListCanDropCaptions();
+      }
+
+      @Override
+      public boolean noCaptionsOn () {
+        return tgx101ListNoCaptions();
+      }
+
+      @Override
+      public void setForwardOptions (boolean noName, boolean noCaptions) {
+        Settings.instance().pmc().edit().putBoolean("tgx101_fwd_no_name", noName).putBoolean("tgx101_fwd_no_captions", noCaptions).apply();
+        org.thunderdog.challegram.Tgx101Diag.mark("share list: the bubble — no name " + noName + ", no captions " + noCaptions);
+      }
+
+      @Override
+      public void attachOptionsMenu (View view, Tgx101ShareList.MenuDecor decor) {
+        new HapticMenuHelper(v -> {
+          if (!tgx101ListCanCopy()) return null;
+          return tgx101ListOptionItems();
+        }, (v, parentView, item) -> tgx101ListOptionClick(v, item, decor), getThemeListeners(), null).attachToView(view);
+      }
+
+      @Override
+      public ViewController<?> controller () {
+        return ShareController.this;
+      }
+
+      @Override
+      public void showHint (View anchor, CharSequence text) {
+        context().tooltipManager().builder(anchor).show(tdlib, text).hideDelayed(2, java.util.concurrent.TimeUnit.SECONDS);
+      }
+
+      @Override
+      public void attachSendMenu (View sendButton, java.util.function.Supplier<String> comment, Tgx101ShareList.MenuDecor decor) {
+        // (user 2026-12-20): «without the name» / «without captions» are ticks that stay (the grid's chips keep the same
+        // choice), not a way to send; «send and open» is gone; with several chats, who they are — a row over the menu
+        final HapticMenuHelper helper = new HapticMenuHelper(view -> {
           if (selectedChats.size() == 0) return null;
           List<HapticMenuHelper.MenuItem> items = new ArrayList<>();
-          if (tgx101ListCanCopy()) {
-            items.add(new HapticMenuHelper.MenuItem(R.id.btn_hideAuthor, Lang.getString(R.string.Tgx101ForwardNoName), R.drawable.baseline_person_24));
-            if (tgx101ListCanDropCaptions()) {
-              items.add(new HapticMenuHelper.MenuItem(R.id.btn_removeCaptions, Lang.getString(R.string.Tgx101ForwardNoCaptions), R.drawable.baseline_file_caption_24));
-            }
-          }
+          if (tgx101ListCanCopy()) items.addAll(tgx101ListOptionItems());
           boolean canSilent = false, hasSecret = false;
           for (int i = 0; i < selectedChats.size(); i++) {
             long chatId = selectedChats.valueAt(i).getChatId();
@@ -2886,34 +2989,43 @@ public class ShareController extends TelegramViewController<ShareController.Args
             if (userId != 0 && !tdlib.isBotChat(chatId)) {
               items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendOnceOnline, Lang.getString(R.string.SendOnceOnline), R.drawable.baseline_visibility_24).bindToLastSeenAvailability(tdlib, userId));
             }
-            items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendAndOpen, Lang.getString(R.string.SendAndOpen), R.drawable.baseline_forward_24));
           }
           return items;
         }, (view, parentView, item) -> {
+          final int viewId = view.getId();
+          if (viewId == R.id.btn_hideAuthor || viewId == R.id.btn_removeCaptions) {
+            return tgx101ListOptionClick(view, item, decor);
+          }
           if (selectedChats.size() == 0) return false;
           TdApi.MessageSendOptions defaults = getArgumentsStrict().defaultSendOptions;
           String text = comment.get();
-          final int viewId = view.getId();
-          if (viewId == R.id.btn_hideAuthor) {
-            tgx101ListSend(text, Td.newSendOptions(defaults), false, true, false);
-          } else if (viewId == R.id.btn_removeCaptions) {
-            tgx101ListSend(text, Td.newSendOptions(defaults), false, true, true);
-          } else if (viewId == R.id.btn_sendNoSound) {
-            tgx101ListSend(text, Td.newSendOptions(defaults, null, true), false, false, false);
+          boolean noName = tgx101ListNoName(), noCaptions = tgx101ListNoCaptions();
+          if (viewId == R.id.btn_sendNoSound) {
+            tgx101ListSend(text, Td.newSendOptions(defaults, null, true), false, noName, noCaptions);
           } else if (viewId == R.id.btn_sendScheduled) {
-            tdlib.ui().showScheduleOptions(ShareController.this, selectedChats.size() == 1 ? selectedChats.valueAt(0).getChatId() : 0, false, (sendOptions, disableMarkdown) -> tgx101ListSend(text, sendOptions, false, false, false), defaults, null);
+            tdlib.ui().showScheduleOptions(ShareController.this, selectedChats.size() == 1 ? selectedChats.valueAt(0).getChatId() : 0, false, (sendOptions, disableMarkdown) -> tgx101ListSend(text, sendOptions, false, noName, noCaptions), defaults, null);
           } else if (viewId == R.id.btn_sendOnceOnline) {
-            tgx101ListSend(text, Td.newSendOptions(defaults, new TdApi.MessageSchedulingStateSendWhenOnline()), false, false, false);
-          } else if (viewId == R.id.btn_sendAndOpen) {
-            tgx101ListSend(text, Td.newSendOptions(defaults), true, false, false);
+            tgx101ListSend(text, Td.newSendOptions(defaults, new TdApi.MessageSchedulingStateSendWhenOnline()), false, noName, noCaptions);
           }
           return true;
-        }, getThemeListeners(), null).attachToView(sendButton);
+        }, getThemeListeners(), null);
+        helper.tgx101Header = context -> selectedChats.size() > 1 ? decor.header(context, helper::hideMenu) : null;
+        helper.attachToView(sendButton);
       }
 
       @Override
       public void close () {
         if (popupLayout != null) popupLayout.hideWindow(true);
+      }
+
+      @Override
+      public boolean showAccount () {
+        return tgx101ShowAccountAvatar(); // (from another app, more than one account)
+      }
+
+      @Override
+      public void pickAccount () {
+        tgx101PickAccount();
       }
     };
   }
@@ -3078,6 +3190,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
           .hideDelayed();
       } else if (selectedChats.size() == 0) {
         hideSoftwareKeyboard();
+      } else if (tgx101Bubbles() && selectedChats.size() == 1 && tgx101OpenInChatOn()) {
+        tgx101GoToSelectedChat(v); // (user 2026-12-20): the chat opens with the messages quoted over its field, as the list's tap
       } else {
         performSend(true, Td.newSendOptions(), false);
       }
@@ -3176,11 +3290,17 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private int calculateSpanCount () {
-    if (UI.isLandscape()) {
+    // (emulator h69, split screen: the top half 1080×1062 counts as landscape — 4 per row, the bottom half 1080×1147 —
+    // 5): a split window goes by its width whatever its shape
+    BaseActivity activity = UI.getUiContext();
+    boolean split = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity != null && activity.isInMultiWindowMode();
+    if (UI.isLandscape() && !split) {
       int itemWidth = Screen.smallestSide() / 4;
       return Screen.currentWidth() / itemWidth;
     } else {
-      return 4;
+      // (user 2026-12-20 «давай по ширине»): as many as get at least 80 dp each — 5 on a wide screen or a small display
+      // size, 4 on usual and narrow ones where names would be cut more; never past 6 (a tablet kept its 4 big cells)
+      return Math.max(4, Math.min(6, Screen.currentWidth() / Screen.dp(80f)));
     }
   }
 
@@ -4784,7 +4904,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
     tgx101InsetBottom = insets.bottom;
     recyclerView.setPadding(0, 0, 0, insets.bottom + tgx101SearchExtraPadding);
     setBottomInset(insets.bottom, insetsWithoutIme.bottom);
-    if (tgx101List != null) tgx101List.setBottomInset(insets.bottom);
+    if (tgx101List != null) {
+      tgx101List.setBottomInset(insets.bottom);
+      tgx101List.setTopInset(insets.top);
+    }
   }
 
   @Override
@@ -4816,6 +4939,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private int getContentOffset () {
+    // (2026-12-20, emulator h64 in split screen's smallest window): the 60 % rule left no room for a single row between
+    // the title and the field — a low window opens the grid whole, the chats right under the title
+    if (getTargetHeight() < Screen.dp(480f)) return 0;
     int offset = getTargetHeight() / 2 - HeaderView.getSize(true) - (isExpanded ? calculateMovementDistance() : 0) + (canShareLink ? 0 : tgx101SendHeight() / 2 + extraBottomInset);
     // (user 2026-12-16, mockup Б «окно не выше 60 %»): it opens no higher than 60 % of the screen — the title and the
     // lupa stay in the thumb's reach; pulling the chats up still brings the rest
@@ -5392,7 +5518,19 @@ public class ShareController extends TelegramViewController<ShareController.Args
         add += tgx101OptionsRow.getMeasuredHeight(); // the options are over the field
       }
       float y = bottomWrap.getTranslationY() + add;
-      okButton.setTranslationY(y);
+      if (tgx101Bubbles()) {
+        // the big «Send»: from the options row's top to the field's first line, staying by the field when it grows
+        int options = tgx101OptionsRow != null && tgx101OptionsRow.getVisibility() != View.GONE ? tgx101OptionsRow.getMeasuredHeight() : 0;
+        int h = options + Screen.dp(48f);
+        ViewGroup.LayoutParams lp = okButton.getLayoutParams();
+        if (lp != null && lp.height != h) {
+          lp.height = h;
+          okButton.setLayoutParams(lp);
+        }
+        okButton.setTranslationY(bottomWrap.getTranslationY() + Math.max(0, inputView.getMeasuredHeight() - Screen.dp(48f)));
+      } else {
+        okButton.setTranslationY(y);
+      }
       if (tgx101DoneButton != null) tgx101DoneButton.setTranslationY(y);
       emojiButton.setTranslationY(y);
       if (tgx101InChatButton != null) tgx101InChatButton.setTranslationY(y);
@@ -5681,6 +5819,14 @@ public class ShareController extends TelegramViewController<ShareController.Args
     return tgx101KeepBottom();
   }
 
+  private static final float TGX101_BIG_SEND_ROOM = 100f; // the big «Send»'s column: 84 dp wide with 8 dp on each side
+  private static final String TGX101_OPEN_IN_CHAT_KEY = "tgx101_share_open_in_chat";
+
+  /** «Open in chat» (the hold of «Send»): forwarding to one chat opens it with the messages quoted over its field */
+  private boolean tgx101OpenInChatOn () {
+    return mode == MODE_MESSAGES && Settings.instance().pmc().getBoolean(TGX101_OPEN_IN_CHAT_KEY, false);
+  }
+
   private View tgx101InChatButton;
   private float tgx101InChatFactor;
   private android.animation.ValueAnimator tgx101InChatAnimator;
@@ -5729,7 +5875,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private void tgx101SetFieldRoom (float shown) {
-    inputView.setPadding(inputView.getPaddingLeft(), inputView.getPaddingTop(), Screen.dp(66f) + Math.round(Screen.dp(47.5f) * shown), inputView.getPaddingBottom());
+    inputView.setPadding(inputView.getPaddingLeft(), inputView.getPaddingTop(), Screen.dp(TGX101_BIG_SEND_ROOM + 8f), inputView.getPaddingBottom());
   }
 
   private void tgx101SetInChatFactor (float f) {
@@ -6266,8 +6412,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
       // (user's video 2026-12-16 «кнопки над полем не отцентрованы»): the row stands on the bubbles' columns — the
       // chip starts where the capsule starts and ends where it ends beside «to the chat», the bell is over «to the
       // chat», the calendar over «Send»; the same whether one chat or several are ticked
+      // (user 2026-12-20, mockup «Отправить на 4 клетки»): the row ends where the comment's capsule ends — «Send» stands
+      // on their right, as tall as the both of them
       final int size = Screen.dp(36f);
-      row.setPadding(Screen.dp(8f), Screen.dp(6f), Screen.dp(27.5f) - size / 2, 0);
+      row.setPadding(Screen.dp(8f), Screen.dp(6f), Screen.dp(TGX101_BIG_SEND_ROOM), 0);
       for (View v : new View[] {tgx101NoName, tgx101NoCaptions}) {
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
         lp.height = size;
@@ -6275,10 +6423,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
       LinearLayout.LayoutParams bell = (LinearLayout.LayoutParams) tgx101Silent.getLayoutParams();
       bell.width = bell.height = size;
-      bell.leftMargin = Screen.dp(102.5f - 75f) - size / 2; // the chip ends 102.5 dp from the edge, the bell's centre 75 dp
+      bell.leftMargin = Screen.dp(8f);
       LinearLayout.LayoutParams cal = (LinearLayout.LayoutParams) tgx101Later.getLayoutParams();
       cal.width = cal.height = size;
-      cal.leftMargin = Screen.dp(75f - 27.5f) - size;
+      cal.leftMargin = Screen.dp(8f);
     }
     if (mode != MODE_MESSAGES) {
       // (user 2026-12-18 «внизу куча пустого места — вместо иконок без звука и календаря делай пузыри со словами»):
@@ -6358,9 +6506,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     for (View v : new View[] {tgx101Silent, tgx101Later}) {
       if (v != null && v.getLayoutParams() instanceof LinearLayout.LayoutParams) ((LinearLayout.LayoutParams) v.getLayoutParams()).leftMargin = Screen.dp(8f);
     }
-    options.setPadding(options.getPaddingLeft(), options.getPaddingTop(), Screen.dp(27.5f) - Screen.dp(36f) / 2, options.getPaddingBottom());
-    options.setClipChildren(false);
-    options.addView(find, fp);
+    // (user 2026-12-20): the lens went back to the header — the pill is not added; its search stays unused
     // the pill's colour is a separate layer: it stretches to the field, the lens stays its size
     // (user 2026-12-18 «не заливать — контурной, как "Без имени"»): an outline in the search's violet, no fill
     tgx101BPillBg = tgx101Pill(0);
@@ -6497,6 +6643,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   /** the sheet as a card: inset from the sides, rounded on every corner — grows in with the rise, out with the fall */
   private void tgx101AnimateCard (boolean on) {
+    if (tgx101List != null) return; // the list is the whole window, never a card
     if (tgx101CardStatic) {
       if (wrapView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) wrapView.invalidateOutline();
       return;
@@ -6525,7 +6672,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private void tgx101ApplyCardPadding () {
-    if (wrapView == null) return;
+    if (wrapView == null || tgx101List != null) return;
     int side = Math.round(Screen.dp(TGX101_CARD_INSET) * tgx101Card);
     wrapView.setPadding(side, 0, side, Math.round(Screen.dp(TGX101_CARD_BOTTOM) * tgx101Card));
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) wrapView.invalidateOutline();
@@ -7109,8 +7256,16 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private static android.graphics.drawable.GradientDrawable tgx101Pill (int color) {
     android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
     d.setColor(color);
-    d.setCornerRadius(Screen.dp(16f));
+    d.setCornerRadius(tgx101Corner(36f));
     return d;
+  }
+
+  /**
+   * (user 2026-12-20, variant Б «форма поля ввода как у нас везде — мы делали её под форму пузырей»): the chat's field is
+   * 48 dp tall with the bubbles' corner (18 dp by default) — a smaller element keeps that look by the same proportion
+   */
+  private static float tgx101Corner (float heightDp) {
+    return Screen.dp(Theme.getBubbleDefaultRadius()) * heightDp / 48f;
   }
 
   private void tgx101UpdateOptionsRow () {

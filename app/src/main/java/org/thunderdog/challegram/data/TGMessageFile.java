@@ -228,7 +228,11 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
         int maxLineWidth = getRealContentMaxWidth();
         int lastLineWidth = calculateLastLineWidth();
         int bubbleTimePartWidth = computeBubbleTimePartWidth(/* includePadding */ true);
-        return needExpandBubble(lastLineWidth, bubbleTimePartWidth, maxLineWidth);
+        boolean expand = needExpandBubble(lastLineWidth, bubbleTimePartWidth, maxLineWidth);
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && captionWrapper != null) {
+          org.thunderdog.challegram.Tgx101Diag.mark("file time: message " + messageId + " last line " + lastLineWidth + " (caption " + captionWrapper.getLastLineWidth() + ", rtl " + captionWrapper.getLastLineIsRtl() + "), time " + bubbleTimePartWidth + ", max " + maxLineWidth + ", width " + getWidth() + " → " + (expand ? "own row" : "beside"));
+        }
+        return expand;
       }
       return false;
     }
@@ -724,6 +728,10 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
           // (user 2026-11-10): the transcription on its way — the dots hop over the blank where its text will be
           float a = entry.getVisibility() * caption.getVisibility() * alpha;
           Tgx101HopDots.draw(c, startX + Tgx101HopDots.width() / 2f + Screen.dp(2f), captionTop + caption.item.getLineCenterY(), ColorUtils.alphaColor(a, getTextColor()));
+          if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && android.os.SystemClock.uptimeMillis() - tgx101DotsLoggedAt > 3000) {
+            tgx101DotsLoggedAt = android.os.SystemClock.uptimeMillis();
+            org.thunderdog.challegram.Tgx101Diag.mark("transcription dots: voice " + entry.item.messageId + " drawn, alpha " + a + " (entry " + entry.getVisibility() + ", caption " + caption.getVisibility() + ", view " + alpha + ")");
+          }
           view.postInvalidateOnAnimation();
         }
       }
@@ -769,6 +777,11 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
       if (e.captionWrapper == null && e.component.tgx101IsTwoRowVoice()) return Screen.dp(6f);
     }
     return 0;
+  }
+
+  @Override
+  protected boolean tgx101TimeBesideForwardedCaption () {
+    return filesList != null && !filesList.isEmpty() && filesList.get(filesList.size() - 1).captionWrapper != null;
   }
 
   @Override
@@ -1134,6 +1147,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     invalidate(); // the "A" button state
   }
 
+  private long tgx101DotsLoggedAt;
   private long tgx101FollowTopId; // TGx101: the voice message whose transcription the user just opened
 
   public void onTranscribeButtonClick (long messageId) {

@@ -65,12 +65,17 @@ public final class Tgx101InlineVideo {
       Tgx101VideoResume.markInline(videoFileId);
       // a newer closing's frame replaces the kept one — the viewer may be opened and closed again (user 2026-12-11)
       Bitmap fresh = Tgx101VideoResume.takeBackFrame(videoFileId);
+      boolean left = false;
+      if (fresh == null && frame == null && frameNo == NO_FRAME) {
+        fresh = takeLeftFrame(videoFileId); // back in the chat: the frame the preview stood on when it left
+        left = fresh != null;
+      }
       if (fresh != null) {
         frame = fresh;
         since = SystemClock.uptimeMillis();
         startFrameNo = frameNo;
         target = GifActor.tgx101Position(videoFileId);
-        Tgx101Diag.mark(where + ": holds the viewer's frame until its video is there (frame " + frameNo + ")");
+        Tgx101Diag.mark(where + ": holds " + (left ? "the frame it stood on when it left" : "the viewer's frame") + " until its video is there (frame " + frameNo + ", place " + target + " ms)");
       }
       Bitmap hold = frame;
       if (hold == null) return null;
@@ -103,6 +108,42 @@ public final class Tgx101InlineVideo {
     /** the preview should be drawn again soon to see whether its video got there; a still one is redrawn when it starts */
     public boolean needsRedraw () {
       return frame != null && (lastFrameNo != NO_FRAME || SystemClock.uptimeMillis() - since <= PLAYING_WAIT_MS);
+    }
+  }
+
+  // the frames previews stood on when they left the screen: a few, small (a preview is a part of the screen)
+  private static final int LEFT_FRAMES = 6, LEFT_FRAME_SIDE = 360;
+  private static final java.util.LinkedHashMap<Integer, Bitmap> leftFrames = new java.util.LinkedHashMap<>(8, .75f, true);
+
+  /** decoder thread: a preview's copy is let go standing on {@code frame} at {@code frameNo} ms */
+  public static void rememberLeftFrame (int fileId, Bitmap frame, long frameNo, int rotation) {
+    if (fileId == 0 || frame == null || frame.isRecycled() || !org.thunderdog.challegram.unsorted.Settings.instance().tgx101PlayerResume()) return;
+    Bitmap small;
+    try {
+      float scale = Math.min(1f, LEFT_FRAME_SIDE / (float) Math.max(frame.getWidth(), frame.getHeight()));
+      // a phone's upright recording is kept turned in its file: the frame is kept the way the preview shows it
+      android.graphics.Matrix m = new android.graphics.Matrix();
+      m.postScale(scale, scale);
+      if (rotation % 360 != 0) m.postRotate(rotation);
+      small = Bitmap.createBitmap(frame, 0, 0, frame.getWidth(), frame.getHeight(), m, true);
+      if (small == frame) small = frame.copy(frame.getConfig(), false);
+    } catch (Throwable t) {
+      return; // no memory for it: the cover, as before
+    }
+    synchronized (leftFrames) {
+      leftFrames.put(fileId, small);
+      while (leftFrames.size() > LEFT_FRAMES) {
+        java.util.Iterator<Integer> it = leftFrames.keySet().iterator();
+        it.next();
+        it.remove(); // not recycled: a preview may still be drawing it
+      }
+    }
+  }
+
+  private static @Nullable Bitmap takeLeftFrame (int fileId) {
+    synchronized (leftFrames) {
+      Bitmap b = leftFrames.remove(fileId);
+      return b != null && !b.isRecycled() ? b : null;
     }
   }
 

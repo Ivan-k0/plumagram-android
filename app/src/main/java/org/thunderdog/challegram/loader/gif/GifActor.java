@@ -1196,6 +1196,19 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
       TdlibManager.instance().player().removeTrackChangeListener(this);
     }
     synchronized (gifLock) {
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && file != null && !isLottie) {
+        GifState.Frame f = gif != null ? gif.getFrame() : null;
+        org.thunderdog.challegram.Tgx101Diag.mark("gif: file " + file.getFileId() + " closes, type " + file.getGifType() + ", rotation " + (gif != null ? gif.getRotation() : -1) + ", frame " + (f == null ? "none" : f.no + (f.isRecycled() ? " (recycled)" : "")));
+      }
+      if (gif != null && file != null && !isLottie && !file.isRoundVideo() && !file.isStill() && file.getGifType() == GifFile.TYPE_MPEG4) {
+        // TGx101 (group 2026-12-19 10:31 «когда возвращаешься в чат… первое, что показывается — это превью, а должно
+        // показываться продолжение»): the copy goes on from its place, but until its first frame the cover stood there.
+        // The frame it stood on is kept small, and stands in the preview until the new copy gets there
+        GifState.Frame shown = gif.getFrame();
+        if (shown != null && shown.no > 0 && !shown.isRecycled()) {
+          org.thunderdog.challegram.mediaview.Tgx101InlineVideo.rememberLeftFrame(file.getFileId(), shown.bitmap, shown.no, gif.getRotation());
+        }
+      }
       if (gif != null) {
         gif.recycle();
         gif = null;

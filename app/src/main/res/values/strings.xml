@@ -7598,6 +7598,9 @@
   <string name="Tgx101ForwardMore">and %1$d more</string>
   <string name="Tgx101ForwardNoName">No name</string>
   <string name="Tgx101ForwardNoCaptions">No captions</string>
+  <string name="Tgx101ShareOpenInChat">Open in chat</string>
+  <string name="Tgx101ShareHintNoName">Forwarding without the author\'s name</string>
+  <string name="Tgx101ShareHintWithName">Forwarding with the author\'s name</string>
   <string name="Tgx101PaintClearAll">Clear all</string>
   <string name="Tgx101PaintEraser">Eraser</string>
   <string name="Tgx101PaintEllipse">Oval</string>
