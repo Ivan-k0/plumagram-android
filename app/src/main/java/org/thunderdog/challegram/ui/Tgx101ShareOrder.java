@@ -135,6 +135,44 @@ final class Tgx101ShareOrder {
     return ids;
   }
 
+  // (user 2026-12-21 «верхние 3 иконки не должны танцевать»): the three were laid out newest first on every opening, so
+  // one more chat visited moved all of them. Now each keeps its place; a new one takes the place of the one that left
+
+  private static String slotsKey (Tdlib tdlib) {
+    return "tgx101_share_recent_slots_" + tdlib.id();
+  }
+
+  /** the chats to show (newest first) in the places they had the last time */
+  static List<Long> stableSlots (Tdlib tdlib, List<Long> wanted) {
+    List<Long> old = new ArrayList<>();
+    String value = Settings.instance().pmc().getString(slotsKey(tdlib), "");
+    if (value != null && !value.isEmpty()) {
+      for (String part : value.split(",")) {
+        try {
+          old.add(Long.parseLong(part));
+        } catch (NumberFormatException ignored) { }
+      }
+    }
+    Long[] places = new Long[wanted.size()];
+    List<Long> fresh = new ArrayList<>(wanted);
+    for (int i = 0; i < old.size() && i < places.length; i++) {
+      if (fresh.remove(old.get(i))) places[i] = old.get(i);
+    }
+    int next = 0;
+    for (int i = 0; i < places.length; i++) {
+      if (places[i] == null) places[i] = fresh.get(next++);
+    }
+    List<Long> result = new ArrayList<>(places.length);
+    StringBuilder b = new StringBuilder();
+    for (Long id : places) {
+      result.add(id);
+      if (b.length() > 0) b.append(',');
+      b.append(id);
+    }
+    Settings.instance().pmc().putString(slotsKey(tdlib), b.toString());
+    return result;
+  }
+
   /** Counts a share sent through the Share sheet. */
   static void recordShare (Tdlib tdlib, long chatId) {
     LevelDB pmc = Settings.instance().pmc();

@@ -267,7 +267,25 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
           }
         }
 
-        if (menuItem.isCheckbox) {
+        if (menuItem.isCheckbox && menuItem.tgx101CrossOut && finalIcon != null) {
+          float f = menuItem.isCheckboxSelectedAnimated != null ? menuItem.isCheckboxSelectedAnimated.getFloatValue() : menuItem.isCheckboxSelected ? 1f : 0f;
+          int iconColor = forcedTheme != null ? forcedTheme.getColor(ColorId.icon) : Theme.getColor(ColorId.icon);
+          int onColor = forcedTheme != null ? forcedTheme.getColor(ColorId.textLink) : Theme.getColor(ColorId.textLink);
+          int color = me.vkryl.core.ColorUtils.fromToArgb(iconColor, onColor, f);
+          float cx = tgx101IconCenterX(), cy = getMeasuredHeight() / 2f;
+          canvas.save();
+          canvas.translate(cx - finalIcon.getMinimumWidth() / 2f, cy - finalIcon.getMinimumHeight() / 2f);
+          Drawables.draw(canvas, finalIcon, 0, 0, Paints.getPorterDuffPaint(color));
+          canvas.restore();
+          if (f > 0f) { // the stroke grows from the top left, a gap of the menu's colour along it
+            float d = Screen.dp(9f);
+            float ex = cx - d + 2f * d * f, ey = cy - d + 2f * d * f;
+            int gap = forcedTheme != null ? forcedTheme.getColor(ColorId.filling) : Theme.fillingColor();
+            android.graphics.Paint p = Paints.getProgressPaint(gap, Screen.dp(4.6f));
+            canvas.drawLine(cx - d, cy - d, ex, ey, p);
+            canvas.drawLine(cx - d, cy - d, ex, ey, Paints.getProgressPaint(color, Screen.dp(2f)));
+          }
+        } else if (menuItem.isCheckbox) {
           int fillingColor, checkColor, outlineColor;
           if (forcedTheme != null) {
             fillingColor = forcedTheme.getColor(ColorId.checkActive);

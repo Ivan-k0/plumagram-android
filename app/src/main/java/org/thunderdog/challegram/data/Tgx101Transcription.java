@@ -697,7 +697,9 @@ public final class Tgx101Transcription {
               } catch (Throwable t) {
                 Log.w("Unable to request the speech model download", t);
               }
-              recognizer.destroy();
+              // (emulator crash 2026-12-20, NPE in SpeechRecognizer.handleTriggerModelDownload): the download request is only
+              // queued on the main looper, and destroy() at once nulled the service it runs on — destroyed after it instead
+              UI.post(recognizer::destroy);
               closeQuietly(pipe[0]);
               closeQuietly(pipe[1]);
               fail(Lang.getString(R.string.Tgx101TranscriptionModelDownloading));

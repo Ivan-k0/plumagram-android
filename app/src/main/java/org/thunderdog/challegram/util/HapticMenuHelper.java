@@ -61,6 +61,9 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
     public final boolean isLocked;
 
     public boolean isCheckbox, isCheckboxSelected;
+    /** TGx101 (user 2026-12-20 «галочка без имени не очень выглядит… иконка перечёркнутая или не перечёркнутая»): a checkbox
+     *  row drawn as its own icon, crossed out while on, instead of the tick */
+    public boolean tgx101CrossOut;
     public BoolAnimator isCheckboxSelectedAnimated;
 
     private Tdlib tdlib;

@@ -7574,12 +7574,13 @@
   <string name="Tgx101ShareOrderReset">Reset</string>
   <string name="Tgx101ShareOrderResetDone">The order will be set anew next time</string>
   <string name="Tgx101ShareOrderHint">Drag the chats</string>
+  <string name="Tgx101ShareRecentHint">Recent chats can\'t be moved</string>
   <string name="Tgx101ShareFind">Find</string>
   <string name="Tgx101ShareFindHint">Name or @username</string>
   <string name="Tgx101ShareSearchDone">Done</string>
   <string name="Tgx101FwdAsIs">As is</string>
-  <string name="Tgx101FwdNoBoth">No name and captions</string>
-  <string name="Tgx101FwdNoBothShort">No name, capt.</string>
+  <string name="Tgx101FwdNoBoth">No name / captions</string>
+  <string name="Tgx101FwdNoBothShort">No name / capt.</string>
   <string name="Tgx101FwdHiddenTwo">Hidden: 2</string>
   <string name="Tgx101FwdHiddenOne">Hidden: 1</string>
   <string name="Tgx101FwdMenuNoName">Hide sender\'s name</string>

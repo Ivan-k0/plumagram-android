@@ -348,9 +348,61 @@ public final class Tgx101Asr {
         best = a;
       }
     }
+    // (user 2026-12-21 «русская речь иногда распознаётся как украинская, у эталона на том же голосовом нет»: 09:06 a 3 s voice
+    // ru 9 % uk 77 %, 09:13 a 9 s one ru 37 % uk 51 %) — close languages of one pack are told apart badly by a short voice.
+    // The languages the user writes and speaks (the app's, the phone's, the keyboard's, the dictation's chosen one) are
+    // taken unless another one is clearly heard
+    java.util.Set<String> mine = userLanguages();
+    if (best != null && !mine.contains(best.split("-")[0]) && bestP < OTHER_LANGUAGE_SURE) {
+      String own = null;
+      float ownP = -1;
+      for (String a : allowed) {
+        int i = lidIndex(a);
+        if (i >= 0 && mine.contains(a.split("-")[0]) && probs[i] > ownP) {
+          ownP = probs[i];
+          own = a;
+        }
+      }
+      if (own != null) {
+        b.append(" (").append(best).append(" not sure enough, the user's ").append(own).append(')');
+        best = own;
+        bestP = ownP;
+      }
+    }
     lastConfidence = Math.max(0f, bestP);
-    Tgx101Diag.mark("asr: spoken language" + b + " → " + best + (elsewhere != null && elsewhere[0] != null ? " (but clearly " + elsewhere[0] + ")" : "") + " in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+    Tgx101Diag.mark("asr: spoken language" + b + " → " + best + ", the user's " + mine + (elsewhere != null && elsewhere[0] != null ? " (but clearly " + elsewhere[0] + ")" : "") + " in " + (SystemClock.elapsedRealtime() - t0) + " ms");
     return best;
+  }
+
+  /** a language the user doesn't use wins only when heard this clearly */
+  private static final float OTHER_LANGUAGE_SURE = .93f; // (vivo 21.12 10:00: a Russian voice heard as uk 79 %)
+
+  /** the base codes («ru», «en») of the languages the user writes and speaks */
+  static java.util.Set<String> userLanguages () {
+    java.util.HashSet<String> out = new java.util.HashSet<>();
+    out.add(org.thunderdog.challegram.core.Lang.locale().getLanguage());
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+      android.os.LocaleList list = android.content.res.Resources.getSystem().getConfiguration().getLocales();
+      for (int i = 0; i < list.size(); i++) out.add(list.get(i).getLanguage());
+    } else {
+      out.add(java.util.Locale.getDefault().getLanguage());
+    }
+    try {
+      android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) AppContext.get().getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+      if (imm != null) {
+        for (android.view.inputmethod.InputMethodInfo info : imm.getEnabledInputMethodList()) {
+          for (android.view.inputmethod.InputMethodSubtype st : imm.getEnabledInputMethodSubtypeList(info, true)) {
+            String tag = android.os.Build.VERSION.SDK_INT >= 24 ? st.getLanguageTag() : "";
+            if (tag == null || tag.isEmpty()) tag = st.getLocale();
+            if (tag != null && !tag.isEmpty()) out.add(tag.split("[-_]")[0].toLowerCase(java.util.Locale.ROOT));
+          }
+        }
+      }
+    } catch (Throwable ignored) { }
+    String chosen = org.thunderdog.challegram.unsorted.Settings.instance().pmc().getString("tgx101_live_language", Tgx101LiveDictation.AUTO);
+    if (!Tgx101LiveDictation.AUTO.equals(chosen)) out.add(chosen.split("-")[0]);
+    out.remove("");
+    return out;
   }
 
   public static void delete () {

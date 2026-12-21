@@ -92,6 +92,12 @@ public final class CodeBlockEditable extends SpannableStringBuilder {
 
   @Override
   public void setSpan (Object what, int start, int end, int flags) {
+    // TGx101 (crash 2026-12-20, Moto Z2 Play, Android 9: «setSpan (209 ... 215) ends beyond length 161» from
+    // SpellChecker.createMisspelledSuggestionSpan): a sentence's spelling result came back after the text was cut short —
+    // Android adds its offsets to the old start without checking; a stale mark is dropped, as the checker redoes the text
+    if (what instanceof SuggestionSpan && (start < 0 || end > length() || start > end)) {
+      return;
+    }
     if (isSpellCheckMark(what) && isInCodeBlock(start, end)) {
       // Code isn't spell checked: its names would be underlined
       return;

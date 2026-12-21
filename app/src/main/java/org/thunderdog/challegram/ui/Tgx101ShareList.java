@@ -36,6 +36,7 @@ import org.thunderdog.challegram.loader.AvatarReceiver;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
+import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.tool.Keyboard;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
@@ -122,6 +123,14 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
   private LinearLayout top, searchRow;
   private int bottomFade = Screen.dp(BOTTOM_FADE_DP);
   private android.animation.ValueAnimator padAnimator;
+  /** the list's bottom padding as laid out for the panel (the padding drawn is this less the keyboard's shift) */
+  private int padBase;
+  /** (user's vivo video 2026-12-20 17:47–17:50 «всё резкое, дрыгается»): the keyboard's height came at once — the panel
+   *  jumped by it in one frame and the rows caught up in their own 220 ms; now both ride the keyboard frame by frame:
+   *  laid out for where the keyboard ends, drawn this much lower (more than 0) or higher (less than 0) */
+  private float imeShift;
+  private boolean insetJumped;
+  private long imeShiftAt;
   private String query = "";
   private List<TGFoundChat> shown = new ArrayList<>();
   private int searchGeneration;
@@ -191,6 +200,12 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
     titles.addView(title);
     titles.addView(subtitle);
     top.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    // (user 2026-12-20 «в поле ввода убери иконку человечка, поставь смайлик… наверху продублировать маленьким пузыриком,
+    // что выбрано без имени или без подписи»): the person bubble moved to the header, beside who is chosen
+    options = new OptionsView(context);
+    LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(44f));
+    op.rightMargin = Screen.dp(10f);
+    top.addView(options, op);
     LayoutParams tp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(56f));
     tp.topMargin = topInset;
     addView(top, tp);
@@ -226,7 +241,10 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
     chips.setOrientation(LinearLayout.HORIZONTAL);
     chips.setPadding(Screen.dp(12f), 0, Screen.dp(12f), 0);
     chipsScroll.addView(chips);
-    bottom.addView(chipsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(40f)));
+    // (user 2026-12-20, vivo video «пузыри должны заменяться на поле поиска бесшовно, чтобы чат не подпрыгивал… пузырики
+    // немножечко поднять, нижнюю иконку прижать»): the folders' row is as tall as the comment's — choosing a chat the search
+    // rises into the folders' place and the comment takes the search's, the panel keeps its height, the list stays put
+    bottom.addView(chipsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(CHIPS_ROW_DP)));
 
     searchRow = new LinearLayout(context);
     searchRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -278,8 +296,7 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
     commentPill.setOrientation(LinearLayout.HORIZONTAL);
     commentPill.setGravity(Gravity.CENTER_VERTICAL);
     commentPill.setBackground(pill(ColorUtils.alphaColor(.08f, Theme.textAccentColor())));
-    options = new OptionsView(context);
-    commentPill.addView(options, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(44f)));
+    commentPill.setPadding(Screen.dp(4f), 0, 0, 0);
     // (user 2026-12-20 «почему в списке у поля ввода нет кнопки смайлов? там стандартное поле должно быть: сначала иконка
     // имя/подпись, потом смайлы»): the smiley after the bubble, the chat's emoji panel under the field
     emojiButton = new ImageView(context);
@@ -300,7 +317,7 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
     send = new SendView(context);
     send.setContentDescription(Lang.getString(R.string.Send));
     send.setOnClickListener(v -> host.send(commentField.getText().toString()));
-    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Screen.dp(SEND_SIZE_DP), Screen.dp(SEND_SIZE_DP));
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Screen.dp(SEND_SIZE_DP), Screen.dp(SEND_ROW_DP));
     bp.leftMargin = Screen.dp(4f);
     commentRow.addView(send, bp);
     // hold: the ticks «without the name / captions», without sound, later… and with several chats who they are
@@ -328,7 +345,7 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
     options.setContentDescription(Lang.getString(R.string.Tgx101ForwardNoName));
     options.update(false);
     LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    cp.setMargins(Screen.dp(12f), Screen.dp(8f), Screen.dp(12f), 0);
+    cp.setMargins(Screen.dp(12f), Screen.dp(COMMENT_GAP_DP), Screen.dp(12f), 0);
     commentRow.setVisibility(View.GONE);
     bottom.addView(commentRow, cp);
 
@@ -377,19 +394,52 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
       padAnimator = null;
     }
     if (from == pad) return;
-    if (!animated || Math.abs(pad - from) < Screen.dp(12f)) { // the keyboard frame by frame, the first layout: as is
-      list.setPadding(0, veilHeight, 0, pad);
+    if (!animated || insetJumped || Math.abs(pad - from) < Screen.dp(12f)) { // the keyboard (it rides by imeShift), the first layout: as is
+      insetJumped = false;
+      applyListPad(pad);
       return;
     }
     padAnimator = android.animation.ValueAnimator.ofInt(from, pad);
     padAnimator.setDuration(220);
     padAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
-    padAnimator.addUpdateListener(a -> list.setPadding(0, veilHeight, 0, (Integer) a.getAnimatedValue()));
+    padAnimator.addUpdateListener(a -> applyListPad((Integer) a.getAnimatedValue()));
     padAnimator.start();
+  }
+
+  private void applyListPad (int pad) {
+    padBase = pad;
+    int drawn = Math.max(0, pad - Math.round(imeShift));
+    if (list.getPaddingBottom() != drawn) list.setPadding(0, veilHeight, 0, drawn);
+  }
+
+  /** the share sheet tells where the keyboard is this frame, against where the panel is laid out for */
+  public void setImeShift (float shift) {
+    imeShiftAt = android.os.SystemClock.uptimeMillis();
+    if (imeShift == shift) return;
+    imeShift = shift;
+    bottom.setTranslationY(shift);
+    if (padAnimator == null || !padAnimator.isRunning()) applyListPad(padBase);
   }
 
   /** the window's bottom inset — navigation bar or keyboard */
   public void setBottomInset (int inset) {
+    if (bottomInset != inset && Math.abs(inset - bottomInset) >= Screen.dp(12f) && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && isLaidOut()) {
+      // the keyboard comes or goes: the panel stays where it was until the keyboard's own frames move it
+      insetJumped = true;
+      // (emulator 2026-12-20, one frame of rows jumping as the keyboard went): the panel grows or shrinks by the same
+      // amount in this very layout — the rows' room is moved now, not a frame later from the panel's layout listener
+      if (padAnimator != null) { padAnimator.cancel(); padAnimator = null; }
+      padBase += inset - bottomInset;
+      final long at = android.os.SystemClock.uptimeMillis();
+      setImeShift(imeShift + inset - bottomInset);
+      imeShiftAt = at;
+      postDelayed(() -> { // no keyboard frames came (a resize without animation): settle where laid out
+        if (imeShiftAt == at && imeShift != 0f) {
+          org.thunderdog.challegram.Tgx101Diag.mark("share list: no keyboard frames after the inset changed, settling");
+          setImeShift(0f);
+        }
+      }, 400);
+    }
     bottomInset = inset;
     if (emojiShown && inset > Screen.dp(120f)) closeEmoji(false); // the system keyboard took the panel's place
     int pad = Screen.dp(8f) + inset;
@@ -449,6 +499,8 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
       chip.setBackground(pill(on ? ColorUtils.alphaColor(.16f, accent) : ColorUtils.alphaColor(.06f, Theme.textAccentColor())));
       chip.setOnClickListener(v -> {
         if (index != host.currentFolder()) {
+          // the folders stay while searching (2026-12-20): a folder tapped there ends the search and shows the folder
+          if (!isQueryEmpty()) searchField.setText("");
           host.selectFolder(index);
           buildChips();
           refresh();
@@ -495,39 +547,58 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
   private void updateBottomRows () {
     boolean chosen = host.selectedCount() > 0;
     boolean commentShown = commentRow.getVisibility() == View.VISIBLE;
-    boolean chipsShown = chipsScroll.getVisibility() == View.VISIBLE;
-    boolean chipsWanted = !(chosen || !isQueryEmpty() || chips.getChildCount() == 0);
-    if (compact) chipsShown = chipsWanted; // no folders in a low window: nothing of theirs to animate
+    // (user's vivo video 2026-12-20 17:49 «начинаю печатать — снизу пусто, эту пустоту нужно заполнить»): the folders stay
+    // while searching — no empty row and nothing jumps
+    boolean chipsWanted = !(chosen || chips.getChildCount() == 0);
     boolean searchWanted = !(tiny && chosen && isQueryEmpty());
-    if ((commentShown != chosen || chipsShown != chipsWanted || (searchRow.getVisibility() == View.VISIBLE) != searchWanted) && android.os.Build.VERSION.SDK_INT >= 19 && androidx.core.view.ViewCompat.isLaidOut(this)) {
-      // the comment and «Send» rise in, the folders step aside — not a jump
-      android.transition.AutoTransition t = new android.transition.AutoTransition();
+    // (user 2026-12-20, vivo video «когда закрываю поиск, всё очень резко, уходит вниз»): searching, the folders only fade —
+    // their room is kept, so leaving the search moves nothing; a chosen chat gives the room to the search (see CHIPS_ROW_DP)
+    int chipsVisibility = compact || chips.getChildCount() == 0 || chosen ? View.GONE : chipsWanted ? View.VISIBLE : View.INVISIBLE;
+    if ((commentShown != chosen || chipsScroll.getVisibility() != chipsVisibility || (searchRow.getVisibility() == View.VISIBLE) != searchWanted) && android.os.Build.VERSION.SDK_INT >= 19 && androidx.core.view.ViewCompat.isLaidOut(this)) {
+      // the comment and «Send» rise in while the folders fade — together, not one after another (AutoTransition's order
+      // faded out, then moved, then faded in: three steps)
+      android.transition.TransitionSet t = new android.transition.TransitionSet();
+      t.setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER);
+      t.addTransition(new android.transition.Fade()).addTransition(new android.transition.ChangeBounds());
       t.setDuration(220);
       t.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
       android.transition.TransitionManager.beginDelayedTransition(bottom, t);
     }
     if (!chosen) closeEmoji(false);
     commentRow.setVisibility(chosen ? View.VISIBLE : View.GONE);
-    // while searching or with chats chosen the folders step aside — the field and the comment stay at the thumb
-    chipsScroll.setVisibility(!chipsWanted || compact ? View.GONE : View.VISIBLE);
+    chipsScroll.setVisibility(chipsVisibility);
     // the smallest window with a chat chosen: the comment and «Send» only — more chats are picked in the list itself
     searchRow.setVisibility(searchWanted ? View.VISIBLE : View.GONE);
   }
 
   private void updateHeader () {
     int count = host.selectedCount();
-    subtitle.setText(count == 0 ? Lang.lowercase(Lang.getString(R.string.SelectChats)) : host.selectedNames());
+    typeSubtitle(count == 0 ? Lang.lowercase(Lang.getString(R.string.SelectChats)) : host.selectedNames().toString());
     send.invalidate(); // the count on it
     options.update(false); // the messages' properties may have come since
     updateBottomRows();
+  }
+
+  // (user 2026-12-20, «имена должны появляться… как печатается»): the names of the chosen are typed in and taken away
+  private Tgx101Typewriter subtitleTyping;
+
+  private void typeSubtitle (String target) {
+    if (subtitleTyping == null) {
+      subtitleTyping = new Tgx101Typewriter(subtitle, new Tgx101Typewriter.Target() {
+        @Override public CharSequence current () { return subtitle.getText(); }
+        @Override public void show (CharSequence text) { subtitle.setText(text); }
+      });
+    }
+    subtitleTyping.type(target);
   }
 
   private void onPicked () {
     updateHeader();
     adapter.notifyDataSetChanged();
     if (!isQueryEmpty()) {
-      searchField.setText(""); // chosen from the search: back to the list, as the grid did
-      Keyboard.hide(searchField);
+      // (user's vivo video 2026-12-20 17:48 «клавиатура закрываться не должна — выбрал одного, ищу дальше»): the query
+      // is cleared for the next one, the keyboard stays
+      searchField.setText("");
     }
   }
 
@@ -570,7 +641,7 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
 
     void update (boolean animated) {
       // shared from another app (or messages that can't be copied): no bubble, the field as it was
-      boolean available = host.noNameAvailable();
+      boolean available = host.noNameAvailable() && host.selectedCount() > 0;
       setVisibility(available ? View.VISIBLE : View.GONE);
       int left = 0; // the smiley before it keeps the room
       if (commentField.getPaddingLeft() != left) commentField.setPadding(left, 0, Screen.dp(16f), 0);
@@ -602,7 +673,7 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
     @Override
     protected void onDraw (@NonNull Canvas c) {
       int filling = Theme.fillingColor(), accent = Theme.getColor(ColorId.textLink);
-      int field = ColorUtils.compositeColor(filling, ColorUtils.alphaColor(.08f, Theme.textAccentColor())); // the pill under us
+      int field = filling; // the header's veil under us
       float r = Screen.dp(BUBBLE_RADIUS_DP), cy = getHeight() / 2f, cx = Screen.dp(6f) + r;
       boolean noName = host.noNameOn();
       if (second > 0f) { // drawn first: it comes out from under the person
@@ -641,6 +712,9 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
   // «Send»: the round button and the count of chats on it
 
   private static final float SEND_SIZE_DP = 56f, SEND_RADIUS_DP = 22f;
+  /** the comment's row under the search: a 4 dp gap and «Send» 52 dp tall (its circle is 44) — 56 in all, the folders'
+   *  row is the same, so the panel is as tall with a chat chosen or not */
+  private static final float COMMENT_GAP_DP = 4f, SEND_ROW_DP = 52f, CHIPS_ROW_DP = COMMENT_GAP_DP + SEND_ROW_DP;
 
   private class SendView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -954,9 +1028,21 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
 
   /** back closes the panel first */
   public boolean onBackPressed () {
-    if (!emojiShown) return false;
-    closeEmoji(false);
-    return true;
+    if (emojiShown) {
+      closeEmoji(false);
+      return true;
+    }
+    if (!isQueryEmpty()) { // (vivo 2026-12-20): back with a query ends the search first, as in the grid — not the window
+      searchField.setText("");
+      searchField.clearFocus();
+      return true;
+    }
+    return false;
+  }
+
+  /** something for back to do before the window closes: the emoji panel, the search */
+  public boolean wantsBack () {
+    return emojiShown || !isQueryEmpty();
   }
 
   private void insertText (String text) {

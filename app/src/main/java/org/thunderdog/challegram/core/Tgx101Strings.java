@@ -16,15 +16,23 @@ import android.util.SparseArray;
 
 import androidx.annotation.Nullable;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Properties;
+
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
+import org.thunderdog.challegram.tool.UI;
 
 /**
- * Russian texts for TGx101's own strings.
+ * Translations of TGx101's own strings.
  *
  * Telegram's cloud language packs don't know the mod's keys, so without this every mod
- * string would stay English. English (res/values/strings.xml) is used for any other
- * language picked in the app.
+ * string would stay English. Russian is the map below; other languages are files
+ * assets/tgx101/strings-<lang>.properties. English (res/values/strings.xml) is used for
+ * a language without a file and for a key a file doesn't have.
  */
 final class Tgx101Strings {
   private static final SparseArray<String> RU = new SparseArray<>();
@@ -698,13 +706,14 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ShareOrderReset, "Сбросить");
     RU.put(R.string.Tgx101ShareOrderResetDone, "Порядок соберётся заново при следующем открытии");
     RU.put(R.string.Tgx101ShareOrderHint, "Перетащите чаты");
+    RU.put(R.string.Tgx101ShareRecentHint, "Последние чаты не переставить");
     RU.put(R.string.Tgx101ShareNothingFound, "Ничего не найдено");
     RU.put(R.string.Tgx101ShareFind, "Найти");
     RU.put(R.string.Tgx101ShareFindHint, "Имя или @юзернейм");
     RU.put(R.string.Tgx101ShareSearchDone, "Готово");
     RU.put(R.string.Tgx101FwdAsIs, "Как есть");
-    RU.put(R.string.Tgx101FwdNoBoth, "Без имени и подписей");
-    RU.put(R.string.Tgx101FwdNoBothShort, "Без имени, подп.");
+    RU.put(R.string.Tgx101FwdNoBoth, "Без имени / подписей");
+    RU.put(R.string.Tgx101FwdNoBothShort, "Без имени / подп.");
     RU.put(R.string.Tgx101FwdHiddenTwo, "Скрыто: 2");
     RU.put(R.string.Tgx101FwdHiddenOne, "Скрыто: 1");
     RU.put(R.string.Tgx101FwdMenuNoName, "Скрыть имя автора");
@@ -2809,13 +2818,66 @@ final class Tgx101Strings {
     RU.put(R.string.xPasskeys_other, "Ключей доступа: %1$s");
   }
 
-  /** Russian text for a mod string when the app language is Russian, otherwise null. */
+  /**
+   * The mod string in the app language: Russian from the map above, other languages from
+   * assets/tgx101/strings-<lang>.properties (key = the string's name in strings.xml).
+   * Null when there is no text for this language, and then English is shown.
+   */
   static @Nullable String localized (@Nullable TdApi.LanguagePackInfo languagePackInfo, int resId) {
-    String text = RU.get(resId);
-    if (text == null || !isRussian(languagePackInfo)) {
+    if (languagePackInfo == null) {
       return null;
     }
-    return text;
+    if (isRussian(languagePackInfo)) {
+      return RU.get(resId);
+    }
+    Properties pack = pack(languagePackInfo.id);
+    if (pack == null) pack = pack(languagePackInfo.baseLanguagePackId);
+    if (pack == null) pack = pack(languagePackInfo.pluralCode);
+    if (pack == null) {
+      return null;
+    }
+    String text = pack.getProperty(Lang.getResourceEntryName(resId));
+    return text != null && !text.isEmpty() ? text : null;
+  }
+
+  private static final HashMap<String, Properties> PACKS = new HashMap<>();
+  private static final Properties NO_PACK = new Properties();
+
+  /** The translation file for a language code such as "uk", "uk-ua" or "pt_br", loaded once; null if the app has none. */
+  private static @Nullable Properties pack (@Nullable String code) {
+    if (code == null || code.isEmpty()) {
+      return null;
+    }
+    String lang = code.toLowerCase(Locale.US).replace('_', '-');
+    int dash = lang.indexOf('-');
+    String base = dash > 0 ? lang.substring(0, dash) : lang;
+    Properties p = load(lang);
+    if (p == null && dash > 0) p = load(base);
+    return p;
+  }
+
+  private static @Nullable Properties load (String lang) {
+    synchronized (PACKS) {
+      Properties p = PACKS.get(lang);
+      if (p == null) {
+        p = NO_PACK;
+        InputStream in = null;
+        try {
+          in = UI.getResources().getAssets().open("tgx101/strings-" + lang + ".properties");
+          Properties loaded = new Properties();
+          loaded.load(new InputStreamReader(in, "UTF-8"));
+          p = loaded;
+        } catch (Throwable ignored) {
+          // no file for this language: English
+        } finally {
+          if (in != null) {
+            try { in.close(); } catch (Throwable ignored) { }
+          }
+        }
+        PACKS.put(lang, p);
+      }
+      return p != NO_PACK ? p : null;
+    }
   }
 
   private static boolean isRussian (@Nullable TdApi.LanguagePackInfo info) {

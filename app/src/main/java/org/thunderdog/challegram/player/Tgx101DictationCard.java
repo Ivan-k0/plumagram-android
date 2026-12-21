@@ -308,9 +308,10 @@ public final class Tgx101DictationCard extends LinearLayout {
     this.look = look;
     styleBox(scroll, Screen.dp(20f), 2f);
     // (user 2026-12-11 «если включено стекло… как и кнопки, которые вверху — всё в едином стиле поля ввода») the chips too
-    styleBox(langChip, Screen.dp(19f), 2f);
-    styleBox(translateChip, Screen.dp(19f), 2f);
-    styleBox(sendChip, Screen.dp(19f), 2f);
+    // (user 2026-12-21 «тень к плашкам наверху»): the chips get the card's own soft shadow (drawChipShadows), not elevation
+    styleBox(langChip, Screen.dp(19f), 0f);
+    styleBox(translateChip, Screen.dp(19f), 0f);
+    styleBox(sendChip, Screen.dp(19f), 0f);
     styleBox(langScroll, Screen.dp(19f), 2f);
   }
 
@@ -337,13 +338,155 @@ public final class Tgx101DictationCard extends LinearLayout {
   protected void onAttachedToWindow () {
     super.onAttachedToWindow();
     getViewTreeObserver().addOnPreDrawListener(glassFollow);
+    startHaze();
   }
 
   @Override
   protected void onDetachedFromWindow () {
     getViewTreeObserver().removeOnPreDrawListener(glassFollow);
     glassPlaces.clear();
+    stopHaze();
     super.onDetachedFromWindow();
+  }
+
+  // (user 2026-12-21 «окошко сливается с пузырями… выделить… тонкая дымка в цвет темы, как кнопка отправить»; the Mac app's
+  // frames: a white box with a thin light edge glowing inward): a thin line of the record button's colour round the text box,
+  // fading inward and a little outward, breathing slowly. Plain strokes (no blur filter: Android 4 and no layer), drawn by the
+  // card with the box's own move, scale and alpha, so it rises with it
+  private static final long HAZE_PERIOD_MS = 2600;
+  private final android.graphics.Paint hazePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+  private final android.graphics.RectF hazeRect = new android.graphics.RectF();
+  private @Nullable android.animation.ValueAnimator hazeBreath;
+  private float hazeB;
+
+  private void startHaze () {
+    if (hazeBreath != null) return;
+    hazePaint.setStyle(android.graphics.Paint.Style.STROKE);
+    hazeBreath = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    hazeBreath.setDuration(HAZE_PERIOD_MS);
+    hazeBreath.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+    hazeBreath.setInterpolator(new android.view.animation.LinearInterpolator());
+    hazeBreath.addUpdateListener(a -> {
+      hazeB = (float) (.5 - .5 * Math.cos(2 * Math.PI * (float) a.getAnimatedValue()));
+      if (scroll.getVisibility() == VISIBLE && scroll.getAlpha() > 0f && isShown()) invalidate();
+    });
+    hazeBreath.start();
+  }
+
+  private void stopHaze () {
+    if (hazeBreath != null) {
+      hazeBreath.cancel();
+      hazeBreath = null;
+    }
+  }
+
+  private float hazeRadius () {
+    float r = Screen.dp(20f);
+    if (look != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && scroll.getOutlineProvider() != null) {
+      android.graphics.Outline o = new android.graphics.Outline();
+      scroll.getOutlineProvider().getOutline(scroll, o);
+      if (o.getRadius() > 0f) r = o.getRadius();
+    }
+    return Math.min(r, scroll.getHeight() / 2f);
+  }
+
+  /** {@code inner}: the line and the glow inside, drawn over the box; else the faint haze outside, under it */
+  private void drawHaze (android.graphics.Canvas c, boolean inner) {
+    if (scroll.getVisibility() != VISIBLE || scroll.getWidth() == 0 || scroll.getHeight() == 0) return;
+    float alpha = scroll.getAlpha();
+    if (alpha <= 0f) return;
+    int color = Theme.getColor(org.thunderdog.challegram.theme.ColorId.circleButtonRegular);
+    float k = alpha * (Theme.isDark() ? 1.3f : 1f);
+    float r = hazeRadius(), w = Screen.dp(1.5f);
+    hazePaint.setStrokeWidth(w);
+    int save = c.save();
+    c.translate(scroll.getLeft(), scroll.getTop());
+    c.concat(scroll.getMatrix());
+    float W = scroll.getWidth(), H = scroll.getHeight();
+    if (inner) {
+      // the edge line, then the glow going in
+      float[] at = {.5f, 1.5f, 2.5f, 3.5f};
+      float[] as = {.80f - .15f * hazeB, .30f + .10f * hazeB, .15f + .07f * hazeB, .06f + .04f * hazeB};
+      for (int i = 0; i < at.length; i++) strokeRound(c, at[i] * w, r, W, H, color, as[i] * k);
+    } else {
+      float[] at = {-.5f, -1.5f, -2.5f, -3.5f};
+      float[] as = {.20f + .10f * hazeB, .11f + .07f * hazeB, .06f + .04f * hazeB, .025f + .02f * hazeB};
+      for (int i = 0; i < at.length; i++) strokeRound(c, at[i] * w, r, W, H, color, as[i] * k);
+    }
+    c.restoreToCount(save);
+  }
+
+  private void strokeRound (android.graphics.Canvas c, float inset, float r, float w, float h, int color, float a) {
+    if (a <= 0f) return;
+    hazePaint.setColor(me.vkryl.core.ColorUtils.alphaColor(Math.min(1f, a), color));
+    hazeRect.set(inset, inset, w - inset, h - inset);
+    float rr = Math.max(0f, r - inset);
+    c.drawRoundRect(hazeRect, rr, rr, hazePaint);
+  }
+
+  // (user 2026-12-21 «давай лёгкую… тень, не дымку»; vivo 14:28 «двойной пузырь какой-то… просто лёгкая дымка сзади»): the
+  // thin rings read as a second outline — now a real soft shadow: a blurred pill drawn once per chip size in software (blur
+  // works there on every Android), its middle cut out so nothing shows through a glass chip, laid behind the chip
+  private final java.util.HashMap<Long, android.graphics.Bitmap> chipShadows = new java.util.HashMap<>();
+  private final android.graphics.Paint chipShadowPaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+  private boolean chipShadowsDark;
+
+  private @Nullable android.graphics.Bitmap chipShadow (int w, int h, boolean dark) {
+    if (dark != chipShadowsDark) {
+      chipShadows.clear();
+      chipShadowsDark = dark;
+    }
+    long key = ((long) w << 32) | (h & 0xffffffffL);
+    android.graphics.Bitmap b = chipShadows.get(key);
+    if (b != null) return b;
+    int pad = Screen.dp(12f), dy = Screen.dp(2f);
+    try {
+      b = android.graphics.Bitmap.createBitmap(w + pad * 2, h + pad * 2, android.graphics.Bitmap.Config.ARGB_8888);
+    } catch (Throwable t) {
+      return null;
+    }
+    android.graphics.Canvas c = new android.graphics.Canvas(b);
+    android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    p.setColor(me.vkryl.core.ColorUtils.alphaColor(dark ? .45f : .16f, 0xff000000));
+    p.setMaskFilter(new android.graphics.BlurMaskFilter(Screen.dp(7f), android.graphics.BlurMaskFilter.Blur.NORMAL));
+    float r = h / 2f;
+    android.graphics.RectF rect = new android.graphics.RectF(pad, pad + dy, pad + w, pad + h + dy);
+    c.drawRoundRect(rect, r, r, p);
+    android.graphics.Paint clear = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    clear.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+    rect.set(pad, pad, pad + w, pad + h);
+    c.drawRoundRect(rect, r, r, clear);
+    chipShadows.put(key, b);
+    return b;
+  }
+
+  private void drawChipShadows (android.graphics.Canvas c) {
+    if (chips.getVisibility() != VISIBLE || chips.getAlpha() <= 0f) return;
+    boolean dark = Theme.isDark();
+    int pad = Screen.dp(12f);
+    for (View v : new View[] {langChip, translateChip, sendChip}) {
+      if (v.getVisibility() != VISIBLE || v.getWidth() == 0) continue;
+      float alpha = chips.getAlpha() * v.getAlpha();
+      if (alpha <= 0f) continue;
+      android.graphics.Bitmap b = chipShadow(v.getWidth(), v.getHeight(), dark);
+      if (b == null) continue;
+      int save = c.save();
+      c.translate(chips.getLeft(), chips.getTop());
+      c.concat(chips.getMatrix());
+      c.translate(v.getLeft(), v.getTop());
+      c.concat(v.getMatrix());
+      chipShadowPaint.setAlpha(Math.round(255 * Math.min(1f, alpha)));
+      c.drawBitmap(b, -pad, -pad, chipShadowPaint);
+      c.restoreToCount(save);
+    }
+  }
+
+  @Override
+  protected void dispatchDraw (android.graphics.Canvas canvas) {
+    drawChipShadows(canvas);
+    drawHaze(canvas, false);
+    super.dispatchDraw(canvas);
+    drawHaze(canvas, true);
   }
 
   private void styleBox (View v, int classicRadius, float classicElevation) {

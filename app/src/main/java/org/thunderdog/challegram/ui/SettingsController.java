@@ -979,6 +979,10 @@ public class SettingsController extends ViewController<Void> implements
 
   @Override
   public void handleLanguagePackEvent (int event, int arg1) {
+    // TGx101 (2026-12-20): the «Search settings» plaque is a plain view outside the list's strings, so it kept its first language
+    if (tgx101SearchPlaque != null && (event == Lang.EVENT_PACK_CHANGED || (event == Lang.EVENT_STRING_CHANGED && arg1 == R.string.Tgx101SearchSettings))) {
+      tgx101SearchPlaque.setText(Lang.getString(R.string.Tgx101SearchSettings));
+    }
     if (adapter != null) {
       switch (event) {
         case Lang.EVENT_PACK_CHANGED:
@@ -1119,6 +1123,7 @@ public class SettingsController extends ViewController<Void> implements
   // (user 2026-11-06, screenshots 00:04 and 00:19 «плеер перекрывает поиск»): moving the whole list (as the chats do) didn't
   // work here and left a grey band at the bottom; only the top block — search and my card — gets the bar's room above it
   private View tgx101Top;
+  private android.widget.TextView tgx101SearchPlaque; // TGx101 (2026-12-20): kept to retitle it when the language changes
 
   private float tgx101PlayerTop () {
     return context().navigation() != null && context().navigation().getHeaderView() != null ? context().navigation().getHeaderView().getFilling().getPlayerOffset() : 0f;
@@ -1145,6 +1150,7 @@ public class SettingsController extends ViewController<Void> implements
 
     android.widget.TextView plaque = new android.widget.TextView(context);
     plaque.setText(Lang.getString(R.string.Tgx101SearchSettings));
+    tgx101SearchPlaque = plaque;
     plaque.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
     plaque.setTextColor(Theme.textDecentColor());
     plaque.setGravity(android.view.Gravity.CENTER_VERTICAL);

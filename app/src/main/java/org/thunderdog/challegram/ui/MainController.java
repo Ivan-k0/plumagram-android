@@ -3519,8 +3519,27 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   private List<ViewPagerTopView.Item> defaultSectionItems;
   private ViewPagerTopView.Item defaultMainItem;
   private CounterChangeListener defaultCounterListener;
+  private String tgx101DefaultItemsLang; // TGx101 (2026-12-20): the texts the default tabs were made with
+
+  // TGx101 (2026-12-20): the default tabs «CHATS / CALLS» were made once and kept their first language:
+  // after the language pack changed they stayed English. Remake their titles, keeping the same unread counter.
+  private void tgx101RefreshDefaultItemsLang () {
+    String lang = Lang.getString(R.string.Chats) + '\n' + Lang.getString(R.string.Calls);
+    if (lang.equals(tgx101DefaultItemsLang)) {
+      return;
+    }
+    boolean changed = tgx101DefaultItemsLang != null;
+    tgx101DefaultItemsLang = lang;
+    if (changed) {
+      if (defaultMainItem != null) {
+        defaultMainItem = new ViewPagerTopView.Item(getMenuSectionName(MAIN_PAGER_ITEM_ID, 0, false, ChatFolderStyle.LABEL_ONLY, /* upperCase */ true), defaultMainItem.counter);
+      }
+      defaultSectionItems = null;
+    }
+  }
 
   private ViewPagerTopView.Item getDefaultMainItem () {
+    tgx101RefreshDefaultItemsLang();
     if (defaultMainItem == null) {
       CharSequence mainItem = getMenuSectionName(MAIN_PAGER_ITEM_ID, 0, false, ChatFolderStyle.LABEL_ONLY,  /* upperCase */ true);
       UnreadCounterColorSet unreadCounterColorSet = UnreadCounterColorSet.create(this);
@@ -3567,6 +3586,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   }
 
   private List<ViewPagerTopView.Item> getDefaultSectionItems () {
+    tgx101RefreshDefaultItemsLang();
     if (defaultSectionItems == null) {
       String callsItem = Lang.uppercase(Lang.getString(R.string.Calls));
       defaultSectionItems = Arrays.asList(
