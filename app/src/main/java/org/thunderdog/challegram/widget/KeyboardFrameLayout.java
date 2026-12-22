@@ -219,7 +219,10 @@ public class KeyboardFrameLayout extends FrameLayoutFix implements ViewTreeObser
   }
 
   private int getKeyboardHeight () {
-    return Keyboard.getSize() + extraBottomInset;
+    // TGx101 (frames 2026-12-22, the user's «подпрыгивало»): on keyboard → emoji the inset still holds the keyboard for the
+    // first frame — the panel came out two keyboards high and threw the messages up by a whole keyboard for that frame.
+    // The panel stands in the keyboard's place: only the navigation bar's part adds to it
+    return Keyboard.getSize() + (extraBottomInset > extraBottomInsetWithoutIme ? extraBottomInsetWithoutIme : extraBottomInset);
   }
 
   private void addContentViewToParent () {

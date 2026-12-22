@@ -1496,13 +1496,10 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
         }
       }
       // (user 2026-11-27 «верхнюю в зелёный не красить; внизу — только если в чате есть закреп, между звонком и закрепом;
-      // нет закрепа — зелёных полос нигде нет»)
-      ViewController<?> screen = tgx101Screen();
-      boolean pinBelow = screen instanceof org.thunderdog.challegram.ui.MessagesController && ((org.thunderdog.challegram.ui.MessagesController) screen).tgx101PinnedShown();
-      if (pinBelow) {
-        int h = Math.max(2, Screen.dp(1.5f));
-        c.drawRect(0, playerBottom - h, rectWidth, playerBottom, Paints.fillingPaint(ColorUtils.alphaColor(dropShadowAlpha, line)));
-      }
+      // нет закрепа — зелёных полос нигде нет»); since 2026-12-22 the lower one is always there («даже если нет закрепа, всё
+      // равно будет полосочка: идёт звонок — зелёная, кладёшь трубку — плавно краснеет»)
+      int h = Math.max(2, Screen.dp(1.5f));
+      c.drawRect(0, playerBottom - h, rectWidth, playerBottom, Paints.fillingPaint(ColorUtils.alphaColor(dropShadowAlpha, line)));
     }
 
     Paint iconPaint = onHeader ? Paints.getPorterDuffPaint(fg) : Paints.whitePorterDuffPaint();

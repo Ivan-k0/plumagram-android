@@ -5086,6 +5086,24 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     } : messageHandler());
   }
 
+  /** TGx101: failed messages sent again — together where TDLib re-sends them itself, the others one by one as new ones */
+  public void tgx101ResendFailed (long chatId, java.util.List<TdApi.Message> messages) {
+    me.vkryl.core.collection.LongSet retry = new me.vkryl.core.collection.LongSet();
+    for (TdApi.Message m : messages) {
+      if (!(m.sendingState instanceof TdApi.MessageSendingStateFailed)) continue;
+      if (((TdApi.MessageSendingStateFailed) m.sendingState).canRetry) {
+        retry.add(m.id);
+      } else {
+        tgx101SendAgain(chatId, m.id);
+      }
+    }
+    if (retry.size() > 0) {
+      long[] ids = retry.toArray();
+      java.util.Arrays.sort(ids);
+      resendMessages(chatId, ids);
+    }
+  }
+
   public void resendMessages (long chatId, long[] messageIds) {
     client().send(new TdApi.ResendMessages(chatId, messageIds, null, 0), messageHandler());
   }
@@ -5136,17 +5154,36 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
           content = new TdApi.InputMessageDocument(new TdApi.InputDocument(new TdApi.InputFileId(d.document.document.id), null, false), d.caption);
           break;
         }
+        case TdApi.MessageAudio.CONSTRUCTOR: {
+          TdApi.MessageAudio au = (TdApi.MessageAudio) m.content;
+          content = new TdApi.InputMessageAudio(new TdApi.InputAudio(new TdApi.InputFileId(au.audio.audio.id), null, au.audio.duration, au.audio.title, au.audio.performer), au.caption);
+          break;
+        }
+        case TdApi.MessageVoiceNote.CONSTRUCTOR: {
+          TdApi.MessageVoiceNote vo = (TdApi.MessageVoiceNote) m.content;
+          content = new TdApi.InputMessageVoiceNote(new TdApi.InputVoiceNote(new TdApi.InputFileId(vo.voiceNote.voice.id), vo.voiceNote.duration, vo.voiceNote.waveform), vo.caption, m.selfDestructType);
+          break;
+        }
+        case TdApi.MessageVideoNote.CONSTRUCTOR: {
+          TdApi.MessageVideoNote vn = (TdApi.MessageVideoNote) m.content;
+          content = new TdApi.InputMessageVideoNote(new TdApi.InputVideoNote(new TdApi.InputFileId(vn.videoNote.video.id), null, vn.videoNote.duration, vn.videoNote.length), m.selfDestructType);
+          break;
+        }
       }
       if (content == null) {
         org.thunderdog.challegram.Tgx101Diag.mark("send again: " + chatId + "/" + messageId + " — nothing to send for " + m.content.getClass().getSimpleName());
+        messageHandler().onResult(((TdApi.MessageSendingStateFailed) m.sendingState).error); // its original is gone: say why, not nothing
         return;
       }
       org.thunderdog.challegram.Tgx101Diag.mark("send again: " + chatId + "/" + messageId + " as a new message");
-      client().send(new TdApi.SendMessage(chatId, m.topicId, null, new TdApi.MessageSendOptions(), null, content), sent -> {
+      // a message in Saved Messages has its topic there, but TDLib refuses to send into one («can't be explicitly sent to a Saved Messages topic»)
+      TdApi.MessageTopic topicId = m.topicId instanceof TdApi.MessageTopicSavedMessages ? null : m.topicId;
+      client().send(new TdApi.SendMessage(chatId, topicId, null, new TdApi.MessageSendOptions(), null, content), sent -> {
+        // (user 2026-12-22 «видео с ошибкой удалилось, а когда зашёл в чат снова — появилось»): a message we send ourselves is
+        // not shown by its update (see updateNewMessage), only by this answer — the new one never came into the open chat
+        messageHandler().onResult(sent);
         if (sent instanceof TdApi.Message) {
           client().send(new TdApi.DeleteMessages(chatId, new long[] {messageId}, true), silentHandler());
-        } else {
-          messageHandler().onResult(sent);
         }
       });
     });

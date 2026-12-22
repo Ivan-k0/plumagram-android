@@ -187,6 +187,9 @@ public class VoiceWaveformView extends View implements FactorAnimator.Target, Tg
     if (tgx101OnEditChanged != null) tgx101OnEditChanged.run();
   }
 
+  /** TGx101: ▶ / ❚❚ was pressed (for the journal) */
+  public @Nullable Runnable tgx101OnPlay;
+
   private int calculateWaveformWidth () {
     return getMeasuredWidth() - waveLeft - Screen.dp(110f) + Screen.dp(55f);
   }
@@ -266,11 +269,20 @@ public class VoiceWaveformView extends View implements FactorAnimator.Target, Tg
     final Tgx101VoiceEdit edit = this.edit;
 
     if (edit == null) {
-      if (seekStr != null) {
-        textPaint.setColor(Theme.textAccentColor());
-        c.drawText(seekStr, width - textRight, centerY + textOffset, textPaint);
+      // (user 2026-12-22 «при записи цифры, бывает, налезают на текст»): until the note was decoded the old look stood here —
+      // a wave across the bar with the time at its right end, for a moment even the last note's. Now the bar itself, empty,
+      // with the time where it stays
+      lastPill.set(barLeft(), centerY - Screen.dp(18f), barRight(), centerY + Screen.dp(18f));
+      final int fill = Theme.getColor(ColorId.circleButtonRegular);
+      c.drawRoundRect(lastPill, Screen.dp(18f), Screen.dp(18f), Paints.fillingPaint(ColorUtils.alphaColor(.22f, fill)));
+      if (record != null && seekStr != null) {
+        float tw = textPaint.measureText(seekStr), ch = Screen.dp(26f), inner = Screen.dp(18f) + tw; // ▶'s place and the time
+        float cx = lastPill.centerX(), l = cx - inner / 2f - Screen.dp(10f), r = cx + inner / 2f + Screen.dp(10f);
+        capsule.set(l, centerY - ch / 2f, r, centerY + ch / 2f);
+        c.drawRoundRect(capsule, ch / 2f, ch / 2f, Paints.fillingPaint(fill));
+        textPaint.setColor(Theme.getColor(ColorId.circleButtonRegularIcon));
+        c.drawText(seekStr, l + Screen.dp(28f), centerY + textOffset, textPaint);
       }
-      waveform.draw(c, 1f, waveLeft, centerY);
       return;
     }
 
@@ -435,6 +447,7 @@ public class VoiceWaveformView extends View implements FactorAnimator.Target, Tg
           performClick();
           if (edit.isPlaying()) edit.pause();
           else edit.playKept();
+          if (tgx101OnPlay != null) tgx101OnPlay.run();
         } else if (t == TOUCH_SCISSORS) {
           performClick();
           edit.stop();

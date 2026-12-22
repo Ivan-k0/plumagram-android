@@ -679,6 +679,7 @@ public class RecordAudioVideoController implements
           Tgx101VoiceCutSheet.show(c, edit, audioPreviewView::invalidate);
         }
       });
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) this.audioPreviewView.tgx101OnPlay = this::tgx101MarkPreview;
       this.inputOverlayView.addView(audioPreviewView);
       this.rootLayout.addView(tgx101Trash); // over everything: the thrown things go into it
 
@@ -749,7 +750,7 @@ public class RecordAudioVideoController implements
   private Tgx101SwapIcon tgx101Swap;
   private boolean tgx101SwapThrown; // thrown into the can: the trash goes as before, the can stands at the smiley
   private final int[] tgx101SwapAt = new int[2];
-  private float tgx101SwapDy;
+  private float tgx101SwapDx, tgx101SwapDy;
 
   private android.animation.ValueAnimator tgx101SwapAnim;
   private boolean tgx101SwapToTrash;
@@ -782,11 +783,73 @@ public class RecordAudioVideoController implements
     int[] emoji = chat != null && !chat.isDestroyed() ? chat.tgx101EmojiCenter() : null;
     if (emoji == null || deleteButton.getWidth() == 0) return;
     deleteButton.getLocationInWindow(tgx101SwapAt);
-    float center = tgx101SwapAt[0] - deleteButton.getTranslationX() + deleteButton.getWidth() / 2f;
-    deleteButton.setTranslationX(emoji[0] - center);
-    float middle = tgx101SwapAt[1] - deleteButton.getTranslationY() + deleteButton.getHeight() / 2f;
+    float center = tgx101SwapAt[0] - deleteButton.getTranslationX() + deleteButton.getWidth() * deleteButton.getScaleX() / 2f;
+    tgx101SwapDx = emoji[0] - center;
+    float middle = tgx101SwapAt[1] - deleteButton.getTranslationY() + deleteButton.getHeight() * deleteButton.getScaleY() / 2f;
     tgx101SwapDy = emoji[1] - middle; // (2026-12-11 video: the can stood ~10 dp higher than the bar's trash — it jumped)
-    deleteButton.setTranslationY(tgx101SwapDy);
+  }
+
+  // (user 2026-12-22 «при записи голосового смайл не скрылся, редкое явление», the forum too): the bar only covered the
+  // field, and its glass lets a tenth or more through while there is no blur behind it. The smiley and the text (or hint)
+  // of the field now fade out as the bar fades in, and come back as it goes
+  private @Nullable MessagesController tgx101UnderChat;
+  private @Nullable View tgx101UnderSmiley, tgx101UnderText;
+  private boolean tgx101SmileyHidden, tgx101PillThrown;
+
+  private void tgx101HideUnder () {
+    if (tgx101Parked) return; // the voice waits in its chat, unseen: that chat's field stays as it is
+    final float bar = MathUtils.clamp(inputOverlayView.getAlpha());
+    final MessagesController chat = targetController;
+    if (chat != tgx101UnderChat) {
+      tgx101ShowUnder();
+      if (chat == null || chat.isDestroyed() || bar <= 0f) return;
+      final View root = chat.getValue();
+      tgx101UnderChat = chat;
+      tgx101UnderSmiley = root.findViewById(R.id.msg_emoji);
+      tgx101UnderText = root.findViewById(R.id.msg_input);
+    }
+    if (tgx101UnderText != null) {
+      tgx101UnderText.animate().cancel();
+      if (tgx101BarGone && tgx101UnderText.getAlpha() < 1f) {
+        // thrown away: the bar's picture still fades there — the hint stood on the timer's digits
+        tgx101UnderText.animate().alpha(1f).setStartDelay(tgx101PillThrown ? (long) (Tgx101TrashView.DURATION * .48f) : 250L).setDuration(120).start();
+      } else {
+        tgx101UnderText.setAlpha(tgx101SendClose() > 0f ? 1f - bar : MathUtils.clamp(1f - 2f * bar)); // the preview's wave is nearly out by then
+      }
+    }
+    if (tgx101UnderSmiley != null) {
+      if (bar > 0f && !tgx101SmileyHidden && !tgx101SwapThrown) {
+        tgx101UnderSmiley.animate().cancel(); // coming back after an earlier throw, it would show up during this recording
+        tgx101SmileyHidden = true;
+      }
+      if (tgx101SmileyHidden) {
+        final float close = tgx101SendClose();
+        tgx101UnderSmiley.setAlpha(close > 0f ? tgx101Part(close, .7f, 1f) : 1f - bar);
+        if (bar <= 0f) tgx101SmileyHidden = false;
+      }
+    }
+    if (bar <= 0f && recordMode == RECORD_MODE_NONE) tgx101ShowUnder();
+  }
+
+  private void tgx101ShowUnder () {
+    if (tgx101UnderText != null && !tgx101BarGone) {
+      tgx101UnderText.animate().cancel();
+      tgx101UnderText.setAlpha(1f);
+    }
+    if (tgx101UnderSmiley != null && tgx101SmileyHidden) tgx101UnderSmiley.setAlpha(1f);
+    tgx101SmileyHidden = false;
+    tgx101UnderChat = null;
+    tgx101UnderSmiley = tgx101UnderText = null;
+  }
+
+  /** a new recording: the trash starts as the smiley (a throw left it a trash — the field's smiley then turned once more) */
+  private void tgx101ResetSwap () {
+    if (tgx101SwapAnim != null) {
+      tgx101SwapAnim.cancel();
+      tgx101SwapAnim = null;
+    }
+    tgx101SwapToTrash = false;
+    if (tgx101Swap != null) tgx101Swap.setMorph(1f);
   }
 
   private void updateMiddle () {
@@ -796,12 +859,14 @@ public class RecordAudioVideoController implements
     // TGx101 (user's screenshot 2026-10-05): a call stopped the recording into the preview without «release» —
     // «Slide left to cancel» stayed on top of the waveform; it goes with the preview too
     float slideAlpha = (1f - releaseFactor) * (1f - closeFactor) * (1f - this.editFactor);
+    final float leave = tgx101Part(tgx101SendClose(), 0f, TGX101_LEFT_AT);
+    slideAlpha *= 1f - leave;
     slideHintView.setAlpha(slideAlpha);
     cornerView.setAlpha(slideAlpha);
 
     float editFactor = this.editFactor * (1f - recordFactor);
 
-    cancelView.setAlpha(releaseFactor * (1f - editFactor));
+    cancelView.setAlpha(recordFactor <= 0f ? 0f /* sent from the pause: it showed through on the field */ : (1f - leave) * releaseFactor * (1f - MathUtils.clamp(editFactor * 3f))); // gone before the wave stands in its place (user 2026-12-22)
 
     float dy = inputOverlayView.getMeasuredHeight() / 2;
     float addDy = editFactor * dy;
@@ -829,8 +894,15 @@ public class RecordAudioVideoController implements
       deleteButton.setAlpha(Math.min(1f, shown * 4f));
       // (user 2026-12-11 22:30 screenshot «корзина не по центру поля ввода»: it kept the smiley's height, ~4 dp above the
       // bar's middle where the scissors and send stand): it turns where the smiley is and settles to the bar's middle
-      deleteButton.setTranslationY(tgx101SwapDy * (1f - shown));
+      // (user 2026-12-21 «корзина не на своём месте», it lay on the wave's start): with the sender's avatar on the left the
+      // smiley stands further right, and the trash stayed there. It goes to its own place, sideways as well; and the way
+      // was put back to the full one on every frame, so the trash jumped at the end instead of settling
       if (shown > 0f && shown < 1f) tgx101AlignSwap();
+      deleteButton.setTranslationX(tgx101SwapDx * (1f - shown));
+      deleteButton.setTranslationY(tgx101SwapDy * (1f - shown));
+      final float scale = targetController != null && !targetController.isDestroyed() ? 1f + (targetController.tgx101EmojiScale() - 1f) * (1f - shown) : 1f; // the smiley's size where it is the smiley
+      deleteButton.setScaleX(scale);
+      deleteButton.setScaleY(scale);
     }
     videoTimelineView.setAlpha(editFactor);
     videoTimelineView.setTranslationY(editDy);
@@ -855,6 +927,7 @@ public class RecordAudioVideoController implements
     // TGx101 (user 2026-10-08 12:42 «красная кнопка слишком близко к стрелке — подвинь „← Отмена“ ближе к центру»): in test
     // builds the hint with its arrow stands 36 dp further left
     float hintShift = 0f;
+    float hintX = actualX; // the hint's way left with the finger
     if (true /* all T changes in the release (user 2026-10-08) */ && slideHintView.getMeasuredWidth() > 0 && recordBackground != null) {
       // the hint's right end stays 28 dp left of the red button, but never past the capsule's middle
       int[] hint = new int[2], btn = new int[2];
@@ -871,10 +944,17 @@ public class RecordAudioVideoController implements
         float timerRight = dur[0] - durationView.getTranslationX() + durationView.tgx101ContentRight();
         float hintLeft = hint[0] - slideHintView.getTranslationX();
         hintShift = Math.max(hintShift, timerRight + Screen.dp(34f) + cornerView.getMeasuredWidth() - hintLeft); // the reference's air (user 2026-12-11 «чтобы не было так близко к цифрам»)
+        if (tgx101WaveLook || durationView.tgx101DotFirst()) {
+          // (user 2026-12-22 «цифры налазят на текст»): the timer stays put, and the hint, riding with the finger all the
+          // way, ran onto the digits. As in the reference, it goes slower and is gone by the time it reaches them
+          float room = Math.max(0f, hintLeft + hintShift - cornerView.getMeasuredWidth() - timerRight - Screen.dp(6f));
+          hintX = actualX * Math.min(1f, room / Math.max(1f, tgx101SlidePx()));
+        }
       }
     }
-    float cornerX = -slideHintView.getMeasuredWidth() / 2 + actualX + hintShift - cornerView.getMeasuredWidth();
-    slideHintView.setTranslationX(actualX + hintShift);
+    hintX += Screen.dp(RecordDurationView.TGX101_LEAVE_DP) * tgx101Part(tgx101SendClose(), 0f, TGX101_LEFT_AT);
+    float cornerX = -slideHintView.getMeasuredWidth() / 2 + hintX + hintShift - cornerView.getMeasuredWidth();
+    slideHintView.setTranslationX(hintX + hintShift);
     cornerView.setTranslationX(cornerX);
     updateMiddle();
     cornerX += cornerView.getLeft();
@@ -883,7 +963,7 @@ public class RecordAudioVideoController implements
     // now — the timer stays put)
     // (user 2026-12-07 «секунды не идут… через раз»): counted while the hint was not laid out yet the timer went past the
     // left edge and stayed there while the finger held still — it never goes off the bar now, and a re-layout counts again
-    float durationX = Math.min(0, cornerX - (tgx101WaveLook ? actualX : 0f) - durationView.getMeasuredWidth() - Screen.dp(8f));
+    float durationX = Math.min(0, cornerX - (tgx101WaveLook ? hintX : 0f) - durationView.getMeasuredWidth() - Screen.dp(8f));
     durationView.setTranslationX(durationView.tgx101DotFirst() ? 0f : Math.max(durationX, -durationView.getLeft())); // a voice's dot stays on the smiley's place
 
     updateVideoY();
@@ -1227,6 +1307,7 @@ public class RecordAudioVideoController implements
   private void resetViews () {
     tgx101BarGone = false;
     if (lockView != null) lockView.setVisibility(View.VISIBLE);
+    tgx101ResetSwap();
     tgx101SwapThrown = false;
     tgx101Restored = false;
     lastDuration = 0;
@@ -1325,6 +1406,21 @@ public class RecordAudioVideoController implements
 
   // State
 
+  /** For the journal (user 2026-12-21 «нажимаю плей — текст вылазит на цифры»): every text that may lie on the preview's
+   *  time as ▶ is pressed — only places and densities, never the text itself */
+  private void tgx101MarkPreview () {
+    StringBuilder b = new StringBuilder("voice preview play: ");
+    View[] views = {audioPreviewView, deleteButton, durationView, slideHintView, cancelView, cornerView, tgx101Card, tgx101UnderText, tgx101UnderSmiley};
+    String[] names = {"wave", "trash", "timer", "hint", "cancel", "arrow", "card", "field text", "smiley"};
+    for (int i = 0; i < views.length; i++) {
+      View v = views[i];
+      if (v == null) continue;
+      int[] at = Views.getLocationInWindow(v);
+      b.append(names[i]).append(' ').append(v.isShown() ? "a " + v.getAlpha() : "hidden").append(" at ").append(at[0]).append(',').append(at[1]).append(' ').append(v.getWidth()).append('x').append(v.getHeight()).append(" | ");
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark(b.toString());
+  }
+
   /** For the journal (forum report «смайлик под записью»): the bar's alpha and whether it is up */
   public String tgx101BarState () {
     if (inputOverlayView == null) return "bar none";
@@ -1397,6 +1493,7 @@ public class RecordAudioVideoController implements
   private void tgx101Unpark (MessagesController c) {
     tgx101Parked = false;
     targetController = c;
+    tgx101HideUnder(); // the chat may have been made anew
     tgx101VoiceDraft(targetChatId, targetMessageTopicId, null);
     // (user 2026-12-11 video: the second time back the bar stood at the screen's top, the card gone): the chat was still
     // coming in — its field not in place yet — and the bar was placed by it; the same place later was not taken again
@@ -1806,14 +1903,16 @@ public class RecordAudioVideoController implements
       targetController.setChatAction(recordingVideo ? TdApi.ChatActionRecordingVideoNote.CONSTRUCTOR : TdApi.ChatActionRecordingVoiceNote.CONSTRUCTOR, mode != RECORD_MODE_NONE, false);
       targetController.hideBottomHint();
     }
-    recordAnimator.setDuration(isRecording ? EXPAND_DURATION : COLLAPSE_DURATION);
+    tgx101SendClosing = !isRecording && mode == RECORD_MODE_NONE && (wasRecording || tgx101SendClosing) && !recordingVideo;
+    final boolean inParts = tgx101SendClosing && !tgx101BarGone && !tgx101SwapThrown && durationView.tgx101DotFirst();
+    recordAnimator.setDuration(isRecording ? EXPAND_DURATION : inParts ? TGX101_SEND_CLOSE_DURATION : COLLAPSE_DURATION);
     if (isRecording) {
       updatePositions();
       updateTranslations();
       tgx101MarkBarPlace(); // (user 2026-12-10 video: after the field shrank from 4 lines the bar stood ~120 px low, under the keyboard's strip)
       recordAnimator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
     } else {
-      recordAnimator.setInterpolator(AnimatorUtils.ACCELERATE_INTERPOLATOR);
+      recordAnimator.setInterpolator(inParts ? AnimatorUtils.LINEAR_INTERPOLATOR : AnimatorUtils.ACCELERATE_INTERPOLATOR);
     }
     this.recordAnimator.setValue(isRecording, animated);
     if (isRecording) {
@@ -1829,6 +1928,7 @@ public class RecordAudioVideoController implements
     }
 
     if (wasRecording != isRecording) {
+      if (isRecording && tgx101Trash != null) tgx101Trash.stop(); // the last voice's can, still turning into the smiley, stood over the new recording
       notifyRecordStateChanged(isRecording);
       if (!isRecording) {
         onRecordBlur();
@@ -1910,6 +2010,9 @@ public class RecordAudioVideoController implements
       return false;
     }
 
+    if (recordAnimator != null && tgx101SendClosing && recordAnimator.isAnimating()) {
+      recordAnimator.setValue(false, false); // the last voice's bar is still leaving: the next one doesn't wait for it
+    }
     if (recordAnimator != null && recordAnimator.isAnimating()) {
       return false;
     }
@@ -2161,12 +2264,31 @@ public class RecordAudioVideoController implements
     }
   }
 
+  // (user 2026-12-22 «цифры налазят на текст, смайлик не исчезает, и красная точка там мигает»; the reference filmed at a
+  // voice's sending): everything faded at once, the digits lay on «Message» and the dot on the smiley. In the reference the
+  // digits and the hint first go right and out, then the field's text comes, and the dot shrinks before the smiley shows
+  private static final long TGX101_SEND_CLOSE_DURATION = 260L;
+  private static final float TGX101_LEFT_AT = .42f; // of the closing: the digits are out, the field begins to show
+  private boolean tgx101SendClosing;
+
+  /** 0…1 of a sent voice's bar going away, 0 when it isn't */
+  private float tgx101SendClose () {
+    return tgx101SendClosing && !tgx101BarGone && !tgx101SwapThrown && !recordingVideo && editFactor == 0f && durationView != null && durationView.tgx101DotFirst() ? 1f - MathUtils.clamp(recordFactor) : 0f;
+  }
+
+  private static float tgx101Part (float value, float from, float to) {
+    return MathUtils.clamp((value - from) / (to - from));
+  }
+
   private void updateDuration () {
     float range = MathUtils.clamp(recordFactor);
+    final float close = tgx101SendClose();
+    durationView.tgx101SetLeave(tgx101Part(close, 0f, TGX101_LEFT_AT), 1f - tgx101Part(close, TGX101_LEFT_AT, .78f));
+    if (close > 0f && close < 1f) range = 1f; // it goes by its parts
     float editDyTotal = inputOverlayView.getMeasuredHeight() / 2;
     float editDy = editFactor * (1f - recordFactor) * editDyTotal;
     // the timer gives the place to the turning smiley at once
-    durationView.setAlpha(tgx101SwapThrown ? range : range * (1f - MathUtils.clamp(editFactor * 3f)));
+    durationView.setAlpha(tgx101BarGone && durationView.tgx101DotFirst() ? 0f : tgx101SwapThrown ? range : range * (1f - MathUtils.clamp(editFactor * 3f)));
     durationView.setTranslationY(overallTranslation + editDy);
   }
 
@@ -2176,7 +2298,9 @@ public class RecordAudioVideoController implements
     float range = MathUtils.clamp(recordFactor);
     float editRange = Math.max(range, editFactor);
     voiceVideoButtonView.setAlpha(range);
-    inputOverlayView.setAlpha(tgx101BarGone ? 0f : editRange);
+    final float close = tgx101SendClose();
+    inputOverlayView.setAlpha(tgx101BarGone ? 0f : close > 0f ? 1f - tgx101Part(close, TGX101_LEFT_AT, 1f) : editRange);
+    tgx101HideUnder();
     lockView.setAlpha(editRange);
 
     float videoRange = recordingVideo ? editRange : 0f;
@@ -2210,6 +2334,7 @@ public class RecordAudioVideoController implements
       updateButtons();
       updateLockY();
       updateDuration();
+      if (tgx101SendClose() > 0f) updateTranslations(); // the hint goes right with the digits
       updateMiddle();
 
       if (wasOpen != isOpen()) {
@@ -2891,6 +3016,7 @@ public class RecordAudioVideoController implements
       // the chat's own bar comes back under it at once: the can takes the emoji button's place
       int[] at = chat.tgx101StepEmojiAside(tgx101TrashDot() ? Tgx101TrashView.DURATION_DOT : Tgx101TrashView.DURATION);
       if (at != null) {
+        tgx101SmileyHidden = false; // the can brings it back
         int[] me = Views.getLocationInWindow(tgx101Trash);
         tgx101TrashX = at[0] - me[0];
         tgx101TrashY = at[1] - me[1];
@@ -2935,7 +3061,22 @@ public class RecordAudioVideoController implements
         barShot = android.graphics.Bitmap.createBitmap(inputOverlayView.getWidth(), inputOverlayView.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas bc = new android.graphics.Canvas(barShot);
         bc.saveLayerAlpha(0, 0, inputOverlayView.getWidth(), inputOverlayView.getHeight(), (int) (255 * inputOverlayView.getAlpha()), android.graphics.Canvas.ALL_SAVE_FLAG); // the flags form: Android 4 has no other
+        if (tgx101OverlayFloating) { // a picture isn't cut by the view's outline: the wave's square corners stuck out of the capsule
+          android.graphics.Path capsule = new android.graphics.Path();
+          float r = Math.min(Screen.dp(18f), barShot.getHeight() / 2f);
+          capsule.addRoundRect(new android.graphics.RectF(0, 0, barShot.getWidth(), barShot.getHeight()), r, r, android.graphics.Path.Direction.CW);
+          bc.clipPath(capsule);
+        }
         inputOverlayView.draw(bc);
+        if (durationView != null && durationView.tgx101DotFirst() && durationView.getAlpha() > 0f && durationView.getVisibility() == View.VISIBLE) {
+          // (2026-12-22, frames of a cancelled voice) the digits are a view of their own under this picture: its first frame
+          // covered them, then they showed through it again. They go with the picture; the dot is drawn by the can
+          final float x = durationView.getLeft() + durationView.getTranslationX() - inputOverlayView.getLeft() - inputOverlayView.getTranslationX();
+          final float y = durationView.getTop() + durationView.getTranslationY() - inputOverlayView.getTop() - inputOverlayView.getTranslationY();
+          bc.translate(x, y);
+          bc.clipRect(durationView.tgx101DigitsLeft(), 0, durationView.getWidth(), durationView.getHeight());
+          durationView.draw(bc);
+        }
         bc.restore();
         // (user 2026-12-12 «после удаления вверху, в строке состояния, что-то мигает белым»): a copy — the tool hands out one
         // shared array, so a and b were the same and the bar's picture was drawn at the screen's top-left corner
@@ -2950,11 +3091,27 @@ public class RecordAudioVideoController implements
     }
     if (barShot != null) {
       tgx101BarGone = true;
+      tgx101PillThrown = shot != null; // the wave runs into the can over the hint's place: the hint waits for it
       inputOverlayView.setAlpha(0f);
+      if (durationView != null) updateDuration(); // its digits are in the picture
+      tgx101HideUnder();
     }
     tgx101Trash.setBar(barShot, barAt);
     final MessagesController anchorChat = chat;
-    tgx101Trash.setStart(0f, 0f); // (measured start put it far off, 2026-12-11 19:50 clip — it starts at the smiley's place)
+    // (user 2026-12-21 «корзинка превращается в смайлик, а смайлик уезжает вниз, не по центру»): the can goes from the bar's
+    // trash to the smiley's place instead of jumping there. (A start measured far off, 2026-12-11 19:50 clip, was the shared
+    // array of the location tool; such a one is still not taken)
+    final boolean near = Math.abs(startDx) <= Screen.dp(96f) && Math.abs(startDy) <= Screen.dp(24f);
+    tgx101Trash.setStart(near ? startDx : 0f, near ? startDy : 0f);
+    tgx101Trash.setSmileyScale(chat != null && !chat.isDestroyed() ? chat.tgx101EmojiScale() : 1f, trashAt != null);
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+      final float barMiddle = inputOverlayView.getTop() + inputOverlayView.getTranslationY() + inputOverlayView.getHeight() / 2f;
+      org.thunderdog.challegram.Tgx101Diag.mark("trash: starts " + startDx + "," + startDy + " px off the smiley at " + tgx101TrashX + "," + tgx101TrashY + ", bar's middle " + barMiddle);
+      UI.post(() -> {
+        int[] e = anchorChat != null && !anchorChat.isDestroyed() ? anchorChat.tgx101EmojiCenter() : null;
+        if (e != null) org.thunderdog.challegram.Tgx101Diag.mark("trash: ended at " + tgx101Trash.lastPlace() + ", the smiley at " + e[0] + "," + e[1] + ", " + anchorChat.tgx101EmojiState());
+      }, Tgx101TrashView.DURATION + 150);
+    }
     final boolean dot = shot == null && tgx101TrashDot();
     tgx101Trash.play(tgx101TrashX, tgx101TrashY, shot, from, out -> {
       if (anchorChat == null || anchorChat.isDestroyed()) return false;

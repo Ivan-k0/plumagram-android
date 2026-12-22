@@ -170,11 +170,12 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
       public boolean onTouchEvent (MotionEvent e) {
         switch (e.getAction()) {
           case MotionEvent.ACTION_DOWN: {
-            int i = flowManager.findFirstVisibleItemPosition();
+            LinearLayoutManager shownManager = (LinearLayoutManager) getLayoutManager(); // stickers are shown by the grid's one
+            int i = shownManager.findFirstVisibleItemPosition();
             ignoreTouch = false;
             if (i == 0) {
               int top = provideHeight();
-              View view = flowManager.findViewByPosition(0);
+              View view = shownManager.findViewByPosition(0);
               if (view != null) {
                 top += view.getTop();
               }
@@ -212,6 +213,26 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
         // strip got whatever colour the chat's last drawing left in it: light one frame, dark the next. The strip's own paint
         android.graphics.Paint fill = tgx101FillPaint;
         fill.setColor(adapter.useDarkMode() ? Theme.getColor(ColorId.filling, ThemeId.NIGHT_BLACK) : Theme.fillingColor());
+        if (tgx101Panel) {
+          if (top >= getMeasuredHeight()) return;
+          float r = Math.min(Screen.dp(TGX101_PANEL_RADIUS), (getMeasuredHeight() - top) / 2f);
+          tgx101Rect.set(0, top, width, getMeasuredHeight());
+          c.drawRoundRect(tgx101Rect, r, r, fill);
+          c.save();
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) { // before it a drawn-by-GPU canvas can't clip by a path
+            tgx101Path.reset();
+            tgx101Path.addRoundRect(tgx101Rect, r, r, android.graphics.Path.Direction.CW);
+            c.clipPath(tgx101Path);
+          } else {
+            c.clipRect(tgx101Rect);
+          }
+          super.draw(c);
+          c.restore();
+          float half = Math.max(1, Screen.dp(.5f)) / 2f;
+          tgx101Rect.inset(half, half);
+          c.drawRoundRect(tgx101Rect, r - half, r - half, Paints.strokeSeparatorPaint(Theme.separatorColor()));
+          return;
+        }
         if (tgx101CapsuleRadius > 0 && tgx101Alpha != null && !adapter.useDarkMode()) {
           // TGx101 (user 2026-11-26 «на файлах полоска в поле ввода отличается… обычно темнее»): the see-through filling of
           // the field and its reply bar, not a solid one
@@ -266,6 +287,10 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
       public void getItemOffsets (Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
         if (layoutMode != LAYOUT_MODE_FLOW) {
           outRect.bottom = outRect.left = outRect.right = outRect.top = 0;
+          if (tgx101Panel) {
+            int position = parent.getChildAdapterPosition(view);
+            if (position >= 1 && position <= spanCount) outRect.top = Screen.dp(TGX101_PANEL_INSET);
+          }
           return;
         }
         int i = parent.getChildAdapterPosition(view);
@@ -318,6 +343,43 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
     themeProvider.addThemeInvalidateListener(shadowView);
 
     TGLegacyManager.instance().addEmojiListener(this);
+  }
+
+  // (user 2026-12-22, a screenshot of the reference: «меню выбора стикеров аккуратное, в дизайне поля ввода, закруглённое, видно
+  // 1,5 стикера, и ты их прокручиваешь»): the stickers for a typed smiley came as a full-width sheet over a dimmed chat. Now a
+  // rounded card over the field, five in a row, a row and a half high; scrolled, it grows up to the header, as there
+  private static final float TGX101_PANEL_SIDE = 8f, TGX101_PANEL_GAP = 6f, TGX101_PANEL_RADIUS = 18f, TGX101_PANEL_HEIGHT = 126f, TGX101_PANEL_INSET = 4f;
+  private boolean tgx101Panel;
+
+  private void tgx101SetPanel (boolean panel) {
+    if (tgx101Panel == panel) return;
+    tgx101Panel = panel;
+    ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) recyclerView.getLayoutParams();
+    params.leftMargin = params.rightMargin = panel ? Screen.dp(TGX101_PANEL_SIDE) : 0;
+    params.bottomMargin = panel ? Screen.dp(TGX101_PANEL_GAP) : 0;
+    params.topMargin = panel ? tgx101PanelTopMargin() : 0;
+    recyclerView.setLayoutParams(params);
+    shadowView.setVisibility(panel ? View.GONE : View.VISIBLE);
+    int width = lastSpanCountWidth, height = lastSpanCountHeight;
+    lastSpanCountWidth = lastSpanCountHeight = 0;
+    setSpanCount(width != 0 ? width : Screen.currentWidth(), height != 0 ? height : Screen.currentHeight());
+  }
+
+  private int tgx101OwnTop () {
+    return getLayoutParams() instanceof ViewGroup.MarginLayoutParams ? ((ViewGroup.MarginLayoutParams) getLayoutParams()).topMargin : 0;
+  }
+
+  /** the card stops under the header */
+  private int tgx101PanelTopMargin () {
+    return Math.max(0, HeaderView.getSize(true) + Screen.dp(TGX101_PANEL_GAP) - tgx101OwnTop());
+  }
+
+  private int tgx101PanelCell () {
+    return (Screen.currentWidth() - Screen.dp(TGX101_PANEL_SIDE) * 2) / Math.max(1, spanCount);
+  }
+
+  private int tgx101PanelHeight () {
+    return Math.min(measureItemsHeight(), Math.min(Screen.dp(TGX101_PANEL_HEIGHT), Math.round(Screen.currentHeight() * .22f)));
   }
 
   // TGx101: attached files above the floating input capsule — same side gaps, rounded top, no shadow line
@@ -556,7 +618,9 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
     this.adapter.setStickerMovementCallback(stickerMovementCallback != null ? stickerMovementCallback : this);
     this.scrollCallback = scrollCallback;
     if (items != null && !items.isEmpty()) {
-      setBackgroundFactor(needBackground ? 1f : 0f, this.visibleFactor != 0f);
+      boolean panel = !adapter.useDarkMode() && tgx101CapsuleRadius == 0 && items.get(0).getType() == InlineResult.TYPE_STICKER;
+      tgx101SetPanel(panel);
+      setBackgroundFactor(needBackground && !panel ? 1f : 0f, this.visibleFactor != 0f); // the card doesn't dim the chat
       setItems(items);
       this.callback = callback;
     } else {
@@ -617,6 +681,12 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
   }
 
   private void calculateTranslateY () {
+    if (tgx101Panel) {
+      // hidden wholly behind the field, from where it stands now (it may be scrolled up)
+      int height = recyclerView.getMeasuredHeight();
+      translateY = (itemsVisible || height == 0 ? tgx101PanelHeight() : height - detectRecyclerTopEdge()) + Screen.dp(TGX101_PANEL_GAP);
+      return;
+    }
     translateY = Math.min(recyclerView.getMeasuredHeight(), measureItemsHeight() + Screen.dp(7f));
   }
 
@@ -751,8 +821,12 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
   private int lastSpanCountWidth, lastSpanCountHeight;
 
   private static int calculateSpanCount (int width, int height) {
+    return calculateSpanCount(width, height, 4);
+  }
+
+  private static int calculateSpanCount (int width, int height, int inRow) {
     int minSide = Math.min(width, height);
-    int minWidth = minSide / 4;
+    int minWidth = minSide / inRow;
     return minWidth != 0 ? width / minWidth : 5;
   }
 
@@ -763,7 +837,7 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
     if (lastSpanCountWidth != width || lastSpanCountHeight != height) {
       lastSpanCountWidth = width;
       lastSpanCountHeight = height;
-      int newSpanCount = calculateSpanCount(width, height);
+      int newSpanCount = calculateSpanCount(width, height, tgx101Panel ? 5 : 4);
       if (newSpanCount != spanCount) {
         this.spanCount = newSpanCount;
         gridManager.setSpanCount(newSpanCount);
@@ -852,6 +926,7 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
       currentItems.addAll(items);
       adapter.addItems(items);
       this.recyclerView.invalidateItemDecorations();
+      if (tgx101Panel) updateOffset(); // one row may have become two
     }
   }
 
@@ -886,6 +961,7 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
           headerItemCount++;
         }
 
+        if (tgx101Panel) return Screen.dp(TGX101_PANEL_INSET) + (int) Math.ceil((double) currentItems.size() / (double) spanCount) * tgx101PanelCell();
         return headerHeight + (int) Math.ceil((double) (currentItems.size() - headerItemCount) / (double) spanCount) * (Screen.currentWidth() / spanCount);
       }
       case LAYOUT_MODE_LINEAR: {
@@ -958,6 +1034,11 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
   public int provideHeight () {
     // height of the offset
     final int totalHeight = rootView != null ? rootView.getMeasuredHeight() - bottomInset - lastBottomMargin : 0;
+    if (tgx101Panel) {
+      int laid = recyclerView.getMeasuredHeight(); // by the list's own height: the place asked for may already be the next frame's
+      if (laid > 0) return Math.max(0, laid - tgx101PanelHeight());
+      return Math.max(0, totalHeight - tgx101OwnTop() - tgx101PanelTopMargin() - Screen.dp(TGX101_PANEL_GAP) - tgx101PanelHeight());
+    }
     int itemsHeight = tgx101CappedItemsHeight();
     return Math.max(topOffset, totalHeight - Math.min(totalHeight / 2, itemsHeight));
   }
@@ -1176,11 +1257,31 @@ public class InlineResultsWrap extends FrameLayoutFix implements View.OnClickLis
   protected void onAttachedToWindow () {
     super.onAttachedToWindow();
     rootView = Views.findAncestor(this, RootFrameLayout.class, true);
+    getViewTreeObserver().addOnPreDrawListener(tgx101Follow);
+  }
+
+  // The keyboard, starting to close, tells its final place at once and the field glides there: laid out before the glide
+  // began, the card was gone for one frame. Right before each frame it is put over the field as the field is drawn
+  private final android.view.ViewTreeObserver.OnPreDrawListener tgx101Follow = () -> {
+    tgx101FollowField();
+    return true;
+  };
+
+  /** Also called by the chat when it moves the field: the system starts the keyboard's motion right before the frame too,
+   *  after the listener above — the card had taken its place by the old shift */
+  public void tgx101FollowField () {
+    float dy = 0;
+    if (tgx101Panel && visibleFactor > 0f && getParent() instanceof View && getHeight() > 0) {
+      updatePosition(true);
+      dy = ((View) getParent()).getHeight() - bottomInset - lastBottomMargin - getBottom();
+    }
+    if (getTranslationY() != dy) setTranslationY(dy);
   }
 
   @Override
   protected void onDetachedFromWindow () {
     super.onDetachedFromWindow();
+    getViewTreeObserver().removeOnPreDrawListener(tgx101Follow);
     rootView = null;
   }
 

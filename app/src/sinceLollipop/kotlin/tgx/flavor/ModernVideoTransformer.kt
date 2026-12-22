@@ -4,6 +4,7 @@ package tgx.flavor
 
 import android.content.Context
 import android.media.MediaFormat
+import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
@@ -11,6 +12,7 @@ import kotlinx.coroutines.Runnable
 import me.vkryl.core.lambda.RunnableData
 import org.thunderdog.challegram.filegen.VideoGen
 import org.thunderdog.challegram.filegen.VideoGenerationInfo
+import java.io.File
 
 fun setLegacyTranscoderLogLevel(ignored: Int) {
   // Intentionally do nothing
@@ -41,7 +43,8 @@ fun getVideoFrameRate(context: Context, sourcePath: String): Int {
     if (sourcePath.startsWith("content://")) {
       extractor.setDataSource(sourcePath.toUri(), 0)
     } else {
-      extractor.setDataSource(sourcePath)
+      // as a file, not as a link: «#» or «?» in the name cut the path (user 2026-12-21 21:54)
+      extractor.setDataSource(Uri.fromFile(File(sourcePath)), 0)
     }
     for (i in 0 until extractor.trackCount) {
       val format = extractor.getTrackFormat(i)

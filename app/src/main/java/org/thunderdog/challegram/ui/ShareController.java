@@ -1693,6 +1693,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         return r;
       }
     };
+    inputView.tgx101SetRidesKeyboard();
     inputView.setInputListener(new InputView.InputListener() {
       @Override
       public void onInputChanged (InputView v, String input) {

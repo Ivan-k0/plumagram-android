@@ -177,9 +177,21 @@ public class RecordDurationView extends View {
     tgx101DotFirst = dotFirst;
     ViewGroup.LayoutParams lp = getLayoutParams();
     if (lp != null) {
-      lp.width = dotFirst ? tgx101DotCx() + Screen.dp(TGX101_DIGITS_AFTER_DOT) + (int) Math.ceil(tgx101TextWidth) + Screen.dp(4f) : width();
+      lp.width = dotFirst ? tgx101DotCx() + Screen.dp(TGX101_DIGITS_AFTER_DOT) + (int) Math.ceil(tgx101TextWidth) + Screen.dp(4f) + Screen.dp(TGX101_LEAVE_DP) : width();
       setLayoutParams(lp);
     }
+    invalidate();
+  }
+
+  /** how far to the right the digits go as a sent voice's bar leaves */
+  public static final float TGX101_LEAVE_DP = 28f;
+  private float tgx101Leave, tgx101DotScale = 1f;
+
+  /** a voice sent: the digits go right and out (0…1), the dot shrinks where it stands (1…0) */
+  public void tgx101SetLeave (float leave, float dotScale) {
+    if (tgx101Leave == leave && tgx101DotScale == dotScale) return;
+    tgx101Leave = leave;
+    tgx101DotScale = dotScale;
     invalidate();
   }
 
@@ -195,6 +207,11 @@ public class RecordDurationView extends View {
     return circleRadius + Screen.dp(4f);
   }
 
+  /** where the digits begin after the dot, a little before them */
+  public int tgx101DigitsLeft () {
+    return tgx101DotCx() + Screen.dp(TGX101_DIGITS_AFTER_DOT) - Screen.dp(4f);
+  }
+
   /** where the drawn things end, from the view's left */
   public int tgx101ContentRight () {
     return tgx101DotFirst ? tgx101DotCx() + Screen.dp(TGX101_DIGITS_AFTER_DOT) + (int) Math.ceil(tgx101TextWidth) : circleCenterX + circleRadius;
@@ -202,11 +219,14 @@ public class RecordDurationView extends View {
 
   public void draw (Canvas c, float centerY) {
     int dotX = tgx101DotFirst ? tgx101DotCx() : circleCenterX;
-    c.drawCircle(dotX, centerY, circleRadius, Paints.fillingPaint(ColorUtils.alphaColor((float) alpha / 255f * circleAlpha, 0xffff3b36)));
+    if (tgx101DotScale > 0f) c.drawCircle(dotX, centerY, circleRadius * tgx101DotScale, Paints.fillingPaint(ColorUtils.alphaColor((float) alpha / 255f * circleAlpha, 0xffff3b36)));
 
     float cx = tgx101DotFirst ? tgx101DotCx() + Screen.dp(TGX101_DIGITS_AFTER_DOT) : textLeft, cy = centerY + textOffset;
+    if (tgx101Leave >= 1f) return;
+    cx += Screen.dp(TGX101_LEAVE_DP) * tgx101Leave;
+    final int digitsAlpha = (int) (alpha * (1f - tgx101Leave));
     for (Cell cell : cells) {
-      cell.draw(c, cx, cy, alpha);
+      cell.draw(c, cx, cy, digitsAlpha);
       cx += cell.width;
     }
   }

@@ -78,6 +78,15 @@ public final class Tgx101TrashView extends View {
     startDy = dy;
   }
 
+  private float smileyScale = 1f;
+  private boolean fromBar;
+
+  /** how large the field's smiley is drawn; {@code fromBar}: the can starts as the bar's own trash, of the plain size */
+  public void setSmileyScale (float scale, boolean fromBar) {
+    this.smileyScale = scale;
+    this.fromBar = fromBar;
+  }
+
   public void play (float cx, float cy, @androidx.annotation.Nullable android.graphics.Bitmap thrown, @androidx.annotation.Nullable RectF from, @androidx.annotation.Nullable Anchor anchor, boolean dot) {
     this.cx = cx;
     this.cy = cy;
@@ -115,6 +124,16 @@ public final class Tgx101TrashView extends View {
     anim.start();
   }
 
+  /** a new recording begins: nothing of the last one stays over it */
+  public void stop () {
+    if (anim != null) anim.cancel();
+  }
+
+  /** for the journal: where the can stood last */
+  public String lastPlace () {
+    return cx + "," + cy;
+  }
+
   private static float range (float t, float from, float to) {
     return Math.max(0f, Math.min(1f, (t - from) / (to - from)));
   }
@@ -150,7 +169,8 @@ public final class Tgx101TrashView extends View {
     float appear = dot ? easeOut(range(t, 0f, .12f)) : 1f; // the can comes in around the dot
     float hit = dot ? range(t, .5f, .62f) : range(t, .7f, .8f);
     float squash = 0f * hit; // no hop
-    float g = Screen.dp(26f) / 24f; // the smiley's grid
+    final float size = 1f + (smileyScale - 1f) * (fromBar ? 1f - settle : 1f);
+    float g = Screen.dp(26f) / 24f * size; // the smiley's grid
     int color = Theme.iconColor();
 
     // the bar: ~250 ms of fading, 4% smaller, where it stood
@@ -204,8 +224,12 @@ public final class Tgx101TrashView extends View {
       swapIcon.setColorFilter(new android.graphics.PorterDuffColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN));
       swapIcon.setMorph(swap);
       int half = Screen.dp(13f);
-      swapIcon.setBounds((int) x0 - half, (int) y0 - half, (int) x0 + half, (int) y0 + half);
+      swapIcon.setBounds(-half, -half, half, half);
+      c.save();
+      c.translate(x0, y0);
+      c.scale(size, size);
       swapIcon.draw(c);
+      c.restore();
       return;
     }
 

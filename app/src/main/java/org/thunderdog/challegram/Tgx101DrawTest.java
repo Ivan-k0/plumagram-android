@@ -43,7 +43,7 @@ public final class Tgx101DrawTest {
 
   private static final long REST_MS = 2500; // no touches for this long
   private static final int WARM_UP = 3, FRAMES = 10;
-  private static final long STEP_LIMIT_MS = 900, RUN_LIMIT_MS = 30_000;
+  private static final long STEP_LIMIT_MS = 900, RUN_LIMIT_MS = 40_000;
   private static final int MAX_TRIES = 3;
 
   private static final Handler handler = new Handler(Looper.getMainLooper());
@@ -131,8 +131,8 @@ public final class Tgx101DrawTest {
     android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(activity);
     b.setTitle(ru ? "Проверка скорости" : "Speed check");
     b.setMessage(ru ?
-      "Это тестовая сборка: она ищет, что тормозит на вашем телефоне.\n\nКогда вы не трогаете экран 3 секунды, части экрана начнут мигать — до 30 секунд на каждом экране. Так и должно быть. Любое касание останавливает проверку.\n\nОставьте телефон в покое на списке чатов, в чате, в «Газете» и в настройках. Потом пришлите журнал.\n\nВ журнал пишутся только названия элементов и время, без текста сообщений и снимков экрана." :
-      "This is a test build: it looks for what is slow on your phone.\n\nWhen you leave the screen alone for 3 seconds, parts of it start blinking, up to 30 seconds on each screen. This is expected. Any touch stops it.\n\nLeave the phone alone on the chat list, in a chat, in Gazeta and in Settings. Then send the journal.\n\nOnly names of elements and times are written, no message texts and no screenshots.");
+      "Это тестовая сборка: она ищет, что тормозит на вашем телефоне.\n\nКогда вы не трогаете экран 3 секунды, части экрана начнут мигать — до 40 секунд на каждом экране. Так и должно быть. Любое касание останавливает проверку.\n\nОставьте телефон в покое на списке чатов, в чате, в «Газете» и в настройках. Потом пришлите журнал.\n\nВ журнал пишутся только названия элементов и время, без текста сообщений и снимков экрана." :
+      "This is a test build: it looks for what is slow on your phone.\n\nWhen you leave the screen alone for 3 seconds, parts of it start blinking, up to 40 seconds on each screen. This is expected. Any touch stops it.\n\nLeave the phone alone on the chat list, in a chat, in Gazeta and in Settings. Then send the journal.\n\nOnly names of elements and times are written, no message texts and no screenshots.");
     b.setPositiveButton(ru ? "Начать" : "Start", (dialog, which) -> {
       prefs(activity).edit().putInt("answer", 1).apply();
       Tgx101Diag.mark("draw test: allowed");
@@ -172,7 +172,12 @@ public final class Tgx101DrawTest {
     private Step step;
     private int frame;
     private long stepStart, runStart, lastFrameNs;
+    // the whole screen's frame. The first run is only a warm-up: on Android 4.2 it took 24 ms against 18 ms later, and
+    // every part looked dear; measured again every few steps, as the phone warms up and slows down
     private float wholeMain, wholeGap;
+    private boolean warm;
+    private int sinceWhole;
+    private static final int WHOLE_EVERY = 6;
     private boolean stopped;
     private int done;
 
@@ -187,8 +192,9 @@ public final class Tgx101DrawTest {
 
     void start () {
       runStart = android.os.SystemClock.uptimeMillis();
-      Tgx101Diag.mark("draw test " + screenName + ": begins, " + root.getWidth() + "x" + root.getHeight() + gl());
+      Tgx101Diag.mark("draw test " + screenName + ": begins, " + root.getWidth() + "x" + root.getHeight() + (root.isHardwareAccelerated() ? ", drawn by the GPU" : ", drawn by the PROCESSOR") + gl());
       Tgx101Diag.markLayersOver(root, 0, root.getHeight(), "draw test " + screenName);
+      steps.add(new Step("everything", 0, null)); // the warm-up
       steps.add(new Step("everything", 0, null));
       steps.add(new Step("without texts", TEXT, null));
       steps.add(new Step("without pictures", PICTURES, null));
@@ -260,6 +266,7 @@ public final class Tgx101DrawTest {
     private void next () {
       restore();
       long passed = android.os.SystemClock.uptimeMillis() - runStart;
+      if (sinceWhole >= WHOLE_EVERY && !steps.isEmpty()) steps.addFirst(new Step("everything", 0, null));
       step = passed < RUN_LIMIT_MS ? steps.poll() : null;
       if (step == null) {
         finish("done, " + done + " steps in " + passed + " ms" + (steps.isEmpty() ? "" : ", " + steps.size() + " left out for time"));
@@ -341,12 +348,16 @@ public final class Tgx101DrawTest {
       StringBuilder b = new StringBuilder("draw test ").append(screenName).append(": ").append(step.name)
         .append(String.format(Locale.US, " — frame %.1f ms, between frames %.1f ms", main, gap));
       if (step.view == null && step.kinds == 0) {
-        if (wholeMain == 0) {
+        if (warm) {
           wholeMain = main;
           wholeGap = gap;
-          steps.add(new Step("everything", 0, null)); // once more later: does the time drift?
+        } else {
+          b.append(" (warm-up, not counted)");
+          warm = true;
         }
+        sinceWhole = 0;
       } else {
+        sinceWhole++;
         float saved = wholeMain - main;
         b.append(String.format(Locale.US, ", costs %.1f ms (%d%%)", saved, Math.round(saved / Math.max(.1f, wholeMain) * 100f)));
         boolean much = saved > wholeMain * .12f && saved > 1.5f || wholeGap - gap > wholeGap * .25f;

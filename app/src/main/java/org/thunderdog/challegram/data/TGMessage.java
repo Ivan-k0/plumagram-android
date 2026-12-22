@@ -6418,6 +6418,27 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return msg.sendingState instanceof TdApi.MessageSendingStateFailed && ((TdApi.MessageSendingStateFailed) msg.sendingState).canRetry;
   }
 
+  /** TGx101: every part that failed can go again — by TDLib itself, or as a new message with the same file (Tdlib.tgx101SendAgain) */
+  public final boolean tgx101CanSendAgain () {
+    if (!isFailed()) return false;
+    for (TdApi.Message m : getAllMessages()) {
+      if (!(m.sendingState instanceof TdApi.MessageSendingStateFailed) || ((TdApi.MessageSendingStateFailed) m.sendingState).canRetry) continue;
+      switch (m.content.getConstructor()) {
+        case TdApi.MessageVideo.CONSTRUCTOR:
+        case TdApi.MessagePhoto.CONSTRUCTOR:
+        case TdApi.MessageAnimation.CONSTRUCTOR:
+        case TdApi.MessageDocument.CONSTRUCTOR:
+        case TdApi.MessageAudio.CONSTRUCTOR:
+        case TdApi.MessageVoiceNote.CONSTRUCTOR:
+        case TdApi.MessageVideoNote.CONSTRUCTOR:
+          continue;
+        default:
+          return false;
+      }
+    }
+    return true;
+  }
+
   /** TGx101: ids of the parts that failed to send, sorted; the message's own id when it isn't an album. */
   public final long[] getFailedIds () {
     LongSet ids = new LongSet();
@@ -6531,7 +6552,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   public boolean canBeSelected () {
-    return (!isNotSent() || canResend()) && (flags & FLAG_UNSUPPORTED) == 0 && allowInteraction() && !isSponsoredMessage() && !messagesController().inSearchMode();
+    return (!isNotSent() || isFailed()) && (flags & FLAG_UNSUPPORTED) == 0 && allowInteraction() && !isSponsoredMessage() && !messagesController().inSearchMode();
   }
 
   public boolean canBePinned () {

@@ -95,7 +95,14 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
           break;
         }
         case CHANGE_CURRENT_STATE: {
-          ((FileProgressComponent) msg.obj).setCurrentState(msg.arg1, true);
+          FileProgressComponent c = (FileProgressComponent) msg.obj;
+          int state = msg.arg1;
+          // TGx101 (2026-12-22): the file's «paused» was put in the queue just before its message failed and came after —
+          // the failed photo had «download» in place of «send again»
+          if (c.tgx101FailedMessage && (state == TdlibFilesManager.STATE_PAUSED || state == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED)) {
+            state = TdlibFilesManager.STATE_FAILED;
+          }
+          c.setCurrentState(state, true);
           break;
         }
         case SET_PROGRESS: {
@@ -1064,12 +1071,15 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
   public void tgx101TakeOver (@Nullable FileProgressComponent old) {
     if (old != null && old != this && old.progressFactor > 0f && !isInProgress && alpha > 0f && currentState == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED) {
       // the cross (and its ring) turning into the play is the progress factor going to 0 — it goes on from the old button's
-      final float from = 1f; // the whole turn: the old one's was cut 70 ms in
+      // (user 2026-12-22 «кружок заполняется, и он мигает повторно», journal 11:44:25.905 and .906): the content came twice
+      // 100 ms into the turn, and each new button began it from the start — the ring and the cross flashed again. It goes on
+      // from where the old one is, at the same pace: a decelerated turn left at f = (1 − u)² has 420 · √f ms to go
+      final float from = Math.min(1f, old.progressFactor);
       currentProgress = visualProgress = 1f;
       checkProgressStyles();
       layoutProgress(); // the ring around the button, not the corner's small one
       setInProgress(true, false);
-      progressAnimator = new FactorAnimator(ANIMATOR_PROGRESS, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 420L, from);
+      progressAnimator = new FactorAnimator(ANIMATOR_PROGRESS, this, AnimatorUtils.DECELERATE_INTERPOLATOR, Math.max(60L, (long) (420L * Math.sqrt(from))), from);
       setProgressFactor(from);
       setInProgress(false, true);
       if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("file button: new button goes on with cross → play from " + from);
@@ -1077,6 +1087,9 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
     if (old != null && old != this && (old.progressFactor > 0f || old.tgx101OldBitmapRes != 0 || old.isSendingMessage || old.isUploading())) {
       tgx101FromSend = true; // went up from here: no «download» cloud flashing in its corner (2026-12-11 «мигнуло справа»)
       completeCloud(false);
+    }
+    if (old != null && old != this && isInProgress && old.isInProgress && tgx101SendingVoice() && old.visualProgress > visualProgress) {
+      setProgress(old.currentProgress, old.visualProgress); // still going up: the ring doesn't start over
     }
     if (old == null || old == this || old.bitmapAnimator == null || !old.bitmapAnimator.isAnimating() || old.tgx101OldBitmapRes == 0) return;
     int oldTarget = old.pendingBitmapRes != 0 ? old.pendingBitmapRes : old.currentBitmapRes;
@@ -1196,7 +1209,24 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
 
   private float currentProgress, visualProgress;
 
+  private boolean tgx101SendingVoice () {
+    return isSendingMessage && fileType == TdlibFilesManager.DOWNLOAD_FLAG_VOICE;
+  }
+
+  /**
+   * TGx101 (user 2026-12-16 and 2026-12-22, the send filmed: the ring filled nearly up, then began anew): a voice being
+   * sent lies on the phone whole, and between its preparation and its upload the file is «loaded» — read as 100 %. The
+   * ring shows the upload alone
+   */
+  private float tgx101SendProgress (float progress) {
+    if (!isSendingMessage || file == null || file.remote == null || file.remote.isUploadingCompleted || file.remote.isUploadingActive) return progress;
+    // (2026-12-22) the same for a document, music, a photo or a video whose file is whole here; one still being prepared
+    // keeps the progress of its preparation
+    return tgx101SendingVoice() || (file.local != null && file.local.isDownloadingCompleted) ? 0f : progress;
+  }
+
   public void setProgress (float progress, float visualProgress) {
+    if (tgx101SendingVoice() && currentState == TdlibFilesManager.STATE_IN_PROGRESS && visualProgress < this.visualProgress) return; // never back
     if (this.currentProgress != progress || this.visualProgress != visualProgress) {
       if (Log.isEnabled(Log.TAG_TDLIB_FILES) && Log.checkLogLevel(Log.LEVEL_INFO)) {
         Log.i(Log.TAG_TDLIB_FILES, "setProgress id=%d done=%d->%d%% visual=%d->%d%%", file != null ? file.id : 0, (int) (currentProgress * 100f), (int) (progress * 100f), (int) (this.visualProgress * 100f), (int) (visualProgress * 100f));
@@ -1221,7 +1251,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
 
   public void setCurrentState (@TdlibFilesManager.FileDownloadState int state, boolean animated) {
     boolean needResetFile = false;
-    if (isVideoStreaming() && vsOnDownloadedAnimator != null && (state == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED || state == TdlibFilesManager.STATE_PAUSED)) {
+    if (isVideoStreaming() && vsOnDownloadedAnimator != null && (state == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED || state == TdlibFilesManager.STATE_PAUSED || state == TdlibFilesManager.STATE_FAILED)) {
       vsOnDownloadedAnimator.setValue(state == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED, animated && !isVideoStreamingCloudNeeded);
     }
     if (this.currentState == TdlibFilesManager.STATE_IN_PROGRESS && state == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED) {
@@ -1242,8 +1272,8 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
         (this.currentState != TdlibFilesManager.STATE_IN_PROGRESS && state == TdlibFilesManager.STATE_IN_PROGRESS) ||
         (this.currentState == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED && state == TdlibFilesManager.STATE_PAUSED)
       ) {
-      float progress = TD.getFileProgress(file);
-      float fullProgress = TD.getFileProgress(file, true);
+      float progress = tgx101SendProgress(TD.getFileProgress(file));
+      float fullProgress = tgx101SendProgress(TD.getFileProgress(file, true));
       setProgress(progress, progress);
       if (fullProgress != progress) {
         setProgress(fullProgress, fullProgress);
@@ -1282,6 +1312,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
         completeCloud(false);
         setInProgress(false, animated);
         setIcon(R.drawable.baseline_replay_24, animated);
+        setAlpha(1f, animated); // TGx101: hidden by «downloaded» before (a photo or a video whose file is on the device)
         // TODO setIcon();
         break;
       }
@@ -1898,7 +1929,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
   public void onFileLoadProgress (TdApi.File file) {
     boolean triggerGenerationFinish = !isDownloaded && file.local.isDownloadingCompleted;
     Td.copyTo(file, this.file);
-    final float progress = TD.getFileProgress(file);
+    final float progress = tgx101SendProgress(TD.getFileProgress(file));
     float visualProgress = getVisualProgress(progress);
     handler.sendMessage(Message.obtain(handler, SET_PROGRESS, Float.floatToIntBits(progress), Float.floatToIntBits(visualProgress), this));
     if (triggerGenerationFinish) {
@@ -1924,7 +1955,8 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
     } else if (downloadedFile != null && file != null) {
       Td.copyTo(downloadedFile, file);
     }
-    if (tgx101FailedMessage && state == TdlibFilesManager.STATE_PAUSED) {
+    // (2026-12-22: «downloaded» too — a failed video's file is here, and after a restart its «send again» was gone)
+    if (tgx101FailedMessage && (state == TdlibFilesManager.STATE_PAUSED || state == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED)) {
       state = TdlibFilesManager.STATE_FAILED;
     }
     if (isUI) {

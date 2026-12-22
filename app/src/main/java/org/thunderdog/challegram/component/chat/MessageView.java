@@ -799,7 +799,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
         strings.append(R.string.Reschedule);
         icons.append(R.drawable.baseline_date_range_24);
       }
-      if (msg.canResend()) {
+      if (msg.tgx101CanSendAgain()) {
         ids.append(R.id.btn_messageResend);
         strings.append(R.string.Resend);
         icons.append(R.drawable.baseline_repeat_24);
@@ -1622,7 +1622,9 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
   }
 
   private boolean performLongPress () {
-    if (msg instanceof TGMessageBotInfo || msg.isNotSent()) {
+    // (user 2026-12-22 «зажимаю видео с ошибкой — не выделяется, чтобы удалить»): one that failed takes the long press as any
+    // other; only one still being sent doesn't
+    if (msg instanceof TGMessageBotInfo || (msg.isNotSent() && !msg.isFailed())) {
       return false;
     }
     ViewController<?> c = ViewController.findRoot(this);

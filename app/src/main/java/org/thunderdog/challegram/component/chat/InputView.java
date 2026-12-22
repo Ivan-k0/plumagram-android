@@ -194,6 +194,28 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   private boolean tgx101Pasting, tgx101ShiftEnter;
 
+  // TGx101 (user 2026-12-22 19:48:40 on vivo «я открыл поле ввода, и весь чат подпрыгнул»): the system first sent a keyboard
+  // animation of no height, the real one 58 ms later. For that gap it took the field for covered by the keyboard and
+  // scrolled the whole window up by itself (ViewRootImpl.scrollToRectOrFocus: 1071 px in one frame, then back down). A field
+  // that rides the keyboard on its own never needs that: it gives the system nothing to scroll to
+  private boolean tgx101RidesKeyboard;
+
+  public void tgx101SetRidesKeyboard () {
+    tgx101RidesKeyboard = android.os.Build.VERSION.SDK_INT >= 30; // before Android 11 the window itself resizes
+  }
+
+  @Override
+  public void getFocusedRect (android.graphics.Rect r) {
+    super.getFocusedRect(r);
+    if (tgx101RidesKeyboard && isInTouchMode()) r.offsetTo(r.left, -(1 << 20)); // nowhere in the window; arrow keys still get the real place
+  }
+
+  @Override
+  public boolean requestRectangleOnScreen (android.graphics.Rect rectangle, boolean immediate) {
+    return !tgx101RidesKeyboard && super.requestRectangleOnScreen(rectangle, immediate);
+  }
+
+
   // TGx101: before Android 13, back reaches the focused field before the keyboard: close an open pop-up menu first
   @Override
   public boolean onKeyPreIme (int keyCode, android.view.KeyEvent event) {

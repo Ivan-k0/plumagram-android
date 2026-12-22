@@ -378,8 +378,15 @@ public class VideoGen {
 
   private void awaitOrConvertVideo (String sourcePath, String destinationPath, VideoGenerationInfo info, Entry entry, ProgressCallback onProgress, Runnable onComplete, RunnableData<String> onCancel, RunnableData<Throwable> onFailure) {
     Runnable act = () -> {
+      if (entry.canceled.get()) {
+        return; // taken back while it waited its turn
+      }
       runningVideoGenerations.incrementAndGet();
+      // TGx101 (user 2026-12-21 21:54 «видео не отправлялось и висела бесконечная загрузка»): the place is given back once,
+      // however the compression ends. A failed or cancelled one kept it, and after 8 of them every video waited forever
+      final AtomicBoolean placeFreed = new AtomicBoolean();
       convertVideo(sourcePath, destinationPath, info, entry, onProgress, onComplete, onCancel, onFailure, () -> {
+        if (placeFreed.getAndSet(true)) return;
         runningVideoGenerations.decrementAndGet();
         queue.post(this::checkPostponedVideoGenerations, 0);
       });
@@ -404,10 +411,12 @@ public class VideoGen {
         legacyConvertVideoComplex(this, AppContext.get(), sourcePath, destinationPath, info, entry, onProgress, onComplete, onCancel, onFailure, after);
       } else {
         onFailure.runWithData(new RuntimeException());
+        U.run(after);
       }
     } catch (Throwable t) {
       Log.e(t);
       onFailure.runWithData(t);
+      U.run(after);
     }
   }
 
@@ -457,7 +466,8 @@ public class VideoGen {
     );
 
     MediaItem.Builder mediaItemBuilder = new MediaItem.Builder()
-      .setUri(sourcePath);
+      // a file's path is no link: «#» or «?» in its name cut it (user 2026-12-21 21:54)
+      .setUri(sourcePath.startsWith("content://") ? android.net.Uri.parse(sourcePath) : android.net.Uri.fromFile(new File(sourcePath)));
     if (info.needTrim()) {
       mediaItemBuilder.setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
         .setStartPositionMs(TimeUnit.MICROSECONDS.toMillis(info.getStartTimeUs()))
@@ -576,6 +586,7 @@ public class VideoGen {
       @Override
       public void run () {
         if (entry.transcodeFinished.get() || entry.canceled.get()) {
+          U.run(after); // a cancelled Transformer calls nobody
           return;
         }
         synchronized (transformFinished) {

@@ -155,12 +155,37 @@ public class SelectTextForQuoteDialog {
       replyWithTranscriptionPart(controller, message, start >= 0 && end > start && end <= text.length() ? text.substring(start, end) : null));
   }
 
+  /**
+   * The selected part as Telegram wants it quoted. Its bold, italic, premium emoji and so on must stay in the quote: without
+   * them the server finds no such part in the message and refuses the reply (user 2026-12-22 13:12: a sentence quoted in a
+   * group, «ошибка», while a reply to the whole message went)
+   */
+  private static TdApi.FormattedText quotePart (TdApi.FormattedText fullText, int start, int end) {
+    TdApi.FormattedText part = tgx.td.Td.substring(fullText, start, end);
+    java.util.List<TdApi.TextEntity> kept = new java.util.ArrayList<>();
+    if (part.entities != null) {
+      for (TdApi.TextEntity entity : part.entities) {
+        switch (entity.type.getConstructor()) {
+          case TdApi.TextEntityTypeBold.CONSTRUCTOR:
+          case TdApi.TextEntityTypeItalic.CONSTRUCTOR:
+          case TdApi.TextEntityTypeUnderline.CONSTRUCTOR:
+          case TdApi.TextEntityTypeStrikethrough.CONSTRUCTOR:
+          case TdApi.TextEntityTypeSpoiler.CONSTRUCTOR:
+          case TdApi.TextEntityTypeCustomEmoji.CONSTRUCTOR:
+          case TdApi.TextEntityTypeDateTime.CONSTRUCTOR:
+            kept.add(entity);
+            break;
+        }
+      }
+    }
+    return new TdApi.FormattedText(part.text, kept.toArray(new TdApi.TextEntity[0]));
+  }
+
   public static void onReplyRequested (MessagesController controller, Tdlib tdlib, TGMessage message, TdApi.FormattedText fullText, int selStart, int selEnd) {
     TdApi.InputTextQuote quote = null;
 
     if (selStart >= 0 && selEnd > selStart && selEnd <= fullText.text.length()) {
-      String quoteText = fullText.text.substring(selStart, selEnd);
-      TdApi.FormattedText quoteFormatted = new TdApi.FormattedText(quoteText, new TdApi.TextEntity[0]);
+      TdApi.FormattedText quoteFormatted = quotePart(fullText, selStart, selEnd);
       int position = selStart;
       try {
         TdApi.FoundPosition found = tdlib.clientExecuteT(new TdApi.SearchQuote(fullText, quoteFormatted, selStart), false);
@@ -183,7 +208,7 @@ public class SelectTextForQuoteDialog {
         org.thunderdog.challegram.Tgx101Diag.mark("quote: no message properties — reply not shown");
         return;
       }
-      org.thunderdog.challegram.Tgx101Diag.mark("quote: reply with " + (finalQuote != null ? "a quote of " + finalQuote.text.text.length() + " chars" : "the whole message"));
+      org.thunderdog.challegram.Tgx101Diag.mark("quote: reply with " + (finalQuote != null ? "a quote of " + finalQuote.text.text.length() + " chars, " + finalQuote.text.entities.length + " formatted parts" : "the whole message"));
       controller.runOnUiThreadOptional(() ->
         controller.showReply(new MessageWithProperties(newestMessage, properties), finalQuote, 0, "", true, true)
       );

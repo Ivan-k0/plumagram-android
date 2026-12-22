@@ -217,6 +217,43 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     this.tgx101OverKeyboard = true;
   }
 
+  // (user 2026-12-22, vivo: «медиа открывается с дикими пролагами», keyboard up only: 103 frames a second and 7 late ones
+  // against 118 and 1 without it): in its own window the viewer shares one drawing thread with the chat's window, and the
+  // chat under the grown photo was drawn again and again beside it. Once the photo has left its place the chat is not drawn
+  // until the opening ends — what it wants to show then comes in one frame
+  private static final long TGX101_UNDER_FREE_MS = 120, TGX101_UNDER_MAX_MS = 900;
+  private View tgx101Under;
+  private android.view.ViewTreeObserver.OnPreDrawListener tgx101UnderHold;
+
+  private void tgx101HoldUnder (BaseActivity context) {
+    tgx101ReleaseUnder();
+    final View decor = context.getWindow().getDecorView();
+    final long start = android.os.SystemClock.uptimeMillis();
+    final int[] held = new int[1];
+    tgx101Under = decor;
+    tgx101UnderHold = () -> {
+      long passed = android.os.SystemClock.uptimeMillis() - start;
+      if (passed > TGX101_UNDER_MAX_MS || isHidden || isDismissed || isTemporarilyHidden) {
+        UI.post(this::tgx101ReleaseUnder); // not from inside the list of listeners
+        return true;
+      }
+      if (passed < TGX101_UNDER_FREE_MS) return true;
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && held[0]++ == 0) {
+        org.thunderdog.challegram.Tgx101Diag.mark("popup: chat under it held at +" + passed + " ms, wanted by " + org.thunderdog.challegram.Tgx101RedrawWatch.dirtyNow(decor));
+      }
+      return false;
+    };
+    decor.getViewTreeObserver().addOnPreDrawListener(tgx101UnderHold);
+  }
+
+  private void tgx101ReleaseUnder () {
+    if (tgx101UnderHold == null) return;
+    tgx101Under.getViewTreeObserver().removeOnPreDrawListener(tgx101UnderHold);
+    tgx101Under.postInvalidateOnAnimation();
+    tgx101Under = null;
+    tgx101UnderHold = null;
+  }
+
   private Object tgx101BackCallback; // android.window.OnBackInvokedCallback, Android 13+
 
   public boolean tgx101IsOverKeyboard () {
@@ -405,6 +442,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
             lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
             updated = true;
             org.thunderdog.challegram.Tgx101Diag.mark("popup: over the keyboard in its own window");
+            tgx101HoldUnder(context);
             // its own window gets «back» itself and the system dismissed it at once (19:49:12, 19:49:55: no flight back,
             // the photo's place left empty) — the viewer closes the usual way instead
             if (Build.VERSION.SDK_INT >= 33) {
@@ -488,6 +526,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   private boolean isDismissed;
 
   public void onCustomHideAnimationComplete () {
+    tgx101ReleaseUnder();
     dismissWindow();
   }
 
@@ -1033,6 +1072,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   public @Nullable Tgx101CloseGuard tgx101CloseGuard;
 
   public void hideWindow (boolean animated) {
+    tgx101ReleaseUnder();
     if (isHidden || tgx101StepHolding) { // (a step is up over it: the menu's own «hide after the choice» waits for the step)
       return;
     }
@@ -1418,6 +1458,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   }
 
   public void onCustomShowComplete () {
+    tgx101ReleaseUnder();
     hasCompletelyShown = true;
     if (showListener != null) {
       showListener.onPopupCompletelyShown(this);

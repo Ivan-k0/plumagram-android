@@ -232,7 +232,7 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
       }
 
       if (source != null && !source.isSecretChat() && Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE) {
-        this.downloadedAnimator.setValue(this.fileProgress.isDownloaded(), false);
+        this.downloadedAnimator.setValue(this.fileProgress.isDownloaded() && !this.fileProgress.isFailed(), false); // TGx101: one that failed to send keeps its «send again», though its file is here
       }
 
       this.fileProgress.vsLayout();
@@ -340,7 +340,7 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
     this.fileProgress.setFile(video.video, source != null ? source.getMessage(messageId) : null);
 
     if (source != null && !source.isSecretChat() && Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE) {
-      this.downloadedAnimator.setValue(this.fileProgress.isDownloaded(), false);
+      this.downloadedAnimator.setValue(this.fileProgress.isDownloaded() && !this.fileProgress.isFailed(), false); // TGx101: one that failed to send keeps its «send again», though its file is here
     }
 
     updateDuration();
@@ -1724,6 +1724,9 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
 
     if (fileProgress.isFailed()) {
       text = textShort = Lang.getString(R.string.failed);
+      // (2026-12-22) in two lines, as any video of a chat: made as one line before the layout, it was then trimmed as two
+      // and never shown — a failed video, once the chat was opened again, had neither «failed» nor its «send again» button
+      shouldHaveTwoLines = isVideo() && fileProgress.isVideoStreaming();
     } else if (!(fileProgress.isUploadFinished() || (source != null && !source.isSending())) || !fileProgress.isLoaded() || (isVideo() && fileProgress.isDownloaded())) {
       shouldHaveTwoLines = fileProgress.isVideoStreaming();
       textShort = Strings.buildSize(fileProgress.getTotalSize());

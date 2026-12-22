@@ -4991,6 +4991,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       }
       return true;
     }
+    if (inCaption && !emojiShown && getKeyboardState()) {
+      // (2026-12-22, seen on Android 13): Back with the caption's keyboard up closed the whole photo with what was typed —
+      // the window's own Back comes before the keyboard's there. The keyboard goes first, as in the official app
+      if (commit) closeCaption();
+      return true;
+    }
     if (emojiShown) {
       if (commit) {
         forceCloseEmojiKeyboard();
@@ -13642,6 +13648,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         contentView.requestDisallowInterceptTouchEvent(isDown);
       }
     };
+    captionView.tgx101SetRidesKeyboard();
     captionView.setTgx101StockEditor(true); // TGx101: the stock editor in the caption, not ours
     if (chat != null) {
       captionView.setNoPersonalizedLearning(Settings.instance().needsIncognitoMode(chat));

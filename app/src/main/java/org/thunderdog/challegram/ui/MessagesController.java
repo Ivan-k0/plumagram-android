@@ -1457,11 +1457,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
           // if (tgx101LastContent > 0 && content != tgx101LastContent && Math.abs(content - tgx101LastContent) < Screen.dp(400f)) {
           //   tgx101GlideGrowth(content - tgx101LastContent);
           // }
-          if (tgx101LastPad >= 0 && pad != tgx101LastPad && !tgx101ImeRiding && extraBottomInset > extraBottomInsetWithoutIme) {
-            tgx101GlideIme(pad - tgx101LastPad); // the keyboard changed size without an animation (suggestion strip)
+          if (tgx101LastPad >= 0 && pad != tgx101LastPad && (!tgx101ImeRiding || (tgx101ImeStarted && tgx101RiseAnim != null)) && extraBottomInset > extraBottomInsetWithoutIme) {
+            int tgx101Left = emojiShown ? 0 : tgx101TakeGrowth(pad - tgx101LastPad); // the emoji panel took the room: no glide
+            if (tgx101Left != 0 && !tgx101ImeRiding) tgx101GlideIme(tgx101Left); // the keyboard changed size without an animation (suggestion strip)
           }
         }
-        boolean tgx101Reveal = floatingInput && tgx101LastContent > 0 && content != tgx101LastContent && Math.abs(content - tgx101LastContent) < Screen.dp(400f) && !tgx101ImeRiding && getVisibility() == View.VISIBLE;
+        // the emoji panel put in the keyboard's place: the content takes over the padding, nothing has grown
+        boolean tgx101PanelForKeys = emojiShown && tgx101LastPad >= 0 && pad < tgx101LastPad;
+        boolean tgx101Reveal = floatingInput && !tgx101PanelForKeys && tgx101LastContent > 0 && content != tgx101LastContent && Math.abs(content - tgx101LastContent) < Screen.dp(400f) && !tgx101ImeRiding && getVisibility() == View.VISIBLE;
         if (TGX101_MOTION_TRACE && content != tgx101LastContent) {
           org.thunderdog.challegram.Tgx101Diag.mark("field height " + tgx101LastContent + " → " + content + (tgx101Reveal ? ", glides" : ", no glide (floating " + floatingInput + ", riding " + tgx101ImeRiding + ", visible " + (getVisibility() == View.VISIBLE) + ")") + ", pad " + pad);
           tgx101TraceMotion("field height");
@@ -1560,6 +1563,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       };
       inputView.setNoPersonalizedLearning(Settings.instance().needsIncognitoMode(chat));
       inputView.setId(R.id.msg_input);
+      inputView.tgx101SetRidesKeyboard();
       inputView.setTextColor(Theme.textAccentColor());
       addThemePaintColorListener(inputView.getPlaceholderPaint(), ColorId.textPlaceholder);
       addThemeTextColorListener(inputView, ColorId.text);
@@ -5854,18 +5858,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void resendSelectedMessages () {
     if (selectedMessageIds != null && selectedMessageIds.size() > 0) {
       // TGx101: only the failed ones — a selected album also holds its sent parts
-      me.vkryl.core.collection.LongSet ids = new me.vkryl.core.collection.LongSet();
+      java.util.List<TdApi.Message> failed = new java.util.ArrayList<>();
       for (int i = 0; i < selectedMessageIds.size(); i++) {
         TdApi.Message message = selectedMessageIds.valueAt(i).getMessage(selectedMessageIds.keyAt(i));
-        if (message != null && message.sendingState instanceof TdApi.MessageSendingStateFailed) {
-          ids.add(message.id);
-        }
+        if (message != null) failed.add(message);
       }
-      long[] messageIds = ids.toArray();
-      java.util.Arrays.sort(messageIds);
-      if (messageIds.length > 0) {
-        tdlib.resendMessages(getChatId(), messageIds);
-      }
+      tdlib.tgx101ResendFailed(getChatId(), failed);
     }
   }
 
@@ -6105,7 +6103,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** TGx101: the keyboard is sliding and the chat rides it */
   public boolean tgx101IsKeyboardRiding () {
-    return tgx101ImeRiding;
+    return tgx101ImeRiding || tgx101Closing();
   }
 
   /** TGx101: the chat has its messages laid out — a notification's cover can go */
@@ -7152,11 +7150,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return new Object[] {outIds, titles.toArray(new String[0]), outIcons, tgx101MoreIds.clone()};
   }
 
-
-  /** (user 2026-11-27) the pinned bar is shown under the header — the call bar's green line goes only between them */
-  public boolean tgx101PinnedShown () {
-    return pinnedMessagesBar != null && topBar != null && topBar.isVisible(pinnedMessagesItem);
-  }
 
   // TGx101: the ⋮ «Proxy» — switch it on/off at once, or open the list of proxies
   private void tgx101ShowChatProxy () {
@@ -8317,7 +8310,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       int size = selectedMessageIds.size();
       if (size > 1) {
         for (int i = 0; i < size; i++) {
-          if (!selectedMessageIds.valueAt(i).canResend()) {
+          if (!selectedMessageIds.valueAt(i).tgx101CanSendAgain()) {
             return false;
           }
         }
@@ -8820,7 +8813,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         showCallOptions(contact.phoneNumber, contact.userId);
         return true;
       } else if (id == R.id.btn_messageResend) {
-        tdlib.resendMessages(selectedMessage.getChatId(), selectedMessage.getFailedIds()); // TGx101: only the parts that didn't leave
+        tdlib.tgx101ResendFailed(selectedMessage.getChatId(), java.util.Arrays.asList(selectedMessage.getAllMessages())); // TGx101: only the parts that didn't leave
         return true;
       } else if (id == R.id.btn_messageSendNow) {
         cancelSheduledKeyboardOpeningAndHideAllKeyboards();
@@ -9869,7 +9862,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       onSetSearchFilteredShowMode(false);
       return;
     }
-    long[] returnToMessageIds = manager.extendReturnToMessageIdStack(fromMessageId);
+    long[] returnToMessageIds = manager.tgx101ReturnForJump(messageId, fromMessageId);
     highlightMessage(messageId, returnToMessageIds);
   }
 
@@ -14023,9 +14016,151 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private int tgx101FrameWorkN;
 
   private boolean tgx101ImeMoving () {
-    return tgx101ImeRiding || (tgx101ImeGlide != null && tgx101ImeGlide.isRunning()) || (tgx101GrowGlide != null && tgx101GrowGlide.isRunning());
+    return tgx101ImeRiding || tgx101Closing() || (tgx101LiftDrop != null && tgx101LiftDrop.isRunning()) || (tgx101ImeGlide != null && tgx101ImeGlide.isRunning()) || (tgx101GrowGlide != null && tgx101GrowGlide.isRunning());
   }
   private android.animation.ValueAnimator tgx101ImeGlide;
+
+  // (user 2026-12-22 «у нас оно резко, а у них плавно — делаем как у них», both apps recorded side by side, Gboard and a
+  // Yandex-like keyboard): opening was the same to the pixel; closing, the reference's field doesn't follow the keyboard — it
+  // goes down on a curve of its own with a soft start and is only never lower than the keyboard's top (820 → 702, 482, 310,
+  // 182, 94, 42; ours, glued to the keyboard, 614, 302, 154, 62). The same curve and rule here
+  private static final long TGX101_CLOSE_DURATION = 250;
+  private @Nullable android.animation.ValueAnimator tgx101CloseGlide;
+  private float tgx101CloseV, tgx101CloseKeys; // the bottom room by the curve and by the keyboard, px
+  private float tgx101CloseStrip; // the strip drawn over what the keyboard tells, when it goes before having told it
+
+  /** The room the keyboard takes on its way down: its untold strip counts too, fading out near the end (the keys vanish there) */
+  private float tgx101CloseKeysAt (float told) {
+    return tgx101CloseStrip > 0f ? told + tgx101CloseStrip * Math.min(1f, Math.max(0f, told) / (tgx101CloseStrip * 2f)) : told;
+  }
+  private float tgx101ReopenV = -1f; // the keyboard asked for again mid-close: where the field was
+
+  private boolean tgx101Closing () {
+    return tgx101CloseGlide != null && tgx101CloseGlide.isRunning();
+  }
+
+  private void tgx101StartClose (float from, int to, int keys, float strip) {
+    tgx101CancelClose();
+    tgx101CloseStrip = strip;
+    if (tgx101ImeGlide != null) tgx101ImeGlide.cancel();
+    tgx101CloseV = from;
+    tgx101CloseKeys = tgx101CloseKeysAt(keys);
+    final android.animation.ValueAnimator glide = android.animation.ValueAnimator.ofFloat(from, to);
+    glide.setDuration(TGX101_CLOSE_DURATION);
+    glide.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.19919473f, .01064453f, .27920937f, .91025391f));
+    glide.addUpdateListener(a -> {
+      if (tgx101CloseGlide != a) return;
+      tgx101CloseV = (float) a.getAnimatedValue();
+      if (tgx101ImeRiding) {
+        if (bottomWrap != null) bottomWrap.postInvalidateOnAnimation(); // the keyboard's step of this same frame puts the field
+      } else {
+        tgx101SetImeShift(to - Math.max(tgx101CloseV, tgx101CloseKeys));
+      }
+    });
+    tgx101CloseGlide = glide;
+    glide.start();
+  }
+
+  /** The field was put elsewhere after this frame's layout: the messages take their new room in the same frame, not the next */
+  private void tgx101LayListNow () {
+    if (messagesView != null && messagesView.isLayoutRequested() && messagesView.getWidth() > 0 && !messagesView.isComputingLayout()
+        && (Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN_MR2 || !messagesView.isInLayout())) { // asked only on Android 4.3+
+      // the layout pass skips a view asked to lay out but not measured again
+      messagesView.measure(View.MeasureSpec.makeMeasureSpec(messagesView.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(messagesView.getHeight(), View.MeasureSpec.EXACTLY));
+      messagesView.layout(messagesView.getLeft(), messagesView.getTop(), messagesView.getRight(), messagesView.getBottom());
+    }
+  }
+
+  private void tgx101CancelClose () {
+    android.animation.ValueAnimator glide = tgx101CloseGlide;
+    tgx101CloseGlide = null;
+    if (glide != null) glide.cancel();
+  }
+
+  // A keyboard that tells less than it draws (Yandex, 0.3 s after it stands it tells the rest, its suggestions strip): the
+  // field stood under the strip, then hopped up by it. What it told and what it grew to is kept; told the same again, the
+  // field goes over the strip at once. Only a keyboard that has grown so — one that is really lower is never guessed about
+  private static final long TGX101_GROW_WAIT_MS = 600, TGX101_GROW_LEARN_MS = 450;
+  private static int tgx101ToldInset = -1, tgx101ToldGrowth;
+  private static String tgx101ToldKey;
+  private float tgx101Lift; // how much higher than the keyboard's word the field stands
+  private @Nullable android.animation.ValueAnimator tgx101LiftDrop;
+  private long tgx101RiseEndedAt;
+  private int tgx101RiseTold;
+  private boolean tgx101StripTaken; // the awaited strip came while the keyboard still rose
+
+  private boolean tgx101MayLift () {
+    return floatingInput && isFocused() && !emojiShown;
+  }
+
+  private static String tgx101ToldKey () {
+    return "tgx101_ime_told_" + (UI.isLandscape() ? "land" : "port");
+  }
+
+  private static int tgx101AwaitedGrowth (int told) {
+    String key = tgx101ToldKey();
+    if (tgx101ToldInset < 0 || !key.equals(tgx101ToldKey)) {
+      tgx101ToldKey = key;
+      tgx101ToldInset = Settings.instance().pmc().getInt(key, 0);
+      tgx101ToldGrowth = Settings.instance().pmc().getInt(key + "_grew", 0);
+    }
+    return told > 0 && told == tgx101ToldInset ? tgx101ToldGrowth : 0;
+  }
+
+  private static void tgx101KeepGrowth (int told, int growth) {
+    if (tgx101AwaitedGrowth(told) == growth) return;
+    tgx101ToldInset = told;
+    tgx101ToldGrowth = growth;
+    Settings.instance().pmc().putInt(tgx101ToldKey, told);
+    Settings.instance().pmc().putInt(tgx101ToldKey + "_grew", growth);
+  }
+
+  private final Runnable tgx101LiftTimeout = () -> {
+    if (tgx101Lift <= 0f) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("keyboard strip: it stayed " + Math.round(tgx101Lift) + "px lower than the last time — the field goes down");
+    tgx101KeepGrowth(tgx101RiseTold, 0);
+    final android.animation.ValueAnimator drop = android.animation.ValueAnimator.ofFloat(tgx101Lift, 0f);
+    drop.setDuration(200);
+    drop.setInterpolator(tgx101RevealCurve());
+    drop.addUpdateListener(a -> {
+      if (tgx101LiftDrop == a) tgx101SetLift((float) a.getAnimatedValue());
+    });
+    tgx101LiftDrop = drop;
+    drop.start();
+  };
+
+  private void tgx101SetLift (float lift) {
+    if (tgx101Lift == lift) return;
+    tgx101Lift = lift;
+    tgx101ApplyFieldShift();
+  }
+
+  private void tgx101ClearLift () {
+    android.animation.ValueAnimator drop = tgx101LiftDrop;
+    tgx101LiftDrop = null;
+    if (drop != null) drop.cancel();
+    if (bottomWrap != null) bottomWrap.removeCallbacks(tgx101LiftTimeout);
+    tgx101Lift = 0f;
+  }
+
+  /** The keyboard's room changed at rest by {@code delta}; what is left of it once the awaited strip is taken off */
+  private int tgx101TakeGrowth (int delta) {
+    if (tgx101Lift > 0f && delta > 0) {
+      int taken = Math.min(delta, Math.round(tgx101Lift));
+      tgx101StripTaken = true;
+      org.thunderdog.challegram.Tgx101Diag.mark("keyboard strip: grew by " + delta + "px as awaited, the field stays");
+      tgx101ClearLift(); // the layout has taken its place
+      tgx101ApplyFieldShift();
+      return delta - taken;
+    }
+    boolean rising = tgx101ImeRiding && tgx101RiseAnim != null;
+    if (delta > 0 && delta <= Screen.dp(80f) && (rising || (tgx101RiseEndedAt != 0 && android.os.SystemClock.uptimeMillis() - tgx101RiseEndedAt <= TGX101_GROW_LEARN_MS))) {
+      org.thunderdog.challegram.Tgx101Diag.mark("keyboard strip: it told " + tgx101RiseTold + "px and grew by " + delta + "px — kept for the next time");
+      tgx101KeepGrowth(tgx101RiseTold, delta);
+    }
+    tgx101RiseEndedAt = 0;
+    return delta;
+  }
 
   private void tgx101GlideIme (int delta) {
     org.thunderdog.challegram.Tgx101Diag.mark("keyboard: size changed by " + delta + "px without animation — gliding");
@@ -14072,14 +14207,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // panel is lower than the keyboard: it went as the keyboard started and the field dropped to the keyboard's rising edge
     // (below where the panel was) and rode up from there. It stays at the panel's top until the keyboard gets there
     if (tgx101ImeRiding && android.os.SystemClock.uptimeMillis() - tgx101CommandsClosedAt < 450) {
-      float atPanel = tgx101ImeEnd - tgx101CommandsClosedHeight;
+      float atPanel = tgx101ImeEnd - tgx101CommandsClosedHeight + tgx101Lift;
       if (atPanel >= 0 && shift > atPanel) shift = atPanel;
     }
     if (tgx101ImeShift == shift) return;
     tgx101ImeShift = shift;
     tgx101ApplyFieldShift();
     if (shift == 0f && bottomWrap != null) {
-      // the ride is over: the glass kept its blur while it rode (FloatingBlur.draw) — made anew on the next frame
+      // the ride is over: the glass is drawn once more in its place, whatever the last frame of the ride took
       bottomWrap.postOnAnimation(() -> {
         for (View glass : new java.util.ArrayList<>(tgx101AllGlass)) tgx101InvalidateTree(glass);
       });
@@ -14096,10 +14231,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** Leaving / coming back mid-animation (10:59: back swipe while the keyboard was closing) left the field shifted —
    *  the keyboard animation's end never came. Every screen change starts from rest */
   private void tgx101ResetMotion (String why) {
-    if (tgx101ImeShift == 0f && tgx101GrowShift == 0f && !tgx101ImeRiding) return;
+    tgx101ReopenV = -1f;
+    if (tgx101ImeShift == 0f && tgx101GrowShift == 0f && !tgx101ImeRiding && !tgx101Closing() && tgx101Lift == 0f) return;
     org.thunderdog.challegram.Tgx101Diag.mark("chat motion: reset on " + why + " (ime " + tgx101ImeShift + ", grow " + tgx101GrowShift + ", riding " + tgx101ImeRiding + ")");
     if (tgx101ImeGlide != null) tgx101ImeGlide.cancel();
     if (tgx101GrowGlide != null) tgx101GrowGlide.cancel();
+    tgx101CancelClose();
+    tgx101ClearLift();
     tgx101ClearDropHold();
     tgx101ImeRiding = false;
     tgx101ImeStarted = true;
@@ -14114,16 +14252,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private float tgx101FieldShift () {
-    return tgx101ImeShift + tgx101GrowShift;
+    return tgx101ImeShift + tgx101GrowShift - tgx101Lift;
   }
 
   private void tgx101ApplyFieldShift () {
     if (bottomWrap != null) bottomWrap.setTranslationY(tgx101EmojiTranslation + tgx101FieldShift());
+    InlineResultsWrap suggestions = context().getInlineResultsView();
+    if (suggestions != null && suggestions.getParent() != null) suggestions.tgx101FollowField(); // the card of stickers over the field
     // (user video 2026-11-03 18:31 «поле ввода едет за подложкой», log 19:17: the white strip under the docked field stood at
     // the keyboard's final top from the first frame, the field rode up through it) — the strip rides with the field
-    if (bottomSpace != null) bottomSpace.setTranslationY(tgx101ImeShift);
-    if (tgx101BottomHaze != null && tgx101BottomHaze.getTranslationY() != tgx101ImeShift) {
-      tgx101BottomHaze.setTranslationY(tgx101ImeShift); // the veil rides with the field
+    if (bottomSpace != null) bottomSpace.setTranslationY(tgx101ImeShift - tgx101Lift);
+    if (tgx101BottomHaze != null && tgx101BottomHaze.getTranslationY() != tgx101ImeShift - tgx101Lift) {
+      tgx101BottomHaze.setTranslationY(tgx101ImeShift - tgx101Lift); // the veil rides with the field
       tgx101BottomHaze.invalidate(); // the wallpaper under it is another part now
     }
     updateReplyView();
@@ -14244,7 +14384,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private final Runnable tgx101HoldRelease = () -> {
     if (tgx101HoldV < 0f) return;
     int now = tgx101RideView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? tgx101BottomInset(tgx101RideView.getRootWindowInsets()) : 0;
-    float from = now - tgx101HoldV;
+    float from = now - tgx101HoldV - tgx101Lift;
+    tgx101ClearLift();
     org.thunderdog.challegram.Tgx101Diag.mark("keyboard drop: a real close — no keyboard in " + TGX101_DROP_WAIT_MS + " ms, the field goes down from " + Math.round(tgx101HoldV) + "px (layout " + now + "px)");
     tgx101HoldV = -1f;
     tgx101HoldTentative = false;
@@ -14303,6 +14444,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
           if (tgx101HoldV < 0f && tgx101RiseAnim != null && tgx101RiseAnim == ime && tgx101RiseV >= 0f && ((android.view.WindowInsetsAnimation) tgx101RiseAnim).getInterpolatedFraction() < .97f) {
             tgx101EnterDropHold("a new keyboard animation", true); // a hide from where the keyboard is goes on as usual (onProgress)
           }
+          tgx101ReopenV = tgx101Closing() ? tgx101ImeEnd - tgx101ImeShift : -1f;
+          tgx101CancelClose();
+          tgx101RiseEndedAt = 0;
           ime = animation;
           tgx101ImeRiding = true;
           tgx101ImeStart = tgx101BottomInset(view.getRootWindowInsets());
@@ -14321,16 +14465,34 @@ public class MessagesController extends ViewController<MessagesController.Argume
             // shown again: the field waits where it is until this keyboard reaches it
             org.thunderdog.challegram.Tgx101Diag.mark("keyboard drop: false — shown again " + (android.os.SystemClock.uptimeMillis() - tgx101HoldAt) + " ms later, the field goes on from " + Math.round(tgx101HoldV) + "px (keyboard from " + tgx101ImeStart + " to " + tgx101ImeEnd + "px)");
             if (tgx101RideView != null) tgx101RideView.removeCallbacks(tgx101HoldRelease);
-            tgx101CatchV = tgx101HoldV;
+            tgx101CatchV = tgx101HoldV + tgx101Lift;
+            tgx101ClearLift();
             tgx101CatchAnim = animation;
             tgx101DropIgnored = null;
             tgx101HoldV = -1f;
             tgx101HoldTentative = false;
             tgx101SetImeShift(tgx101ImeEnd - Math.max(tgx101CatchV, tgx101ImeStart));
+          } else if (tgx101HoldV < 0f && tgx101ReopenV > tgx101ImeStart && tgx101ImeEnd > tgx101ReopenV) {
+            // asked for again while the field was still coming down: it turns back from where it is
+            org.thunderdog.challegram.Tgx101Diag.mark("keyboard ride: shown again mid-close, the field turns at " + Math.round(tgx101ReopenV) + "px");
+            tgx101CatchV = tgx101ReopenV;
+            tgx101CatchAnim = animation;
+            tgx101SetImeShift(tgx101ImeEnd - tgx101CatchV);
+          } else if (tgx101HoldV < 0f && tgx101ImeStart - tgx101ImeEnd >= Screen.dp(40f)) {
+            // a strip taken off just before the close was still gliding: from where the field is drawn
+            float gliding = tgx101ImeGlide != null && tgx101ImeGlide.isRunning() ? tgx101ImeShift : 0f;
+            float strip = tgx101Lift, from = tgx101ImeStart + strip + Math.max(0f, -gliding);
+            tgx101ClearLift();
+            tgx101StartClose(from, tgx101ImeEnd, tgx101ImeStart, strip);
+            tgx101SetImeShift(tgx101ImeEnd - from);
           } else if (tgx101HoldV < 0f) {
             tgx101SetImeShift(tgx101ImeEnd - tgx101ImeStart); // the first frame already in place, before any progress
           }
+          tgx101ReopenV = -1f;
           if (tgx101ImeEnd > tgx101ImeStart) {
+            tgx101ClearLift();
+            tgx101StripTaken = false;
+            tgx101RiseTold = tgx101ImeEnd;
             tgx101RiseAnim = animation;
             tgx101RiseV = tgx101CatchAnim == animation ? Math.max(tgx101CatchV, tgx101ImeStart) : tgx101ImeStart;
           }
@@ -14357,6 +14519,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // back in the app the keyboard comes with an «animation» already at 100 % on its first step — the field and the
       // messages jumped in one frame. Then the field glides there by itself over 250 ms, not following that animation
       private boolean ownGlide;
+      private boolean caughtMidRise; // the field has just been put elsewhere in one step: lay the messages out now
 
       @NonNull
       @Override
@@ -14368,9 +14531,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
               // a close from where the keyboard was: an ordinary one, the field rides it
               org.thunderdog.challegram.Tgx101Diag.mark("keyboard drop: a close from the keyboard's place (" + at + "px) — rides it as usual");
               if (tgx101RideView != null) tgx101RideView.removeCallbacks(tgx101HoldRelease);
-              tgx101CatchV = tgx101HoldV; // the field goes no higher than where it waited
-              tgx101CatchAnim = ime;
+              // (emulator 2026-12-22): asked away mid-rise the system shows the keyboard whole for a frame, then takes it
+              // down — the field is over it at once, as in the reference
+              float strip = tgx101Lift, from = Math.max(tgx101HoldV, at) + strip;
+              tgx101ClearLift();
               tgx101HoldV = -1f;
+              tgx101StartClose(from, tgx101ImeEnd, at, strip);
+              caughtMidRise = true;
               tgx101HoldTentative = false;
             } else {
               tgx101HoldTentative = false;
@@ -14388,19 +14555,31 @@ public class MessagesController extends ViewController<MessagesController.Argume
           // still ~50 ms. It goes on at once on the keyboard's own curve, from where it is to the end — arriving with the keyboard
           int at = tgx101BottomInset(insets);
           float f = ((android.view.WindowInsetsAnimation) ime).getInterpolatedFraction();
-          float v = tgx101CatchV + (tgx101ImeEnd - tgx101CatchV) * f;
+          int strip = tgx101ImeEnd > tgx101ImeStart && tgx101MayLift() ? tgx101AwaitedGrowth(tgx101ImeEnd) : 0;
+          float v = tgx101CatchV + (tgx101ImeEnd + strip - tgx101CatchV) * f - strip;
           if (tgx101ImeEnd >= tgx101ImeStart) v = Math.max(v, at); // the keyboard never covers the field
+          if (strip > 0 && !tgx101StripTaken) tgx101Lift = strip; // drawn by the shift below
           tgx101RiseV = v;
           tgx101SetImeShift(tgx101ImeEnd - v);
           view.postInvalidateOnAnimation();
           return insets;
         }
         if (ime != null && running.contains(ime)) {
-          if (ime == tgx101RiseAnim) tgx101RiseV = tgx101BottomInset(insets);
+          if (ime == tgx101RiseAnim) {
+            tgx101RiseV = tgx101BottomInset(insets);
+            // the strip is drawn over the told height from the keyboard's first frame: the whole of it at once
+            if (tgx101Lift == 0f && !tgx101StripTaken && tgx101MayLift()) {
+              float strip = tgx101AwaitedGrowth(tgx101ImeEnd);
+              if (strip > 0f) {
+                tgx101SetLift(strip);
+                caughtMidRise = true; // the messages with it, in this same frame
+              }
+            }
+          }
           if (tgx101ProgressLogs < 4) {
             tgx101ProgressLogs++;
             org.thunderdog.challegram.Tgx101Diag.mark("keyboard ride: progress " + Math.round(ime.getInterpolatedFraction() * 100) + " %, inset " + tgx101BottomInset(insets));
-            if (!ownGlide && tgx101ProgressLogs == 1 && ime.getInterpolatedFraction() >= .9f && Math.abs(tgx101ImeEnd - tgx101ImeStart) >= Screen.dp(40f)) {
+            if (!ownGlide && !tgx101Closing() && tgx101ProgressLogs == 1 && ime.getInterpolatedFraction() >= .9f && Math.abs(tgx101ImeEnd - tgx101ImeStart) >= Screen.dp(40f)) {
               ownGlide = true;
               tgx101GlideImeFrom(tgx101ImeShift);
             }
@@ -14409,7 +14588,16 @@ public class MessagesController extends ViewController<MessagesController.Argume
             view.postInvalidateOnAnimation();
             return insets;
           }
-          tgx101SetImeShift(tgx101ImeEnd - tgx101BottomInset(insets));
+          if (tgx101Closing()) {
+            tgx101CloseKeys = tgx101CloseKeysAt(tgx101BottomInset(insets));
+            tgx101SetImeShift(tgx101ImeEnd - Math.max(tgx101CloseV, tgx101CloseKeys));
+          } else {
+            tgx101SetImeShift(tgx101ImeEnd - tgx101BottomInset(insets));
+          }
+          if (caughtMidRise) {
+            caughtMidRise = false;
+            tgx101LayListNow();
+          }
           // user 2026-10-08 21:45 «не могу свернуть смайлы кнопкой клавиатуры»: emoji → keyboard the field doesn't move (the
           // shift stays 0), nothing was redrawn and the keyboard's own animation stood at 21 % for a second (no app
           // frames, gfxinfo). A frame on every step keeps it going
@@ -14447,11 +14635,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
           return;
         }
         if (animation == ime) {
+          if (tgx101ImeEnd > tgx101ImeStart) {
+            tgx101RiseEndedAt = android.os.SystemClock.uptimeMillis();
+            if (tgx101Lift > 0f && bottomWrap != null) {
+              bottomWrap.removeCallbacks(tgx101LiftTimeout);
+              bottomWrap.postDelayed(tgx101LiftTimeout, TGX101_GROW_WAIT_MS);
+            }
+          }
           ime = null;
           tgx101ImeRiding = false;
           tgx101ShrinkConfirmed = false;
           if (ownGlide) {
             ownGlide = false; // the own glide finishes by itself
+          } else if (tgx101Closing()) {
+            tgx101CloseKeys = tgx101ImeEnd; // the keyboard is gone, the curve goes on to its end
           } else {
             tgx101SetImeShift(0f);
           }
@@ -15138,10 +15335,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
     private float cutL, cutT, cutR, cutB; // the part of the glass's area (with margins) the picture holds, from its top left
     // (vivo 2026-12-20 05:54, h64: coloured squares in the lower half of the field's glass — texels of the quarter-size picture
     // the GPU never drew; not seen on the emulator) diagnostics builds only: «adb shell setprop debug.tgx101.blurdown 1» (full
-    // size) and «… debug.tgx101.blurkeep 0» (made anew every frame of the ride) tell which of the two leaves them, without a
+    // size) and «… debug.tgx101.blurkeep 1» (kept while the keyboard rides) tell which of the two leaves them, without a
     // new build; read when the chat opens
     private final float down = org.thunderdog.challegram.BuildConfig.TGX101_DIAG ? tgx101DiagProp("debug.tgx101.blurdown", TGX101_BLUR_DOWN) : TGX101_BLUR_DOWN;
-    private final boolean mayKeep = !org.thunderdog.challegram.BuildConfig.TGX101_DIAG || tgx101DiagProp("debug.tgx101.blurkeep", 1f) != 0f;
+    private final boolean mayKeep = org.thunderdog.challegram.BuildConfig.TGX101_DIAG && tgx101DiagProp("debug.tgx101.blurkeep", 0f) != 0f;
 
     /** Draws what's under {@code rect} of {@code view}, blurred and clipped to {@code clip}. False — no blur here. */
     private String lastReason;
@@ -15210,7 +15407,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
       boolean sameCut = Math.abs(cutL - (cl - areaL)) < 1f && Math.abs(cutT - (ct - areaT)) < 1f && Math.abs(cutR - (cr - areaL)) < 1f && Math.abs(cutB - (cb - areaT)) < 1f;
       // (vivo 2026-12-20 03:50, h58, framestats of the keyboard opened and closed: drawing 0.6 ms, layout 0.2, but 5 ms giving
       // the frame to the GPU — the whole chat drawn again under every piece of glass and blurred again, each frame): while
-      // the keyboard rides, the glass keeps the blur it has (it moves with the field); once the ride ends it is made anew
+      // the keyboard rides, the glass kept the blur it had (it moves with the field); once the ride ended it was made anew
+      // (user 2026-12-21 21:54, 2026-12-22 «поле мутнеет, пока поднимается, потом опять прозрачное»; emulator, frame by frame):
+      // the kept picture isn't a still one — it holds the messages' own render nodes, and they went on moving with the list
+      // while the picture's place stayed the old one: up to 820 px off, the glass stood empty over a bright photo till the
+      // ride's end. It is made anew every frame again, at a quarter of the size. Diagnostics builds: «setprop
+      // debug.tgx101.blurkeep 1» gives the old way back, to compare the two by frame times
       boolean keep = mayKeep && sameCut && recordedW == bw && recordedH == bh && node.hasDisplayList() && tgx101ImeMoving();
       // (vivo 2026-12-21 18:34, keyboard up over a light picture: the arrow's glass stayed dark, the field's showed what was under
       // it before the ride) the call that should make it anew once the ride is over came while the ride still counted as
@@ -15429,11 +15631,23 @@ public class MessagesController extends ViewController<MessagesController.Argume
     a.start();
   }
 
+  /** (user 2026-12-21 «корзинка превращается в смайлик, а смайлик уезжает вниз, не по центру»): the smiley is drawn 12 %
+   *  larger (TGX101_LEFT_ICON_SCALE), its place in the window is the enlarged view's corner — with half the plain size
+   *  added the centre came out 3 dp up and left, and the trash stood there */
+  private int[] tgx101EmojiCenterFrom (int[] p) {
+    return new int[] {p[0] + Math.round(emojiButton.getWidth() * emojiButton.getScaleX() / 2f), p[1] + Math.round(emojiButton.getHeight() * emojiButton.getScaleY() / 2f)};
+  }
+
+  /** how much larger than its picture the smiley is drawn: the trash that turns into it takes the same size */
+  public float tgx101EmojiScale () {
+    return emojiButton != null ? emojiButton.getScaleX() : 1f;
+  }
+
   /** the emoji button's centre in the window now, or null */
   public @Nullable int[] tgx101EmojiCenter () {
     if (emojiButton == null || emojiButton.getWidth() == 0 || !androidx.core.view.ViewCompat.isAttachedToWindow(emojiButton)) return null;
     int[] p = Views.getLocationInWindow(emojiButton);
-    return new int[] {p[0] + emojiButton.getWidth() / 2, p[1] + emojiButton.getHeight() / 2};
+    return tgx101EmojiCenterFrom(p);
   }
 
   public @Nullable int[] tgx101StepEmojiAside (long holdMs) {
@@ -15442,9 +15656,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     int[] p = Views.getLocationInWindow(emojiButton);
     emojiButton.animate().cancel();
     emojiButton.animate().alpha(0f).setStartDelay(0).setDuration(100).withEndAction(() ->
-      emojiButton.animate().alpha(1f).setStartDelay(Math.max(0, holdMs - 100)).setDuration(0).start() // the can has turned into it
+      emojiButton.animate().alpha(1f).setStartDelay(Math.max(0, holdMs - 160)).setDuration(0).start() // the can has turned into it; a little before it goes — a frame stood empty
     ).start();
-    return new int[] {p[0] + emojiButton.getWidth() / 2, p[1] + emojiButton.getHeight() / 2};
+    return tgx101EmojiCenterFrom(p);
   }
 
   /** TGx101 (user 2026-12-11 «пузырёк должен быть такой же формы, как наше поле ввода»): the field's glass, round all around */
@@ -15718,6 +15932,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
       context().tgx101ReleaseKeyboardHold();
       if (inputView != null && floatingInput) inputView.tgx101FreezeLocation(450); // the field stays put: so do its cursor handles
       org.thunderdog.challegram.Tgx101Diag.mark("emoji panel " + (emojiShown ? "shown" : "hidden") + ": saved keyboard " + org.thunderdog.challegram.tool.Keyboard.getSize() + ", ime inset " + extraBottomInset + " (without ime " + extraBottomInsetWithoutIme + "), field pad " + (bottomWrap != null ? bottomWrap.getPaddingBottom() : -1));
+      if (tgx101Lift != 0f) {
+        tgx101ClearLift();
+        tgx101ApplyFieldShift();
+      }
       tgx101SetImeShift(0f);
       if (emojiShown) {
         hideSoftwareKeyboard();
@@ -20207,8 +20425,16 @@ public class MessagesController extends ViewController<MessagesController.Argume
       stickerSuggestionItems = items;
       context.showInlineResults(this, tdlib, items, true, null, getInlineResultsStickerScrollListener(), getInlineResultsStickerMovementsCallback());
     } else {
-      if (items != null && stickerSuggestionItems != null) {
-        stickerSuggestionItems.addAll(items);
+      // (user 2026-12-22): with no stickers of one's own for the smiley the first answer is empty, nothing was shown — and
+      // those found on the server were added to a list that wasn't there: no suggestions at all
+      if (items != null && !items.isEmpty() && !isStickerSuggestionsTemporarilyHidden && (stickerSuggestionItems == null || stickerSuggestionItems.isEmpty())) {
+        stickerSuggestionItems = items;
+        context.showInlineResults(this, tdlib, items, true, null, getInlineResultsStickerScrollListener(), getInlineResultsStickerMovementsCallback());
+        return;
+      }
+      InlineResultsWrap shown = context.getInlineResultsView();
+      if (items != null && stickerSuggestionItems != null && (shown == null || shown.getCurrentItems() != stickerSuggestionItems)) {
+        stickerSuggestionItems.addAll(items); // the shown list is this same one: it adds them itself
       }
       context.addInlineResults(this, items, null, getInlineResultsStickerScrollListener(), getInlineResultsStickerMovementsCallback());
     }

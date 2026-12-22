@@ -136,6 +136,17 @@ public final class Tgx101RedrawWatch {
     return dirty || childDirty;
   }
 
+  /** the views that asked to be drawn just now (classes and ids only) */
+  public static String dirtyNow (View decor) {
+    Map<String, int[]> before = new HashMap<>(counts);
+    counts.clear();
+    collect(decor, 0);
+    String names = counts.keySet().toString();
+    counts.clear();
+    counts.putAll(before);
+    return names;
+  }
+
   private static String idName (View v) {
     int id = v.getId();
     if (id == View.NO_ID) return "";

@@ -2707,14 +2707,16 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         // media sent again comes as a new message at the end — the chat glides down to it even from near the bottom, and
         // the arrow keeps one way back to where the failed one was (it is removed, so the message above it)
         long tgx101ResendReturn = message.isSending() ? tgx101FindResentFailed(message.getMessage()) : 0;
+        TGMessage tgx101NewestNow = adapter.getBottomMessage();
+        boolean tgx101ResendNear = tgx101ResendReturn != 0 && tgx101NewestNow != null && tgx101AreNear(tgx101ResendReturn, tgx101NewestNow.getBiggestId());
         if (tgx101ResendReturn != 0 && tgx101List != null && androidx.core.view.ViewCompat.isAttachedToWindow(tgx101List) && !tgx101IsRestoringPosition()) {
           adapter.addMessage(message, false, false);
           tgx101List.post(() -> {
             controller.tgx101SettleBarsForSend();
             if (!tgx101SmoothScrollToBottom()) scrollToBottom(false);
           });
-          org.thunderdog.challegram.Tgx101Diag.mark("sent again: glides down to it, the arrow returns to " + (tgx101ResendReturn >> 20));
-          tgx101SetReturnAfterSend(message, tgx101ResendReturn);
+          org.thunderdog.challegram.Tgx101Diag.mark("sent again: glides down to it, " + (tgx101ResendNear ? "within 3 screens — no way back" : "the arrow returns to " + (tgx101ResendReturn >> 20)));
+          tgx101SetReturnAfterSend(message, tgx101ResendNear ? 0 : tgx101ResendReturn);
           return;
         }
         if (!atBottom && tgx101OwnElsewhere && tgx101List != null && androidx.core.view.ViewCompat.isAttachedToWindow(tgx101List) && !tgx101IsRestoringPosition()) {
@@ -2775,7 +2777,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     } else if (message.isSending()) {
       // TGx101 (user 2026-10-27 17:43 «отправил файл — не показан, чат не прокручивается»): far up the history the end
       // isn't loaded — it is loaded now and the arrow keeps the way back to where you were
-      long returnTo = tgx101VisibleMessageId();
+      // a reply has no way back here either: its quote leads there
+      boolean reply = message.getMessage() != null && message.getMessage().replyTo instanceof TdApi.MessageReplyToMessage;
+      long returnTo = reply ? 0 : tgx101VisibleMessageId();
       tgx101ResetGlide = 1;
       // (user 2026-12-03 15:05 recording next to the reference): the list was emptied for the reload — a whole frame of
       // «Loading messages…», then a jump and a 400 ms creep. The old screen's picture covers the reload as for the arrow, and
@@ -2957,7 +2961,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     int first = manager.findFirstVisibleItemPosition();
     if (list == null || first < 0) return tgx101VisibleMessageId();
     View firstView = manager.findViewByPosition(first);
-    int limit = list.getHeight() * 3;
+    int limit = list.getHeight() * TGX101_NEAR_SCREENS;
     // the part of the bottom visible message hidden below the list, then every message under it
     int below = firstView != null ? Math.max(0, manager.getDecoratedBottom(firstView) - list.getHeight()) : 0;
     for (int i = 0; i < first && below <= limit; i++) {
@@ -3058,7 +3062,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         }
         if (TGX101_GLIDE_TO_END) {
           // the field's own clock when it shrinks with the send: the two moves add up frame by frame
-          tgx101GlideToEnd(delta, lift, curve, duration, withField ? controller.tgx101RevealPlayTime() : 0, () -> tgx101GlidingNew = false);
+          tgx101GlideToEnd(delta, lift, curve, duration, withField ? controller.tgx101RevealPlayTime() : 0, MessagesManager.this::tgx101GlideToNewDone);
         } else if (withField) {
           // (user 2026-10-25 «отправка, когда много строк», recorded: the old messages went down 144 px for two frames, then
           // up): the field's shrink lowers the chat from the frame it starts, a smooth scroll starts a frame or two later.
@@ -3078,7 +3082,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           glide.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd (android.animation.Animator animation) {
-              tgx101GlidingNew = false;
+              tgx101GlideToNewDone();
             }
           });
           glide.start();
@@ -3190,7 +3194,20 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         messageThread.updateReadInbox(message);
       }
       viewMessages(false);
+    } else {
+      tgx101ShowMissed(message);
     }
+  }
+
+  /**
+   * TGx101: a message of ours that never came into the open list (what sends it has to show it, and not every sender does:
+   * a forward to Saved Messages, a share, a failed video sent again) comes in with its result instead of at the next opening
+   */
+  private void tgx101ShowMissed (TdApi.Message message) {
+    TGMessage bottom = adapter.getBottomMessage();
+    if (TD.isScheduled(message) || areScheduled() || inSpecialMode() || loader.canLoadBottom() || loader.isLoading() || bottom == null || bottom.getBiggestId() >= message.id || adapter.indexOfMessageContainer(message.id) != -1) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("own message " + message.id + " wasn't in the list — shown now");
+    onNewMessage(message);
   }
 
   private void checkPositionInList (TGMessage msg, int index, long newMessageId) {
@@ -3234,6 +3251,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       if (messageThread != null) {
         messageThread.updateReadInbox(message);
       }
+    } else if (index == -1) {
+      tgx101ShowMissed(message);
     }
   }
 
@@ -3835,6 +3854,15 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       return;
     }
     manager.scrollToPositionWithOffset(index, tgx101RestoreOffset);
+  }
+
+  /**
+   * (2026-12-22) the place was saved as the glide began, with the new message still under the field, and never again: the
+   * app closed after a sent voice opened the chat with that voice hidden behind the field
+   */
+  private void tgx101GlideToNewDone () {
+    tgx101GlidingNew = false;
+    tgx101SaveScrollPositionLater();
   }
 
   private boolean tgx101SavePosted;
@@ -4992,7 +5020,18 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
    * message becomes the place the arrow returns to first, as after a jump to a reply
    */
   public void tgx101SetViewerReturn (long chatId, long startMessageId, long currentMessageId) {
-    if (startMessageId == 0 || startMessageId == currentMessageId) return;
+    if (startMessageId == 0) return;
+    if (startMessageId == currentMessageId || tgx101AreNear(startMessageId, currentMessageId)) {
+      // paged a little way, or back to where it began: no arrow (a way back of an earlier jump isn't touched)
+      if (returnToMessageIds != null && returnToMessageIds.length == 1 && returnToMessageIds[0] == startMessageId) {
+        org.thunderdog.challegram.Tgx101Diag.mark("viewer: within 3 screens of where it began — no way back");
+        revokeReturnMessages();
+      }
+      tgx101ScrollingDown = false;
+      tgx101ScrollDistance = 0;
+      checkScrollToBottomButton();
+      return;
+    }
     highlightMessageId = new MessageId(chatId, currentMessageId);
     highlightMode = HIGHLIGHT_MODE_NORMAL;
     long[] ids = {startMessageId};
@@ -5063,6 +5102,45 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     return bottomView != null && bottomView.getParent() != null && calculateOffsetInPixels(bottomView, 0) >= 0;
   }
 
+  // The rule of the arrow, one for every way to move about the chat (user 2026-12-13 21:52, 2026-12-22 «цитата, отправка
+  // голосового, отправка видео, переход на видео — всё должно включаться туда»): up to three screens it doesn't come up by
+  // itself; farther, or when the place isn't loaded, it does. A new kind of jump or send goes through here as well
+  private static final int TGX101_NEAR_SCREENS = 3;
+
+  /** Whether the jump to this message is a short one; false when it isn't loaded and the distance isn't known */
+  private boolean tgx101IsNearJump (MessageId target) {
+    RecyclerView list = controller.getMessagesView();
+    int index = adapter.indexOfMessageContainer(target);
+    if (list == null || list.getHeight() == 0 || index == -1 || manager.findFirstVisibleItemPosition() < 0) return false;
+    return Math.abs(calculateScrollBy(index, (list.getHeight() - list.getPaddingBottom()) / 2)) <= list.getHeight() * TGX101_NEAR_SCREENS;
+  }
+
+  /** The same between two messages, wherever the chat stands (the viewer pages the chat behind it) */
+  private boolean tgx101AreNear (long messageId, long otherMessageId) {
+    RecyclerView list = controller.getMessagesView();
+    int a = adapter.indexOfMessageContainer(messageId), b = adapter.indexOfMessageContainer(otherMessageId);
+    if (list == null || list.getHeight() == 0 || a == -1 || b == -1) return false;
+    int limit = list.getHeight() * TGX101_NEAR_SCREENS;
+    int distance = 0;
+    for (int i = Math.min(a, b); i < Math.max(a, b) && distance <= limit; i++) {
+      TGMessage between = adapter.getMessage(i);
+      if (between != null) distance += between.getHeight();
+    }
+    return distance <= limit;
+  }
+
+  /** The way back for a jump by a quote or a link inside the chat, or null for none */
+  public long[] tgx101ReturnForJump (MessageId target, MessageId from) {
+    if (!tgx101IsNearJump(target)) return extendReturnToMessageIdStack(from);
+    tgx101ArrowHold = false;
+    // a short step from the message a far jump led to: that jump's way back stays
+    boolean chain = hasReturnMessage() && highlightMessageId.compareTo(from);
+    org.thunderdog.challegram.Tgx101Diag.mark("arrow: jump within 3 screens — " + (chain ? "the earlier way back stays" : "no way back"));
+    if (chain) return returnToMessageIds;
+    tgx101ReturnFromEndId = 0;
+    return null;
+  }
+
   public long[] extendReturnToMessageIdStack (MessageId addMessageId) {
     final long[] stack;
     if (!hasReturnMessage() || !highlightMessageId.compareTo(addMessageId)) {
@@ -5124,6 +5202,12 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     this.highlightMessageId = messageId;
     this.highlightMode = highlightMode;
     tgx101UserScrolledSinceJump = false;
+    // a glide doesn't count as scrolling, so the «down» of the last swipe brought the arrow up after a short jump up the
+    // chat (a pinned message, a search result, the player's message). The arrow's own steps hold it and are left alone
+    if ((highlightMode == HIGHLIGHT_MODE_NORMAL || highlightMode == HIGHLIGHT_MODE_NORMAL_NEXT) && !tgx101ArrowHold && tgx101IsNearJump(messageId)) {
+      tgx101ScrollingDown = false;
+      tgx101ScrollDistance = 0;
+    }
     if (!Arrays.equals(this.returnToMessageIds, returnToMessageIds)) {
       this.returnToMessageIds = returnToMessageIds;
       this.returnToStates = retainStates(returnToStates, returnToMessageIds);
