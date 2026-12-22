@@ -3521,6 +3521,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
   public void draw (Canvas c, int startX, int endX, int endXBottomPadding, int startY, @Nullable TextColorSet defaultTheme, @FloatRange(from = 0f, to = 1f) float alpha, @Nullable ComplexReceiver receiver) {
     if (parts == null || alpha == 0f)
       return;
+    if (org.thunderdog.challegram.Tgx101DrawTest.skips(org.thunderdog.challegram.Tgx101DrawTest.TEXT)) return; // «Т» builds
     if (changePieces != null) {
       drawChange(c, startX, endX, endXBottomPadding, startY, defaultTheme, alpha, receiver);
       return;

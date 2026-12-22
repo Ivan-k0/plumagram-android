@@ -137,6 +137,10 @@ public final class Tgx101Diag {
       }
       android.util.DisplayMetrics m = context.getResources().getDisplayMetrics();
       b.append(", screen ").append(m.widthPixels).append("x").append(m.heightPixels).append(" density ").append(m.density);
+      b.append(", chip ").append(Build.HARDWARE).append("/").append(Build.BOARD);
+      File data = context.getFilesDir();
+      if (data != null) b.append(", storage free ").append(data.getUsableSpace() / (1024 * 1024)).append(" of ").append(data.getTotalSpace() / (1024 * 1024)).append(" MB");
+      b.append(", animations ×").append(android.provider.Settings.System.getFloat(context.getContentResolver(), "animator_duration_scale", 1f));
     } catch (Throwable t) {
       b.append(" (failed: ").append(t).append(")");
     }
@@ -204,6 +208,89 @@ public final class Tgx101Diag {
         if (b.length() > 0) mark("pauses from the system log, " + heap() + ":\n" + b.toString().replaceAll("\\n$", ""));
       } catch (Throwable t) {
         mark("pauses: system log unavailable " + t);
+      }
+    }
+  }
+
+  /**
+   * «Т» only: what the processor was busy with, every 10 s with the app on the screen. A frame that takes long may be ours,
+   * TDLib's, another app's, or the phone waiting for its flash. Thread names and shares only.
+   */
+  private static final class LoadWatch {
+    private static final long PERIOD_MS = 10_000;
+    private static boolean enabled;
+    private static long[] lastPhone;
+    private static java.util.Map<String, Long> lastThreads;
+    private static final Runnable tick = () -> { sample(); if (enabled) writer.postDelayed(LoadWatch.tick, PERIOD_MS); };
+
+    static void setEnabled (boolean enable) {
+      if (!BuildConfig.TGX101_TEST || writer == null || enabled == enable) return;
+      enabled = enable;
+      writer.removeCallbacks(tick);
+      if (enable) writer.post(() -> { lastPhone = null; lastThreads = null; tick.run(); });
+    }
+
+    private static String firstLine (File file) {
+      try (BufferedReader reader = new BufferedReader(new java.io.FileReader(file), 512)) {
+        return reader.readLine();
+      } catch (Throwable t) {
+        return null; // closed from Android 8, or the thread has just ended
+      }
+    }
+
+    private static void sample () {
+      try {
+        long[] phone = null;
+        String line = firstLine(new File("/proc/stat")); // cpu user nice system idle iowait irq softirq …
+        if (line != null) {
+          String[] p = line.trim().split("\\s+");
+          phone = new long[3]; // all, idle, waiting for the flash
+          for (int i = 1; i < p.length && i <= 8; i++) phone[0] += Long.parseLong(p[i]);
+          phone[1] = Long.parseLong(p[4]);
+          phone[2] = Long.parseLong(p[5]);
+        }
+        java.util.Map<String, Long> threads = new java.util.HashMap<>();
+        File[] tasks = new File("/proc/self/task").listFiles();
+        if (tasks != null) {
+          for (File task : tasks) {
+            String s = firstLine(new File(task, "stat"));
+            if (s == null) continue;
+            int open = s.indexOf('('), close = s.lastIndexOf(')');
+            if (open < 0 || close < open) continue;
+            String[] p = s.substring(close + 2).split(" ");
+            long ticks = Long.parseLong(p[11]) + Long.parseLong(p[12]);
+            threads.put(s.substring(open + 1, close) + "#" + task.getName(), ticks);
+          }
+        }
+        if (lastThreads != null) {
+          java.util.List<java.util.Map.Entry<String, Long>> top = new java.util.ArrayList<>();
+          long ours = 0;
+          for (java.util.Map.Entry<String, Long> e : threads.entrySet()) {
+            Long before = lastThreads.get(e.getKey());
+            long spent = e.getValue() - (before != null ? before : 0);
+            if (spent <= 0) continue;
+            ours += spent;
+            top.add(new java.util.AbstractMap.SimpleEntry<>(e.getKey(), spent));
+          }
+          java.util.Collections.sort(top, (x, y) -> y.getValue().compareTo(x.getValue()));
+          StringBuilder b = new StringBuilder("load 10 s:");
+          if (phone != null && lastPhone != null && phone[0] > lastPhone[0]) {
+            long all = phone[0] - lastPhone[0];
+            b.append(" phone busy ").append(100 - 100 * (phone[1] - lastPhone[1] + phone[2] - lastPhone[2]) / all)
+              .append("%, waits for the flash ").append(100 * (phone[2] - lastPhone[2]) / all).append("%, ours ").append(100 * ours / all).append("%;");
+          }
+          b.append(" threads (of one core)");
+          for (int i = 0; i < Math.min(6, top.size()); i++) {
+            String name = top.get(i).getKey();
+            b.append(i == 0 ? " " : ", ").append(name.substring(0, name.lastIndexOf('#'))).append(' ').append(top.get(i).getValue() * 1000 / PERIOD_MS).append('%');
+          }
+          mark(b.append(", ").append(heap()).toString());
+        }
+        lastPhone = phone;
+        lastThreads = threads;
+      } catch (Throwable t) {
+        enabled = false;
+        mark("load: can't be read " + t);
       }
     }
   }
@@ -288,13 +375,13 @@ public final class Tgx101Diag {
       @Override public void onActivityResumed (Activity a) {
         topActivity = new java.lang.ref.WeakReference<>(a);
         mark("activity " + a.getClass().getSimpleName() + " resumed [" + state(a) + "]");
-        if (resumed++ == 0) { StallWatch.setEnabled(true); PauseLog.setEnabled(true); }
+        if (resumed++ == 0) { StallWatch.setEnabled(true); PauseLog.setEnabled(true); LoadWatch.setEnabled(true); }
         FrameWatch.attach(a);
       }
       @Override public void onActivityPaused (Activity a) {
         mark("activity " + a.getClass().getSimpleName() + " paused [" + state(a) + "]");
         FrameWatch.detach(a);
-        if (--resumed <= 0) { resumed = 0; StallWatch.setEnabled(false); PauseLog.setEnabled(false); }
+        if (--resumed <= 0) { resumed = 0; StallWatch.setEnabled(false); PauseLog.setEnabled(false); LoadWatch.setEnabled(false); Tgx101DrawTest.onPaused(); }
       }
       @Override public void onActivityStopped (Activity a) { mark("activity " + a.getClass().getSimpleName() + " stopped [" + state(a) + (a.isChangingConfigurations() ? ", config change" : "") + "]"); }
       @Override public void onActivitySaveInstanceState (Activity a, Bundle outState) { }
@@ -829,7 +916,7 @@ public final class Tgx101Diag {
             continue; // no memory for the picture of the stack (tester's crash 2026-11-30)
           }
           StringBuilder b = new StringBuilder("    main thread at:");
-          for (int i = 0; i < Math.min(trace.length, 18); i++) {
+          for (int i = 0; i < Math.min(trace.length, BuildConfig.TGX101_TEST ? 40 : 18); i++) {
             b.append("\n      ").append(trace[i]);
           }
           stack = b.toString();

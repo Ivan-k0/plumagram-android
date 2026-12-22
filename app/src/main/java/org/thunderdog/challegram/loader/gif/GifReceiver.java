@@ -839,6 +839,7 @@ public class GifReceiver implements GifWatcher, Runnable, Receiver {
 
   @SuppressWarnings("deprecation")
   public void draw (Canvas c) {
+    if (org.thunderdog.challegram.Tgx101DrawTest.skips(org.thunderdog.challegram.Tgx101DrawTest.ANIMATIONS)) return; // «Т» builds
     if (file == null) {
       return;
     }

@@ -139,6 +139,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     super.onCreate(savedInstanceState);
     Tgx101Diag.mark("MainActivity.onCreate: window ready");
     Tgx101FrameTrace.removeLeftovers(getApplicationContext()); // TGx101
+    org.thunderdog.challegram.tool.Icons.tgx101PrepareRowIcons(); // TGx101: old phones
     Tgx101BuildCheck.checkLater(this); // TGx101: warn about a build signed with somebody else's key
     new Thread(org.thunderdog.challegram.data.Tgx101SpeechModels::cleanUpOld, "SpeechCleanUp").start(); // TGx101 2026-12-11: GigaAM and the light model gone
 

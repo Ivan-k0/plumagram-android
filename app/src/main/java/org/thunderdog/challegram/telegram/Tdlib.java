@@ -8264,6 +8264,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
     notifyMessageSendCallbacks(update.message.chatId, update.oldMessageId);
 
+    org.thunderdog.challegram.Tgx101DiagHooks.onSent(update.message, update.oldMessageId, null);
     listeners.updateMessageSendSucceeded(update);
 
     notificationManager.onUpdateMessageSendSucceeded(update);
@@ -8280,6 +8281,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   private void updateMessageSendFailed (TdApi.UpdateMessageSendFailed update) {
     org.thunderdog.challegram.service.Tgx101SendAwake.onSendingDone(accountId, update.message.chatId, update.oldMessageId, update.message.id, false);
+    org.thunderdog.challegram.Tgx101DiagHooks.onSent(update.message, update.oldMessageId, update.error);
     UI.showError(update.error);
     synchronized (dataLock) {
       Settings.instance().updateScrollMessageId(accountId, update.message.chatId, update.oldMessageId, update.message.id);
@@ -9678,6 +9680,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   // Updates: FILES
 
   private void updateFile (TdApi.UpdateFile update) {
+    org.thunderdog.challegram.Tgx101DiagHooks.onUpload(update.file);
     listeners.updateFile(update);
     org.thunderdog.challegram.service.Tgx101SendAwake.onFile(accountId, update.file); // TGx101: the app stays awake while uploading
 

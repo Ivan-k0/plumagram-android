@@ -2941,6 +2941,20 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
 
   private boolean oneShot;
 
+  // (journal of a Lenovo S820, Android 4.2, 2026-12-22): the chat screen made ahead stood the chat list 1.5–1.8 s right as
+  // it opened. On old phones it is made once the finger has rested; a chat opened sooner makes it itself
+  private final Runnable tgx101PrepareChat = new Runnable() {
+    @Override
+    public void run () {
+      if (isDestroyed() || ((MainActivity) context()).getMessagesController(tdlib, false) != null) return;
+      if (!isFocused() || context().isActivityBusyWithSomething() || org.thunderdog.challegram.BaseActivity.tgx101RecentlyTouched(3000)) {
+        UI.post(this, 1500);
+        return;
+      }
+      ((MainActivity) context()).getMessagesController(tdlib, true);
+    }
+  };
+
   private final Runnable tgx101HideStrayKeyboard = () -> {
     if (isDestroyed() || inSearchMode() || !isFocused() || !context.isKeyboardVisible()) return;
     if (context.navigation() != null && context.navigation().getCurrentStackItem() != this) return;
@@ -2987,7 +3001,11 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     }
     if (!oneShot) {
       oneShot = true;
-      ((MainActivity) context()).getMessagesController(tdlib, true);
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+        UI.post(tgx101PrepareChat, 3000);
+      } else {
+        ((MainActivity) context()).getMessagesController(tdlib, true);
+      }
     }
     showAnnoyingAlertsForCompliance(false);
   }

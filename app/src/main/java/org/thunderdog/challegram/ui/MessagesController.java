@@ -4587,6 +4587,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // a forum topic never takes the group's own draft (chat.draftMessage) — its own, or an empty field
       TdApi.DraftMessageContent forceDraft = draftMessage != null ? draftMessage.content : messageThread == null && tgx101InForumTopic() ? new TdApi.DraftMessageContentText(new TdApi.FormattedText("", new TdApi.TextEntity[0]), null) : null;
       inputView.setChat(chat, messageThread, forceDraft, getCustomInputPlaceholder(), silentButton != null && silentButton.getIsSilent());
+      tgx101RestoreTyped();
     }
     ignoreDraftLoad = false;
     discardAttachedFiles(false);
@@ -6250,6 +6251,62 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return canWriteMessagesOrWaitingForReply() && getChatId() != 0 && !inPreviewMode() && !isInForceTouchMode();
   }
 
+  // TGx101: the text being typed or edited outlives a crash, see Tgx101TypedKeep
+
+  private boolean tgx101TypedScheduled;
+  private final Runnable tgx101KeepTyped = this::tgx101KeepTypedNow;
+
+  private void tgx101KeepTypedNow () {
+    tgx101TypedScheduled = false;
+    if (inputView == null || isDestroyed() || isSendingText || isSecretChat() || !canSaveDraft()) return;
+    String text = inputView.getInput();
+    if (text.trim().isEmpty()) return;
+    org.thunderdog.challegram.data.Tgx101TypedKeep.save(tgx101TypedKey(), isEditingMessage() && editContext != null ? editContext.message.id : 0, text);
+  }
+
+  private String tgx101TypedKey () {
+    TdApi.MessageTopic topic = messageThread != null ? messageThread.getMessageTopicId() : getMessageTopicId();
+    return tdlib.id() + "_" + getChatId() + (topic != null ? "_" + Integer.toHexString(topic.toString().hashCode()) : "");
+  }
+
+  private void tgx101ForgetTyped () {
+    UI.removePendingRunnable(tgx101KeepTyped);
+    tgx101TypedScheduled = false;
+    if (getChatId() != 0 && !inPreviewMode() && !isInForceTouchMode()) org.thunderdog.challegram.data.Tgx101TypedKeep.forget(tgx101TypedKey());
+  }
+
+  private void tgx101RestoreTyped () {
+    UI.removePendingRunnable(tgx101KeepTyped); // of the chat this screen showed before
+    tgx101TypedScheduled = false;
+    if (inputView == null || isSecretChat() || !canSaveDraft()) return;
+    final String key = tgx101TypedKey();
+    org.thunderdog.challegram.data.Tgx101TypedKeep.take(key, kept -> {
+      if (isDestroyed() || inputView == null || !canSaveDraft() || !key.equals(tgx101TypedKey()) || isEditingMessage() || inputView.textChangedSinceChatOpened()) return;
+      org.thunderdog.challegram.Tgx101Diag.mark("typed text kept through a crash: " + kept.text.length() + " chars, editing " + (kept.editedMessageId != 0));
+      if (kept.editedMessageId == 0) {
+        TdApi.DraftMessage draft = getDraftMessage();
+        if (draft != null && draft.date * 1000L > kept.savedAt) return; // saved later, maybe on another device
+        tgx101PutTyped(kept.text);
+        inputView.setTextChangedSinceChatOpened(true); // leaving the chat saves it as its draft
+        return;
+      }
+      tdlib.getMessage(getChatId(), kept.editedMessageId, message -> {
+        if (message == null) return;
+        tdlib.getMessageProperties(message, properties -> runOnUiThreadOptional(() -> {
+          if (inputView == null || !key.equals(tgx101TypedKey()) || isEditingMessage() || inputView.textChangedSinceChatOpened()) return;
+          if (properties == null || !properties.canBeEdited) return;
+          tgx101FillEdit(new MessageWithProperties(message, properties));
+          tgx101PutTyped(kept.text);
+        }));
+      });
+    });
+  }
+
+  private void tgx101PutTyped (String text) {
+    inputView.setInput(text, true, false);
+    updateSendButton(text, false);
+  }
+
   private void saveDraft () {
     // TGx101 (user video 2026-11-02 22:44, forum topics: a draft typed and left wasn't kept, a cleared one stayed): why
     // a draft is or isn't saved, and what Telegram answers
@@ -6285,6 +6342,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         } else if (tgx101InForumTopic()) {
           tgx101TopicDraft = !Td.isEmpty(draftMessage) ? draftMessage : null;
         }
+        tgx101ForgetTyped(); // the draft has it now
         final int draftLength = outputText.text.length();
         tdlib.send(new TdApi.SetChatDraftMessage(
           outputChatId,
@@ -6382,6 +6440,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     } else {
       tgx101ResetMotion("blur");
     }
+    if (isEditingMessage()) tgx101ForgetTyped(); // left on purpose: not a crash
     saveDraft();
     if (inputView != null) {
       inputView.tgx101DismissSelectionBar();
@@ -11582,6 +11641,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     setInEditMode(false, "");
     editContext = null;
+    tgx101ForgetTyped();
     tgx101UpdateAttachForEdit();
     checkAttachedFiles(true);
     if (inputView != null) {
@@ -15908,6 +15968,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
       emojiLayout.onTextChanged(charSequence);
     }
     updateSendButton(charSequence, true);
+    if (byUserAction && charSequence != null && charSequence.length() > 0) {
+      if (!tgx101TypedScheduled) {
+        tgx101TypedScheduled = true;
+        UI.post(tgx101KeepTyped, 1200);
+      }
+    } else if (byUserAction) {
+      tgx101ForgetTyped();
+    }
     if (byUserAction) {
       setTyping(charSequence.length() > 0);
       inputView.setTextChangedSinceChatOpened(true);
@@ -16898,6 +16966,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void setIsSendingText (boolean isSendingText) {
     if (this.isSendingText != isSendingText) {
       this.isSendingText = isSendingText;
+      if (isSendingText) tgx101ForgetTyped();
       setStackLocked(isSendingText);
       inputView.setInputBlocked(isSendingText);
 

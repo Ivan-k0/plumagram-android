@@ -127,7 +127,8 @@ public class Tgx101BirdView extends View {
   };
   private static final float[] FACET_ALPHA = {.82f, .95f, .66f, .5f, .42f, .72f};
   private final Path[] facets = new Path[FACETS.length];
-  private final Path facetScaled = new Path();
+  private final Path[] facetsScaled = new Path[FACETS.length];
+  private float scaledX = Float.NaN, scaledY = Float.NaN, scaledSize = Float.NaN;
   private final Matrix matrix = new Matrix();
   private final RectF rect = new RectF();
   // (user 2026-10-21 «номер 1»): the header's blue, lighter facets, a 2 dp shadow
@@ -1353,7 +1354,14 @@ public class Tgx101BirdView extends View {
     matrix.setScale(k, k);
     matrix.postTranslate(bx - size / 2f, by - size / 2f);
     int alpha = (int) (255 * shown);
-    birdPath.transform(matrix, birdScaled);
+    // a path changed by transform is drawn anew by the processor and sent to the GPU again on Android 4–6: only when she moved
+    boolean rescale = bx != scaledX || by != scaledY || size != scaledSize;
+    if (rescale) {
+      scaledX = bx;
+      scaledY = by;
+      scaledSize = size;
+      birdPath.transform(matrix, birdScaled);
+    }
     boolean dark = org.thunderdog.challegram.theme.Theme.isDark();
     int color = birdColor();
     birdPaint.setColor(color);
@@ -1365,10 +1373,15 @@ public class Tgx101BirdView extends View {
     c.drawPath(birdScaled, birdPaint);
     for (int i = 0; i < facets.length; i++) {
       if (facets[i] == null) continue;
-      facets[i].transform(matrix, facetScaled);
+      if (facetsScaled[i] == null) {
+        facetsScaled[i] = new Path();
+        facets[i].transform(matrix, facetsScaled[i]);
+      } else if (rescale) {
+        facets[i].transform(matrix, facetsScaled[i]);
+      }
       facetPaint.setColor(me.vkryl.core.ColorUtils.fromToArgb(color, 0xffffffff, (1f - FACET_ALPHA[i]) * (dark ? .45f : .5f))); // lighter facets
       facetPaint.setAlpha(alpha);
-      c.drawPath(facetScaled, facetPaint);
+      c.drawPath(facetsScaled[i], facetPaint);
     }
 
     // the mark of folded mini apps and sites (user 2026-12-09 «не нужно отображать иконку последней игры… просто как

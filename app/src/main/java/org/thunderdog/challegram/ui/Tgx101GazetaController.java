@@ -686,7 +686,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           // tap on the arrow in the header away
           int at = placeIndex();
           int offset = Screen.dp(4f) + Size.getHeaderPortraitSize() + shelvesHeight();
-          long[] kept = org.thunderdog.challegram.unsorted.Settings.instance().pmc().getLongArray(placeKey());
+          long[] kept = savedPlace(placeKey());
           if (at != -1 && kept != null && kept.length == 3) offset = (int) kept[2]; // where it was stopped, to the pixel
           if (at == -1) at = firstUnread;
           if (at == -1) at = posts.size() - 1;
@@ -1629,7 +1629,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (place != null) {
       Tgx101Gazeta.Post top = posts.get(place[0]);
       shelfStates.put(placeKey(), new ShelfState(posts, place[0], place[1], unreadAnchor));
-      org.thunderdog.challegram.unsorted.Settings.instance().pmc().putLongArray(placeKey(), new long[] {top.chatId, top.first().id, place[1]});
+      savePlace(placeKey(), new long[] {top.chatId, top.first().id, place[1]}, 0);
     }
     Tgx101Gazeta.setActiveShelf(tdlib, at);
     org.thunderdog.challegram.Tgx101Diag.mark("gazeta: shelf " + at);
@@ -1775,11 +1775,40 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     if (first < 0 || first >= posts.size() || first == rememberedIndex) return;
     rememberedIndex = first; // written once per post, not on every scrolled pixel
     Tgx101Gazeta.Post post = posts.get(first);
-    org.thunderdog.challegram.unsorted.Settings.instance().pmc().putLongArray(placeKey(), new long[] {post.chatId, post.first().id});
+    savePlace(placeKey(), new long[] {post.chatId, post.first().id}, 600);
+  }
+
+  // (journal of a Lenovo S820, Android 4.2, 2026-12-22: the feed stood 2.2 and 2.4 s in this write while it scrolled): the
+  // place is written off the main thread, at most once in 600 ms; until then it is read from here
+  private static final java.util.Map<String, long[]> placesToSave = new java.util.HashMap<>();
+
+  private static void savePlace (String key, long[] place, int delayMs) {
+    synchronized (placesToSave) {
+      placesToSave.put(key, place);
+    }
+    org.thunderdog.challegram.core.Background.instance().post(() -> {
+      final long[] latest;
+      synchronized (placesToSave) {
+        latest = placesToSave.get(key);
+      }
+      if (latest == null) return; // an earlier task has written it
+      org.thunderdog.challegram.unsorted.Settings.instance().pmc().putLongArray(key, latest);
+      synchronized (placesToSave) {
+        if (placesToSave.get(key) == latest) placesToSave.remove(key);
+      }
+    }, delayMs);
+  }
+
+  private static @Nullable long[] savedPlace (String key) {
+    synchronized (placesToSave) {
+      long[] place = placesToSave.get(key);
+      if (place != null) return place;
+    }
+    return org.thunderdog.challegram.unsorted.Settings.instance().pmc().getLongArray(key);
   }
 
   private int placeIndex () {
-    long[] at = org.thunderdog.challegram.unsorted.Settings.instance().pmc().getLongArray(placeKey());
+    long[] at = savedPlace(placeKey());
     if (at == null || at.length < 2) return -1;
     for (int i = 0; i < posts.size(); i++) {
       Tgx101Gazeta.Post post = posts.get(i);

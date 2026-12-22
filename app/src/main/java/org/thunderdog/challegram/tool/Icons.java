@@ -118,6 +118,37 @@ public class Icons {
     return bitmap;
   }
 
+  /**
+   * TGx101 (journal of a Lenovo S820, Android 4.2, 2026-12-22: the chat list stood 2.3 s reading a tick from a busy flash,
+   * in the middle of a frame): the rows' icons are read beforehand, off the main thread. Call on the main thread.
+   */
+  public static void tgx101PrepareRowIcons () {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) return;
+    final int[] icons = {
+      R.drawable.deproko_baseline_check_single_24,
+      R.drawable.deproko_baseline_check_double_24,
+      R.drawable.deproko_baseline_clock_24,
+      R.drawable.deproko_baseline_notifications_off_24,
+      R.drawable.deproko_baseline_verify_chat_24,
+      R.drawable.deproko_baseline_lock_24
+    };
+    org.thunderdog.challegram.core.Background.instance().post(() -> {
+      for (int res : icons) {
+        final Bitmap bitmap;
+        try {
+          bitmap = Drawables.getBitmap(res);
+        } catch (Throwable t) {
+          continue; // read as before, when it is drawn
+        }
+        if (bitmap == null) continue;
+        UI.post(() -> {
+          if (bitmaps == null) bitmaps = new SparseArrayCompat<>();
+          if (bitmaps.get(res) == null) bitmaps.put(res, bitmap);
+        });
+      }
+    });
+  }
+
   public static void drawBitmap (
     Canvas c,
     @DrawableRes int res,
@@ -125,6 +156,7 @@ public class Icons {
     float y,
     @Nullable Paint paint
   ) {
+    if (org.thunderdog.challegram.Tgx101DrawTest.skips(org.thunderdog.challegram.Tgx101DrawTest.ICONS)) return; // «Т» builds
     c.drawBitmap(getBitmap(res), x, y, paint);
   }
 
@@ -137,6 +169,7 @@ public class Icons {
     int viewWidth,
     boolean rtl
   ) {
+    if (org.thunderdog.challegram.Tgx101DrawTest.skips(org.thunderdog.challegram.Tgx101DrawTest.ICONS)) return; // «Т» builds
     Bitmap bitmap = getBitmap(res);
     c.drawBitmap(bitmap, rtl ? viewWidth - x - bitmap.getWidth() : x, y, paint);
   }

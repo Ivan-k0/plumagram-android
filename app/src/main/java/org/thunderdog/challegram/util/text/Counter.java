@@ -385,6 +385,7 @@ public class Counter implements FactorAnimator.Target, CounterAnimator.Callback<
   }
 
   public void draw (Canvas c, float cx, float cy, int gravity, float textAlpha, float backgroundAlpha, float drawableAlpha, DrawableProvider drawableProvider, @PorterDuffColorId int drawableColorId, @Nullable RectF outputDrawRect) {
+    if (org.thunderdog.challegram.Tgx101DrawTest.skips(org.thunderdog.challegram.Tgx101DrawTest.BADGES)) return; // «Т» builds
     boolean needBackground = BitwiseUtils.hasFlag(flags, FLAG_NEED_BACKGROUND);
     boolean outlineAffectsBackgroundSize = needBackground && BitwiseUtils.hasFlag(flags, FLAG_OUTLINE_AFFECTS_BACKGROUND_SIZE);
     if (textAlpha * getVisibility() > 0f || (needBackground && backgroundAlpha * getVisibility() > 0f)) {

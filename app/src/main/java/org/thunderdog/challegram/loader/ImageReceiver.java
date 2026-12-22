@@ -1164,6 +1164,7 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
 
   @Override
   public void draw (Canvas c) {
+    if (org.thunderdog.challegram.Tgx101DrawTest.skips(org.thunderdog.challegram.Tgx101DrawTest.PICTURES)) return; // «Т» builds
     if (!U.isValidBitmap(bitmap)) {
       return;
     }

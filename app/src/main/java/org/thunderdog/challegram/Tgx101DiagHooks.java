@@ -226,6 +226,7 @@ public final class Tgx101DiagHooks {
       // a screen is focused once its opening animation is over: ~300 ms is the animation itself
       Tgx101Diag.mark((focused ? "screen → " : "screen ← ") + controller.getClass().getSimpleName() + (focused ? response("screen " + controller.getClass().getSimpleName(), 450) : ""));
       if (focused) Tgx101Diag.setTopScreen(controller.getClass().getSimpleName());
+      if (focused) Tgx101DrawTest.onScreen(controller);
     }
   }
 
@@ -346,6 +347,38 @@ public final class Tgx101DiagHooks {
     return type + (local ? " on this phone :" + p.port : " remote");
   }
 
+  /** Did a message get to the server: its kind, ids and the server's error; never what is in it */
+  public static void onSent (org.drinkless.tdlib.TdApi.Message message, long oldMessageId, org.drinkless.tdlib.TdApi.Error error) {
+    if (BuildConfig.TGX101_DIAG && message != null) {
+      Tgx101Diag.mark("send: " + message.content.getClass().getSimpleName() + " " + oldMessageId + (error == null ? " → sent as " + message.id : " → FAILED " + error.code + " " + error.message + ", " + Tgx101Diag.network()));
+    }
+  }
+
+  private static final java.util.Map<Integer, long[]> uploads = new java.util.HashMap<>(); // file → {began, step written}
+
+  /** Files going up: begun, each quarter, done or broken off; sizes only. On TDLib's thread */
+  public static void onUpload (org.drinkless.tdlib.TdApi.File file) {
+    if (BuildConfig.TGX101_DIAG) {
+      synchronized (uploads) {
+        long[] was = uploads.get(file.id);
+        long size = Math.max(file.size, file.expectedSize), now = android.os.SystemClock.elapsedRealtime();
+        if (file.remote.isUploadingActive) {
+          long quarter = size > 0 ? file.remote.uploadedSize * 4 / size : 0;
+          if (was == null) {
+            uploads.put(file.id, new long[] {now, quarter});
+            Tgx101Diag.mark("upload " + file.id + ": begins, " + size / 1024 + " KB, " + Tgx101Diag.network());
+          } else if (quarter > was[1]) {
+            was[1] = quarter;
+            Tgx101Diag.mark("upload " + file.id + ": " + file.remote.uploadedSize / 1024 + " of " + size / 1024 + " KB after " + (now - was[0]) / 1000 + " s");
+          }
+        } else if (was != null) {
+          uploads.remove(file.id);
+          Tgx101Diag.mark("upload " + file.id + ": " + (file.remote.isUploadingCompleted ? "done" : "BROKEN OFF at " + file.remote.uploadedSize / 1024 + " of " + size / 1024 + " KB") + " after " + (now - was[0]) / 1000 + " s, " + Tgx101Diag.network());
+        }
+      }
+    }
+  }
+
   /** Touches: position and gesture shape only (dp), to replay taps and swipes that went wrong */
   public static void onTouch (MotionEvent e, Object topController) {
     if (!BuildConfig.TGX101_DIAG) {
@@ -357,6 +390,7 @@ public final class Tgx101DiagHooks {
         downY = e.getRawY();
         downTime = e.getEventTime();
         maxDistance = 0;
+        Tgx101DrawTest.onTouchDown();
         Tgx101Diag.watchTouch(true, topController != null ? topController.getClass().getSimpleName() : "?");
         break;
       case MotionEvent.ACTION_MOVE:
@@ -364,6 +398,7 @@ public final class Tgx101DiagHooks {
         break;
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL: {
+        Tgx101DrawTest.onTouchUp(topController);
         if (e.getActionMasked() == MotionEvent.ACTION_UP) lastUpAt = android.os.SystemClock.uptimeMillis();
         Tgx101Diag.watchTouch(false, topController != null ? topController.getClass().getSimpleName() : "?");
         float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
