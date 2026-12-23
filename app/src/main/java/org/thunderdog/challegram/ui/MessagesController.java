@@ -15356,7 +15356,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // the GPU never drew; not seen on the emulator) diagnostics builds only: «adb shell setprop debug.tgx101.blurdown 1» (full
     // size) and «… debug.tgx101.blurkeep 1» (kept while the keyboard rides) tell which of the two leaves them, without a
     // new build; read when the chat opens
-    private float down = TGX101_BLUR_DOWN; private int mode; private Object outer; private String testLine;
+    private float down = TGX101_BLUR_DOWN; private int mode; private Object outer, testNode; private String testLine;
     private final boolean mayKeep = org.thunderdog.challegram.BuildConfig.TGX101_DIAG && tgx101DiagProp("debug.tgx101.blurkeep", 0f) != 0f;
 
     /** Draws what's under {@code rect} of {@code view}, blurred and clipped to {@code clip}. False — no blur here. */
@@ -15447,12 +15447,23 @@ public class MessagesController extends ViewController<MessagesController.Argume
           node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
           this.node = node;
         }
-        node.setPosition(0, 0, bw, bh);
+        int layerH = bh;
+        if (org.thunderdog.challegram.Tgx101GlassProbe.ON && view == bottomWrap) { // the black box renews the layer's parts one by one
+          int step = org.thunderdog.challegram.Tgx101GlassProbe.takeStep();
+          if (step == org.thunderdog.challegram.Tgx101GlassProbe.STEP_NODE) node = new android.graphics.RenderNode("tgx101InputBlur");
+          if (step == org.thunderdog.challegram.Tgx101GlassProbe.STEP_NODE || step == org.thunderdog.challegram.Tgx101GlassProbe.STEP_FILTER) {
+            float r = Screen.dp(FLOATING_INPUT_BLUR_DP) / down;
+            node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
+            this.node = node;
+          }
+          if (step == org.thunderdog.challegram.Tgx101GlassProbe.STEP_SURFACE) layerH = bh + 128; // the system keeps surfaces in steps of 64
+        }
+        node.setPosition(0, 0, bw, layerH);
         // (vivo 2026-12-20 04:05, perfetto of the keyboard opened and closed, h59): the picture shared by all the glass
         // (BlurSource, 2026-12-13) was a whole-window node — the GPU drew the whole chat again into a 1440×3200 layer
         // every frame («drawLayer [tgx101BlurSource]» 806 of 837 frames, «flush layers» 1.6 ms a frame). Each piece
         // draws only the part under itself now, at a quarter, straight into its own small blurred node
-        android.graphics.RecordingCanvas rc = node.beginRecording(bw, bh);
+        android.graphics.RecordingCanvas rc = node.beginRecording(bw, layerH);
         try {
           rc.scale(bw / (cr - cl), bh / (cb - ct)); // fills the picture to its last row
           rc.translate(-cl, -ct);
@@ -15482,8 +15493,16 @@ public class MessagesController extends ViewController<MessagesController.Argume
         c.drawRenderNode(node);
       }
       if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && view == bottomWrap) {
-        String line = "rect " + rect + " view " + view.getHeight() + " at " + loc[1] + " wall " + wallLoc[1] + "+" + wallpaperView.getHeight() + " cut " + cutT + "–" + cutB + " pic " + bw + "x" + bh + " clip " + c.getClipBounds() + " mode " + mode + " down " + down;
-        if (!line.equals(testLine)) { testLine = line; org.thunderdog.challegram.Tgx101Diag.mark("blur test: " + line); }
+        if (mode == 5) { // a try of the black box itself: dots that only a new node takes away
+          if (testNode == null) testNode = node;
+          if (testNode == node) for (int x = 16; x < bw - 4; x += 16) c.drawRect(x, bh * .64f, x + 2, bh * .64f + 2, Paints.fillingPaint(x % 32 == 0 ? 0xffff4000 : 0xff0040ff));
+        }
+        String line = "at " + loc[1] + " view " + view.getHeight() + " rect " + (int) rect.width() + "x" + (int) rect.height() + " wall " + wallLoc[1] + "+" + wallpaperView.getHeight() + " cut " + (int) cutT + "–" + (int) cutB + " pic " + bw + "x" + bh
+          + " list " + messagesView.getHeight() + "+" + (int) messagesView.getTranslationY() + (tgx101ImeMoving() ? " riding" : "") + (messagesView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE ? "" : messagesView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING ? " dragged" : " gliding") + (keep ? " kept" : "") + (mode != 0 ? " mode " + mode : "");
+        boolean same = line.equals(testLine);
+        testLine = line;
+        org.thunderdog.challegram.Tgx101GlassProbe.ride(tgx101ImeMoving(), messagesView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE, bh, loc[1], bw + "x" + bh);
+        org.thunderdog.challegram.Tgx101GlassProbe.drawn(view, rect, UI.getUiContext(), same ? null : line);
       }
       c.restoreToCount(save);
       return true;
@@ -17129,19 +17148,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
       // (user 2026-12-18 «чтобы все 3 иконки вырастали из друг друга»): the mic (or the camera) goes into a turning ring and
       // the feather grows out of it, as the mic and the camera do; the clip and the rest only fade, quickly
-      // (user 2026-12-23): with the paper plane chosen — the old way, all of it grows and fades as one. Either way sets what
-      // the other one moves: the choice may change while this chat waits behind
-      boolean plane = Settings.instance().tgx101SendPlane();
-      sendButton.setAlpha(plane ? factor : factor > 0f ? 1f : 0f);
-      float sendScale = plane ? .5f + .5f * factor : 1f;
-      sendButton.setScaleX(sendScale);
-      sendButton.setScaleY(sendScale);
-      sendButton.tgx101SetMorph(plane ? 1f : factor);
-      recordButton.tgx101SetSendMorph(plane ? 0f : factor);
-      attachButtons.setAlpha(plane ? 1f - factor : 1f);
-      float attachScale = plane ? 1f - .5f * factor : 1f;
-      attachButtons.setScaleX(attachScale);
-      attachButtons.setScaleY(attachScale);
+      // (user 2026-12-23 «анимацию делаем как у пера»): the paper plane comes the same way
+      sendButton.setAlpha(factor > 0f ? 1f : 0f);
+      sendButton.tgx101SetMorph(factor);
+      recordButton.tgx101SetSendMorph(factor);
       // (user 2026-12-18 «прятать скрепку и все кнопки рядом так же, как перо»): the clip and its neighbours go as the mic
       // does — smaller, a little turn, fading — one after another from the feather outwards; back, they grow in the same
       // order with the feather's light spring. Their places stay: nothing beside them moves
@@ -17154,9 +17164,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         k++;
         float shown; // 1 — in its place, 0 — gone
         float scale;
-        if (plane) {
-          shown = scale = 1f;
-        } else if (goingToSend) {
+        if (goingToSend) {
           float out = MathUtils.clamp((factor - delay) / .45f);
           shown = 1f - out;
           scale = 1f - out;
@@ -17196,14 +17204,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
           displayAttachButtons();
         }
       }
-      if (Settings.instance().tgx101SendPlane()) {
-        sendShown.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
-        sendShown.setDuration(150l);
-      } else {
-        float durationScale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? android.animation.ValueAnimator.getDurationScale() : 1f; // Android 8+ only
-        sendShown.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
-        sendShown.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340); // as the mic ↔ camera
-      }
+      float durationScale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? android.animation.ValueAnimator.getDurationScale() : 1f; // Android 8+ only
+      sendShown.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
+      sendShown.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340); // as the mic ↔ camera
       sendShown.setValue(isVisible, animated && isFocused());
       showMessageMenuTutorial();
     }

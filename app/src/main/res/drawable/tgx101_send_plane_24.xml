@@ -1,10 +1,11 @@
-<!-- TGx101 (user 2026-12-23): the paper plane the field had before the feather, for those who chose it -->
+<!-- TGx101 (user 2026-12-23, mockup «Стрелка отправки», variant 1): the paper plane with softer corners; 27 dp, as
+     tall as the original plane — the round corners had taken 11 % of its height (user 2026-12-23 «мелковата») -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-  android:width="24dp"
-  android:height="24dp"
+  android:width="27dp"
+  android:height="27dp"
   android:viewportWidth="24"
   android:viewportHeight="24">
   <path
     android:fillColor="#FF000000"
-    android:pathData="M0.65,2.15l1.58,7.31a1.5,1.5 0,0 0,1.33 1.176l11.592,1.054a0.25,0.25 0,0 1,0 0.498L3.561,13.242a1.5,1.5 0,0 0,-1.33 1.177l-1.58,7.31a1,1 0,0 0,1.407 1.113l20.954,-10a1,1 0,0 0,0 -1.805l-20.954,-10A1,1 0,0 0,0.65 2.15z" />
+    android:pathData="M3.73,2.371L21.63,10.071A2.1,2.1 0,0 1,21.63 13.929L3.73,21.629A2.1,2.1 0,0 1,0.867 19.172L2.171,14.153Q2.372,13.379 3.169,13.308L14.6,12.3A0.3,0.3 0,0 0,14.6 11.7L3.169,10.692Q2.372,10.621 2.171,9.847L0.867,4.828A2.1,2.1 0,0 1,3.73 2.371z" />
 </vector>

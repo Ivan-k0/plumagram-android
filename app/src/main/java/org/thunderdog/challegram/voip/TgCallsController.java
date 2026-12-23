@@ -243,6 +243,20 @@ public class TgCallsController extends VoIPInstance {
     }
   }
 
+  // TGx101: the microphone's loudest moment since the last question, 0 … 1; a number only, no sound is kept
+  private static native float nativeMicPeak ();
+  private static boolean tgx101NoMicPeak;
+
+  static float tgx101MicPeak () {
+    if (tgx101NoMicPeak) return 0f;
+    try {
+      return nativeMicPeak();
+    } catch (UnsatisfiedLinkError e) { // a call library without it
+      tgx101NoMicPeak = true;
+      return 0f;
+    }
+  }
+
   private float tgx101MaxLevel;
   private long tgx101LevelLoggedAt;
   @Keep

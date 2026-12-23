@@ -219,6 +219,10 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
         }
         return captionWrapper.getLastLineWidth();
       } else {
+        if (useBubbles() && component.tgx101BigPreview()) {
+          int width = component.tgx101TimeLineWidth(computeBubbleTimePartWidth(true));
+          return width != -1 ? width : BOTTOM_LINE_EXPAND_HEIGHT;
+        }
         return component.getLastLineWidth();
       }
     }

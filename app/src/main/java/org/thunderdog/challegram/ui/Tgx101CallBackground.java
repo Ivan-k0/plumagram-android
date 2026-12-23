@@ -38,8 +38,9 @@ import java.util.Random;
 /**
  * TGx101: call screen background (user 2026-12-23, mockup «Фон-звонка-наше-перо», variant 3). A quiet ground in the shades
  * of the person's name colour — dark, or a muted pastel in the light theme — with thin feathers slowly coming down.
- * The other person's voice sends waves out from the photo: they light the feathers and sway them. While calling the
- * colour is held back and spreads from the photo once the call is answered; on a weak connection it fades.
+ * (user 2026-12-23, mockup «Фон-звонка-волны», variant 1 «Волна по перьям»): a voice is a light running from feather to
+ * feather, barely seen — the other person's comes from the top, one's own from the bottom, so it is clear who speaks
+ * without a photo too. The feathers hardly move. While calling the colour is held back and spreads from the photo once the call is answered; on a weak connection it fades.
  * Without the feathers (Look → Call) the ground is still.
  */
 public class Tgx101CallBackground extends View {
@@ -159,8 +160,9 @@ public class Tgx101CallBackground extends View {
     if (!still) {
       if (feathers) {
         scene.time += dt;
-        scene.waves(dt, state == STATE_CALLING, state == STATE_TALK || state == STATE_WEAK ? Tgx101CallLevel.get() : 0f);
-        again = state != STATE_ENDED || scene.hasWaves();
+        boolean talk = state == STATE_TALK || state == STATE_WEAK;
+        scene.listen(dt, state == STATE_CALLING, talk ? Tgx101CallLevel.get() : 0f, talk ? Tgx101CallLevel.own() : 0f);
+        again = state != STATE_ENDED || scene.isLit();
       }
       if (reveal >= 0f) {
         reveal += dt / REVEAL_S;
@@ -236,7 +238,9 @@ public class Tgx101CallBackground extends View {
   // Feathers: three kinds, drawn once
 
   private static final int KINDS = 3;
-  private static final float[][] CUTS = {{.17f, .5f}, {.36f, .74f}, {.28f}};
+  // (user 2026-12-23 «в пере всего лишь 2 разреза, надо 3, аккуратненьких»): where along the vane, and on which side
+  private static final float[][] CUTS = {{.2f, .42f, .6f}, {.24f, .4f, .64f}, {.18f, .37f, .56f}};
+  private static final int[][] CUT_SIDES = {{-1, 1, -1}, {1, -1, 1}, {-1, -1, 1}};
   private static final float[] WIDTHS = {.115f, .1f, .13f};
   private static final float BOX_LEFT = -.6f, BOX_TOP = -.24f, BOX_WIDTH = 1.24f, BOX_HEIGHT = .48f;
   private static final Bitmap[] feather = new Bitmap[KINDS];
@@ -250,9 +254,9 @@ public class Tgx101CallBackground extends View {
     float x = -.27f + t * .72f;
     float w = WIDTHS[kind] * (side < 0 ? 1f : .72f) * (float) Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(t, .72))), .62);
     for (int m = 0; m < CUTS[kind].length; m++) {
-      if ((m % 2 == 1 ? 1 : -1) == side || kind == 2) {
-        float d = (t - CUTS[kind][m]) / .05f;
-        if (d > 0 && d < 1) w *= .25f + .75f * d;
+      if (CUT_SIDES[kind][m] == side) {
+        float d = (t - CUTS[kind][m]) / .06f;
+        if (d > 0 && d < 1) w *= .3f + .7f * (float) Math.pow(d, .8);
       }
     }
     float px = x + w * 1.15f * (1f - t * .75f), py = curve(x) + side * w;
@@ -273,7 +277,7 @@ public class Tgx101CallBackground extends View {
     Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     p.setColor(0x8cffffff);
     Path path = new Path();
-    final int steps = 60;
+    final int steps = 180;
     for (int n = 0; n <= steps; n++) edge(path, kind, n / (float) steps, -1, n == 0);
     for (int n = steps; n >= 0; n--) edge(path, kind, n / (float) steps, 1, false);
     path.close();
@@ -311,18 +315,41 @@ public class Tgx101CallBackground extends View {
       int kind;
     }
 
-    private static final class Wave {
-      float age, life, length, strength;
-      float r, s; // now
+    private final List<Dot> dots = new ArrayList<>();
+
+    // A voice: its loudness rises softly and falls softer; what was heard is kept, and the light at a distance from the edge
+    // is simply the voice of a moment ago. Nothing starts or stops at once, so nothing jumps
+    private static final float STEP = 1f / 60f, SPEED = 210f; // units a second
+    private static final int KEPT = 256;
+
+    private static final class Voice {
+      final float[] past = new float[KEPT];
+      float raw, now;
+      int head;
+
+      void step (float level) {
+        raw += (level - raw) * (1f - (float) Math.exp(-STEP / (level > raw ? .22f : .55f)));
+        now += (raw - now) * (1f - (float) Math.exp(-STEP / .16f));
+        head = (head + 1) % KEPT;
+        past[head] = now;
+      }
+
+      float at (float distance) {
+        float i = Math.max(0f, Math.min(KEPT - 2, distance / SPEED / STEP));
+        int n = (int) i;
+        float f = i - n;
+        return past[(head - n + KEPT) % KEPT] * (1f - f) + past[(head - n - 1 + KEPT) % KEPT] * f;
+      }
     }
 
-    private final List<Dot> dots = new ArrayList<>();
-    private final List<Wave> waves = new ArrayList<>();
-    private float sinceWave = 10f, loudest;
+    private final Voice other = new Voice(), own = new Voice();
+    private float stepRest, calling, quietFor = 10f;
+    private final Paint edge = new Paint();
 
     Scene () {
       ground.setDither(true);
       glow.setDither(true);
+      edge.setDither(true);
     }
 
     void setColors (int nameColor, boolean light) {
@@ -379,46 +406,40 @@ public class Tgx101CallBackground extends View {
       }
     }
 
-    boolean hasWaves () {
-      return !waves.isEmpty();
+    /** the last light has not gone out yet */
+    boolean isLit () {
+      return quietFor < KEPT * STEP;
     }
 
-    void addWave (float age, float life, float length, float strength) {
-      Wave q = new Wave();
-      q.age = age;
-      q.life = life;
-      q.length = length;
-      q.strength = strength;
-      waves.add(q);
-      place(q);
+    /** a still moment of the talk, for the preview */
+    void hold (float otherLevel, float ownLevel) {
+      java.util.Arrays.fill(other.past, other.now = other.raw = otherLevel);
+      java.util.Arrays.fill(own.past, own.now = own.raw = ownLevel);
     }
 
-    private void place (Wave q) {
-      float a = q.age / q.life;
-      q.r = radius + q.length * (1f - (float) Math.pow(1f - a, 1.6));
-      q.s = q.strength * (float) Math.sin(Math.PI * Math.min(1f, a * 1.02f + .06f)) * (1f - a * .4f);
-    }
-
-    void waves (float dt, boolean calling, float level) {
-      for (int i = waves.size() - 1; i >= 0; i--) {
-        Wave q = waves.get(i);
-        q.age += dt;
-        if (q.age >= q.life) waves.remove(i); else place(q);
-      }
-      sinceWave += dt;
-      loudest = Math.max(loudest, level);
-      if (calling) {
-        if (sinceWave >= 1.9f) {
-          sinceWave = 0f;
-          addWave(0f, 3.4f, 190f, .6f);
+    void listen (float dt, boolean dialing, float otherLevel, float ownLevel) {
+      stepRest += dt;
+      while (stepRest >= STEP) {
+        stepRest -= STEP;
+        float level = otherLevel;
+        if (dialing) { // a calm breath from the side the answer will come from
+          calling += STEP;
+          float breath = (float) Math.sin(Math.PI * calling / 3.2f);
+          level = .5f * breath * breath;
         }
-      } else if (sinceWave >= .62f) {
-        if (loudest > .06f) {
-          sinceWave = 0f;
-          addWave(0f, 2.7f, 230f, .35f + .65f * loudest);
-        }
-        loudest = 0f;
+        other.step(level);
+        own.step(ownLevel);
+        quietFor = Math.max(other.now, own.now) > .01f ? 0f : quietFor + STEP;
       }
+    }
+
+    private void drawEdge (Canvas c, float level, boolean top) {
+      if (level < .01f) return;
+      edge.setAlpha(Math.round(255 * Math.min(1f, level)));
+      c.save();
+      if (!top) c.scale(1f, -1f, 0f, h / 2f);
+      c.drawRect(0, 0, w, 170f, edge);
+      c.restore();
     }
 
     void draw (Canvas c, boolean feathers) {
@@ -437,27 +458,25 @@ public class Tgx101CallBackground extends View {
         }
         ground.setShader(new LinearGradient(0, 0, 0, h, top, end, Shader.TileMode.CLAMP));
         glow.setShader(new RadialGradient(cx, cy, 360f, mid, alpha(mid, 0f), Shader.TileMode.CLAMP));
+        int[] fade = new int[9];
+        for (int i = 0; i < fade.length; i++) fade[i] = alpha(hsl(hue, s * (light ? .9f : 1.05f), light ? 60 : 50), .16f * (1f - smooth(0f, 8f, i)));
+        edge.setShader(new LinearGradient(0, 0, 0, 170f, fade, null, Shader.TileMode.CLAMP));
       }
       c.drawRect(0, 0, w, h, ground);
       c.drawRect(0, 0, w, h, glow);
       if (!feathers) return;
-      final float high = h + 80f, base = light ? .3f : .32f, more = light ? .67f : .89f;
+      drawEdge(c, other.now, true);
+      drawEdge(c, own.now, false);
+      final float high = h + 80f, base = .24f, more = light ? .5f : .52f, reach = h * .51f;
       final int size = Screen.dp(64f);
       for (int n = 0; n < dots.size(); n++) {
         Dot p = dots.get(n);
         float y = (p.y + time * 4f) % high - 40f, dx = p.x - cx, dy = y - cy;
         float distance = Math.max(1f, (float) Math.hypot(dx, dy));
         if (photo && distance < radius - 32f) continue; // behind the photo
-        float lit = 0f, push = 0f;
-        for (int i = 0; i < waves.size(); i++) {
-          Wave q = waves.get(i);
-          float d = (distance - q.r) / 24f;
-          if (d > 3f || d < -3f) continue;
-          float e = (float) Math.exp(-d * d) * q.s;
-          lit += e;
-          push += e * 8f;
-        }
-        lit = Math.min(1f, lit);
+        float down = y / reach, up = (h - y) / reach;
+        float fromTop = other.at(y) * (float) Math.exp(-down * down), fromBottom = own.at(h - y) * (float) Math.exp(-up * up);
+        float lit = Math.min(1f, fromTop + fromBottom), lean = fromBottom - fromTop;
         // (user 2026-12-23 «перья пропадают резко снизу»): fainter near the buttons and the writing, by degrees
         float show = 1f - .75f * smooth(bottom - 100f, bottom + 10f, y);
         float corner = (1f - smooth(quietTop - 20f, quietTop + 15f, y)) * Math.max(1f - smooth(40f, 90f, p.x), smooth(w - 90f, w - 40f, p.x));
@@ -468,11 +487,12 @@ public class Tgx101CallBackground extends View {
           show = Math.min(show, 1f - .7f * over * side);
         }
         float a = Math.min(1f, (base + more * lit) * show);
-        float sway = (float) Math.sin(time * (.45f + p.f * .4f) + n * 2f);
-        ink.setColor(alpha(hsl(hue, s * (light ? 1f : .9f), light ? 42f - 6f * lit : 62f + 14f * lit), a));
+        float sway = (float) Math.sin(time * (.35f + p.f * .25f) + n * 2f);
+        ink.setColor(alpha(hsl(hue, s * (light ? 1f : .9f), light ? 40f : 62f + 5f * lit), a));
         c.save();
-        c.translate(p.x + dx / distance * push + sway * 5f, y + dy / distance * push);
-        c.rotate(p.angle + (float) Math.toDegrees(sway * .16f + lit * .5f * (n % 2 == 1 ? 1 : -1)));
+        // (user 2026-12-23 «сильно шатать перья не нужно»): the voice moves a feather by 2.5 units and 3° at most, all one way
+        c.translate(p.x + sway * 3f, y - lean * 2.5f);
+        c.rotate(p.angle + (float) Math.toDegrees(sway * .07f + lean * .055f));
         float k = p.size / size;
         c.scale(k, p.f > .5f ? -k : k);
         c.drawBitmap(feather(p.kind), BOX_LEFT * size, BOX_TOP * size, ink);

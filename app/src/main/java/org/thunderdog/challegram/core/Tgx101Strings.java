@@ -56,7 +56,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101LookShortField, "Поле ввода");
     RU.put(R.string.Tgx101LookShortCamera, "Камера");
     RU.put(R.string.Tgx101LookShortVoice, "Запись голоса");
-    RU.put(R.string.Tgx101SendLook, "Значок отправки и анимация кнопок");
+    RU.put(R.string.Tgx101SendLook, "Значок отправки");
     RU.put(R.string.Tgx101SendFeather, "Перо");
     RU.put(R.string.Tgx101SendPlane, "Самолётик");
     RU.put(R.string.Tgx101LookShortSend, "Отправка");
@@ -809,6 +809,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101FwdHiddenOne, "Скрыто: 1");
     RU.put(R.string.Tgx101FwdMenuNoName, "Скрыть имя автора");
     RU.put(R.string.Tgx101FwdMenuNoCaptions, "Скрыть подписи");
+    RU.put(R.string.Tgx101FwdMenuNoCaptionsHint, "Имя автора тоже скроется");
     RU.put(R.string.Tgx101ShareFindChatsHint, "Поиск чатов");
     RU.put(R.string.Tgx101ShareCommentKept, "Комментарий сохранится");
     RU.put(R.string.Tgx101ShareGlobalSearch, "Глобальный поиск");

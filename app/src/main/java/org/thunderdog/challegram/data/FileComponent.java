@@ -150,7 +150,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       preview = new ImageFileLocal(doc.document.local.path);
       preview.setProbablyRotated();
       preview.setDecodeSquare(true);
-      preview.setSize(Screen.dp(80f, 3f));
+      preview.setSize(tgx101PreviewDecodeSize());
       preview.setScaleType(ImageFile.CENTER_CROP);
     } else if (doc.thumbnail != null) {
       hasPreview = true;
@@ -166,7 +166,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       preview = TD.toImageFile(context.tdlib(), doc.thumbnail);
       if (preview != null) {
         preview.setDecodeSquare(true);
-        preview.setSize(Screen.dp(80f, 3f));
+        preview.setSize(tgx101PreviewDecodeSize());
         preview.setScaleType(ImageFile.CENTER_CROP);
         preview.setNoBlur();
       }
@@ -175,6 +175,9 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         createFullPreview();
       }
     }
+
+    final TdApi.Message sentMessage = ownMessage != null ? ownMessage : message != null ? message : context.getMessage();
+    this.tgx101PreviewComing = !hasPreview && sentMessage != null && sentMessage.sendingState != null && TGMimeType.isImageMimeType(doc.mimeType);
 
     this.progress = new FileProgressComponent(context.context(), context.tdlib(), TdlibFilesManager.DOWNLOAD_FLAG_FILE, hasPreview && TGMimeType.isImageMimeType(doc.mimeType), message != null ? message.chatId : context.getChatId(), message != null ? message.id : context.getId());
     this.progress.setBackgroundColorProvider(context);
@@ -415,7 +418,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       if (context.useBubbles()) {
         // TGx101 (user 2026-11-12, a reference screenshot): in bubbles the card is as wide as its name — a long name wraps onto
         // a second line within a moderate width instead of stretching the bubble across the screen
-        int titleWidth = Math.min(maxWidth - Screen.dp(TGX101_DOTS_SPACE), Screen.dp(TGX101_BUBBLE_TITLE_MAX));
+        int titleWidth = Math.min(maxWidth - Screen.dp(TGX101_DOTS_SPACE), tgx101BubbleTitleMax());
         trimmedTitle = new Text.Builder(title, titleWidth, Paints.getTitleStyleProvider(), context.getTextColorSet()).maxLineCount(2).allBold().highlight(context.getHighlightedText(Highlight.Pool.KEY_FILE_TITLE, title)).build();
       } else {
         trimmedTitle = new Text.Builder(title, maxWidth - Screen.dp(TGX101_DOTS_SPACE), Paints.getTitleStyleProvider(), context.getTextColorSet()).textFlags(Text.FLAG_ELLIPSIZE_MIDDLE).singleLine().allBold().highlight(context.getHighlightedText(Highlight.Pool.KEY_FILE_TITLE, title)).build();
@@ -581,6 +584,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       if (doc != null) {
         mayBeTransparent = TGMimeType.isTransparentImageMimeType(doc.mimeType);
         fullPreview = createFullPreview(context.tdlib(), doc);
+        if (fullPreview != null) fullPreview.setSize(tgx101PreviewDecodeSize());
       } else if (audio != null && TD.isFileLoaded(audio.audio) && (audio.albumCoverThumbnail == null || preview == null || Math.max(audio.albumCoverThumbnail.width, audio.albumCoverThumbnail.height) < 90)) {
         fullPreview = new ImageMp3File(audio.audio.local.path);
         fullPreview.setSize(Screen.dp(80f, 2f));
@@ -641,7 +645,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       if (doc != null && context.useBubbles() && lastMaxWidth > 0) {
         // TGx101 (user 2026-12-02 13:36 «почему пузыри опять разных размеров???», the reference side by side): in bubbles every
         // document is one width — the name's field is fixed, a long name takes two lines and ends with «…»
-        contentWidth = Math.min(lastMaxWidth, tgx101PlaySize() + getPreviewOffset() + Screen.dp(TGX101_BUBBLE_TITLE_MAX) + Screen.dp(tgx101HasDots() ? TGX101_DOTS_SPACE : 6f));
+        contentWidth = Math.min(lastMaxWidth, tgx101PlaySize() + getPreviewOffset() + tgx101BubbleTitleMax() + Screen.dp(tgx101HasDots() ? TGX101_DOTS_SPACE : 6f));
       } else if (tgx101HasDots() && !context.useBubbles() && lastMaxWidth > contentWidth) {
         // TGx101 (user 2026-10-30, channel «100 с чем-то книг»: «длина их должна быть одной»): without bubbles music and files take the
         // whole width — the ⋮ of each stands in one place, not after its name; in bubbles they keep their content's width (user 2026-11-12)
@@ -652,7 +656,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
   }
 
   public int getHeight () {
-    return (tgx101TwoRowVoice() ? Screen.dp(TGX101_VOICE_HEIGHT) : audio != null ? Screen.dp(TGX101_MUSIC_HEIGHT) : getDocHeight()) + tgx101TitleExtraHeight();
+    return (tgx101TwoRowVoice() ? Screen.dp(TGX101_VOICE_HEIGHT) : audio != null ? Screen.dp(TGX101_MUSIC_HEIGHT) + tgx101TitleExtraHeight() : getDocHeight());
   }
 
   // TGx101: room for ⋮ to the right of a document's name; extra height when the name takes two lines
@@ -1017,7 +1021,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
   private static final float TGX101_PREVIEW_RADIUS = 8f;
 
   public int getContentRadius (int defaultValue) {
-    return hasPreview ? Screen.dp(TGX101_PREVIEW_RADIUS) : defaultValue;
+    return hasPreview ? tgx101PreviewRadius() : defaultValue;
   }
 
   public void requestPreview (DoubleImageReceiver receiver) {
@@ -1042,7 +1046,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
       thumbLocation.set(lastStartX, lastStartY + top, lastStartX + previewSize, lastStartY + previewSize + top);
       thumbLocation.setClip(0, actualTop < 0 ? -actualTop : 0, 0, actualBottom < 0 ? -actualBottom : 0);
-      thumbLocation.setRoundings(Screen.dp(TGX101_PREVIEW_RADIUS));
+      thumbLocation.setRoundings(tgx101PreviewRadius());
 
       return thumbLocation;
     }
@@ -1052,8 +1056,14 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
   public <T extends View & DrawableProvider> void draw (T view, Canvas c, int startX, int startY, Receiver preview, Receiver receiver, @ColorInt int backgroundColor, int contentReplaceColor, float alpha, float checkFactor) {
     // TGx101 (user 2026-11-21 «превью файла и названия не оцентрованы, фото выше — название ниже»): with a name on two
     // lines the picture stands in the middle of the name and size, not at their top
-    final int textStartY = startY;
-    startY += tgx101TitleExtraHeight() / 2;
+    final int textStartY;
+    if (doc != null) {
+      textStartY = startY + (getDocHeight() - Screen.dp(TGX101_ROW_SIZE) - tgx101TitleExtraHeight()) / 2;
+      startY += (getDocHeight() - getPreviewSize()) / 2;
+    } else {
+      textStartY = startY;
+      startY += tgx101TitleExtraHeight() / 2;
+    }
     this.lastStartX = startX;
     this.lastStartY = startY;
 
@@ -1076,7 +1086,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       if (mayBeTransparent) {
         android.graphics.RectF r = Paints.getRectF();
         r.set(startX, startY, startX + previewSize, startY + previewSize);
-        c.drawRoundRect(r, Screen.dp(TGX101_PREVIEW_RADIUS), Screen.dp(TGX101_PREVIEW_RADIUS), Paints.fillingPaint(ColorUtils.alphaColor(alpha, Color.WHITE)));
+        c.drawRoundRect(r, tgx101PreviewRadius(), tgx101PreviewRadius(), Paints.fillingPaint(ColorUtils.alphaColor(alpha, Color.WHITE)));
       }
       DrawAlgorithms.drawReceiver(c, preview, receiver, true, true, startX, startY, startX + previewSize, startY + previewSize);
       receiver.restorePaintAlpha();
@@ -1280,12 +1290,47 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
   // (user 2026-10-30 «музыка как и голосовые тоже разные, подведи под единый размер»): the play button of music and files
   // is the voice message's 46 dp, not the stock 50
-  private static int getDocHeight () {
-    return Screen.dp(46f);
+  private static final float TGX101_ROW_SIZE = 46f;
+  // (user 2026-12-23 «превьюшки тоже были крупнее», the reference side by side: 68 dp there): only a file with a picture, in
+  // its own message — music, voice, files without a picture and the cards of links keep the 46 dp
+  private static final float TGX101_BIG_PREVIEW = 68f;
+
+  private boolean tgx101PreviewComing; // a picture being sent has none until it is sent: its place is kept, the row doesn't grow at the end
+
+  public boolean tgx101BigPreview () {
+    return doc != null && (hasPreview || tgx101PreviewComing) && context instanceof TGMessageFile;
   }
 
-  private static int getPreviewSize () {
-    return Screen.dp(46f);
+  /** the bubble's time beside the bigger picture: under the size of a one-line name, after the size of a two-line one;
+   * -1: no room beside, a row of its own (the bubble is not widened for it) */
+  public int tgx101TimeLineWidth (int timeWidth) {
+    int start = getPreviewSize() + getPreviewOffset();
+    int room = getWidth() - timeWidth;
+    int shown = tgx101TitleExtraHeight() == 0 ? start : start + getSubtitleWidth();
+    return shown <= room ? Math.min(room, Math.max(shown, getLastLineWidth())) : -1;
+  }
+
+  /** the name and the size, and the picture beside them: each stands in the middle of the taller one */
+  private int getDocHeight () {
+    return Math.max(getPreviewSize(), Screen.dp(TGX101_ROW_SIZE) + tgx101TitleExtraHeight());
+  }
+
+  private int getPreviewSize () {
+    return Screen.dp(tgx101BigPreview() ? TGX101_BIG_PREVIEW : TGX101_ROW_SIZE);
+  }
+
+  private int tgx101PreviewRadius () {
+    return Screen.dp(tgx101BigPreview() ? 10f : TGX101_PREVIEW_RADIUS);
+  }
+
+  /** the bigger picture takes its room from the name: the bubbles of all files stay one width (user 2026-12-02) */
+  private int tgx101BubbleTitleMax () {
+    return Screen.dp(TGX101_BUBBLE_TITLE_MAX) - (getPreviewSize() - Screen.dp(TGX101_ROW_SIZE));
+  }
+
+  /** the picture is decoded for the size it is shown at */
+  private int tgx101PreviewDecodeSize () {
+    return Math.max(Screen.dp(80f, 3f), getPreviewSize());
   }
 
   private static int getPreviewOffset () {

@@ -7590,6 +7590,7 @@
   <string name="Tgx101FwdHiddenOne">Hidden: 1</string>
   <string name="Tgx101FwdMenuNoName">Hide sender\'s name</string>
   <string name="Tgx101FwdMenuNoCaptions">Hide captions</string>
+  <string name="Tgx101FwdMenuNoCaptionsHint">Hides the sender\'s name too</string>
   <string name="Tgx101ShareFindChatsHint">Search chats</string>
   <string name="Tgx101ShareCommentKept">Your comment is kept</string>
   <string name="Tgx101ShareGlobalSearch">Global search</string>
@@ -8711,7 +8712,7 @@
   <string name="Tgx101LookShortField">Field</string>
   <string name="Tgx101LookShortCamera">Camera</string>
   <string name="Tgx101LookShortVoice">Recording</string>
-  <string name="Tgx101SendLook">Send icon and the buttons’ animation</string>
+  <string name="Tgx101SendLook">Send icon</string>
   <string name="Tgx101SendFeather">Feather</string>
   <string name="Tgx101SendPlane">Paper plane</string>
   <string name="Tgx101LookShortSend">Sending</string>

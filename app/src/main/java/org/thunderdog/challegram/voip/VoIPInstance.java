@@ -43,6 +43,7 @@ public abstract class VoIPInstance implements Destroyable {
     this.configuration = configuration;
     this.options = options;
     this.connectionStateListener = stateListener;
+    Tgx101CallLevel.setMicOff(options.isMicDisabled);
   }
 
   public abstract void initializeAndConnect ();
@@ -99,6 +100,7 @@ public abstract class VoIPInstance implements Destroyable {
 
   public final void setMicDisabled (boolean isDisabled) {
     options.isMicDisabled = isDisabled;
+    Tgx101CallLevel.setMicOff(isDisabled);
     handleMicDisabled(isDisabled);
   }
   protected abstract void handleMicDisabled (boolean isDisabled);

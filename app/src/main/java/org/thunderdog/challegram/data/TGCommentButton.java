@@ -293,8 +293,24 @@ public final class TGCommentButton implements FactorAnimator.Target, TextColorSe
     anchorX = Math.round(x);
     anchorY = Math.round(y);
     if (!isBlocked()) {
-      animateSelection();
+      // (user video 2026-12-23 11:07): shown after the tap timeout, as on the inline buttons — a scroll lights nothing up
+      tgx101CancelPendingPress(view);
+      tgx101PendingPress = () -> {
+        tgx101PendingPress = null;
+        if (isCaught() && !isBlocked()) animateSelection();
+      };
+      view.postDelayed(tgx101PendingPress, android.view.ViewConfiguration.getTapTimeout());
     }
+  }
+
+  private @Nullable Runnable tgx101PendingPress;
+
+  /** @return whether a press was still waiting to show */
+  private boolean tgx101CancelPendingPress (View view) {
+    if (tgx101PendingPress == null) return false;
+    view.removeCallbacks(tgx101PendingPress);
+    tgx101PendingPress = null;
+    return true;
   }
 
   @Override public void onClickTouchMove (View view, float x, float y) {
@@ -310,7 +326,7 @@ public final class TGCommentButton implements FactorAnimator.Target, TextColorSe
       return;
     }
     flags = BitwiseUtils.setFlag(flags, FLAG_CAUGHT, false);
-    if (!isBlocked()) {
+    if (!tgx101CancelPendingPress(view) && !isBlocked()) {
       cancelSelection();
     }
   }

@@ -5242,8 +5242,8 @@ public class Settings {
    */
   public static final int TGX101_VOICE_ANIM_WAVE = 0, TGX101_VOICE_ANIM_STANDARD = 1;
 
-  /** TGx101 (user 2026-12-23 «народ хочет вернуть старую иконку в поле ввода»): the feather with the ring the icons grow out
-   *  of, or the paper plane with the plain change of icons there was before 18.12.2026 */
+  /** TGx101 (user 2026-12-23 «народ хочет вернуть старую иконку в поле ввода»): the feather or the paper plane; both
+   *  grow out of the same ring (user the same day «анимацию делаем как у пера») */
   public static final int TGX101_SEND_FEATHER = 0, TGX101_SEND_PLANE = 1;
   private int tgx101SendLook = -1; // read on each frame of the field's buttons
 

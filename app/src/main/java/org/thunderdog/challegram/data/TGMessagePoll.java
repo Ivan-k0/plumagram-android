@@ -1508,13 +1508,32 @@ public class TGMessagePoll extends TGMessage implements ClickHelper.Delegate, Co
 
   @Override
   public void onClickTouchDown (View view, float x, float y) {
+    tgx101CancelPendingHighlight();
     if (clickOptionId <= HIGHLIGHT_NONE || canVote(true)) {
-      setHighlightOption(clickOptionId, view, x, y);
+      // (user video 2026-12-23 11:07 «тут не должно быть выделения во время свайпа»): the press shows after the tap timeout,
+      // as on the inline buttons — a scroll cancels it before anything is drawn
+      final int optionId = clickOptionId;
+      tgx101PendingHighlight = () -> {
+        tgx101PendingHighlight = null;
+        setHighlightOption(optionId, view, x, y);
+      };
+      tgx101PendingHighlightView = view;
+      view.postDelayed(tgx101PendingHighlight, android.view.ViewConfiguration.getTapTimeout());
     }
+  }
+
+  private @Nullable Runnable tgx101PendingHighlight;
+  private @Nullable View tgx101PendingHighlightView;
+
+  private void tgx101CancelPendingHighlight () {
+    if (tgx101PendingHighlight != null && tgx101PendingHighlightView != null) tgx101PendingHighlightView.removeCallbacks(tgx101PendingHighlight);
+    tgx101PendingHighlight = null;
+    tgx101PendingHighlightView = null;
   }
 
   @Override
   public void onClickTouchUp (View view, float x, float y) {
+    tgx101CancelPendingHighlight();
     setHighlightOption(HIGHLIGHT_NONE, view, x, y);
   }
 

@@ -8012,6 +8012,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
     int accent = Theme.getColor(ColorId.textLink), plain = Theme.textAccentColor(), off = me.vkryl.core.ColorUtils.alphaColor(.08f, plain), on = me.vkryl.core.ColorUtils.alphaColor(.18f, accent);
     tgx101CanDropCaptions = canCopy && canDropCaptions;
     if (!tgx101CanDropCaptions) needRemoveCaptions = false;
+    // (user 2026-12-23 «отправил без подписей, а подпись осталась»): captions go only with the name, as in the reference
+    if (needRemoveCaptions) needHideAuthor = true;
     tgx101StyleChip(tgx101NoName, canCopy, needHideAuthor || needRemoveCaptions, R.string.Tgx101ForwardNoName, accent, plain, on, off);
     tgx101StyleChip(tgx101NoCaptions, false, needRemoveCaptions, R.string.Tgx101ForwardNoCaptions, accent, plain, on, off);
     tgx101FitForwardChip();
@@ -8114,7 +8116,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     bg.setStroke(Math.max(1, Screen.dp(.5f)), me.vkryl.core.ColorUtils.alphaColor(.14f, Theme.textAccentColor()));
     box.setBackground(bg);
     final int accent = Theme.getColor(ColorId.textLink);
-    final boolean[][] states = {{false}, {false}};
+    final View[] ticks = new View[2];
     for (int k = 0; k < 2; k++) {
       final boolean name = k == 0;
       LinearLayout item = new LinearLayout(context);
@@ -8139,27 +8141,40 @@ public class ShareController extends TelegramViewController<ShareController.Args
           }
         }
       };
+      ticks[k] = tick;
       item.addView(tick, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
       TextView label = new TextView(context);
       label.setText(Lang.getString(name ? R.string.Tgx101FwdMenuNoName : R.string.Tgx101FwdMenuNoCaptions));
       label.setTextColor(Theme.textAccentColor());
       label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
-      label.setPadding(Screen.dp(10f), 0, 0, 0);
-      item.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      LinearLayout words = new LinearLayout(context);
+      words.setOrientation(LinearLayout.VERTICAL);
+      words.setPadding(Screen.dp(10f), 0, 0, 0);
+      words.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      if (!name) { // why the other tick moves too
+        TextView why = new TextView(context);
+        why.setText(Lang.getString(R.string.Tgx101FwdMenuNoCaptionsHint));
+        why.setTextColor(Theme.textDecentColor());
+        why.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+        words.addView(why, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      }
+      item.addView(words, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       item.setOnClickListener(v -> {
         if (name) {
           needHideAuthor = !needHideAuthor;
-          Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", needHideAuthor);
+          if (!needHideAuthor) needRemoveCaptions = false; // the name back: the captions come with it
         } else {
           needRemoveCaptions = !needRemoveCaptions;
-          Settings.instance().pmc().putBoolean("tgx101_fwd_no_captions", needRemoveCaptions);
+          if (needRemoveCaptions) needHideAuthor = true;
         }
+        Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", needHideAuthor);
+        Settings.instance().pmc().putBoolean("tgx101_fwd_no_captions", needRemoveCaptions);
         v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-        tick.invalidate();
+        for (View t : ticks) t.invalidate();
         tgx101UpdateOptionsRow();
       });
       Views.setClickable(item);
-      box.addView(item, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(46f)));
+      box.addView(item, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(name ? 46f : 56f)));
     }
     // (vivo video 10:58: with the keyboard up the menu took the focus — the keyboard went, the sheet fell, the menu hung
     // where it was, far from its chip) — it takes no focus; the keyboard and the sheet stay, and it rides on its chip
@@ -8170,17 +8185,26 @@ public class ShareController extends TelegramViewController<ShareController.Args
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) menu.setElevation(Screen.dp(8f));
     menu.setAnimationStyle(android.R.style.Animation_Dialog);
     box.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-    // over the chip, its left edge on the chip's
-    final int dy = -anchor.getHeight() - box.getMeasuredHeight() - Screen.dp(6f);
-    menu.showAsDropDown(anchor, 0, dy);
-    final int[] at = new int[2], was = {Integer.MIN_VALUE};
+    // over the chip, its left edge on the chip's. (vivo video 2026-12-23 10:41 «окошко открывается с подёргиванием»): the
+    // chip springs under the finger and its corner on the screen moves with the scale — the menu jumped after it. The place
+    // is counted from the row and the chip's own left and top: these know the keyboard's ride, not the spring
+    final View row = (View) anchor.getParent();
+    final int up = box.getMeasuredHeight() + Screen.dp(6f);
+    final int[] at = new int[2], was = new int[2];
+    row.getLocationInWindow(at);
+    was[0] = at[0] + anchor.getLeft();
+    was[1] = at[1] + anchor.getTop() - up;
+    menu.showAtLocation(anchor, Gravity.NO_GRAVITY, was[0], was[1]);
     final android.view.ViewTreeObserver.OnPreDrawListener follow = () -> {
       if (!menu.isShowing()) return true;
       if (!anchor.isShown() || isDestroyed()) { menu.dismiss(); return true; }
-      anchor.getLocationInWindow(at);
-      int y = at[1] + Math.round(anchor.getTranslationY() * 0f);
-      if (was[0] != Integer.MIN_VALUE && y != was[0]) menu.update(anchor, 0, dy, -1, -1);
-      was[0] = y;
+      row.getLocationInWindow(at);
+      int x = at[0] + anchor.getLeft(), y = at[1] + anchor.getTop() - up;
+      if (x != was[0] || y != was[1]) {
+        was[0] = x;
+        was[1] = y;
+        menu.update(x, y, -1, -1);
+      }
       return true;
     };
     anchor.getViewTreeObserver().addOnPreDrawListener(follow);

@@ -243,8 +243,14 @@ public final class Tgx101Look {
     return 0;
   }
 
+  /** (user 2026-12-23 «меняешь стрелочку на перо, в макете тоже должно оно меняться»): the big picture's field holds a typed
+   *  message with the chosen send icon — or, after a choice for the empty field's buttons, those buttons */
+  private static boolean fieldTyped = true;
+
   /** saves a choice; what the open screens must be told goes in {@code SettingsDataController} */
   static void save (int id, int v) {
+    if (id == R.id.btn_tgx101SendLook) fieldTyped = true;
+    else if (id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101VoiceAnim) fieldTyped = false;
     Settings s = Settings.instance();
     boolean on = v != 0;
     if (id == R.id.btn_tgx101StoriesMode) Tgx101Stories.setMode(v);
@@ -697,10 +703,10 @@ public final class Tgx101Look {
         return;
       }
       icon(c, R.drawable.deproko_baseline_insert_emoticon_26, 28, cy, 24, ic);
-      if (s.moment == R.id.btn_tgx101SendLook) { // a typed message: the send button in its place
+      if (s.moment == R.id.btn_tgx101SendLook || s.moment == 0 && fieldTyped) { // a typed message: the send button in its place
         write(c, Lang.getString(R.string.Tgx101LookTyped), 50, cy + 5, 130, 15, false, Theme.textAccentColor());
         boolean plane = s.get(R.id.btn_tgx101SendLook) == Settings.TGX101_SEND_PLANE;
-        icon(c, plane ? R.drawable.tgx101_send_plane_24 : R.drawable.tgx101_send_circle_24, W - 28, cy, plane ? 24 : 30, Theme.chatSendButtonColor());
+        icon(c, plane ? R.drawable.tgx101_send_plane_24 : R.drawable.tgx101_send_circle_24, W - 28, cy, plane ? 27 : 30, Theme.chatSendButtonColor());
         return;
       }
       write(c, Lang.getString(R.string.Message), 50, cy + 5, 130, 15, false, Theme.textDecentColor());
@@ -790,8 +796,7 @@ public final class Tgx101Look {
           callScene = new Tgx101CallBackground.Scene();
           callScene.time = 20f;
           callScene.setSize(W / 1.13f, H / 1.13f, W / 2f / 1.13f, 176 / 1.13f, 58 / 1.13f);
-          callScene.addWave(.35f, 2.7f, 230f, .9f);
-          callScene.addWave(1.25f, 2.7f, 230f, .9f);
+          callScene.hold(.85f, 0f);
           callScene.quietTop = 246 / 1.13f;
           callScene.quietBottom = 300 / 1.13f;
           callScene.bottom = 346 / 1.13f;

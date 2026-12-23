@@ -32,6 +32,11 @@
 #include <tgcalls/VideoCaptureInterface.h>
 #include <platform/android/AndroidInterface.h>
 #include <platform/android/AndroidContext.h>
+#include <tgcalls/platform/PlatformInterface.h>
+
+#include <atomic>
+#include <cstdlib>
+#include <optional>
 
 #include <utility>
 #include <jni.h>
@@ -338,6 +343,72 @@ void savePersistentState (const char *filePath, const tgcalls::PersistentState &
     fclose(persistentStateFile);
   }
 }
+
+namespace tgcalls {
+// TGx101: how loud the microphone is, for the light on the call screen (user 2026-12-23 «если я говорю — снизу»). tgcalls tells
+// only the incoming level. The sound passes through unchanged; only the peak is kept until Java asks for it
+static std::atomic<int> micPeak {0};
+
+class MicPeakTransport final : public webrtc::AudioTransport {
+public:
+  std::atomic<webrtc::AudioTransport *> target {nullptr};
+
+  int32_t RecordedDataIsAvailable (const void *samples, size_t count, size_t bytesPerSample, size_t channels, uint32_t rate, uint32_t delayMs,
+                                   int32_t drift, uint32_t micLevel, bool key, uint32_t &newMicLevel) override {
+    return RecordedDataIsAvailable(samples, count, bytesPerSample, channels, rate, delayMs, drift, micLevel, key, newMicLevel, std::nullopt);
+  }
+
+  int32_t RecordedDataIsAvailable (const void *samples, size_t count, size_t bytesPerSample, size_t channels, uint32_t rate, uint32_t delayMs,
+                                   int32_t drift, uint32_t micLevel, bool key, uint32_t &newMicLevel, std::optional<int64_t> captureTime) override {
+    if (samples != nullptr && bytesPerSample == channels * sizeof(int16_t)) {
+      auto pcm = static_cast<const int16_t *>(samples);
+      int peak = 0;
+      for (size_t i = 0; i < count * channels; i++) {
+        int value = std::abs((int) pcm[i]);
+        if (value > peak) peak = value;
+      }
+      int before = micPeak.load(std::memory_order_relaxed);
+      while (peak > before && !micPeak.compare_exchange_weak(before, peak, std::memory_order_relaxed)) { }
+    }
+    auto to = target.load();
+    return to != nullptr ? to->RecordedDataIsAvailable(samples, count, bytesPerSample, channels, rate, delayMs, drift, micLevel, key, newMicLevel, captureTime) : 0;
+  }
+
+  int32_t NeedMorePlayData (size_t count, size_t bytesPerSample, size_t channels, uint32_t rate, void *samples, size_t &countOut, int64_t *elapsedMs, int64_t *ntpMs) override {
+    auto to = target.load();
+    if (to == nullptr) {
+      countOut = 0;
+      return -1;
+    }
+    return to->NeedMorePlayData(count, bytesPerSample, channels, rate, samples, countOut, elapsedMs, ntpMs);
+  }
+
+  void PullRenderData (int bits, int rate, size_t channels, size_t frames, void *data, int64_t *elapsedMs, int64_t *ntpMs) override {
+    auto to = target.load();
+    if (to != nullptr) to->PullRenderData(bits, rate, channels, frames, data, elapsedMs, ntpMs);
+  }
+};
+
+class MicPeakAudioDevice : public DefaultWrappedAudioDeviceModule {
+public:
+  explicit MicPeakAudioDevice (webrtc::scoped_refptr<webrtc::AudioDeviceModule> impl) : DefaultWrappedAudioDeviceModule(std::move(impl)) { }
+
+  int32_t RegisterAudioCallback (webrtc::AudioTransport *callback) override {
+    if (callback == nullptr) {
+      int32_t result = DefaultWrappedAudioDeviceModule::RegisterAudioCallback(nullptr);
+      if (result == 0) transport.target = nullptr;
+      return result;
+    }
+    auto *before = transport.target.exchange(callback);
+    int32_t result = DefaultWrappedAudioDeviceModule::RegisterAudioCallback(&transport);
+    if (result != 0) transport.target = before; // refused while the sound is on: the old one stays
+    return result;
+  }
+
+private:
+  MicPeakTransport transport;
+};
+} // namespace tgcalls
 
 class JniWrapper {
 public:
@@ -668,10 +739,11 @@ JNI_OBJECT_FUNC(jlong, voip_TgCallsController, newInstance,
     .createAudioDeviceModule = [](webrtc::TaskQueueFactory *taskQueueFactory) {
       webrtc::EnvironmentFactory environmentFactory;
       environmentFactory.Set(taskQueueFactory);
-      return webrtc::CreateAndroidAudioDeviceModule(
+      auto device = webrtc::CreateAndroidAudioDeviceModule(
         environmentFactory.Create(),
         webrtc::AudioDeviceModule::kPlatformDefaultAudio
       );
+      return device != nullptr ? webrtc::scoped_refptr<webrtc::AudioDeviceModule>(webrtc::make_ref_counted<tgcalls::MicPeakAudioDevice>(device)) : device;
     }
   };
 
@@ -709,6 +781,10 @@ JNI_OBJECT_FUNC(jlong, voip_TgCallsController, newInstance,
   context->tgcalls->setMuteMicrophone(muteMicrophone);
 
   return jni::ptr_to_jlong(context);
+}
+
+JNI_OBJECT_FUNC(jfloat, voip_TgCallsController, nativeMicPeak) {
+  return (jfloat) tgcalls::micPeak.exchange(0, std::memory_order_relaxed) / 32768.0f;
 }
 
 JNI_OBJECT_FUNC(jlong, voip_TgCallsController, preferredConnectionId, jlong ptr) {

@@ -141,7 +141,7 @@ public class Tgx101BirdView extends View {
 
   private @Nullable Callback callback;
   private @Nullable Tdlib tdlib;
-  private boolean active = true;
+  private boolean active;
 
   // place: side and height (a share of the room), per orientation
   private boolean right = true;
@@ -275,6 +275,8 @@ public class Tgx101BirdView extends View {
     }
     hint = Settings.instance().tgx101BirdMoveLearned() ? 0f : 1f;
     readPlace();
+    setAlpha(0f); // nowhere yet: the first screen that wants her has her fly in
+    setVisibility(INVISIBLE);
   }
 
   public void setCallback (@Nullable Callback callback, @Nullable Tdlib tdlib) {
@@ -285,10 +287,66 @@ public class Tgx101BirdView extends View {
   public void setActive (boolean active) {
     if (this.active == active) return;
     this.active = active;
-    if (!active) closeRing(true);
-    // (video 2026-11-05 23:23, «подёргивания, когда свайп не завершён»): GONE asked the whole window for a new layout each time a swipe
-    // «back» showed the screen below and hid it again; a hidden bird takes no touches either way
-    setVisibility(active ? VISIBLE : INVISIBLE);
+    tgx101Fly();
+  }
+
+  // (user 2026-12-23 «птичка должна появляться и исчезать с приятной анимацией, неважно, где это происходит»): whatever takes
+  // her away — another screen, the search, the keyboard, a panel — she takes off up and to her edge and pales; back the same way,
+  // with a soft landing. Up and fast from the first frame: the field riding on the keyboard must not catch her. The view's own properties: nothing is drawn anew during the flight. A turn half way starts from where she is
+  private static final long FLY_AWAY_MS = 220, FLY_BACK_MS = 400;
+  private float flight = 1f; // 0 — in her place, 1 — gone
+  private boolean flightOut = true; // where she is going
+  private boolean flightPlain; // only pales: with the ring open the dimmed window would shift with her
+  private @Nullable android.animation.ValueAnimator flightAnimator;
+
+  private void tgx101Fly () {
+    final boolean out = !active || tgx101MadeRoom;
+    if (flightOut == out) {
+      if (out && !active && flightAnimator == null) setVisibility(INVISIBLE);
+      return;
+    }
+    flightOut = out;
+    if (flightAnimator != null) {
+      android.animation.ValueAnimator old = flightAnimator;
+      flightAnimator = null; // first: a cancel ends the animation too, and she would jump to where it led
+      old.cancel();
+    }
+    if (flight == 0f || flight == 1f) flightPlain = ring > 0f || hint > .01f;
+    if (out) closeRing(false);
+    // (video 2026-11-05 23:23, «подёргивания, когда свайп не завершён»): GONE asked the whole window for a new layout each time a
+    // swipe «back» showed the screen below and hid it again; INVISIBLE does not, and a hidden bird takes no touches either way
+    setVisibility(VISIBLE);
+    final float from = flight, to = out ? 1f : 0f;
+    final android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    animator.setDuration(Math.max(80, Math.round((out ? FLY_AWAY_MS : FLY_BACK_MS) * Math.min(1f, Math.abs(to - from)))));
+    animator.setInterpolator(out ? new android.view.animation.DecelerateInterpolator() : new android.view.animation.OvershootInterpolator(1f));
+    animator.addUpdateListener(an -> tgx101ApplyFlight(from + (to - from) * (float) an.getAnimatedValue()));
+    animator.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (flightAnimator != animator) return; // turned back half way
+        flightAnimator = null;
+        tgx101ApplyFlight(to);
+        if (!Tgx101BirdView.this.active) setVisibility(INVISIBLE);
+      }
+    });
+    flightAnimator = animator;
+    animator.start();
+  }
+
+  private void tgx101ApplyFlight (float value) {
+    flight = value;
+    setAlpha(Math.max(0f, Math.min(1f, 1f - value)));
+    float move = flightPlain ? 0f : value;
+    if (move != 0f) {
+      setPivotX(restCx(right));
+      setPivotY(lastDrawnCy >= 0 ? lastDrawnCy : tabCy());
+    }
+    setTranslationX(Screen.dp(32f) * move * (right ? 1f : -1f));
+    setTranslationY(-Screen.dp(110f) * move);
+    float scale = 1f - .35f * move;
+    setScaleX(scale);
+    setScaleY(scale);
   }
 
   private boolean tgx101MadeRoom;
@@ -328,9 +386,7 @@ public class Tgx101BirdView extends View {
     boolean away = tgx101AwayForPlayer || tgx101AwayForKeyboard || tgx101AwayForBottom || tgx101AwayForMenu;
     if (tgx101MadeRoom == away) return;
     tgx101MadeRoom = away;
-    if (away) closeRing(true);
-    animate().cancel();
-    animate().alpha(away ? 0f : 1f).setDuration(away ? 150 : 180).start();
+    tgx101Fly();
   }
 
   private final Runnable tgx101RecheckKeyboard = () -> tgx101KeyboardWatchRun();
@@ -501,7 +557,12 @@ public class Tgx101BirdView extends View {
     if (Build.VERSION.SDK_INT >= 23 && getRootWindowInsets() != null && getRootView() != null && getRootView().getHeight() > 0) {
       // the navigation only — not the keyboard (log 2026-10-22: the bird jumped 286 dp up whenever a keyboard showed)
       int nav = getRootWindowInsets().getStableInsetBottom();
-      getLocationInWindow(at);
+      if (getParent() instanceof View) { // not her own place in the window: it moves with her flight
+        ((View) getParent()).getLocationInWindow(at);
+        at[1] += getTop();
+      } else {
+        getLocationInWindow(at);
+      }
       bottom = getRootView().getHeight() - nav - at[1];
     }
     // (user 2026-12-14 «птица в списке чатов не привязана к месту, должна быть везде на одной высоте»): one room on every screen —
@@ -509,7 +570,9 @@ public class Tgx101BirdView extends View {
     return bottom;
   }
 
-  private float lastDrawnCy = -1;
+  private float lastDrawnCy = -1, lastTargetCy = -1;
+  private int lastHeight = -1;
+  private float glide = 1f; // the share of the way to her height made in this frame
   private int lastRoom = -1;
 
   private float minCy () {
@@ -1146,6 +1209,7 @@ public class Tgx101BirdView extends View {
     lastFrame = now;
     boolean more = false;
     float k = 1f - (float) Math.exp(-dt / 45f);
+    glide = 1f - (float) Math.exp(-dt / 70f);
 
     float pressTarget = 0f; // (user 2026-10-21 «свайпаю по птичке, и она активируется»): a touch alone shows nothing — only the hold
     press += (pressTarget - press) * k;
@@ -1201,7 +1265,7 @@ public class Tgx101BirdView extends View {
 
   @Override
   protected void onDraw (Canvas c) {
-    if (!active) return;
+    if (!active && flight >= 1f) return; // still drawn while she flies away
     if (readGeneration != placeGeneration && !moving) readPlace();
     boolean more = step();
     int width = getWidth();
@@ -1339,9 +1403,16 @@ public class Tgx101BirdView extends View {
 
     // the bird
     float cy = tabCy();
-    if (!moving && lift == 0f && lastDrawnCy >= 0 && Math.abs(cy - lastDrawnCy) > Screen.dp(8f)) {
-      org.thunderdog.challegram.Tgx101Diag.mark("bird: shifted by itself " + Math.round((cy - lastDrawnCy) / Screen.dp(1f)) + " dp (room " + lastRoom + " → " + bottomRoom() + ", height " + getHeight() + ", top " + at[1] + ")");
+    if (!moving && lift == 0f && lastTargetCy >= 0 && Math.abs(cy - lastTargetCy) > Screen.dp(8f)) {
+      org.thunderdog.challegram.Tgx101Diag.mark("bird: shifted by itself " + Math.round((cy - lastTargetCy) / Screen.dp(1f)) + " dp (room " + lastRoom + " → " + bottomRoom() + ", height " + getHeight() + ", top " + at[1] + ")");
     }
+    lastTargetCy = cy;
+    // another height on this screen: she glides there in sight; out of sight, in the hand or in a resized window — at once
+    if (!moving && lift == 0f && lastDrawnCy >= 0 && lastHeight == getHeight() && flight < 1f && Math.abs(cy - lastDrawnCy) > 1f) {
+      cy = lastDrawnCy + (cy - lastDrawnCy) * glide;
+      more = true;
+    }
+    lastHeight = getHeight();
     lastDrawnCy = cy;
     lastRoom = bottomRoom();
     float bx = restCx(right), by = cy;

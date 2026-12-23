@@ -388,7 +388,7 @@ public final class Tgx101Diag {
       @Override public void onActivityDestroyed (Activity a) { mark("activity " + a.getClass().getSimpleName() + " destroyed"); }
     });
     app.registerComponentCallbacks(new ComponentCallbacks2() {
-      @Override public void onTrimMemory (int level) { mark("trim memory level " + level); }
+      @Override public void onTrimMemory (int level) { mark("trim memory level " + level); Tgx101GlassProbe.note("trim memory level " + level); }
       @Override public void onConfigurationChanged (Configuration config) { mark("configuration changed: orientation " + config.orientation + ", night " + (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) + ", fontScale " + config.fontScale); }
       @Override public void onLowMemory () { mark("LOW MEMORY"); }
     });

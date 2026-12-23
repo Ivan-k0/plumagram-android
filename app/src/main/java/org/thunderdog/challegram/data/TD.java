@@ -1904,6 +1904,7 @@ public class TD {
     if (messages.length == 0) {
       return false;
     }
+    if (removeCaption) sendCopy = true; // TGx101: TDLib ignores removeCaption unless a copy is sent
     long fromChatId = 0;
     int index = 0;
     int size = 0;
