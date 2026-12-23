@@ -44,11 +44,14 @@ import me.vkryl.core.lambda.Destroyable;
 public class VoiceVideoButtonView extends View implements FactorAnimator.Target, Settings.VideoModePreferenceListener, Destroyable, TooltipOverlayView.LocationProvider {
   private boolean hasTouchControls;
 
-  private final Drawable sendIcon, micIcon, videoIcon, searchIcon;
+  private Drawable sendIcon;
+  private boolean tgx101Plane;
+  private final Drawable micIcon, videoIcon, searchIcon;
 
   public VoiceVideoButtonView (Context context) {
     super(context);
     sendIcon = Drawables.get(getResources(), R.drawable.tgx101_send_field_24); // TGx101: the field's nib, a size up
+    tgx101Plane = Settings.instance().tgx101SendPlane();
     micIcon = Drawables.get(getResources(), R.drawable.deproko_baseline_msg_voice_24);
     videoIcon = Drawables.get(getResources(), R.drawable.deproko_baseline_msg_video_24);
     searchIcon = Drawables.get(getResources(), R.drawable.baseline_search_24);
@@ -87,6 +90,13 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
   public void setInVideoMode (boolean inVideoMode, boolean animated) {
     // (user 2026-12-18 «смотри анимацию у эталона смены значка голосового и кружка»): the icon shrinks into a turning ring
     // and the other one opens out of it, ~340 ms as seen, whatever the system's animation speed
+    // (user 2026-12-23): with the paper plane chosen — the old change, one pushes the other down
+    if (Settings.instance().tgx101SendPlane()) {
+      this.inVideoMode.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+      this.inVideoMode.setDuration(120l);
+      this.inVideoMode.setValue(inVideoMode, animated);
+      return;
+    }
     float durationScale = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O ? android.animation.ValueAnimator.getDurationScale() : 1f; // Android 8+ only
     this.inVideoMode.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
     this.inVideoMode.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340);
@@ -208,6 +218,13 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
           c.scale(scale, scale, cx, cy);
         }
 
+        if (Settings.instance().tgx101SendPlane()) {
+          final int way = cy + videoIcon.getMinimumHeight() / 2;
+          paint.setAlpha((int) ((float) savedAlpha * (1f - videoFactor) * alpha));
+          Drawables.drawCentered(c, micIcon, cx, (int) (cy + way * videoFactor), paint);
+          paint.setAlpha((int) ((float) savedAlpha * videoFactor * alpha));
+          Drawables.drawCentered(c, videoIcon, cx, (int) (cy - way * (1f - videoFactor)), paint);
+        } else {
         // (user 2026-12-18, the reference): mic → a turning ring → camera, and back the same way
         final float out = videoFactor < .5f ? videoFactor * 2f : 0f;   // the mic going into the ring
         final float in = videoFactor > .5f ? (videoFactor - .5f) * 2f : 0f; // the camera coming out of it
@@ -247,6 +264,7 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
           rect.set(cx - r, cy - r, cx + r, cy + r);
           c.drawArc(rect, turn * 1.5f - 90f, 300f, false, tgx101RingPaint);
         }
+        }
 
         if (scale != 1f) {
           c.restore();
@@ -269,6 +287,10 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
       }
     }
 
+    if (tgx101Plane != Settings.instance().tgx101SendPlane()) {
+      tgx101Plane = !tgx101Plane;
+      sendIcon = Drawables.get(getResources(), R.drawable.tgx101_send_field_24);
+    }
     paint.setAlpha((int) ((float) savedAlpha * sendFactor));
     Drawables.drawCentered(c, sendIcon, cx, cy, paint);
 

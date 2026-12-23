@@ -1619,6 +1619,8 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
         items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
         items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.ArchiveSettingsDesc));
 
+        Tgx101MagixMap.addTo(items, R.id.btn_tgx101MoreNotifications); // TGx101: MagiX's own ones live here (2026-12-22)
+
         items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
         items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_inApp_chatSounds, 0, R.string.InChatSound));
         items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
@@ -1834,6 +1836,8 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
     }
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.CallRingtoneUserHint));
+
+    Tgx101MagixMap.addTo(items, R.id.btn_tgx101MoreCalls); // TGx101: MagiX's own ones live here (2026-12-22)
 
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
     items.add(new ListItem(
@@ -2102,6 +2106,10 @@ public class SettingsNotificationController extends RecyclerViewController<Setti
     if (item == null)
       return;
     final int viewId = v.getId();
+    if (Tgx101MagixMap.sectionOfRow(viewId) != -1) {
+      Tgx101MagixMap.open(this, Tgx101MagixMap.sectionOfRow(viewId));
+      return;
+    }
     if (item.getViewType() == ListItem.TYPE_CHECKBOX_OPTION_WITH_AVATAR) {
       TdlibAccount selectedAccount = (TdlibAccount) item.getData();
       if (item.isSelected() && tdlib.context().getNumberOfAccountsWithEnabledNotifications() == 1) {

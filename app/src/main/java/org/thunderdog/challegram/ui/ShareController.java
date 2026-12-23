@@ -1120,6 +1120,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
     if (headerView != null) {
       headerView.resetColors(this, null);
     }
+    tgx101UpdateOptionsRow(); // its chips hold their colours: «No name» stayed white on white
+    if (okButton != null) okButton.invalidate();
   }
 
   @Override
@@ -1840,9 +1842,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
         // button — the field's grey with a grey feather, then the send blue with a white one
         c.drawRoundRect(r, Screen.dp(14f), Screen.dp(14f), Paints.fillingPaint(me.vkryl.core.ColorUtils.fromToArgb(tgx101FieldGrey(), accent, tgx101SendReady)));
         nibColor = me.vkryl.core.ColorUtils.fromToArgb(Theme.iconLightColor(), 0xffffffff, tgx101SendReady);
-        android.graphics.drawable.Drawable nib = org.thunderdog.challegram.tool.Drawables.get(getResources(), R.drawable.tgx101_send_circle_24);
+        boolean plane = Settings.instance().tgx101SendPlane(); // (user 2026-12-23, mockup А): the same button, the paper plane in it
+        android.graphics.drawable.Drawable nib = org.thunderdog.challegram.tool.Drawables.get(getResources(), plane ? R.drawable.tgx101_send_plane_24 : R.drawable.tgx101_send_circle_24);
         float nibScale = Math.min(r.width() * .62f, r.height() * .5f) / Math.max(1, nib.getIntrinsicHeight());
-        c.scale(nibScale, nibScale, r.centerX(), r.centerY());
+        c.scale(plane && Lang.rtl() ? -nibScale : nibScale, nibScale, r.centerX(), r.centerY());
         org.thunderdog.challegram.tool.Drawables.drawCentered(c, nib, r.centerX(), r.centerY(), Paints.getPorterDuffPaint(nibColor));
         c.restore();
         float bx = r.right - Screen.dp(8f), by = r.top + Screen.dp(9f); // (user 2026-12-20 «цифры и иконка сверху справа»): the badge on the upper corner
@@ -1925,7 +1928,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }
     okButton.setId(R.id.btn_done);
     okButton.setScaleType(ImageView.ScaleType.CENTER);
-    okButton.setImageResource(R.drawable.deproko_baseline_send_24);
+    okButton.setImageResource(org.thunderdog.challegram.tool.Drawables.tgx101SendIcon(R.drawable.deproko_baseline_send_24));
     okButton.setColorFilter(Theme.chatSendButtonColor());
     addThemeFilterListener(okButton, ColorId.chatSendButton);
     okButton.setVisibility(View.INVISIBLE);
@@ -6820,6 +6823,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
   @Override
   public void onEnterCustomEmoji (TGStickerObj sticker) {
     inputView.onCustomEmojiSelected(sticker);
+  }
+
+  @Override
+  public android.widget.EditText tgx101EmojiField () {
+    return inputView;
   }
 
   @Override

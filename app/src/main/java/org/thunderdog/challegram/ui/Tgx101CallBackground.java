@@ -14,51 +14,57 @@ package org.thunderdog.challegram.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.os.Build;
+import android.os.SystemClock;
 import android.view.View;
 
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.unsorted.Settings;
+import org.thunderdog.challegram.voip.Tgx101CallLevel;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 
 /**
- * TGx101: call screen background. A dark glow in the app icon colours, centred on the photo,
- * a faint tiled pattern of small paper planes and a thin ring around the photo.
- * Everything is drawn from a gradient and one small tile, nothing animates.
+ * TGx101: call screen background (user 2026-12-23, mockup «Фон-звонка-наше-перо», variant 3). A quiet ground in the shades
+ * of the person's name colour — dark, or a muted pastel in the light theme — with thin feathers slowly coming down.
+ * The other person's voice sends waves out from the photo: they light the feathers and sway them. While calling the
+ * colour is held back and spreads from the photo once the call is answered; on a weak connection it fades.
+ * Without the feathers (Look → Call) the ground is still.
  */
 public class Tgx101CallBackground extends View {
-  private static final int COLOR_CENTER = 0xff26384b;
-  private static final int COLOR_MIDDLE = 0xff151f2a;
-  private static final int COLOR_EDGE = 0xff0b1118;
-  private static final int PATTERN_COLOR = 0x1affffff; // ~10 %
-  private static final int RING_COLOR = 0x10ffffff;
+  public static final int STATE_CALLING = 0, STATE_TALK = 1, STATE_WEAK = 2, STATE_ENDED = 3;
+  private static final long FRAME_MS = 33;
+  private static final float REVEAL_S = .9f;
 
-  private static Bitmap patternTile;
-
-  private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint patternPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+  private final Scene scene = new Scene();
   private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private @Nullable View photoView;
-  private float glowCenterX = -1, glowCenterY = -1;
-  private int glowWidth, glowHeight;
+  private final boolean feathers = Settings.instance().getCallPattern() != Settings.CALL_PATTERN_NONE;
+  private final boolean still = Settings.instance().needReduceMotion();
+  private @Nullable View photoView, quietFrom, quietTo;
+  private int bottomQuiet;
+  private boolean covered, stateSet;
+  private int state = STATE_CALLING;
+  private long lastFrame;
+  private float reveal = -1f; // 0 … 1 while the colour spreads
+  private final Path revealPath = new Path();
+  private final Runnable tick = this::invalidate;
 
   public Tgx101CallBackground (Context context) {
     super(context);
-    if (Settings.instance().getCallPattern() == Settings.CALL_PATTERN_PAPER_PLANES) {
-      patternPaint.setColor(PATTERN_COLOR);
-      patternPaint.setShader(new BitmapShader(getPatternTile(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
-    }
     ringPaint.setStyle(Paint.Style.STROKE);
     ringPaint.setStrokeWidth(Screen.dp(4f));
-    ringPaint.setColor(RING_COLOR);
+    scene.time = 20f;
   }
 
   public void setPhotoView (@Nullable View photoView) {
@@ -66,181 +72,412 @@ public class Tgx101CallBackground extends View {
     invalidate();
   }
 
+  /** between these the text is written: the feathers are fainter there */
+  public void setTextViews (View first, View last) {
+    quietFrom = first;
+    quietTo = last;
+  }
+
+  /** the height at the bottom taken by the buttons */
+  public void setBottomQuiet (int height) {
+    if (bottomQuiet != height) {
+      bottomQuiet = height;
+      invalidate();
+    }
+  }
+
+  public void setColors (int nameColor, boolean light) {
+    scene.setColors(nameColor, light);
+    ringPaint.setColor(light ? 0x59ffffff : 0x10ffffff);
+    invalidate();
+  }
+
+  /** the other person's video lies over it: nothing to draw */
+  public void setCovered (boolean covered) {
+    if (this.covered != covered) {
+      this.covered = covered;
+      if (!covered) {
+        lastFrame = 0;
+        invalidate();
+      }
+    }
+  }
+
+  private static float saturation (int state) {
+    return state == STATE_TALK ? 1f : state == STATE_CALLING ? .45f : .18f;
+  }
+
+  public void setState (int state) {
+    if (stateSet && this.state == state) return;
+    boolean answered = stateSet && this.state == STATE_CALLING && state == STATE_TALK;
+    this.state = state;
+    if (!stateSet || still) {
+      scene.strength = saturation(state);
+    } else if (answered && Build.VERSION.SDK_INT >= 18) { // clipping by a path is hardware-drawn from 18
+      reveal = 0f;
+    }
+    stateSet = true;
+    invalidate();
+  }
+
+  @Override
+  protected void onDetachedFromWindow () {
+    super.onDetachedFromWindow();
+    removeCallbacks(tick);
+    lastFrame = 0;
+  }
+
+  @Override
+  protected void onWindowVisibilityChanged (int visibility) {
+    super.onWindowVisibilityChanged(visibility);
+    lastFrame = 0;
+    if (visibility == View.VISIBLE) invalidate();
+  }
+
   @Override
   protected void onDraw (Canvas c) {
+    if (covered) return;
     final int width = getWidth(), height = getHeight();
+    if (width <= 0 || height <= 0) return;
     float cx = width / 2f, cy = height * .35f, radius = 0;
     if (photoView != null && photoView.getWidth() > 0) {
       radius = Math.min(photoView.getWidth(), photoView.getHeight()) / 2f;
       cx = photoView.getLeft() + photoView.getTranslationX() + photoView.getWidth() / 2f;
       cy = photoView.getTop() + photoView.getTranslationY() + photoView.getHeight() / 2f; // the photo moves down under a two-line name
     }
-    if (cx != glowCenterX || cy != glowCenterY || width != glowWidth || height != glowHeight) {
-      glowCenterX = cx;
-      glowCenterY = cy;
-      glowWidth = width;
-      glowHeight = height;
-      float glowRadius = Math.max(Math.max(width, height) * .75f, 1f);
-      glowPaint.setShader(new RadialGradient(cx, cy, glowRadius, new int[] {COLOR_CENTER, COLOR_MIDDLE, COLOR_EDGE}, new float[] {0f, .45f, 1f}, Shader.TileMode.CLAMP));
+    float unit = Math.min(width / 300f, Screen.dp(1.6f));
+    scene.setSize(width / unit, height / unit, cx / unit, cy / unit, radius > 0 ? radius / unit : 60f);
+    scene.photo = radius > 0;
+    scene.quietTop = quietFrom != null ? (quietFrom.getTop() + quietFrom.getTranslationY()) / unit : 0;
+    scene.quietBottom = quietTo != null ? (quietTo.getBottom() + quietTo.getTranslationY()) / unit : 0;
+    scene.bottom = (height - bottomQuiet) / unit;
+
+    long now = SystemClock.elapsedRealtime();
+    float dt = lastFrame == 0 ? 0f : Math.min(.1f, (now - lastFrame) / 1000f);
+    lastFrame = now;
+    boolean again = false;
+    if (!still) {
+      if (feathers) {
+        scene.time += dt;
+        scene.waves(dt, state == STATE_CALLING, state == STATE_TALK || state == STATE_WEAK ? Tgx101CallLevel.get() : 0f);
+        again = state != STATE_ENDED || scene.hasWaves();
+      }
+      if (reveal >= 0f) {
+        reveal += dt / REVEAL_S;
+        if (reveal >= 1f) {
+          reveal = -1f;
+          scene.strength = saturation(state);
+        }
+        again = true;
+      } else {
+        float d = saturation(state) - scene.strength;
+        if (Math.abs(d) > .01f) {
+          scene.strength += d * Math.min(1f, dt * 3f);
+          again = true;
+        } else {
+          scene.strength = saturation(state);
+        }
+      }
     }
-    c.drawRect(0, 0, width, height, glowPaint);
-    if (patternPaint.getShader() != null) {
-      c.drawRect(0, 0, width, height, patternPaint);
+
+    c.save();
+    c.scale(unit, unit);
+    scene.draw(c, feathers);
+    if (reveal >= 0f) {
+      float before = scene.strength, left = 1f - reveal;
+      float far = (float) Math.hypot(scene.w, scene.h);
+      revealPath.reset();
+      revealPath.addCircle(scene.cx, scene.cy, scene.radius + far * (1f - left * left), Path.Direction.CW);
+      c.clipPath(revealPath);
+      scene.strength = saturation(state);
+      scene.draw(c, feathers);
+      scene.strength = before;
     }
+    c.restore();
+
     if (radius > 0 && photoView.getAlpha() > 0f) {
-      ringPaint.setAlpha((int) (Color.alpha(RING_COLOR) * photoView.getAlpha()));
       c.drawCircle(cx, cy, radius + ringPaint.getStrokeWidth() / 2f, ringPaint);
     }
+    if (again && getWindowVisibility() == View.VISIBLE) {
+      removeCallbacks(tick);
+      postDelayed(tick, Math.max(1, FRAME_MS - (SystemClock.elapsedRealtime() - now)));
+    }
   }
 
-  // Pattern: ten kinds of paper planes with trails of different kinds and lengths.
-  private static final int TRAIL_NONE = 0, TRAIL_DOTS = 1, TRAIL_DASHES = 2, TRAIL_WAVE = 3, TRAIL_LOOP = 4;
+  // Colours
 
-  // Generated from the pattern preview: {closed, x0, y0, x1, y1, ...}, nose points to +x, length about 1
-  private static final float[][][] PLANES = {
-    {{1f, 0.5f, 0f, -0.5f, -0.3f, -0.35f, 0f, -0.5f, 0.3f}, {0f, 0.5f, 0f, -0.35f, 0f}},
-    {{1f, -0.5f, 0f, 0.5f, -0.42f, 0.28f, 0.42f, 0.05f, 0.16f}, {0f, 0.05f, 0.16f, 0.5f, -0.42f}, {0f, 0.05f, 0.16f, 0.02f, 0.4f}},
-    {{1f, 0.45f, 0f, -0.15f, -0.48f, -0.45f, -0.45f, -0.3f, 0f, -0.45f, 0.45f, -0.15f, 0.48f}, {0f, 0.45f, 0f, -0.3f, 0f}, {0f, 0.45f, 0f, -0.38f, -0.22f}, {0f, 0.45f, 0f, -0.38f, 0.22f}},
-    {{1f, 0.5f, 0f, -0.5f, -0.2f, -0.5f, 0.04f}, {1f, 0.25f, 0.01f, -0.42f, 0.26f, -0.5f, 0.04f}},
-    {{1f, 0.5f, -0.08f, -0.42f, -0.46f, -0.2f, -0.04f}, {1f, 0.5f, -0.08f, -0.2f, -0.04f, -0.36f, 0.34f}},
-    {{1f, 0.55f, 0f, -0.45f, -0.15f, -0.3f, 0f, -0.45f, 0.15f}, {0f, 0.55f, 0f, -0.3f, 0f}},
-    {{1f, 0.5f, 0f, -0.45f, -0.32f, -0.32f, 0f, -0.45f, 0.32f}, {0f, 0.5f, 0f, -0.32f, 0f}, {0f, -0.45f, -0.32f, -0.56f, -0.44f}, {0f, -0.45f, 0.32f, -0.56f, 0.44f}},
-    {{1f, 0.38f, -0.08f, -0.5f, -0.36f, -0.34f, 0f, -0.5f, 0.36f, 0.38f, 0.08f}, {0f, 0.38f, 0f, -0.34f, 0f}},
-    {{1f, 0.42f, 0f, -0.36f, -0.5f, -0.24f, 0f, -0.36f, 0.5f}, {0f, 0.42f, 0f, -0.3f, -0.25f}, {0f, 0.42f, 0f, -0.3f, 0.25f}},
-    {{1f, -0.5f, 0.02f, 0.5f, -0.3f, 0.3f, 0.34f, 0.08f, 0.14f}, {0f, 0.08f, 0.14f, 0.5f, -0.3f}, {0f, 0.08f, 0.14f, -0.18f, 0.12f}, {0f, -0.5f, 0.02f, -0.56f, -0.1f}},
-  };
-  // {x, y, plane, size, angle (radians), trail kind, trail length, trail bend}; x, y, size are fractions of the tile
-  private static final float[][] ITEMS = {
-    {0.124f, 0.087f, 5f, 0.069f, -0.006f, 2f, 1.925f, -0.143f},
-    {0.082f, 0.278f, 5f, 0.089f, -1.073f, 0f, 2.052f, -0.153f},
-    {0.087f, 0.386f, 5f, 0.06f, 0.224f, 0f, 1.201f, -0.039f},
-    {0.064f, 0.544f, 9f, 0.077f, -0.003f, 0f, 1.174f, 0.191f},
-    {0.056f, 0.708f, 6f, 0.05f, -0.365f, 1f, 1.808f, 0.018f},
-    {0.07f, 0.903f, 4f, 0.073f, -0.924f, 1f, 1.832f, -0.233f},
-    {0.276f, 0.074f, 5f, 0.086f, -0.176f, 0f, 0.9f, -0.167f},
-    {0.231f, 0.287f, 8f, 0.077f, -1.189f, 4f, 1.238f, -0.208f},
-    {0.253f, 0.437f, 7f, 0.084f, -0.986f, 0f, 1.436f, 0.103f},
-    {0.246f, 0.597f, 2f, 0.087f, -0.838f, 4f, 1.103f, 0.216f},
-    {0.289f, 0.714f, 2f, 0.085f, -0.592f, 2f, 1.204f, -0.216f},
-    {0.3f, 0.913f, 3f, 0.061f, 0.284f, 2f, 1.391f, -0.205f},
-    {0.387f, 0.045f, 5f, 0.06f, -0.695f, 0f, 0.85f, 0.239f},
-    {0.43f, 0.286f, 7f, 0.076f, -1.12f, 0f, 0.422f, -0.082f},
-    {0.433f, 0.422f, 8f, 0.063f, -1.167f, 4f, 0.937f, -0.183f},
-    {0.456f, 0.573f, 0f, 0.08f, -0.271f, 1f, 1.622f, -0.142f},
-    {0.401f, 0.737f, 7f, 0.084f, -0.836f, 3f, 0.617f, 0.086f},
-    {0.433f, 0.922f, 2f, 0.068f, -0.199f, 4f, 0.982f, -0.1f},
-    {0.557f, 0.077f, 7f, 0.089f, 0.152f, 1f, 1.723f, -0.127f},
-    {0.607f, 0.244f, 0f, 0.061f, 0.079f, 2f, 2.187f, 0.225f},
-    {0.631f, 0.429f, 0f, 0.051f, 0.469f, 4f, 1.25f, 0.084f},
-    {0.548f, 0.608f, 0f, 0.051f, 0.366f, 4f, 1.108f, 0.052f},
-    {0.631f, 0.78f, 5f, 0.071f, -1.069f, 0f, 1.644f, -0.015f},
-    {0.534f, 0.902f, 8f, 0.054f, -0.782f, 1f, 0.596f, -0.154f},
-    {0.792f, 0.112f, 3f, 0.068f, -1.132f, 0f, 0.71f, -0.155f},
-    {0.779f, 0.268f, 3f, 0.054f, -0.25f, 2f, 2.095f, -0.244f},
-    {0.758f, 0.415f, 2f, 0.054f, 0.579f, 2f, 2.027f, -0.026f},
-    {0.799f, 0.594f, 4f, 0.066f, -0.959f, 2f, 1.683f, -0.22f},
-    {0.706f, 0.71f, 4f, 0.059f, 0.102f, 1f, 1.632f, -0.056f},
-    {0.78f, 0.954f, 5f, 0.078f, -0.768f, 2f, 1.082f, -0.055f},
-    {0.887f, 0.048f, 2f, 0.07f, -0.324f, 0f, 1.245f, -0.153f},
-    {0.942f, 0.219f, 0f, 0.059f, -0.254f, 1f, 1.764f, -0.233f},
-    {0.926f, 0.433f, 9f, 0.065f, 0.226f, 1f, 0.631f, 0.219f},
-    {0.893f, 0.631f, 7f, 0.077f, -1.035f, 2f, 2.081f, 0.081f},
-    {0.964f, 0.785f, 6f, 0.052f, -1.098f, 1f, 1.268f, -0.249f},
-    {0.906f, 0.877f, 2f, 0.067f, -0.01f, 0f, 1.28f, 0.123f},
-  };
+  /** instead of the name's colour: the same calm blue-grey for everyone */
+  static final int CALM = 0xff5f6f80;
 
-  /** A seamless tile of paper planes. Opaque strokes on an alpha-only bitmap, tinted by the paint colour. */
-  private static Bitmap getPatternTile () {
-    if (patternTile != null) {
-      return patternTile;
+  /** hue 0 … 360, the others 0 … 100 */
+  static int hsl (float h, float s, float l) {
+    return ColorUtils.HSLToColor(new float[] {(h % 360f + 360f) % 360f, Math.min(1f, Math.max(0f, s / 100f)), Math.min(1f, Math.max(0f, l / 100f))});
+  }
+
+  static float hue (int color) {
+    float[] f = new float[3];
+    ColorUtils.colorToHSL(color, f);
+    return f[0];
+  }
+
+  /** the writing on the light ground */
+  static int ink (int nameColor) {
+    return hsl(hue(nameColor), 28, 15);
+  }
+
+  static int inkFaint (int nameColor) {
+    return hsl(hue(nameColor), 18, 24);
+  }
+
+  static int alpha (int color, float alpha) {
+    return ColorUtils.setAlphaComponent(color, Math.round(255 * alpha));
+  }
+
+  // Feathers: three kinds, drawn once
+
+  private static final int KINDS = 3;
+  private static final float[][] CUTS = {{.17f, .5f}, {.36f, .74f}, {.28f}};
+  private static final float[] WIDTHS = {.115f, .1f, .13f};
+  private static final float BOX_LEFT = -.6f, BOX_TOP = -.24f, BOX_WIDTH = 1.24f, BOX_HEIGHT = .48f;
+  private static final Bitmap[] feather = new Bitmap[KINDS];
+  private static int featherSize;
+
+  private static float curve (float x) {
+    return .34f * x * x - .05f;
+  }
+
+  private static void edge (Path path, int kind, float t, int side, boolean first) {
+    float x = -.27f + t * .72f;
+    float w = WIDTHS[kind] * (side < 0 ? 1f : .72f) * (float) Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(t, .72))), .62);
+    for (int m = 0; m < CUTS[kind].length; m++) {
+      if ((m % 2 == 1 ? 1 : -1) == side || kind == 2) {
+        float d = (t - CUTS[kind][m]) / .05f;
+        if (d > 0 && d < 1) w *= .25f + .75f * d;
+      }
     }
-    final int tileSize = Screen.dp(240f);
-    Bitmap bitmap = Bitmap.createBitmap(tileSize, tileSize, Bitmap.Config.ALPHA_8);
-    Canvas c = new Canvas(bitmap);
-    Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    stroke.setStyle(Paint.Style.STROKE);
-    stroke.setStrokeJoin(Paint.Join.ROUND);
-    stroke.setStrokeCap(Paint.Cap.ROUND);
-    stroke.setStrokeWidth(Screen.dp(1.3f));
-    stroke.setColor(0xffffffff);
-    Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    fill.setColor(0xffffffff);
+    float px = x + w * 1.15f * (1f - t * .75f), py = curve(x) + side * w;
+    if (first) path.moveTo(px, py); else path.lineTo(px, py);
+  }
+
+  private static Bitmap feather (int kind) {
+    int size = Screen.dp(64f);
+    if (featherSize != size) {
+      featherSize = size;
+      for (int i = 0; i < KINDS; i++) feather[i] = null;
+    }
+    if (feather[kind] != null) return feather[kind];
+    Bitmap b = Bitmap.createBitmap((int) Math.ceil(size * BOX_WIDTH), (int) Math.ceil(size * BOX_HEIGHT), Bitmap.Config.ALPHA_8);
+    Canvas c = new Canvas(b);
+    c.scale(size, size);
+    c.translate(-BOX_LEFT, -BOX_TOP);
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    p.setColor(0x8cffffff);
     Path path = new Path();
-    for (float[] item : ITEMS) {
-      for (int dx = -1; dx <= 1; dx++) {
-        for (int dy = -1; dy <= 1; dy++) {
-          c.save();
-          c.translate((item[0] + dx) * tileSize, (item[1] + dy) * tileSize);
-          c.rotate((float) Math.toDegrees(item[4]));
-          drawPlane(c, path, stroke, fill, item, item[3] * tileSize);
-          c.restore();
-        }
-      }
+    final int steps = 60;
+    for (int n = 0; n <= steps; n++) edge(path, kind, n / (float) steps, -1, n == 0);
+    for (int n = steps; n >= 0; n--) edge(path, kind, n / (float) steps, 1, false);
+    path.close();
+    c.drawPath(path, p);
+    path.reset();
+    for (int n = 0; n <= 20; n++) {
+      float x = -.55f + n / 20f * .94f;
+      if (n == 0) path.moveTo(x, curve(x)); else path.lineTo(x, curve(x));
     }
-    patternTile = org.thunderdog.challegram.U.tgx101Seal(bitmap);
-    return patternTile; // the sealing recycles bitmap and hands back a copy (the spoiler dust crashed on the same)
+    p.setColor(0xffffffff);
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeCap(Paint.Cap.ROUND);
+    p.setStrokeWidth(1.2f / 40f);
+    c.drawPath(path, p);
+    return feather[kind] = org.thunderdog.challegram.U.tgx101Seal(b);
   }
 
-  private static void drawPlane (Canvas c, Path path, Paint stroke, Paint fill, float[] item, float size) {
-    path.rewind();
-    for (float[] line : PLANES[(int) item[2]]) {
-      path.moveTo(line[1] * size, line[2] * size);
-      for (int i = 3; i < line.length; i += 2) {
-        path.lineTo(line[i] * size, line[i + 1] * size);
-      }
-      if (line[0] == 1f) {
-        path.close();
-      }
-    }
-    c.drawPath(path, stroke);
+  /** The picture itself, in units of 1/300 of the screen's width; «Look» draws it too */
+  static final class Scene {
+    float w, h, cx, cy, radius, quietTop, quietBottom, bottom, strength = 1f, time;
+    private float hue, sat;
+    private boolean light;
+    boolean photo = true;
+    private final Paint ground = new Paint(), glow = new Paint(), ink = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private float groundKey = -1f;
 
-    final int kind = (int) item[5];
-    if (kind == TRAIL_NONE) {
-      return;
+    /** 0 before a, 1 past b, eased between */
+    private static float smooth (float a, float b, float v) {
+      float t = Math.max(0f, Math.min(1f, (v - a) / (b - a)));
+      return t * t * (3f - 2f * t);
     }
-    final float length = item[6], bend = item[7];
-    final int steps = 60;
-    final float dotStep = .14f * size, dashLength = .16f * size, gapLength = .11f * size;
-    float prevX = 0, prevY = 0, travelled = 0;
-    boolean dashOn = true;
-    path.rewind();
-    for (int i = 0; i <= steps; i++) {
-      float t = i / (float) steps;
-      float x = -.6f - t * length;
-      float y = bend * t * t * length;
-      if (kind == TRAIL_WAVE) {
-        y += .07f * (float) Math.sin(t * length * 10);
-      } else if (kind == TRAIL_LOOP) {
-        x += .22f * (float) Math.sin(2 * Math.PI * t);
-        y += .22f * (1f - (float) Math.cos(2 * Math.PI * t));
+
+    private static final class Dot {
+      float x, y, size, angle, f;
+      int kind;
+    }
+
+    private static final class Wave {
+      float age, life, length, strength;
+      float r, s; // now
+    }
+
+    private final List<Dot> dots = new ArrayList<>();
+    private final List<Wave> waves = new ArrayList<>();
+    private float sinceWave = 10f, loudest;
+
+    Scene () {
+      ground.setDither(true);
+      glow.setDither(true);
+    }
+
+    void setColors (int nameColor, boolean light) {
+      float[] f = new float[3];
+      ColorUtils.colorToHSL(nameColor, f);
+      hue = f[0];
+      sat = Math.min(72f, f[1] * 100f);
+      this.light = light;
+      groundKey = -1f;
+    }
+
+    void setSize (float w, float h, float cx, float cy, float radius) {
+      if (this.w != w || this.h != h) {
+        this.w = w;
+        this.h = h;
+        scatter();
+        groundKey = -1f;
       }
-      x *= size;
-      y *= size;
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        travelled += (float) Math.hypot(x - prevX, y - prevY);
-        if (kind == TRAIL_DOTS || kind == TRAIL_LOOP) {
-          if (travelled >= dotStep) {
-            travelled = 0;
-            c.drawCircle(x, y, .035f * size, fill);
+      if (this.cx != cx || this.cy != cy) {
+        this.cx = cx;
+        this.cy = cy;
+        groundKey = -1f;
+      }
+      this.radius = radius;
+    }
+
+    /** no rows: every next one is as far as it can be from the rest */
+    private void scatter () {
+      dots.clear();
+      Random random = new Random(11);
+      float high = h + 80f;
+      int count = Math.min(170, Math.round(76 * w * h / (300f * 650f)));
+      for (int n = 0; n < count; n++) {
+        Dot best = new Dot();
+        float far = -1f;
+        for (int m = 0; m < 24; m++) {
+          float x = random.nextFloat() * (w + 30f) - 15f, y = random.nextFloat() * high, near = Float.MAX_VALUE;
+          for (Dot o : dots) {
+            float dy = Math.abs(o.y - y);
+            dy = Math.min(dy, high - dy);
+            near = Math.min(near, (o.x - x) * (o.x - x) + dy * dy);
           }
-        } else {
-          if (dashOn) {
-            path.lineTo(x, y);
-          }
-          if (travelled >= (dashOn ? dashLength : gapLength)) {
-            dashOn = !dashOn;
-            travelled = 0;
-            path.moveTo(x, y);
+          if (near > far) {
+            far = near;
+            best.x = x;
+            best.y = y;
           }
         }
+        best.size = 30f + random.nextFloat() * 16f;
+        best.angle = random.nextFloat() * 360f;
+        best.kind = random.nextInt(KINDS);
+        best.f = random.nextFloat();
+        dots.add(best);
       }
-      prevX = x;
-      prevY = y;
     }
-    if (kind == TRAIL_DASHES || kind == TRAIL_WAVE) {
-      c.drawPath(path, stroke);
+
+    boolean hasWaves () {
+      return !waves.isEmpty();
+    }
+
+    void addWave (float age, float life, float length, float strength) {
+      Wave q = new Wave();
+      q.age = age;
+      q.life = life;
+      q.length = length;
+      q.strength = strength;
+      waves.add(q);
+      place(q);
+    }
+
+    private void place (Wave q) {
+      float a = q.age / q.life;
+      q.r = radius + q.length * (1f - (float) Math.pow(1f - a, 1.6));
+      q.s = q.strength * (float) Math.sin(Math.PI * Math.min(1f, a * 1.02f + .06f)) * (1f - a * .4f);
+    }
+
+    void waves (float dt, boolean calling, float level) {
+      for (int i = waves.size() - 1; i >= 0; i--) {
+        Wave q = waves.get(i);
+        q.age += dt;
+        if (q.age >= q.life) waves.remove(i); else place(q);
+      }
+      sinceWave += dt;
+      loudest = Math.max(loudest, level);
+      if (calling) {
+        if (sinceWave >= 1.9f) {
+          sinceWave = 0f;
+          addWave(0f, 3.4f, 190f, .6f);
+        }
+      } else if (sinceWave >= .62f) {
+        if (loudest > .06f) {
+          sinceWave = 0f;
+          addWave(0f, 2.7f, 230f, .35f + .65f * loudest);
+        }
+        loudest = 0f;
+      }
+    }
+
+    void draw (Canvas c, boolean feathers) {
+      final float s = sat * strength;
+      if (groundKey != strength) {
+        groundKey = strength;
+        int top, end, mid;
+        if (light) {
+          top = hsl(hue, s * .42f + 8, 86);
+          end = hsl(hue + 12, s * .36f + 8, 78);
+          mid = alpha(hsl(hue, s * .55f, 77), .8f);
+        } else {
+          top = hsl(hue, s * .5f + 6, 11);
+          end = hsl(hue + 12, s * .5f + 6, 6);
+          mid = alpha(hsl(hue, s * .85f, 30), .8f);
+        }
+        ground.setShader(new LinearGradient(0, 0, 0, h, top, end, Shader.TileMode.CLAMP));
+        glow.setShader(new RadialGradient(cx, cy, 360f, mid, alpha(mid, 0f), Shader.TileMode.CLAMP));
+      }
+      c.drawRect(0, 0, w, h, ground);
+      c.drawRect(0, 0, w, h, glow);
+      if (!feathers) return;
+      final float high = h + 80f, base = light ? .3f : .32f, more = light ? .67f : .89f;
+      final int size = Screen.dp(64f);
+      for (int n = 0; n < dots.size(); n++) {
+        Dot p = dots.get(n);
+        float y = (p.y + time * 4f) % high - 40f, dx = p.x - cx, dy = y - cy;
+        float distance = Math.max(1f, (float) Math.hypot(dx, dy));
+        if (photo && distance < radius - 32f) continue; // behind the photo
+        float lit = 0f, push = 0f;
+        for (int i = 0; i < waves.size(); i++) {
+          Wave q = waves.get(i);
+          float d = (distance - q.r) / 24f;
+          if (d > 3f || d < -3f) continue;
+          float e = (float) Math.exp(-d * d) * q.s;
+          lit += e;
+          push += e * 8f;
+        }
+        lit = Math.min(1f, lit);
+        // (user 2026-12-23 «перья пропадают резко снизу»): fainter near the buttons and the writing, by degrees
+        float show = 1f - .75f * smooth(bottom - 100f, bottom + 10f, y);
+        float corner = (1f - smooth(quietTop - 20f, quietTop + 15f, y)) * Math.max(1f - smooth(40f, 90f, p.x), smooth(w - 90f, w - 40f, p.x));
+        show = Math.min(show, 1f - .75f * corner);
+        if (quietBottom > quietTop) {
+          float over = smooth(quietTop - 35f, quietTop, y) * (1f - smooth(quietBottom, quietBottom + 35f, y));
+          float side = smooth(20f, 60f, p.x) * (1f - smooth(w - 60f, w - 20f, p.x));
+          show = Math.min(show, 1f - .7f * over * side);
+        }
+        float a = Math.min(1f, (base + more * lit) * show);
+        float sway = (float) Math.sin(time * (.45f + p.f * .4f) + n * 2f);
+        ink.setColor(alpha(hsl(hue, s * (light ? 1f : .9f), light ? 42f - 6f * lit : 62f + 14f * lit), a));
+        c.save();
+        c.translate(p.x + dx / distance * push + sway * 5f, y + dy / distance * push);
+        c.rotate(p.angle + (float) Math.toDegrees(sway * .16f + lit * .5f * (n % 2 == 1 ? 1 : -1)));
+        float k = p.size / size;
+        c.scale(k, p.f > .5f ? -k : k);
+        c.drawBitmap(feather(p.kind), BOX_LEFT * size, BOX_TOP * size, ink);
+        c.restore();
+      }
     }
   }
 }

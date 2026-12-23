@@ -4747,9 +4747,14 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
             bubblePathRect.set(leftContentEdge, topContentEdge, rightContentEdge, bottomContentEdge);
             DrawAlgorithms.buildPath(bubblePath, bubblePathRect, topLeftRadius = (mergeTop && !alignContentRight ? mr : dr), topRightRadius = (mergeTop && alignContentRight ? mr : dr), bottomRightRadius = (mergeBottom && alignContentRight ? mr : dr), bottomLeftRadius = (mergeBottom && !alignContentRight ? mr : dr));
             bubbleClipPathRect.set(leftContentEdge + bubblePaddingLeft, topContentEdge + bubblePaddingTop - getBubbleSpecialPaddingTop(), rightContentEdge - bubblePaddingRight, bottomContentEdge - bubblePaddingBottom);
-            dr /= 1.5;
-            mr /= 1.5;
-            DrawAlgorithms.buildPath(bubbleClipPath, bubbleClipPathRect, mergeTop && !alignContentRight ? mr : dr, mergeTop && alignContentRight ? mr : dr, mergeBottom && alignContentRight ? mr : dr, mergeBottom && !alignContentRight ? mr : dr);
+            // (user 2026-12-22 «нижний левый угол, где идёт закругление… баг уже долгое время»): cut at 2/3 of the bubble's
+            // radius, a photo reached 0.34 dp from the bubble's edge in the middle of a round corner while the frame painted
+            // over it starts at 0.41 dp — a light thread along the frame. The cut now goes along the frame's inner side
+            tgx101ClipRadii[0] = tgx101ClipRadius(mergeTop && !alignContentRight ? mr : dr, bubbleClipPathRect.left - bubblePathRect.left, bubbleClipPathRect.top - bubblePathRect.top);
+            tgx101ClipRadii[1] = tgx101ClipRadius(mergeTop && alignContentRight ? mr : dr, bubblePathRect.right - bubbleClipPathRect.right, bubbleClipPathRect.top - bubblePathRect.top);
+            tgx101ClipRadii[2] = tgx101ClipRadius(mergeBottom && alignContentRight ? mr : dr, bubblePathRect.right - bubbleClipPathRect.right, bubblePathRect.bottom - bubbleClipPathRect.bottom);
+            tgx101ClipRadii[3] = tgx101ClipRadius(mergeBottom && !alignContentRight ? mr : dr, bubbleClipPathRect.left - bubblePathRect.left, bubblePathRect.bottom - bubbleClipPathRect.bottom);
+            DrawAlgorithms.buildPath(bubbleClipPath, bubbleClipPathRect, tgx101ClipRadii[0], tgx101ClipRadii[1], tgx101ClipRadii[2], tgx101ClipRadii[3]);
           }
         }
       }
@@ -4783,6 +4788,19 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   public @Nullable Path getBubblePath () {
     return disableBubble() ? null : bubblePath;
+  }
+
+  /** the corners of {@link #bubbleClipPath}: top left, top right, bottom right, bottom left */
+  protected final float[] tgx101ClipRadii = new float[4];
+
+  /** the corner of the media as seen: the frame painted over it covers a little more than the clip cuts off */
+  public final float tgx101SeenRadius (int corner) {
+    float bubble = corner == 0 ? topLeftRadius : corner == 1 ? topRightRadius : corner == 2 ? bottomRightRadius : bottomLeftRadius;
+    return needBubbleCornerFix() ? Math.max(tgx101ClipRadii[corner], bubble - Screen.dp(2f) / 2f) : tgx101ClipRadii[corner];
+  }
+
+  private static float tgx101ClipRadius (int bubbleRadius, float padX, float padY) {
+    return Math.max((int) (bubbleRadius / 1.5), bubbleRadius - Math.max(padX, padY));
   }
 
   public Path getBubbleClipPath () {

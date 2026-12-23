@@ -2101,7 +2101,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           for (int i = getChildCount() - 1; i >= 0; i--) {
             View child = getChildAt(i);
             if (child.getVisibility() != View.VISIBLE || e.getX() < child.getLeft() || e.getX() >= child.getRight()) continue;
-            if (child != recordButton && child.getAlpha() < .5f) {
+            if (child != recordButton && child.getAlpha() * getAlpha() < .5f) {
               org.thunderdog.challegram.Tgx101Diag.mark("input: a touch on a hidden button beside the field — not taken");
               return false;
             }
@@ -5133,7 +5133,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       } else {
         attachButtons.setVisibility(View.VISIBLE);
         sendButton.setVisibility(View.INVISIBLE);
-        if (canSelectSender()) {
+        if (canSelectSender() && !actionShowing) {
           messageSenderButton.setVisibility(View.VISIBLE);
         }
       }
@@ -9507,6 +9507,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     displayEmojiButton();
 
     actionShowing = false;
+    if (messageSenderButton != null) updateSelectMessageSenderInterface(false); // the field is back, and its avatar with it
     tgx101UpdateHazeVisible();
   }
 
@@ -9974,7 +9975,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** TGx101 (user 2026-12-07 «слева, как в эталоне»): who sends — the avatar at the field's left edge, before the smiley */
   public boolean tgx101SenderOnLeft () {
-    return Settings.instance().tgx101InputSenderAvatar() && messageSenderButton != null && canSelectSender();
+    // not over «Only admins can write», «Join» and the like: there is no field to send from (user 2026-12-22)
+    return Settings.instance().tgx101InputSenderAvatar() && messageSenderButton != null && canSelectSender() && !actionShowing;
   }
 
   public int tgx101SenderLeftX () {
@@ -15313,6 +15315,23 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private static final float TGX101_BLUR_DOWN = 4f;
 
+  // diagnostics builds only (2026-12-22, the strip at the field's bottom on the vivo isn't caught yet): «mode down» from
+  // files/blur.txt, looked at twice a second. Goes away with the strip
+  private static int tgx101TestMode; private static float tgx101TestDown = TGX101_BLUR_DOWN; private static long tgx101TestReadAt;
+  private static void tgx101ReadTest () {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return;
+    long now = android.os.SystemClock.uptimeMillis();
+    if (tgx101TestReadAt != 0 && now - tgx101TestReadAt < 500) return;
+    tgx101TestReadAt = now;
+    int mode = 0; float down = TGX101_BLUR_DOWN;
+    try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(new java.io.File(org.thunderdog.challegram.tool.UI.getContext().getExternalFilesDir(null), "blur.txt")))) {
+      String[] p = r.readLine().trim().split(" ");
+      mode = Integer.parseInt(p[0]); down = Float.parseFloat(p[1]);
+    } catch (Throwable ignored) { }
+    if (mode != tgx101TestMode || down != tgx101TestDown) org.thunderdog.challegram.Tgx101Diag.mark("blur test: mode " + mode + " down " + down);
+    tgx101TestMode = mode; tgx101TestDown = down;
+  }
+
   private static float tgx101DiagProp (String name, float otherwise) {
     try {
       String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, name);
@@ -15337,7 +15356,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // the GPU never drew; not seen on the emulator) diagnostics builds only: «adb shell setprop debug.tgx101.blurdown 1» (full
     // size) and «… debug.tgx101.blurkeep 1» (kept while the keyboard rides) tell which of the two leaves them, without a
     // new build; read when the chat opens
-    private final float down = org.thunderdog.challegram.BuildConfig.TGX101_DIAG ? tgx101DiagProp("debug.tgx101.blurdown", TGX101_BLUR_DOWN) : TGX101_BLUR_DOWN;
+    private float down = TGX101_BLUR_DOWN; private int mode; private Object outer; private String testLine;
     private final boolean mayKeep = org.thunderdog.challegram.BuildConfig.TGX101_DIAG && tgx101DiagProp("debug.tgx101.blurkeep", 0f) != 0f;
 
     /** Draws what's under {@code rect} of {@code view}, blurred and clipped to {@code clip}. False — no blur here. */
@@ -15376,6 +15395,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
         note(view, "on " + w + "x" + h + (wallpaperView.getVisibility() != View.VISIBLE ? ", no wallpaper" : "")
           + (messagesView.isAttachedToWindow() ? "" : ", list off the screen (drawn again once back)"));
       }
+      tgx101ReadTest();
+      if (tgx101TestMode != mode || tgx101TestDown != down) { mode = tgx101TestMode; down = tgx101TestDown; this.node = null; outer = null; }
       android.graphics.RenderNode node = (android.graphics.RenderNode) this.node;
       if (node == null) {
         node = new android.graphics.RenderNode("tgx101InputBlur");
@@ -15404,6 +15425,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       float cr = Math.min(areaL + w + m * 2, wallLoc[0] + wallpaperView.getWidth()), cb = Math.min(areaT + h + m * 2, wallLoc[1] + wallpaperView.getHeight());
       if (cr - cl < down || cb - ct < down) { cl = areaL; ct = areaT; cr = areaL + w + m * 2; cb = areaT + h + m * 2; }
       int bw = Math.max(1, (int) Math.ceil((cr - cl) / down)), bh = Math.max(1, (int) Math.ceil((cb - ct) / down));
+      if (mode == 2) { bw = (bw + 7) / 8 * 8; bh = (bh + 7) / 8 * 8; }
       boolean sameCut = Math.abs(cutL - (cl - areaL)) < 1f && Math.abs(cutT - (ct - areaT)) < 1f && Math.abs(cutR - (cr - areaL)) < 1f && Math.abs(cutB - (cb - areaT)) < 1f;
       // (vivo 2026-12-20 03:50, h58, framestats of the keyboard opened and closed: drawing 0.6 ms, layout 0.2, but 5 ms giving
       // the frame to the GPU — the whole chat drawn again under every piece of glass and blurred again, each frame): while
@@ -15419,6 +15441,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // running — the kept picture stayed for good. A kept picture asks for one more frame: the first one after the ride makes it anew
       if (keep) view.postInvalidateOnAnimation();
       if (!keep) {
+        if (mode == 3 && (recordedW != bw || recordedH != bh)) {
+          node = new android.graphics.RenderNode("tgx101InputBlur");
+          float r = Screen.dp(FLOATING_INPUT_BLUR_DP) / down;
+          node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
+          this.node = node;
+        }
         node.setPosition(0, 0, bw, bh);
         // (vivo 2026-12-20 04:05, perfetto of the keyboard opened and closed, h59): the picture shared by all the glass
         // (BlurSource, 2026-12-13) was a whole-window node — the GPU drew the whole chat again into a 1440×3200 layer
@@ -15443,7 +15471,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
       c.clipPath(clip);
       c.translate(rect.left - m + cutL, rect.top - m + cutT);
       c.scale((cutR - cutL) / bw, (cutB - cutT) / bh);
-      c.drawRenderNode(node);
+      if (mode == 1) {
+        android.graphics.RenderNode o = (android.graphics.RenderNode) outer;
+        if (o == null) { o = new android.graphics.RenderNode("tgx101InputBlurOuter"); o.setUseCompositingLayer(true, null); outer = o; }
+        o.setPosition(0, 0, bw, bh);
+        android.graphics.RecordingCanvas oc = o.beginRecording(bw, bh);
+        try { oc.drawRenderNode(node); } finally { o.endRecording(); }
+        c.drawRenderNode(o);
+      } else {
+        c.drawRenderNode(node);
+      }
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && view == bottomWrap) {
+        String line = "rect " + rect + " view " + view.getHeight() + " at " + loc[1] + " wall " + wallLoc[1] + "+" + wallpaperView.getHeight() + " cut " + cutT + "–" + cutB + " pic " + bw + "x" + bh + " clip " + c.getClipBounds() + " mode " + mode + " down " + down;
+        if (!line.equals(testLine)) { testLine = line; org.thunderdog.challegram.Tgx101Diag.mark("blur test: " + line); }
+      }
       c.restoreToCount(save);
       return true;
     }
@@ -16047,6 +16088,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
     }
     return false;
+  }
+
+  @Override
+  public android.widget.EditText tgx101EmojiField () {
+    return inputView;
   }
 
   @Override
@@ -17083,9 +17129,19 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
       // (user 2026-12-18 «чтобы все 3 иконки вырастали из друг друга»): the mic (or the camera) goes into a turning ring and
       // the feather grows out of it, as the mic and the camera do; the clip and the rest only fade, quickly
-      sendButton.setAlpha(factor > 0f ? 1f : 0f);
-      sendButton.tgx101SetMorph(factor);
-      recordButton.tgx101SetSendMorph(factor);
+      // (user 2026-12-23): with the paper plane chosen — the old way, all of it grows and fades as one. Either way sets what
+      // the other one moves: the choice may change while this chat waits behind
+      boolean plane = Settings.instance().tgx101SendPlane();
+      sendButton.setAlpha(plane ? factor : factor > 0f ? 1f : 0f);
+      float sendScale = plane ? .5f + .5f * factor : 1f;
+      sendButton.setScaleX(sendScale);
+      sendButton.setScaleY(sendScale);
+      sendButton.tgx101SetMorph(plane ? 1f : factor);
+      recordButton.tgx101SetSendMorph(plane ? 0f : factor);
+      attachButtons.setAlpha(plane ? 1f - factor : 1f);
+      float attachScale = plane ? 1f - .5f * factor : 1f;
+      attachButtons.setScaleX(attachScale);
+      attachButtons.setScaleY(attachScale);
       // (user 2026-12-18 «прятать скрепку и все кнопки рядом так же, как перо»): the clip and its neighbours go as the mic
       // does — smaller, a little turn, fading — one after another from the feather outwards; back, they grow in the same
       // order with the feather's light spring. Their places stay: nothing beside them moves
@@ -17098,7 +17154,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
         k++;
         float shown; // 1 — in its place, 0 — gone
         float scale;
-        if (goingToSend) {
+        if (plane) {
+          shown = scale = 1f;
+        } else if (goingToSend) {
           float out = MathUtils.clamp((factor - delay) / .45f);
           shown = 1f - out;
           scale = 1f - out;
@@ -17138,9 +17196,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
           displayAttachButtons();
         }
       }
-      float durationScale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? android.animation.ValueAnimator.getDurationScale() : 1f; // Android 8+ only
-      sendShown.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
-      sendShown.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340); // as the mic ↔ camera
+      if (Settings.instance().tgx101SendPlane()) {
+        sendShown.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+        sendShown.setDuration(150l);
+      } else {
+        float durationScale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? android.animation.ValueAnimator.getDurationScale() : 1f; // Android 8+ only
+        sendShown.setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR);
+        sendShown.setDuration(durationScale > 0f && durationScale < 1f ? Math.round(340 / durationScale) : 340); // as the mic ↔ camera
+      }
       sendShown.setValue(isVisible, animated && isFocused());
       showMessageMenuTutorial();
     }

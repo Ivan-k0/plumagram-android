@@ -62,6 +62,8 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     /** @return whether the loudspeaker was turned on because of the video */
     boolean onVideoStarted ();
     void onVideoStopped ();
+    /** the other person's video lies over the whole screen, or went */
+    void onVideoOver (boolean over);
   }
 
   private static final int COLOR_ACCENT = 0xff3f8ae0, COLOR_END = 0xffe5484d, COLOR_BUTTON = 0x29ffffff;
@@ -82,7 +84,20 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
   private boolean videoWasOn, panelVisible, speakerForVideo;
   // TGx101: the new call screen (MagiX → Calls) — a capsule of icon buttons and a separate end-call button; otherwise the one-row panel
   private final boolean card = Settings.instance().useNewCallScreen();
-  private static final int COLOR_CARD_ACTIVE = 0x52ffffff, COLOR_CAPSULE = 0xf01f2c39, COLOR_CAPSULE_VIDEO = 0x8c0a0f15;
+  private static final int COLOR_CAPSULE_VIDEO = 0x8c0a0f15;
+  // (user 2026-12-23) the capsule is see-through over the call's own ground; the colours are the call screen's
+  private int cardActive = 0x52ffffff, capsuleColor = 0x17ffffff;
+  private final java.util.List<ImageView> capsuleButtons = new java.util.ArrayList<>();
+
+  void setColors (int ink, boolean light) {
+    if (!card) return;
+    cardActive = light ? ink & 0xffffff | 0x38000000 : 0x52ffffff;
+    capsuleColor = light ? 0x57ffffff : 0x17ffffff;
+    capsuleBackground.setStroke(Screen.dp(1f), light ? 0x38ffffff : 0x12ffffff);
+    for (ImageView button : capsuleButtons) button.setColorFilter(ink);
+    update();
+  }
+
   // The loudspeaker turns on only after video has been showing for a moment, so a short video
   // signal in an audio call doesn't switch it
   private final Runnable speakerForVideoRunnable = this::applySpeakerForVideo;
@@ -148,7 +163,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
       capsule.setPadding(Screen.dp(4f), Screen.dp(8f), Screen.dp(4f), Screen.dp(8f));
       capsuleBackground = new GradientDrawable();
       capsuleBackground.setCornerRadius(Screen.dp(40f));
-      capsuleBackground.setColor(COLOR_CAPSULE);
+      capsuleBackground.setColor(capsuleColor);
       capsuleBackground.setStroke(Screen.dp(1f), 0x0fffffff);
       capsule.setBackground(capsuleBackground);
       panel.addView(capsule, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -450,6 +465,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     button.setContentDescription(org.thunderdog.challegram.core.Lang.getString(label));
     button.setOnClickListener(onClick);
     addPressAnimation(button);
+    capsuleButtons.add(button);
     FrameLayout cell = new FrameLayout(controller.context());
     cell.addView(button, new FrameLayout.LayoutParams(Screen.dp(46f), Screen.dp(46f), Gravity.CENTER));
     capsule.addView(cell, new LinearLayout.LayoutParams(0, Screen.dp(46f), 1f));
@@ -542,6 +558,7 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     boolean remote = Tgx101Video.isRemoteVideoActive();
     if (swapped && !(camera && remote)) setSwapped(false, false); // one of the pictures went: the other person's back big
     setKeepScreenOn(camera || remote);
+    host.onVideoOver(remote);
     if ((camera || remote) && !videoWasOn) {
       UI.post(speakerForVideoRunnable, 1500); // loudspeaker, as in the official app
     } else if (!(camera || remote) && videoWasOn) {
@@ -574,12 +591,12 @@ final class Tgx101CallVideo implements Tgx101Video.Listener {
     boolean muted = host.isMicMuted();
     if (card) {
       // Active buttons: light translucent circle, white icon (never solid white)
-      capsuleBackground.setColor(remote ? COLOR_CAPSULE_VIDEO : COLOR_CAPSULE);
-      ((GradientDrawable) cameraButton.getBackground()).setColor(camera ? COLOR_CARD_ACTIVE : Color.TRANSPARENT);
+      capsuleBackground.setColor(remote ? COLOR_CAPSULE_VIDEO : capsuleColor);
+      ((GradientDrawable) cameraButton.getBackground()).setColor(camera ? cardActive : Color.TRANSPARENT);
       // The speaker shows where the sound goes: loudspeaker, wired headset or Bluetooth
       speakerButton.setImageResource(host.getAudioRouteIcon());
-      ((GradientDrawable) speakerButton.getBackground()).setColor(host.isAudioRouteActive() ? COLOR_CARD_ACTIVE : Color.TRANSPARENT);
-      ((GradientDrawable) micButton.getBackground()).setColor(muted ? COLOR_CARD_ACTIVE : Color.TRANSPARENT);
+      ((GradientDrawable) speakerButton.getBackground()).setColor(host.isAudioRouteActive() ? cardActive : Color.TRANSPARENT);
+      ((GradientDrawable) micButton.getBackground()).setColor(muted ? cardActive : Color.TRANSPARENT);
       return; // the microphone button always shows the crossed-out microphone; muted = highlighted
     }
     ((GradientDrawable) cameraButton.getBackground()).setColor(camera ? COLOR_ACCENT : COLOR_BUTTON);

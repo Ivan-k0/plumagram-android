@@ -678,7 +678,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
 
   private boolean isCurrentControllerAnimating () {
     ViewController<?> c = getStack().getCurrent();
-    return c != null && c.isTransforming();
+    return c != null && c.tgx101HeaderAnimating();
   }
 
   final void hideContextualPopups () {

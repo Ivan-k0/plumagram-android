@@ -1424,7 +1424,10 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     // height up — a zero inset was never taken). The window's own navigation bar is the truth whenever it is known;
     // the last inset this screen saw is only for when it isn't
     androidx.core.view.WindowInsetsCompat rootInsets = tgx101Capsule != null ? androidx.core.view.ViewCompat.getRootWindowInsets(tgx101Capsule) : null;
-    if (rootInsets != null) {
+    if (!Settings.instance().useEdgeToEdge()) {
+      // old Androids: the window already ends above the system buttons — their height was added twice and the capsule covered ✎
+      tgx101NavInset = 0;
+    } else if (rootInsets != null) {
       tgx101NavInset = rootInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
     } else if (extraBottomInsetWithoutIme > 0) {
       tgx101NavInset = extraBottomInsetWithoutIme;

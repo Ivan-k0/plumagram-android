@@ -34,6 +34,9 @@ public class MediaViewThumbLocation {
 
   private int flags;
 
+  /** the picture the post shows right now, if it's loaded: the viewer takes off with it (see MediaCellView#tgx101TakeStandIn) */
+  public @androidx.annotation.Nullable org.thunderdog.challegram.loader.ImageFile tgx101ShownFile;
+
   public MediaViewThumbLocation () { }
 
   public MediaViewThumbLocation (int left, int top, int right, int bottom) {

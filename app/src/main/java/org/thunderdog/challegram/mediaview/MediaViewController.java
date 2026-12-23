@@ -218,12 +218,16 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   // about half our time (~60 ms of movement at the phone's 0.5 animation scale against our 130) — the same curve, 200 ms
   // (user 2026-11-27 «как будто мигает весь экран по контуру», recorded next to the reference: the dark backdrop round the
   // growing photo came and went at the edges in ~80 ms here, ~145 ms there) 200 → 360
-  private static final long REVEAL_OPEN_ANIMATION_DURATION = /*BuildConfig.DEBUG ? 1800l :*/ 360l;
+  // (user 2026-12-22 «меняй все, чтобы добиться эталонного открытия и закрытия», the same photo recorded in both, 120 fps,
+  // place of the photo in every frame): there it flies 200 ms both ways, speeding up and slowing down evenly, and the
+  // backdrop goes with it, no faster and no slower 360 → 200
+  private static final long REVEAL_OPEN_ANIMATION_DURATION = /*BuildConfig.DEBUG ? 1800l :*/ 200l;
   // (user 2026-11-03, recording 120 fps next to another client: «скорость открытия и плавность по кадрам») the soft start
   // (.25, .1) stood still for the first 3–4 frames while the backdrop already darkened, then hurried — slow-fast-slow
   // and a dark frame before the light photo. Now it starts at ~1.7× the average speed (the other client's measured first
   // steps), still without the old leap of the plain deceleration (2×, user 2026-10-22 «рывки вначале»), and lands softly
-  private static final android.view.animation.Interpolator TGX101_REVEAL_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.25f, .42f, .25f, 1f);
+  // (user 2026-12-22, see above) once more the reference's own curve
+  private static final android.view.animation.Interpolator TGX101_REVEAL_CURVE = AnimatorUtils.ACCELERATE_DECELERATE_INTERPOLATOR;
 
   public static final int MODE_MESSAGES = 0; // opened from chat
   public static final int MODE_PROFILE = 1; // opened from profile or chat (in case of groups and channels)
@@ -742,6 +746,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   @Override
+  public android.widget.EditText tgx101EmojiField () {
+    return captionView instanceof android.widget.EditText ? (android.widget.EditText) captionView : null;
+  }
+
+  @Override
   public void onDeleteEmoji () {
     if (((TextView) captionView).getText().length() > 0) {
       captionView.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
@@ -1011,7 +1020,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           revealAnimator.setInterpolator(TGX101_REVEAL_CURVE);
           revealAnimator.setDuration(REVEAL_OPEN_ANIMATION_DURATION);
         } else {
-          revealAnimator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+          revealAnimator.setInterpolator(mode == MODE_MESSAGES || mode == MODE_SIMPLE ? TGX101_REVEAL_CURVE : AnimatorUtils.DECELERATE_INTERPOLATOR);
           revealAnimator.setDuration(REVEAL_ANIMATION_DURATION);
         }
         break;
@@ -1443,10 +1452,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             break;
           }
         }
-        // TGx101: after a swipe the dimming fades on from where the swipe left it. Opening, the backdrop comes a little
-        // behind the picture (user 2026-11-03: the screen went dark before the light photo had grown — a blink)
-        float tgx101Dim = revealAnimationType == ANIMATION_TYPE_REVEAL && revealAnimator.getToFactor() == 1f && factor < 1f ? factor * (.6f + .4f * factor) : factor;
-        setCommonFactor(tgx101Dim * tgx101RevealAlphaScale);
+        // TGx101: after a swipe the dimming fades on from where the swipe left it; opening, the backdrop goes with the picture
+        setCommonFactor(factor * tgx101RevealAlphaScale);
         setHeaderAlpha(MathUtils.clamp(factor));
         if (mode == MODE_MESSAGES || mode == MODE_SIMPLE) {
           // (user 2026-11-27, recorded next to the reference «шапка мигает, нет плавности»: the header came in only once the

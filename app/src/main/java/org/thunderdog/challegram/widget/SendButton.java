@@ -66,14 +66,24 @@ import tgx.td.Td;
 public class SendButton extends View implements FactorAnimator.Target, TooltipOverlayView.LocationProvider {
 
   private static Paint strokePaint;
-  private final Drawable sendIcon;
-  private final Drawable sendIconBg;
+  private Drawable sendIcon, sendIconBg;
+  private final int tgx101IconRes;
+  private boolean tgx101Plane;
+
+  /** the icon chosen in MagiX may change while this button waits on a screen behind */
+  private void tgx101CheckIcon () {
+    boolean plane = org.thunderdog.challegram.unsorted.Settings.instance().tgx101SendPlane();
+    if (sendIcon != null && tgx101Plane == plane) return;
+    tgx101Plane = plane;
+    sendIcon = Drawables.get(getResources(), tgx101IconRes);
+    sendIconBg = Drawables.get(getResources(), tgx101IconRes);
+  }
 
   public SendButton (Context context, int sendIconRes) {
     super(context);
     avatarReceiver = new AvatarReceiver(this);
-    sendIcon = Drawables.get(getResources(), sendIconRes);
-    sendIconBg = Drawables.get(getResources(), sendIconRes);
+    tgx101IconRes = sendIconRes;
+    tgx101CheckIcon();
     if (strokePaint == null) {
       strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
       strokePaint.setStyle(Paint.Style.STROKE);
@@ -205,6 +215,7 @@ public class SendButton extends View implements FactorAnimator.Target, TooltipOv
   }
 
   private void tgx101DrawSend (Canvas c) {
+    tgx101CheckIcon();
     final int cx = getMeasuredWidth() / 2;
     final int cy = getMeasuredHeight() / 2;
 

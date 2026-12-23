@@ -134,6 +134,12 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
           } else {
             v.setData(R.string.LoadingInformation);
           }
+        } else if (itemId == R.id.btn_tgx101HidePhone) {
+          v.getToggler().setRadioEnabled(Settings.instance().needHidePhoneNumber(), isUpdate);
+        } else if (itemId == R.id.btn_tgx101HideBlocked) {
+          v.getToggler().setRadioEnabled(Settings.instance().tgx101HideBlocked(), isUpdate);
+        } else if (itemId == R.id.btn_toggleNewSetting) {
+          updateSettingView(v, item, isUpdate);
         } else if (itemId == R.id.btn_secretLinkPreviews) {
           v.getToggler().setRadioEnabled(Settings.instance().needSecretLinkPreviews(), isUpdate);
         }
@@ -217,6 +223,13 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
     items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.PeerToPeerInfo));
 
     if (!isOnlyPrivacy()) {
+      // TGx101 (2026-12-22): from MagiX — what is hidden on this phone
+      items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+      items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HidePhone, 0, R.string.Tgx101HidePhone));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideBlocked, 0, R.string.Tgx101HideBlocked));
+      items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+
       items.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Contacts));
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
       items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_suggestContacts, 0, R.string.SuggestContacts));
@@ -224,6 +237,8 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
       items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_resetContacts, 0, R.string.SyncContactsDelete));
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_syncContacts, 0, R.string.SyncContacts));
+      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+      items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.WriteContactsToPhoneBook).setLongId(Settings.SETTING_FLAG_WRITE_CONTACTS_TO_PHONEBOOK));
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
       items.add(new ListItem(ListItem.TYPE_DESCRIPTION, R.id.btn_syncContactsInfo, 0, getSyncContactsInfoRes()));
 
@@ -390,7 +405,14 @@ public class SettingsPrivacyController extends RecyclerViewController<SettingsPr
   @Override
   public void onClick (View v) {
     final int id = v.getId();
-    if (id == R.id.btn_syncContacts) {
+    if (id == R.id.btn_tgx101HidePhone) {
+      Settings.instance().setHidePhoneNumber(adapter.toggleView(v));
+    } else if (id == R.id.btn_tgx101HideBlocked) {
+      Settings.instance().setTgx101HideBlocked(adapter.toggleView(v));
+      org.thunderdog.challegram.data.Tgx101BlockedSenders.refresh(tdlib, true);
+    } else if (id == R.id.btn_toggleNewSetting) {
+      handleSettingClick(v, adapter);
+    } else if (id == R.id.btn_syncContacts) {
       if (tdlib.contacts().isSyncEnabled()) {
         tdlib.contacts().disableSync();
       } else {

@@ -84,6 +84,9 @@ public class EmojiLayout extends FrameLayoutFix implements ViewPager.OnPageChang
 
     default void onDeleteEmoji () {}
 
+    /** TGx101: the field ⌫ erases in while it is held */
+    default @Nullable android.widget.EditText tgx101EmojiField () { return null; }
+
     default void onSearchRequested (EmojiLayout layout, boolean areStickers) {}
 
     default long getOutputChatId () { return 0; }
@@ -408,6 +411,7 @@ public class EmojiLayout extends FrameLayoutFix implements ViewPager.OnPageChang
       setCircleVisible(hasRightButton(), false, 0, 0);
     }
     circleButton.setOnClickListener(this);
+    Tgx101HoldErase.attach(circleButton, () -> listener != null && pager.getCurrentItem() == 0 ? listener.tgx101EmojiField() : null);
     circleButton.setLayoutParams(params);
     updateCircleStyles();
 

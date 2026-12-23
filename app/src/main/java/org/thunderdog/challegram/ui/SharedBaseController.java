@@ -298,9 +298,11 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
       if (firstVisiblePosition == 0 || firstVisiblePosition == -1) {
         View view = manager.findViewByPosition(0);
         if (view != null) {
+          // TGx101: lower than where the header's full way brings it — was compared with the tabs' bottom, and a list up to
+          // their height short of its place stayed behind
           int top = view.getTop();
           if (parent != null) {
-            top -= parent.getItemsBound();
+            top -= parent.contentTop() - maxScrollY;
           }
           if (top > 0) {
             manager.scrollToPositionWithOffset(0, -maxScrollY);

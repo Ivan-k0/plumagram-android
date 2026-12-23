@@ -236,6 +236,19 @@ public class CallController extends ViewController<CallController.Arguments> imp
       handler = new ViewHandler();
     }
 
+    private int ink = 0xffffffff;
+
+    void setInk (int ink) {
+      if (this.ink != ink) {
+        this.ink = ink;
+        invalidate();
+      }
+    }
+
+    private static int ColorUtils_alpha (int color) {
+      return color & 0xffffff | 0x7f000000;
+    }
+
     private int barCount = -1;
     private long lastUpdateTime;
 
@@ -270,7 +283,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
       for (int i = 0; i < 4; i++) {
         RectF rectF = Paints.getRectF();
         rectF.set(cx, startY - size * (i + 1), cx + size, startY);
-        c.drawRoundRect(rectF, spacing, spacing, Paints.fillingPaint(barCount > i ? 0xffffffff : 0x7fffffff));
+        c.drawRoundRect(rectF, spacing, spacing, Paints.fillingPaint(barCount > i ? ink : ColorUtils_alpha(ink)));
         cx += size + spacing;
       }
     }
@@ -310,9 +323,10 @@ public class CallController extends ViewController<CallController.Arguments> imp
   private void updateCallStrength () {
     boolean isVisible = callStrength >= 0 && call != null && call.state.getConstructor() == TdApi.CallStateReady.CONSTRUCTOR && callDuration >= 0;
     if (tgx101WeakLabel != null) {
-      boolean weak = isVisible && callStrength <= 1;
-      if ((tgx101WeakLabel.getVisibility() == View.VISIBLE) != weak) {
-        tgx101WeakLabel.setVisibility(weak ? View.VISIBLE : View.GONE);
+      boolean weak = isVisible && callStrength <= 1 && callDuration >= 3; // the bars start from none in every call
+      if (tgx101Weak != weak) {
+        tgx101Weak = weak;
+        tgx101ShowWeak();
         org.thunderdog.challegram.Tgx101Diag.mark("[call] screen: «weak connection» " + (weak ? "shown" : "hidden") + ", bars " + callStrength);
       }
     }
@@ -322,6 +336,132 @@ public class CallController extends ViewController<CallController.Arguments> imp
       }
       strengthAnimator.setValue(isVisible, strengthView != null && lastHeaderFactor > 0f);
     }
+  }
+
+  // (user 2026-12-23 «плохое соединение тоже можно аккуратно обыграть, может, какой-то полосочкой»): the ground loses its
+  // colour, «Weak connection» stands beside the timer and a thin broken line runs under it. With a full-screen photo the
+  // words stay by the connection bars, as before
+  private boolean tgx101Weak, tgx101Connected;
+  private @Nullable Tgx101WeakLine tgx101WeakLine;
+  private CharSequence tgx101State = "";
+
+  private boolean tgx101WeakInState () {
+    return tgx101WeakLine != null;
+  }
+
+  private void tgx101ShowWeak () {
+    if (tgx101WeakLabel != null) tgx101WeakLabel.setVisibility(tgx101Weak && !tgx101WeakInState() ? View.VISIBLE : View.GONE);
+    tgx101ShowState();
+    tgx101UpdateGround();
+  }
+
+  private void tgx101ShowState () {
+    if (stateView == null) return;
+    boolean lost = call != null && org.thunderdog.challegram.voip.Tgx101RemoteMute.isReconnecting(call.id); // the line says so itself
+    if (tgx101Weak && !lost && tgx101WeakInState()) {
+      SpannableStringBuilder b = new SpannableStringBuilder(tgx101State);
+      int end = tgx101State.toString().indexOf('\n');
+      if (end < 0) end = b.length();
+      String words = " · " + Lang.getString(R.string.Tgx101CallWeak);
+      b.insert(end, words);
+      b.setSpan(new android.text.style.ForegroundColorSpan(tgx101Amber()), end, end + words.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      stateView.setText(b);
+    } else {
+      stateView.setText(tgx101State);
+    }
+  }
+
+  private void tgx101UpdateGround () {
+    if (callBackground == null || call == null) return;
+    int state = call.state.getConstructor();
+    boolean ringing = !call.isOutgoing && state == TdApi.CallStatePending.CONSTRUCTOR;
+    callBackground.setBottomQuiet(Screen.dp(ringing ? 44f + 72f + 36f + 100f : 26f + 62f) + extraBottomInset);
+    boolean lost = state == TdApi.CallStateReady.CONSTRUCTOR && org.thunderdog.challegram.voip.Tgx101RemoteMute.isReconnecting(call.id);
+    // just answered, the call is still finding its way («reconnecting» comes before the first connection too): the colour
+    // spreads once it is through
+    if (state == TdApi.CallStateReady.CONSTRUCTOR && callDuration >= 0 && !lost) tgx101Connected = true;
+    if (tgx101WeakLine != null) tgx101WeakLine.setShown(tgx101Weak || lost && tgx101Connected);
+    callBackground.setState(TD.isFinished(call) || state == TdApi.CallStateHangingUp.CONSTRUCTOR ? Tgx101CallBackground.STATE_ENDED
+      : state != TdApi.CallStateReady.CONSTRUCTOR || !tgx101Connected ? Tgx101CallBackground.STATE_CALLING
+      : tgx101Weak || lost ? Tgx101CallBackground.STATE_WEAK : Tgx101CallBackground.STATE_TALK);
+  }
+
+  // (user 2026-12-23): the call screen follows the theme — dark, or a muted light one. Over a full-screen photo and over
+  // the other person's video everything stays white
+  private boolean tgx101VideoOver;
+
+  private boolean tgx101IsLight () {
+    return tgx101LightTheme() && !tgx101VideoOver && Settings.instance().useNewCallScreen() && photoMode != Settings.CALL_PHOTO_FULL_SCREEN;
+  }
+
+  /** the app's theme, or the one chosen for calls (Look → Call) */
+  private static boolean tgx101LightTheme () {
+    int theme = Settings.instance().tgx101CallTheme();
+    return theme == Settings.CALL_THEME_AUTO ? !Theme.isDark() : theme == Settings.CALL_THEME_LIGHT;
+  }
+
+  private int tgx101NameColor () {
+    if (!Settings.instance().tgx101CallNameColor()) return Tgx101CallBackground.CALM;
+    return tdlib.cache().userAccentColor(user).getNameColor();
+  }
+
+  private int tgx101Ink () {
+    return tgx101IsLight() ? Tgx101CallBackground.ink(tgx101NameColor()) : 0xffffffff;
+  }
+
+  private int tgx101Amber () {
+    return tgx101IsLight() ? 0xff7a4300 : 0xffffc061;
+  }
+
+  private static void tgx101Shadow (TextView view, boolean light) {
+    if (light) view.setShadowLayer(0f, 0f, 0f, 0); else Views.setSimpleShadow(view);
+  }
+
+  private void tgx101ApplyColors () {
+    if (callBackground == null || emojiViewHint == null) return; // not built yet
+    final boolean light = tgx101IsLight();
+    final int name = tgx101NameColor(), ink = tgx101Ink();
+    callBackground.setColors(name, tgx101LightTheme() && Settings.instance().useNewCallScreen() && photoMode != Settings.CALL_PHOTO_FULL_SCREEN);
+    callBackground.setCovered(tgx101VideoOver || photoMode == Settings.CALL_PHOTO_FULL_SCREEN);
+    TextView[] texts = {nameView, stateView, emojiViewSmall, emojiViewBig, emojiViewHint};
+    for (TextView view : texts) {
+      view.setTextColor(ink);
+      tgx101Shadow(view, light);
+    }
+    if (tgx101WeakLine != null) {
+      stateView.setTextColor(light ? Tgx101CallBackground.inkFaint(name) : tgx101VideoOver ? 0xffffffff : 0xd9ffffff);
+      tgx101WeakLine.setColor(tgx101Amber());
+    }
+    if (tgx101WeakLabel != null) {
+      tgx101WeakLabel.setTextColor(ink);
+      if (light) tgx101WeakLabel.setShadowLayer(0f, 0f, 0f, 0);
+    }
+    if (strengthView != null) strengthView.setInk(ink);
+    if (tgx101BrandIcon != null) tgx101BrandIcon.setColorFilter(ink);
+    if (tgx101AddPeopleButton != null) tgx101AddPeopleButton.setColorFilter(ink);
+    if (callVideo != null) callVideo.setColors(ink, light);
+    if (incomingControls != null) incomingControls.setColors(ink, light);
+    tgx101ShowState();
+    nameView.invalidate();
+    avatarView.invalidate();
+    tgx101MatchStatusIcons();
+  }
+
+  @Override
+  public @Nullable Boolean tgx101LightStatusBar () {
+    return tgx101IsLight();
+  }
+
+  private void tgx101MatchStatusIcons () {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !isFocused()) return;
+    UI.setLightSystemBars(context().getWindow(), !Theme.isDark(), tgx101IsLight(), 0, false);
+  }
+
+  @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    tgx101ApplyColors();
+    UI.post(this::tgx101MatchStatusIcons); // the window sets the theme's own after this
   }
 
   private int callStrength = -1;
@@ -384,7 +524,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
     final boolean isCircle = photoMode == Settings.CALL_PHOTO_CIRCLE;
     final boolean isFullScreen = photoMode == Settings.CALL_PHOTO_FULL_SCREEN;
 
-    // TGx101: dark background in the app icon colours with a faint paper plane pattern
+    // TGx101 (user 2026-12-23): the ground in the shades of the name colour with thin feathers
     callBackground = new Tgx101CallBackground(context) {
       @Override
       public boolean onTouchEvent (MotionEvent event) {
@@ -452,7 +592,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
           float size = Math.min(getMeasuredWidth(), getMeasuredHeight());
           float r = size / 2f, cx = getMeasuredWidth() / 2f + r * .7071f, cy = r + r * .7071f;
           float badge = Math.max(Screen.dp(20f), size * .12f);
-          c.drawCircle(cx, cy, badge + Screen.dp(3f), Paints.fillingPaint(0xff16212c));
+          c.drawCircle(cx, cy, badge + Screen.dp(3f), Paints.fillingPaint(tgx101IsLight() ? Tgx101CallBackground.hsl(Tgx101CallBackground.hue(tgx101NameColor()), 32, 82) : 0xff16212c));
           c.drawCircle(cx, cy, badge, Paints.fillingPaint(0xff3f8ae0));
           int half = (int) (badge * .62f);
           videoIcon.setBounds((int) cx - half, (int) cy - half, (int) cx + half, (int) cy + half);
@@ -581,6 +721,13 @@ public class CallController extends ViewController<CallController.Arguments> imp
     stateView.setGravity(isFullScreen ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL);
     stateView.setLayoutParams(params);
     contentView.addView(stateView);
+    callBackground.setTextViews(nameView, stateView);
+    if (newScreen) {
+      tgx101WeakLine = new Tgx101WeakLine(context);
+      tgx101WeakLine.setLayoutParams(FrameLayoutFix.newParams(Screen.dp(118f), Screen.dp(4f), Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+      contentView.addView(tgx101WeakLine);
+      stateView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> tgx101PlaceWeakLine());
+    }
 
     Screen.addStatusBarHeightListener(this);
     params = FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, (newScreen ? Gravity.RIGHT : isFullScreen ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL) | Gravity.TOP);
@@ -825,7 +972,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
     callControlsLayout.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     contentView.addView(callControlsLayout);
     callVideo.setOriginalControls(buttonWrap, callControlsLayout);
-    callVideo.setTopViews(nameView, stateView, brandWrap, emojiViewSmall, tgx101AddPeopleButton); // TGx101: they go up when a tap hides the controls over a video
+    callVideo.setTopViews(nameView, stateView, brandWrap, emojiViewSmall, tgx101AddPeopleButton, tgx101WeakLine); // TGx101: they go up when a tap hides the controls over a video
     callVideo.setBottomInset(extraBottomInset); // TGx101: replaced by one panel during outgoing and active calls
     if (newScreen) {
       incomingControls = new Tgx101IncomingControls(context, newIncomingCallback());
@@ -847,6 +994,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
     this.callSettings = tdlib.cache().getCallSettings(call.id);
 
     setTexts();
+    tgx101ApplyColors();
     updateCallState();
 
     if (callSettings != null) {
@@ -863,7 +1011,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
       this.emojiStatusHelper.updateEmoji(tdlib, user, new TextColorSetOverride(TextColorSets.Regular.NORMAL) {
         @Override
         public long mediaTextComplexColor () {
-          return Theme.newComplexColor(true, ColorId.white);
+          return tgx101IsLight() ? Theme.newComplexColor(false, tgx101Ink()) : Theme.newComplexColor(true, ColorId.white);
         }
       }, R.drawable.baseline_premium_star_28, 32);
     }
@@ -1072,6 +1220,13 @@ public class CallController extends ViewController<CallController.Arguments> imp
   private Tgx101CallVideo.Host newCallVideoHost () {
     return new Tgx101CallVideo.Host() {
       @Override
+      public void onVideoOver (boolean over) {
+        if (tgx101VideoOver == over) return;
+        tgx101VideoOver = over;
+        tgx101ApplyColors();
+      }
+
+      @Override
       public boolean isMicMuted () {
         return callSettings != null && callSettings.isMicMuted();
       }
@@ -1247,9 +1402,14 @@ public class CallController extends ViewController<CallController.Arguments> imp
   private static final float TGX101_EMOJI_ROW = 26f;
 
   /** The timer and the photo move down under a two-line name and under the encryption emoji row */
+  private void tgx101PlaceWeakLine () {
+    if (tgx101WeakLine != null) tgx101WeakLine.setTranslationY(stateView.getBottom() + Screen.dp(4f) + stateView.getTranslationY());
+  }
+
   private void applyTgx101Shifts () {
     int shift = nameExtraHeight + tgx101EmojiShift;
     stateView.setTranslationY(shift + (callVideo != null ? callVideo.chromeLift() : 0f)); // TGx101: plus the lift of the hidden controls
+    tgx101PlaceWeakLine();
     if (photoMode == Settings.CALL_PHOTO_CIRCLE) {
       avatarView.setTranslationY(shift);
       if (callBackground != null) callBackground.invalidate();
@@ -1383,6 +1543,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
 
     this.call = call;
     this.callDuration = 0;
+    this.tgx101Connected = false;
     setCallBarsCount(tdlib.context().calls().getCallBarsCount(tdlib, call.id));
     updateCallStrength();
     boolean upgraded = call.state.getConstructor() == TdApi.CallStateDiscarded.CONSTRUCTOR && ((TdApi.CallStateDiscarded) call.state).reason.getConstructor() == TdApi.CallDiscardReasonUpgradeToGroupCall.CONSTRUCTOR; // TGx101: moved into a conference
@@ -1526,11 +1687,13 @@ public class CallController extends ViewController<CallController.Arguments> imp
       str = str + "\n" + Lang.getString(R.string.Tgx101CallRemoteMuted); // (user 2026-11-27) the other side's microphone is off
     }
     // (same): plain sentence case on the new screen, not capitals
-    stateView.setText(Settings.instance().useNewCallScreen() && photoMode != Settings.CALL_PHOTO_FULL_SCREEN ? str : Lang.uppercase(str));
+    tgx101State = Settings.instance().useNewCallScreen() && photoMode != Settings.CALL_PHOTO_FULL_SCREEN ? str : Lang.uppercase(str);
+    tgx101ShowState();
     setButtonsVisible(!TD.isFinished(call) && !(call.state.getConstructor() == TdApi.CallStatePending.CONSTRUCTOR && !call.isOutgoing), isFocused());
     updateEmoji();
     updateFlashing();
     updateCallStrength();
+    tgx101UpdateGround();
   }
 
   private boolean hadFocus;
@@ -1724,6 +1887,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
   @Override
   public void onFocus () {
     super.onFocus();
+    tgx101MatchStatusIcons();
     Tgx101CallBubble.onCallScreenShown(context(), true); // TGx101: the floating video window goes while the call screen is in sight
     // TGx101 (Vivo 0.1.522, 2026-10-07 13:25: «во время входящего клавиатура налезла на звонок»): the chat's input kept the
     // focus and the system brought its keyboard back over the call screen — take the focus away and hide it
@@ -1749,6 +1913,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
   @Override
   public void onBlur () {
     super.onBlur();
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) UI.setLightSystemBars(context().getWindow(), !Theme.isDark(), Theme.needLightStatusBar(), 0, false); // the next screen's own from here
     TGCallService.checkIncomingNotification();
     Tgx101CallBubble.onCallScreenShown(context(), false); // TGx101: the other person's video goes on in a floating window
     context().getWindow().setSoftInputMode(org.thunderdog.challegram.config.Config.DEFAULT_WINDOW_PARAMS); // TGx101: back to normal after the call screen

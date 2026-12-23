@@ -251,11 +251,32 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
 
   // View
 
+  private final Tgx101Paints paints = new Tgx101Paints();
+
+  @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    if (selectionPanel == null) return;
+    paints.repaint();
+    if (noteBar != null) noteBar.repaint();
+    if (areTemp) return;
+    selectionPanel.repaint();
+    buildViewSwitch();
+    buildSearchChips();
+    paintKindTabs();
+    if (list.getBackground() != null) list.setBackgroundColor(Theme.backgroundColor());
+    // the rows take their colours when they are made: all made anew, the list stays where it was
+    RecyclerView.LayoutManager lm = list.getLayoutManager();
+    android.os.Parcelable place = lm != null ? lm.onSaveInstanceState() : null;
+    list.setAdapter(adapter);
+    if (place != null) lm.onRestoreInstanceState(place);
+  }
+
   @Override
   protected View onCreateView (Context context) {
     loadPrefs();
     FrameLayout root = new FrameLayout(context);
-    root.setBackgroundColor(Theme.backgroundColor());
+    paints.add(() -> root.setBackgroundColor(Theme.backgroundColor()));
 
     LinearLayout column = new LinearLayout(context);
     column.setOrientation(LinearLayout.VERTICAL);
@@ -270,10 +291,11 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
     toolbar.setGravity(Gravity.CENTER_VERTICAL);
     toolbar.setPadding(Screen.dp(16f), Screen.dp(8f), Screen.dp(8f), Screen.dp(4f));
     countView = Tgx101SavedHomeController.text(context, 13f, Theme.textDecentColor(), false);
+    paints.add(() -> countView.setTextColor(Theme.textDecentColor()));
     toolbar.addView(countView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     viewSwitch = new LinearLayout(context);
     viewSwitch.setOrientation(LinearLayout.HORIZONTAL);
-    viewSwitch.setBackground(Tgx101SavedHomeController.card(Theme.fillingColor(), 10f));
+    paints.add(() -> viewSwitch.setBackground(Tgx101SavedHomeController.card(Theme.fillingColor(), 10f)));
     viewSwitch.setPadding(Screen.dp(3f), Screen.dp(3f), Screen.dp(3f), Screen.dp(3f));
     toolbar.addView(viewSwitch);
     ImageView sortButton = iconButton(context, R.drawable.dotvhs_baseline_folders_reorder_24, Lang.getString(R.string.Tgx101SavedSort), v -> showSortSheet());
@@ -486,6 +508,7 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
     listBox.addView(pageGhost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     listBox.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     emptyView = Tgx101SavedHomeController.text(context, 15f, Theme.textDecentColor(), false);
+    paints.add(() -> emptyView.setTextColor(Theme.textDecentColor()));
     emptyView.setGravity(Gravity.CENTER);
     emptyView.setPadding(Screen.dp(32f), 0, Screen.dp(32f), 0);
     emptyView.setText(Lang.getString(R.string.LoadingInformation));
@@ -513,7 +536,7 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
       LinearLayout bottom = new LinearLayout(context);
       reachBottom = bottom;
       bottom.setOrientation(LinearLayout.VERTICAL);
-      bottom.setBackgroundColor(Theme.backgroundColor());
+      paints.add(() -> bottom.setBackgroundColor(Theme.backgroundColor()));
       bottom.setPadding(0, 0, 0, Screen.dp(10f));
       buildKindTabs(context, bottom);
       buildSearchBar(context, bottom);
@@ -573,13 +596,13 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
     bar.setOrientation(LinearLayout.HORIZONTAL);
     bar.setGravity(Gravity.CENTER_VERTICAL);
     bar.setPadding(Screen.dp(12f), Screen.dp(9f), Screen.dp(12f), Screen.dp(9f));
-    bar.setBackground(Tgx101SavedHomeController.card(Tgx101SavedHomeController.tint(Tgx101SavedHomeController.accent(), .12f), 12.5f));
+    paints.add(() -> bar.setBackground(Tgx101SavedHomeController.card(Tgx101SavedHomeController.tint(Tgx101SavedHomeController.accent(), .12f), 12.5f)));
     Views.setClickable(bar);
     // keepStack: «back» from the channel comes back to this folder, not to the chat list (user 2026-10-16 18:46)
     bar.setOnClickListener(v -> tdlib.ui().openChat(this, chatId, new org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters().keepStack()));
     ImageView icon = new ImageView(context);
     icon.setImageResource(f.shareChannel ? R.drawable.baseline_bullhorn_24 : R.drawable.baseline_group_24);
-    icon.setColorFilter(Tgx101SavedHomeController.accent());
+    paints.add(() -> icon.setColorFilter(Tgx101SavedHomeController.accent()));
     bar.addView(icon, new LinearLayout.LayoutParams(Screen.dp(22f), Screen.dp(22f)));
     LinearLayout texts = new LinearLayout(context);
     texts.setOrientation(LinearLayout.VERTICAL);
@@ -588,16 +611,18 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
     bar.addView(texts, tp);
     TextView title = Tgx101SavedHomeController.text(context, 14f, Tgx101SavedHomeController.accent(), true);
     title.setText(Lang.getString(f.shareChannel ? R.string.Tgx101ShareOpenChannel : R.string.Tgx101ShareOpenGroup));
+    paints.add(() -> title.setTextColor(Tgx101SavedHomeController.accent()));
     texts.addView(title);
     TextView sub = Tgx101SavedHomeController.text(context, 12f, Theme.textDecentColor(), false);
     int extra = store.sharedNotInFolder(f.id);
     String name = tdlib.chatTitle(chatId);
     sub.setText(extra > 0 ? Lang.getString(R.string.Tgx101ShareFolderExtra, extra) : Lang.getString(R.string.Tgx101ShareFolderBanner, name != null && !name.isEmpty() ? name : f.name));
     sub.setMaxLines(2);
+    paints.add(() -> sub.setTextColor(Theme.textDecentColor()));
     texts.addView(sub);
     ImageView arrow = new ImageView(context);
     arrow.setImageResource(R.drawable.round_keyboard_arrow_right_24);
-    arrow.setColorFilter(Theme.getColor(ColorId.icon));
+    paints.add(() -> arrow.setColorFilter(Theme.getColor(ColorId.icon)));
     bar.addView(arrow, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
     LinearLayout box = new LinearLayout(context);
     box.setPadding(Screen.dp(12f), Screen.dp(8f), Screen.dp(12f), Screen.dp(2f));
@@ -608,7 +633,7 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
   private ImageView iconButton (Context context, int icon, String description, View.OnClickListener click) {
     ImageView b = new ImageView(context);
     b.setImageResource(icon);
-    b.setColorFilter(Theme.getColor(ColorId.icon));
+    paints.add(() -> b.setColorFilter(Theme.getColor(ColorId.icon)));
     b.setScaleType(ImageView.ScaleType.CENTER);
     b.setContentDescription(description);
     Views.setClickable(b);
@@ -1195,14 +1220,21 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
     searchField.setSingleLine(true);
     searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
     Tgx101SavedHomeController.styleField(searchField, false); // the chats' field bubble, like every field in the storage
+    paints.add(() -> {
+      searchField.setBackground(Tgx101SavedHomeController.bubble(false));
+      searchField.setPadding(Screen.dp(16f), 0, Screen.dp(16f), 0);
+      searchField.setTextColor(Theme.textAccentColor());
+      searchField.setHintTextColor(Theme.textDecentColor());
+    });
     box.addView(searchField, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
     // TGx101 (user 2026-11-22: «Спросить Хранилище» goes to the search): with words typed and the AI on, the first line asks it
     tgx101AskView = Tgx101SavedHomeController.text(context, 14.5f, Theme.getColor(org.thunderdog.challegram.theme.ColorId.textLink), true);
+    paints.add(() -> tgx101AskView.setTextColor(Theme.getColor(ColorId.textLink)));
     tgx101AskView.setSingleLine(true);
     tgx101AskView.setEllipsize(TextUtils.TruncateAt.END);
     tgx101AskView.setGravity(Gravity.CENTER_VERTICAL);
     tgx101AskView.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
-    tgx101AskView.setBackground(Tgx101SavedHomeController.card(Theme.fillingColor(), 17f));
+    paints.add(() -> tgx101AskView.setBackground(Tgx101SavedHomeController.card(Theme.fillingColor(), 17f)));
     Views.setClickable(tgx101AskView);
     tgx101AskView.setOnClickListener(v -> {
       org.thunderdog.challegram.tool.Keyboard.hide(searchField);
@@ -1765,6 +1797,7 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
     top.setPadding(Screen.dp(4f), 0, Screen.dp(12f), Screen.dp(4f));
     top.addView(iconButton(context, R.drawable.baseline_close_24, Lang.getString(R.string.Cancel), v -> clearSelection()));
     selectionTitle = Tgx101SavedHomeController.text(context, 15f, Theme.textAccentColor(), true);
+    paints.add(() -> selectionTitle.setTextColor(Theme.textAccentColor()));
     top.addView(selectionTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     TextView all = Tgx101SavedHomeController.text(context, 14f, Tgx101SavedHomeController.accent(), false);
     all.setText(Lang.getString(R.string.Tgx101SavedSelectAll));
@@ -1774,6 +1807,7 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
       for (Object o : items) if (o instanceof TdApi.Message) selected.add(((TdApi.Message) o).id);
       updateSelection();
     });
+    paints.add(() -> all.setTextColor(Tgx101SavedHomeController.accent()));
     top.addView(all);
     selectionBar.addView(top, 0);
     selectionBar.setVisibility(View.GONE);

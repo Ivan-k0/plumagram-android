@@ -1407,6 +1407,11 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     return transformFactor != 0f && !transformFullyApplied;
   }
 
+  /** TGx101: the header is changing by itself, screens must wait; the profile's stays halfway where the scroll has stopped */
+  protected boolean tgx101HeaderAnimating () {
+    return isTransforming();
+  }
+
   protected final float getTransformFactor () {
     return transformFactor;
   }

@@ -150,12 +150,12 @@ public final class Tgx101Sheet {
     } else {
       footerView = null;
     }
-    final int maxBody = Math.round(Screen.currentHeight() * .72f) - (footerView != null ? footerView.getMeasuredHeight() : 0);
+    final int fullBody = Math.round(Screen.currentHeight() * .72f) - (footerView != null ? footerView.getMeasuredHeight() : 0);
     android.widget.ScrollView scroll = new android.widget.ScrollView(context) {
       @Override
       protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
         // (user 2026-11-05, screenshot of the queue search «окно уехало вверх»): over the keyboard only what is left of the screen
-        int room = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED ? maxBody : Math.min(maxBody, MeasureSpec.getSize(heightMeasureSpec) - (footerView != null ? footerView.getMeasuredHeight() : 0));
+        int room = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED ? fullBody : Math.min(fullBody, MeasureSpec.getSize(heightMeasureSpec) - (footerView != null ? footerView.getMeasuredHeight() : 0));
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST));
       }
     };
@@ -472,6 +472,28 @@ public final class Tgx101Sheet {
     v.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
     v.setPadding(Screen.dp(20f), Screen.dp(4f), Screen.dp(20f), Screen.dp(8f));
     return v;
+  }
+
+  /** (user 2026-12-22 «непонятно, кнопка или просто текст»): a row that opens something, on a plate of its own and with an arrow */
+  public static View button (Context context, CharSequence text, @Nullable CharSequence value, View.OnClickListener click) {
+    LinearLayout row = (LinearLayout) row(context, 0, 0, text, value, false, click);
+    row.setPadding(Screen.dp(16f), 0, Screen.dp(10f), 0);
+    android.widget.ImageView arrow = new android.widget.ImageView(context);
+    arrow.setImageResource(org.thunderdog.challegram.R.drawable.round_keyboard_arrow_right_24);
+    arrow.setColorFilter(Theme.getColor(org.thunderdog.challegram.theme.ColorId.icon));
+    LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f));
+    ap.leftMargin = Screen.dp(6f);
+    row.addView(arrow, ap);
+    android.widget.FrameLayout plate = new android.widget.FrameLayout(context);
+    plate.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(20f), Screen.dp(8f));
+    android.widget.FrameLayout fill = new android.widget.FrameLayout(context);
+    GradientDrawable d = new GradientDrawable();
+    d.setColor(me.vkryl.core.ColorUtils.alphaColor(.1f, Theme.textAccentColor()));
+    d.setCornerRadius(Screen.dp(14f));
+    fill.setBackground(d);
+    fill.addView(row, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    plate.addView(fill, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    return plate;
   }
 
   /** A full-width row: optional colour square or icon, text, optional value on the right */

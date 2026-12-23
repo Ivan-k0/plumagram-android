@@ -1141,6 +1141,33 @@ public class SettingsController extends ViewController<Void> implements
     return true;
   }
 
+  // (user 2026-12-23): the theme changed while Settings were open or lay under another screen — the plaque and my card were
+  // painted once, when made, and stayed in the old colours
+  private android.graphics.drawable.Drawable tgx101Lens;
+  private View tgx101CardBox;
+  private android.widget.TextView tgx101CardArrow;
+
+  private void tgx101PaintTop () {
+    if (tgx101CardBox == null) return;
+    tgx101SearchPlaque.setTextColor(Theme.textDecentColor());
+    tgx101SearchPlaque.setBackground(tgx101CardBackground());
+    if (tgx101Lens != null) tgx101Lens.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.iconColor(), android.graphics.PorterDuff.Mode.SRC_IN));
+    tgx101CardBox.setBackground(tgx101CardBackground());
+    tgx101CardName.setTextColor(Theme.textAccentColor());
+    tgx101CardSub.setTextColor(Theme.textDecentColor());
+    tgx101CardArrow.setTextColor(Theme.textDecentColor());
+    tgx101AccountsTitle.setTextColor(Theme.textAccentColor());
+    tgx101AccountsArrow.setColorFilter(Theme.iconColor());
+    tgx101AccountsDivider.setBackgroundColor(Theme.separatorColor());
+  }
+
+  @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    tgx101PaintTop();
+    if (!areTemp) tgx101BindAccounts(); // the names and the counts under the photos are made anew
+  }
+
   private View tgx101MakeTop (Context context) {
     android.widget.LinearLayout top = new android.widget.LinearLayout(context);
     top.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -1152,17 +1179,15 @@ public class SettingsController extends ViewController<Void> implements
     plaque.setText(Lang.getString(R.string.Tgx101SearchSettings));
     tgx101SearchPlaque = plaque;
     plaque.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
-    plaque.setTextColor(Theme.textDecentColor());
     plaque.setGravity(android.view.Gravity.CENTER_VERTICAL);
     plaque.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
     plaque.setCompoundDrawablePadding(Screen.dp(10f));
     android.graphics.drawable.Drawable lens = org.thunderdog.challegram.tool.Drawables.get(R.drawable.baseline_search_24);
     if (lens != null) {
       lens = lens.mutate();
-      lens.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.iconColor(), android.graphics.PorterDuff.Mode.SRC_IN));
+      tgx101Lens = lens;
       plaque.setCompoundDrawablesWithIntrinsicBounds(lens, null, null, null);
     }
-    plaque.setBackground(tgx101CardBackground());
     plaque.setOnClickListener(v -> Tgx101SettingsSearch.open(SettingsController.this));
     top.addView(plaque, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
 
@@ -1170,7 +1195,6 @@ public class SettingsController extends ViewController<Void> implements
     card.setOrientation(android.widget.LinearLayout.HORIZONTAL);
     card.setGravity(android.view.Gravity.CENTER_VERTICAL);
     card.setPadding(Screen.dp(12f), Screen.dp(12f), Screen.dp(14f), Screen.dp(12f));
-    card.setBackground(tgx101CardBackground());
     tgx101CardAvatar = new org.thunderdog.challegram.widget.AvatarView(context);
     card.addView(tgx101CardAvatar, new android.widget.LinearLayout.LayoutParams(Screen.dp(56f), Screen.dp(56f)));
     tgx101CardAvatar.setOnClickListener(v -> changeProfilePhoto());
@@ -1182,20 +1206,18 @@ public class SettingsController extends ViewController<Void> implements
     tgx101CardName = new android.widget.TextView(context);
     tgx101CardName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f);
     tgx101CardName.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
-    tgx101CardName.setTextColor(Theme.textAccentColor());
     tgx101CardName.setSingleLine(true);
     tgx101CardName.setEllipsize(android.text.TextUtils.TruncateAt.END);
     texts.addView(tgx101CardName);
     tgx101CardSub = new android.widget.TextView(context);
     tgx101CardSub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
-    tgx101CardSub.setTextColor(Theme.textDecentColor());
     tgx101CardSub.setSingleLine(true);
     tgx101CardSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
     texts.addView(tgx101CardSub);
     android.widget.TextView chev = new android.widget.TextView(context);
     chev.setText("›");
     chev.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 24f);
-    chev.setTextColor(Theme.textDecentColor());
+    tgx101CardArrow = chev;
     card.addView(chev);
     // (user 2026-10-26 «не вытягивается фото, нет публикаций и медиа как в старом профиле»): the card opens the full
     // profile — the same one as the «Profile» tab (pull-down photo, posts, media)
@@ -1214,8 +1236,7 @@ public class SettingsController extends ViewController<Void> implements
     // round photos with their unread counts and «+» at the end; one card for both
     android.widget.LinearLayout cardBox = new android.widget.LinearLayout(context);
     cardBox.setOrientation(android.widget.LinearLayout.VERTICAL);
-    cardBox.setBackground(tgx101CardBackground());
-    card.setBackground(null);
+    tgx101CardBox = cardBox;
     cardBox.addView(card, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     android.widget.HorizontalScrollView stripScroll = new android.widget.HorizontalScrollView(context);
     stripScroll.setHorizontalScrollBarEnabled(false);
@@ -1238,7 +1259,6 @@ public class SettingsController extends ViewController<Void> implements
     toggle.addView(tgx101AccountsStack, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     tgx101AccountsTitle = new android.widget.TextView(context);
     tgx101AccountsTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
-    tgx101AccountsTitle.setTextColor(Theme.textAccentColor());
     tgx101AccountsTitle.setSingleLine(true);
     android.widget.LinearLayout.LayoutParams ttp = new android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     ttp.leftMargin = Screen.dp(10f);
@@ -1255,12 +1275,10 @@ public class SettingsController extends ViewController<Void> implements
     tgx101AccountsArrow = new android.widget.ImageView(context);
     tgx101AccountsArrow.setScaleType(android.widget.ImageView.ScaleType.CENTER);
     tgx101AccountsArrow.setImageResource(R.drawable.baseline_keyboard_arrow_down_24);
-    tgx101AccountsArrow.setColorFilter(Theme.iconColor());
     android.widget.LinearLayout.LayoutParams arp = new android.widget.LinearLayout.LayoutParams(Screen.dp(32f), Screen.dp(32f));
     arp.leftMargin = Screen.dp(6f);
     toggle.addView(tgx101AccountsArrow, arp);
     View divider = new View(context);
-    divider.setBackgroundColor(Theme.separatorColor());
     android.widget.LinearLayout.LayoutParams dp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Screen.dp(.5f)));
     dp.leftMargin = Screen.dp(12f);
     cardBox.addView(divider, dp);
@@ -1271,6 +1289,7 @@ public class SettingsController extends ViewController<Void> implements
     android.widget.LinearLayout.LayoutParams cp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     cp.topMargin = Screen.dp(10f);
     top.addView(cardBox, cp);
+    tgx101PaintTop();
     tgx101BindCard();
     return top;
   }

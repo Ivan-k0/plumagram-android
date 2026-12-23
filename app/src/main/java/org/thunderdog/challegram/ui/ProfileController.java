@@ -1205,7 +1205,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
         if (needTabs() && (position == itemCount - 1 || isUnknown) && !(view instanceof ProgressComponentView || view instanceof EmptySmartView)) {
           final int itemsHeight = isUnknown ? view.getMeasuredHeight() : baseController.calculateItemsHeight() - SettingHolder.measureHeightForType(ListItem.TYPE_HEADER);
           final int parentHeight = parent.getMeasuredHeight() - getShadowBottomHeight();
-          bottom = Math.max(0, parentHeight - itemsHeight - getHiddenContentHeight() - getPagerTopViewHeight());
+          bottom = Math.max(0, parentHeight - itemsHeight - getHiddenContentHeight() + getTopViewTopPadding()); // a short list goes as far up as the header does
         }
 
         outRect.set(0, top, 0, bottom);
@@ -1283,7 +1283,6 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   private void setExpanded (boolean isExpanded) {
     if (this.isExpanded != isExpanded && needTabs()) {
       this.isExpanded = isExpanded;
-      animateExpandFactor(isExpanded ? 1f : 0f);
       if (!isExpanded && inSearchMode()) {
         closeSearchMode(null);
       }
@@ -1291,14 +1290,6 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   }
 
   private float expandFactor;
-  private FactorAnimator expandAnimator;
-
-  private void animateExpandFactor (float factor) {
-    if (expandAnimator == null) {
-      expandAnimator = new FactorAnimator(0, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 218l, expandFactor);
-    }
-    expandAnimator.animateTo(factor);
-  }
 
   private boolean needMediaSubtitle;
 
@@ -1336,10 +1327,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   private void setExpandFactor (float factor) {
     this.expandFactor = factor;
 
-    float toY = -getTopViewTopPadding();
-    float fromY = actualTopWrapY;
-
-    float y = Math.min(actualTopWrapY, fromY + (toY - fromY) * factor);
+    float y = actualTopWrapY;
     float headerHeight = HeaderView.getSize(true);
 
     lickView.setFactor(factor);
@@ -1408,6 +1396,12 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   // start — the white comes in with the collapse itself (over the first half of the path, while the photo still fills the
   // header) and the tabs sticking later change nothing; it used to go green → the header's blue → a white wipe from below
   private float tgx101PagerTransform, tgx101CollapseWhite;
+
+  /** the header changing by itself; halfway because the scroll has stopped there is not that — «Back» has to work */
+  @Override
+  protected boolean tgx101HeaderAnimating () {
+    return isTransforming() && getTransformFactor() != tgx101PagerTransform && getTransformFactor() != tgx101CollapseWhite;
+  }
 
   private void tgx101ApplyTransform () {
     float collapse = isEditing() ? 0f : tgx101CollapseWhite;
@@ -1643,9 +1637,11 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
     setExpanded(remaining <= bound);
 
-    if ((!isExpanded && (expandAnimator == null || !expandAnimator.isAnimating())) || actualTopWrapY < topWrap.getTranslationY()) {
-      currentTopWrapY = top;
-      setTopTranslationY(top);
+    // TGx101 (user 2026-12-23): the tabs go up to the header with the scroll itself — they jumped to it by a timer, ahead of
+    // the list, and a finger that stopped there left an empty strip under them
+    float factor = needTabs() ? me.vkryl.core.MathUtils.clamp(1f - remaining / bound) : 0f;
+    if (factor != expandFactor || topWrap.getTranslationY() != top) {
+      setExpandFactor(factor);
     }
   }
 
@@ -5927,7 +5923,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
-    if (isTransforming() || (expandAnimator != null && expandAnimator.isAnimating())) {
+    if (tgx101HeaderAnimating()) {
       return true;
     }
     if (inSelectMode) {
@@ -6149,7 +6145,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
   @Override
   public boolean canSlideBackFrom (NavigationController navigationController, float x, float y) {
-    if (isTransforming() || (expandAnimator != null && expandAnimator.isAnimating())) {
+    if (tgx101HeaderAnimating()) {
       return false;
     }
     if (isEditing() && hasUnsavedChanges()) {
@@ -6526,14 +6522,16 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   }
 
   public int maxItemsScrollYOffset () {
-    return maxItemsScrollY() - getPagerTopViewHeight() - getTopViewTopPadding();
+    // TGx101 (user 2026-12-23 «шапка, когда подходит до папок, замирает на мгновение и едет дальше»): was less by the tabs'
+    // height — the list under them stood still while they went the last of the way, and an empty strip was left under them
+    return maxItemsScrollY();
   }
 
   public int getItemsBound () {
     return getPagerTopViewHeight() + getTopViewTopPadding() + Screen.dp(6f);
   }
 
-  private int contentTop () {
+  int contentTop () {
     return getTopItemsHeight() - getPagerTopViewHeight() + getTopViewTopPadding() - ShadowView.simpleTopShadowHeight();
   }
 

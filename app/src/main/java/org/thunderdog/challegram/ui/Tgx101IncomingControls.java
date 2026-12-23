@@ -50,7 +50,27 @@ public class Tgx101IncomingControls extends FrameLayout {
     void onQuickReply (String text);
   }
 
-  private static final int COLOR_BUTTON = 0x1affffff, COLOR_ACTIVE = 0x52ffffff;
+  // white on dark; the call screen gives its own for a light ground (user 2026-12-23)
+  private int ink = 0xffffffff, buttonColor = 0x1affffff, activeColor = 0x52ffffff;
+  private boolean light;
+  private final java.util.List<TextView> labels = new java.util.ArrayList<>();
+  private final ImageView declineButton;
+  private final GradientDrawable repliesCard;
+
+  void setColors (int ink, boolean light) {
+    this.ink = ink;
+    this.light = light;
+    buttonColor = light ? ink & 0xffffff | 0x24000000 : 0x1affffff;
+    activeColor = light ? ink & 0xffffff | 0x47000000 : 0x52ffffff;
+    repliesCard.setColor(light ? 0xfff4f1f4 : 0xff243342);
+    for (TextView label : labels) label.setTextColor(ink);
+    declineButton.setColorFilter(light ? 0xffc93434 : 0xffff6b6b);
+    messageButton.setColorFilter(ink);
+    setActive(declineButton, false);
+    setActive(messageButton, replies.getVisibility() == View.VISIBLE);
+    if (replies.getVisibility() == View.VISIBLE) toggleReplies(); // written anew next time
+    slider.setColors();
+  }
 
   private final Callback callback;
   private final LinearLayout replies;
@@ -68,6 +88,7 @@ public class Tgx101IncomingControls extends FrameLayout {
     GradientDrawable card = new GradientDrawable();
     card.setCornerRadius(Screen.dp(18f));
     card.setColor(0xff243342);
+    repliesCard = card;
     replies.setBackground(card);
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
       replies.setElevation(Screen.dp(8f));
@@ -89,6 +110,7 @@ public class Tgx101IncomingControls extends FrameLayout {
       callback.onDecline(); // (user 2026-11-10) also after a swipe to answer that didn't go through — no frozen screen
     });
     decline.setColorFilter(0xffff6b6b);
+    declineButton = decline;
     messageButton = addButton(row, R.drawable.baseline_chat_bubble_24, R.string.Tgx101CallMessage, v -> toggleReplies());
 
     // «Ответить» slider
@@ -109,7 +131,7 @@ public class Tgx101IncomingControls extends FrameLayout {
     button.setScaleType(ImageView.ScaleType.CENTER);
     GradientDrawable circle = new GradientDrawable();
     circle.setShape(GradientDrawable.OVAL);
-    circle.setColor(COLOR_BUTTON);
+    circle.setColor(buttonColor);
     button.setBackground(circle);
     button.setOnClickListener(onClick);
     button.setContentDescription(Lang.getString(label));
@@ -117,7 +139,8 @@ public class Tgx101IncomingControls extends FrameLayout {
     TextView text = new TextView(getContext());
     text.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular()); // TGx101: Manrope
     text.setText(Lang.getString(label));
-    text.setTextColor(0xffffffff);
+    text.setTextColor(ink);
+    labels.add(text);
     text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
     text.setGravity(Gravity.CENTER_HORIZONTAL);
     text.setMaxLines(2);
@@ -128,8 +151,8 @@ public class Tgx101IncomingControls extends FrameLayout {
     return button;
   }
 
-  private static void setActive (ImageView button, boolean active) {
-    ((GradientDrawable) button.getBackground()).setColor(active ? COLOR_ACTIVE : COLOR_BUTTON);
+  private void setActive (ImageView button, boolean active) {
+    ((GradientDrawable) button.getBackground()).setColor(active ? activeColor : buttonColor);
   }
 
   private void toggleReplies () {
@@ -141,7 +164,7 @@ public class Tgx101IncomingControls extends FrameLayout {
         TextView item = new TextView(getContext());
         item.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular()); // TGx101: Manrope
         item.setText(reply);
-        item.setTextColor(0xffffffff);
+        item.setTextColor(ink);
         item.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         item.setPadding(Screen.dp(20f), Screen.dp(15f), Screen.dp(20f), Screen.dp(15f));
         item.setMaxLines(2);
@@ -153,7 +176,7 @@ public class Tgx101IncomingControls extends FrameLayout {
         });
         if (i > 0) {
           View divider = new View(getContext());
-          divider.setBackgroundColor(0x12ffffff);
+          divider.setBackgroundColor(ink & 0xffffff | 0x12000000);
           replies.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Screen.dp(.5f))));
         }
         replies.addView(item, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -195,7 +218,18 @@ public class Tgx101IncomingControls extends FrameLayout {
     private final RectF fillRect = new RectF();
     // (user 2026-11-04, variant 4) waiting the knob breathes; pulled, the track fills with green; past the point where
     // letting go answers, a tick and the knob turns green. The same control on voice, video and group invites
-    private static final int FILL_FROM = 0x8c11161c, FILL_TO = 0xff2fa855, KNOB_WHITE = 0xffffffff, KNOB_GREEN = 0xff2fa855, INK_DARK = 0xff0b3a1c;
+    private int fillFrom = 0x8c11161c;
+    private final GradientDrawable pill = new GradientDrawable();
+    private final ArrowsView arrows;
+
+    void setColors () {
+      fillFrom = light ? ink & 0xffffff | 0x2e000000 : 0x8c11161c;
+      pill.setColor(light ? buttonColor : 0x1fffffff);
+      arrows.setColor(ink);
+      setKnobTranslation(knob.getTranslationX());
+    }
+
+    private static final int FILL_TO = 0xff2fa855, KNOB_WHITE = 0xffffffff, KNOB_GREEN = 0xff2fa855, INK_DARK = 0xff0b3a1c;
     private final Paint inkPaint = new Paint();
     private final RectF inkRect = new RectF();
     private int inkColor;
@@ -207,7 +241,6 @@ public class Tgx101IncomingControls extends FrameLayout {
 
     AnswerSlider (Context context) {
       super(context);
-      GradientDrawable pill = new GradientDrawable();
       pill.setCornerRadius(Screen.dp(36f));
       pill.setColor(0x1fffffff);
       setBackground(pill);
@@ -217,7 +250,8 @@ public class Tgx101IncomingControls extends FrameLayout {
       label.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular()); // TGx101: Manrope
 
       label.setText(Lang.getString(R.string.Tgx101CallAnswer));
-      label.setTextColor(0xffffffff);
+      label.setTextColor(ink);
+      labels.add(label);
       label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
       label.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -228,12 +262,12 @@ public class Tgx101IncomingControls extends FrameLayout {
       content.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
       LinearLayout.LayoutParams arrowsParams = new LinearLayout.LayoutParams(Screen.dp(40f), ViewGroup.LayoutParams.MATCH_PARENT);
       arrowsParams.leftMargin = Screen.dp(10f);
-      content.addView(new ArrowsView(context), arrowsParams);
+      content.addView(arrows = new ArrowsView(context), arrowsParams);
       LayoutParams contentParams = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
       contentParams.leftMargin = Screen.dp(66f);
       addView(content, contentParams);
 
-      fillPaint.setColor(FILL_FROM);
+      fillPaint.setColor(fillFrom);
       setWillNotDraw(false);
 
       knob = new ImageView(context);
@@ -298,11 +332,11 @@ public class Tgx101IncomingControls extends FrameLayout {
       knob.setTranslationX(t);
       float max = maxTranslation();
       float progress = max > 0 ? Math.min(1f, t / max) : 0f;
-      fillPaint.setColor(ColorUtils.fromToArgb(FILL_FROM, FILL_TO, progress));
-      int ink = ColorUtils.fromToArgb(KNOB_WHITE, INK_DARK, Math.min(1f, progress * 2.2f));
-      if (ink != inkColor) {
-        inkColor = ink;
-        inkPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN));
+      fillPaint.setColor(ColorUtils.fromToArgb(fillFrom, FILL_TO, progress));
+      int under = ColorUtils.fromToArgb(ink, INK_DARK, Math.min(1f, progress * 2.2f));
+      if (under != inkColor) {
+        inkColor = under;
+        inkPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(under, android.graphics.PorterDuff.Mode.SRC_IN));
       }
       boolean nowPast = max > 0 && t >= max * ANSWER_AT;
       if (nowPast != past) {
@@ -459,6 +493,11 @@ public class Tgx101IncomingControls extends FrameLayout {
       paint.setTextSize(Screen.dp(22f));
       paint.setTextAlign(Paint.Align.CENTER);
       paint.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+    }
+
+    void setColor (int color) {
+      paint.setColor(color);
+      invalidate();
     }
 
     @Override

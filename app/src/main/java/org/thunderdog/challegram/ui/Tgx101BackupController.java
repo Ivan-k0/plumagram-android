@@ -117,7 +117,9 @@ public class Tgx101BackupController extends RecyclerViewController<Void> impleme
       @Override
       protected void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
         int id = item.getId();
-        if (id == R.id.btn_tgx101BackupDownloads) {
+        if (id == R.id.btn_tgx101SameSettings) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101SameSettingsAllAccounts(), isUpdate);
+        } else if (id == R.id.btn_tgx101BackupDownloads) {
           long date = Settings.instance().pmc().getLong(KEY_LAST_DATE, 0);
           view.setData(date != 0 && Settings.instance().pmc().getInt(KEY_LAST_WHERE, WHERE_DOWNLOADS) == WHERE_DOWNLOADS ? lastBackupText() : Lang.getString(R.string.Tgx101BackupToDownloadsHint));
         } else if (id == R.id.btn_tgx101BackupSaved) {
@@ -158,6 +160,11 @@ public class Tgx101BackupController extends RecyclerViewController<Void> impleme
     items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101BackupRestore, R.drawable.baseline_history_24, R.string.Tgx101BackupRestore));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101BackupRestoreDesc));
+
+    items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+    items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SameSettings, 0, R.string.Tgx101SameSettings));
+    items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101SameSettingsHint));
     adapter.setItems(items, false);
     recyclerView.setAdapter(adapter);
   }
@@ -165,7 +172,9 @@ public class Tgx101BackupController extends RecyclerViewController<Void> impleme
   @Override
   public void onClick (View v) {
     int id = v.getId();
-    if (id == R.id.btn_tgx101BackupDownloads) {
+    if (id == R.id.btn_tgx101SameSettings) {
+      Settings.instance().setTgx101SameSettingsAllAccounts(adapter.toggleView(v));
+    } else if (id == R.id.btn_tgx101BackupDownloads) {
       if (!context().permissions().requestWriteExternalStorage(Permissions.WriteType.DOWNLOADS, granted -> {
         if (granted) save(WHERE_DOWNLOADS);
       })) {

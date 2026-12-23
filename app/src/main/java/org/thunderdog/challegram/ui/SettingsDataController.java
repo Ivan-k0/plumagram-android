@@ -84,6 +84,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     super.setArguments(args);
     this.mode = args.mode;
     this.tgx101Section = args.tgx101Section;
+    // a screen saved before the sections were laid out anew opens MagiX itself
+    if (mode == MODE_TGX101 && Tgx101MagixMap.title(tgx101Section) == 0) tgx101Section = -1;
     switch (mode) {
       case MODE_STATISTICS: {
         networkStats = (TGNetworkStats) args.data;
@@ -126,11 +128,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
   @Override
   public CharSequence getName () {
-    if (mode == MODE_TGX101 && tgx101SubIndex(tgx101Section) != -1) {
-      return Lang.getString(TGX101_SUB_TITLES[tgx101SubIndex(tgx101Section)]);
-    }
-    if (mode == MODE_TGX101 && tgx101Section >= 0 && tgx101Section < TGX101_SECTION_TITLES.length) {
-      return Lang.getString(TGX101_SECTION_TITLES[tgx101Section]);
+    if (mode == MODE_TGX101 && Tgx101MagixMap.title(tgx101Section) != 0) {
+      return Lang.getString(Tgx101MagixMap.title(tgx101Section));
     }
     return Lang.getString(mode == MODE_STATISTICS ? R.string.NetworkUsage : mode == MODE_TGX101 ? R.string.Tgx101Settings : R.string.DataSettings);
   }
@@ -175,6 +174,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   public void onFocus () {
     super.onFocus();
     if (adapter != null && mode == MODE_TGX101) {
+      // back from putting one of the dropped settings to its usual value: it leaves the list, the last one takes the list with it
+      if ((tgx101Section < 0 || tgx101Section == Tgx101MagixMap.EARLIER) && tgx101ChangedShown != Tgx101MagixMap.changedCount()) tgx101ApplySection();
       adapter.updateValuedSettingById(R.id.btn_tgx101Gestures); // TGx101: back from «Message gestures»
       adapter.updateValuedSettingById(R.id.btn_tgx101Backup); // back from «Settings backup»: when it was last saved
       adapter.updateValuedSettingById(R.id.btn_tgx101Peek);
@@ -202,29 +203,17 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         if (customViewType == TGX101_APP_ICON_PICKER) {
           return new SettingHolder(new Tgx101AppIconPicker(context));
         }
-        if (customViewType == TGX101_PREVIEW) {
-          return new SettingHolder(new Tgx101MagixPreview(context));
-        }
-        if (customViewType == TGX101_PILLS) {
-          return new SettingHolder(new org.thunderdog.challegram.widget.Tgx101Pills(context));
+        if (customViewType == TGX101_LOOK_BOARD) {
+          return new SettingHolder(new Tgx101Look.Board(context));
         }
         return super.initCustom(parent, customViewType);
       }
 
       @Override
       protected void modifyCustom (SettingHolder holder, int position, ListItem item, int customViewType, View view, boolean isUpdate) {
-        if (view instanceof Tgx101MagixPreview) {
-          tgx101Preview = (Tgx101MagixPreview) view;
-          tgx101Preview.setMode((int) item.getLongId());
-          tgx101Preview.invalidate();
-        }
-        if (view instanceof org.thunderdog.challegram.widget.Tgx101Pills) {
-          final int hint = tgx101HoldHint(item.getId());
-          ((org.thunderdog.challegram.widget.Tgx101Pills) view).setHold(hint == 0 ? null : v -> {
-            context().tooltipManager().builder(v).show(tdlib, Lang.getString(hint)).hideDelayed();
-            return true;
-          });
-          tgx101BindPills((org.thunderdog.challegram.widget.Tgx101Pills) view, item.getId());
+        if (view instanceof Tgx101Look.Board) {
+          tgx101Board = (Tgx101Look.Board) view;
+          tgx101Board.bind(tgx101LookTab, tab -> tgx101LookTab = tab, SettingsDataController.this::tgx101ShowLook);
         }
         if (view instanceof Tgx101AppIconPicker) {
           ((Tgx101AppIconPicker) view).updateColors();
@@ -235,7 +224,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       @Override
       public void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
         final int itemId = item.getId();
-        if (isUpdate && tgx101Preview != null) tgx101Preview.invalidate(); // a setting changed: the example follows
         if (mode == MODE_TGX101) {
           // TGx101: hold to read a title cut with "…"; tap only toggles
           view.setOnLongClickListener(v -> {
@@ -259,16 +247,18 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(Tgx101ConfirmController.value());
           return;
         }
-        int tgx101SectionIndex = tgx101SectionIndex(itemId);
-        if (tgx101SectionIndex != -1) {
-          view.setData(Lang.getString(TGX101_SECTION_HINTS[tgx101SectionIndex]));
+        if (itemId == R.id.btn_tgx101ChangedEarlier) {
+          view.setData(String.valueOf(Tgx101MagixMap.changedCount()));
           return;
         }
-        for (int k = 0; k < TGX101_SUB_IDS.length; k++) {
-          if (TGX101_SUB_IDS[k] == itemId) {
-            view.setData(Lang.getString(TGX101_SUB_HINTS[k]));
-            return;
-          }
+        if (itemId == R.id.btn_tgx101QuickReplies) {
+          view.setData(Settings.instance().getQuickReply(0) + "…");
+          return;
+        }
+        int section = Tgx101MagixMap.sectionOfRow(itemId);
+        if (section != -1) {
+          view.setData(Lang.getString(Tgx101MagixMap.hint(section)));
+          return;
         }
         if (itemId == R.id.btn_dataSaver) {
           final boolean isEnabled = !tdlib.files().isDataSaverEventuallyEnabled();
@@ -310,8 +300,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         } else if (itemId == R.id.btn_mediaRoamingLimits) {
           view.setData(tdlib.files().getDownloadLimitOverRoamingString());
           // Voice
-        } else if (itemId == R.id.btn_tgx101RingRampTime) {
-          view.setData(Lang.getString(R.string.Tgx101RingRampSeconds, Settings.instance().getTgx101RingRampSeconds()));
         } else if (itemId == R.id.btn_tgx101RingStart) {
           int ms = Settings.instance().getTgx101RingStartMs();
           view.setData(ms > 0 ? org.thunderdog.challegram.tool.Strings.buildDuration(ms / 1000) : Lang.getString(R.string.Tgx101RingStartBeginning));
@@ -345,33 +333,22 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(networkStats != null ? networkStats.getWiFiEntry() : Lang.getString(R.string.Calculating));
         } else if (itemId == R.id.btn_resetNetworkStats) {
           view.setData(networkStats != null ? networkStats.getDateEntry() : Lang.getString(R.string.LoadingInformation));
-        } else if (itemId == R.id.btn_tgx101CallPhoto) {
-          view.setData(callPhotoModeName(Settings.instance().getCallPhotoMode()));
-        } else if (itemId == R.id.btn_tgx101CallCard) {
-          view.setData(callCardModeName(Settings.instance().getCallCardMode()));
-        } else if (itemId == R.id.btn_tgx101CallPattern) {
-          view.getToggler().setRadioEnabled(Settings.instance().getCallPattern() != Settings.CALL_PATTERN_NONE, isUpdate);
         } else if (itemId == R.id.btn_tgx101RingRamp) {
-          view.getToggler().setRadioEnabled(Settings.instance().isRingRampEnabled(), isUpdate);
+          view.setData(tgx101RingRampName(Settings.instance().isRingRampEnabled() ? Settings.instance().getTgx101RingRampSeconds() : 0));
+        } else if (itemId == R.id.btn_tgx101RoundCamera) {
+          view.setData(Tgx101MagixMap.ROUND_NAMES[Tgx101MagixMap.roundCamera()]);
+        } else if (itemId == R.id.btn_tgx101ViewerOrientation) {
+          view.setData(tgx101ViewerOrientationValue());
         } else if (itemId == R.id.btn_tgx101CallBubble) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101CallBubble() && Tgx101CallBubble.canDrawOverlays(context()), isUpdate);
         } else if (itemId == R.id.btn_tgx101CameraInAttach) {
           view.getToggler().setRadioEnabled(Settings.instance().isCameraInAttach(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101StoriesFolders) {
-          view.setData(tgx101StoriesFoldersValue());
-        } else if (itemId == R.id.btn_tgx101StoriesMode) {
-          int storiesMode = Tgx101Stories.mode();
-          view.setData(storiesMode == Tgx101Stories.MODE_RINGS ? R.string.Tgx101StoriesModeRings : R.string.Tgx101StoriesModeHeader);
         } else if (itemId == R.id.btn_tgx101NextChannelBackToList) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101NextChannelBackToList(), isUpdate);
         } else if (itemId == R.id.btn_tgx101RememberChatPlace) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101RememberChatPlace(), isUpdate);
         } else if (itemId == R.id.btn_tgx101NextChannelSwipe) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101NextChannelSwipe(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101HideAllReactions) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101HideAllReactions(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101HideInputCamera) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101HideInputCamera(), isUpdate);
         } else if (itemId == R.id.btn_tgx101HideInputCommands) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101HideInputCommands(), isUpdate);
         } else if (itemId == R.id.btn_tgx101InputSenderAvatar) {
@@ -380,14 +357,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(tgx101MaskValue(Settings.instance().tgx101CapsuleMenu(), MainController.TGX101_CAPSULE_MENU_TITLES));
         } else if (itemId == R.id.btn_tgx101ContactsMenu) {
           view.setData(tgx101MaskValue(Settings.instance().tgx101ContactsMenu(), MainController.TGX101_CONTACTS_MENU_TITLES));
-        } else if (itemId == R.id.btn_tgx101NavCapsule) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101NavCapsule(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101HideCompose) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101HideCompose(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101HideJoin) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101HideJoinButton(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101HideSponsored) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101HideSponsored(), isUpdate);
         } else if (itemId == R.id.btn_tgx101Bird) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101Bird(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SwipeToStorage) {
@@ -426,26 +395,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.getToggler().setRadioEnabled(Settings.instance().tgx101FieldLine(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SwapClipEmoji) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101SwapClipEmoji(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101RearRounds) {
-          view.getToggler().setRadioEnabled(Settings.instance().startRoundWithRear(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101RoundAskCamera) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101RoundAskCamera(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101RoundRememberCamera) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101RoundRememberCamera(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101HidePhone) {
-          view.getToggler().setRadioEnabled(Settings.instance().needHidePhoneNumber(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101ChatsFlat) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101ChatListFlat(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101ChatsTags) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101ChatFolderTags(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101MessageOnline) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101MessageOnlineDot(), isUpdate);
         } else if (itemId == R.id.btn_tgx101ShowPeerIds) {
           view.getToggler().setRadioEnabled(Settings.instance().showPeerIds(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101HideChannelReactions) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101HideChannelReactions(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101ZoomPullClose) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101ZoomPullClose(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SwipeActions) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101SwipeActions(), isUpdate);
         } else if (itemId == R.id.btn_tgx101LongPressMenu) {
@@ -454,8 +405,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.getToggler().setRadioEnabled(Settings.instance().tgx101MenuHidesKeyboard(), isUpdate);
         } else if (itemId == R.id.btn_tgx101MenuBlur) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101MenuBlur(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101SolidControls) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101SolidControls(), isUpdate);
         } else if (itemId == R.id.btn_tgx101Haptics) {
           // TGx101 (user 2026-10-12 «не дублируй»): one row — off or how strong
           int st = Settings.instance().tgx101HapticStrength();
@@ -478,15 +427,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         } else if (itemId == R.id.btn_tgx101Snooze) {
           int minutes = Settings.instance().tgx101SnoozeMinutes();
           view.setData(tgx101SnoozeName(minutes));
-        } else if (itemId == R.id.btn_tgx101VoiceAnim) {
-          view.setData(Settings.instance().tgx101VoiceAnim() == Settings.TGX101_VOICE_ANIM_STANDARD ? R.string.Tgx101VoiceAnimStandard : R.string.Tgx101VoiceAnimWave);
         } else if (itemId == R.id.btn_tgx101VoiceQueue) {
           view.setData(Settings.instance().skipOwnVoiceInQueue() ? R.string.Tgx101VoiceQueueSkipOwn : R.string.Tgx101VoiceQueueAll);
-        } else if (itemId == R.id.btn_tgx101DeleteStyle) {
-          view.setData(tgx101DeleteStyleName(Settings.instance().tgx101DeleteStyle()));
-        } else if (itemId == R.id.btn_tgx101PhotoOrientation || itemId == R.id.btn_tgx101VideoOrientation) {
-          int m = itemId == R.id.btn_tgx101PhotoOrientation ? Settings.instance().tgx101PhotoOrientation() : Settings.instance().tgx101PlayerOrientation();
-          view.setData(m == Settings.PLAYER_ORIENTATION_AUTO ? R.string.Tgx101OrientationAuto : m == Settings.PLAYER_ORIENTATION_PORTRAIT ? R.string.Tgx101OrientationPortrait : R.string.Tgx101OrientationSystem);
         } else if (itemId == R.id.btn_tgx101VoiceMic) {
           int m = Settings.instance().tgx101VoiceMic();
           view.setData(m == Settings.TGX101_VOICE_MIC_EXTERNAL ? R.string.Tgx101VoiceMicExternal : m == Settings.TGX101_VOICE_MIC_PHONE ? R.string.Tgx101VoiceMicPhone : R.string.Tgx101VoiceMicAuto);
@@ -497,8 +439,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           if (!holdAction.isEmpty()) holdAction = Character.toLowerCase(holdAction.charAt(0)) + holdAction.substring(1);
           String hold = Lang.getString(R.string.Tgx101GesturesHold, holdAction);
           view.setData(hold + " · " + (action == Settings.DOUBLE_TAP_OFF ? Lang.getString(R.string.Tgx101GesturesSummaryOff) : Lang.getString(R.string.Tgx101GesturesSummary, Tgx101GesturesController.doubleTapName(action))));
-        } else if (itemId == R.id.btn_tgx101NewCallScreen) {
-          view.getToggler().setRadioEnabled(Settings.instance().useNewCallScreen(), isUpdate);
         } else if (quickReplyIndex(itemId) != -1) {
           view.setData(Settings.instance().getQuickReply(quickReplyIndex(itemId)));
         } else if (itemId == R.id.btn_tgx101TranslateOnDevice) {
@@ -513,31 +453,18 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.getToggler().setRadioEnabled(Settings.instance().tgx101SuggestChatTranslation(), isUpdate);
         } else if (itemId == R.id.btn_tgx101FakeNoPremium) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101FakeNoPremium(), isUpdate);
-        } else if (itemId == R.id.btn_showChannelMuteButton) {
-          view.getToggler().setRadioEnabled(Settings.instance().showChannelMuteButton(), isUpdate);
         } else if (itemId == R.id.btn_tgx101ChannelMuteBell) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101ChannelMuteBell(), isUpdate);
         } else if (itemId == R.id.btn_showDiscussButton) {
           view.getToggler().setRadioEnabled(Settings.instance().showDiscussButton(), isUpdate);
-        } else if (itemId == R.id.btn_showCommentsButton) {
-          view.getToggler().setRadioEnabled(Settings.instance().showCommentsButton(), isUpdate);
         } else if (itemId == R.id.btn_hideSubscribeLink) {
           view.getToggler().setRadioEnabled(Settings.instance().hideChannelSubscribeLink(), isUpdate);
         } else if (itemId == R.id.btn_tgx101CheckUpdates) {
           view.getToggler().setRadioEnabled(org.thunderdog.challegram.service.Tgx101Updates.isEnabled(context()), isUpdate);
-        } else if (itemId == R.id.btn_separateChannelPosts) {
-          view.getToggler().setRadioEnabled(Settings.instance().separateChannelPosts(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101FloatingInput) {
-          int style = Settings.instance().tgx101InputStyle();
-          view.setData(style == 0 ? R.string.Tgx101InputStyleFloating : style == 2 ? R.string.Tgx101InputStyleWell : R.string.Tgx101InputStyleFlat);
         } else if (itemId == R.id.btn_tgx101BottomGap) {
           view.getToggler().setRadioEnabled(Settings.instance().bottomGapEnabled(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SwipeKeyboard) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101SwipeKeyboard(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101NotificationPlane) {
-          view.getToggler().setRadioEnabled(Settings.instance().useTgx101NotificationPlane(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101HideBlocked) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101HideBlocked(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SaveFolder) {
           view.setData(tgx101SaveFolderPaths());
         } else if (itemId == R.id.btn_tgx101IdleCut) {
@@ -546,8 +473,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.getToggler().setRadioEnabled(Settings.instance().tgx101KeepHighRate(), isUpdate);
         } else if (itemId == R.id.btn_tgx101CompactBubbles) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101CompactBubbles(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101SameSettings) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101SameSettingsAllAccounts(), isUpdate);
         } else if (itemId == R.id.btn_tgx101Filters) {
           int count = org.thunderdog.challegram.data.Tgx101MessageFilters.getRules().size();
           view.setData(count == 0 || !org.thunderdog.challegram.data.Tgx101MessageFilters.isEnabled() ? Lang.getString(R.string.Tgx101FiltersOff) : Integer.toString(count));
@@ -562,12 +487,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(bigEmojiSizeName(Settings.instance().getBigEmojiSize()));
         } else if (itemId == R.id.btn_tgx101MessageMenu) {
           view.getToggler().setRadioEnabled(Settings.instance().useTgx101MessageMenu(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101TextEditor) {
-          view.getToggler().setRadioEnabled(Settings.instance().useTgx101TextEditor(), isUpdate);
         } else if (itemId == R.id.btn_tgx101CallBar) {
           view.getToggler().setRadioEnabled(Settings.instance().showTgx101CallBar(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101MessageMenuBlockIcons) {
-          view.setData(Settings.instance().tgx101MessageMenuBlocks() ? R.string.Tgx101MessageMenuViewBlocks : R.string.Tgx101MessageMenuViewList);
         } else if (itemId == R.id.btn_tgx101MessageMenuOrder) {
           // (user 2026-11-24): each view has its own items — the screen edits the view that is on
           view.setData(Settings.instance().tgx101MessageMenuBlocks() ? R.string.Tgx101MessageMenuViewBlocks : R.string.Tgx101MessageMenuViewList);
@@ -575,14 +496,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.getToggler().setRadioEnabled(Settings.instance().tgx101EmojiEffects(), isUpdate);
         } else if (itemId == R.id.btn_tgx101MenuOutlinedIcons) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101MenuOutlinedIcons(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101ViewerBar) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101ViewerBar(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101PinnedHeader) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101PinnedHeader(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101MessageMenuBlocks) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101MessageMenuBlocks(), isUpdate);
-        } else if (itemId == R.id.btn_tgx101MessageMenuHand) {
-          view.setData(Settings.instance().isTgx101MessageMenuLeftHand() ? R.string.Tgx101MessageMenuHandLeft : R.string.Tgx101MessageMenuHandRight);
         } else if (itemId == R.id.btn_tgx101ChatListTextSize) {
           view.setData(chatListTextSizeName(Settings.instance().getChatListTextSize()));
         } else if (itemId == R.id.btn_tgx101TextWeight) {
@@ -592,6 +505,14 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(appFont == Settings.APP_FONT_SYSTEM ? R.string.Tgx101FontSystem : appFont == Settings.APP_FONT_ROBOTO ? R.string.Tgx101FontRoboto : appFont == Settings.APP_FONT_MONTSERRAT ? R.string.Tgx101FontMontserrat : appFont == Settings.APP_FONT_PT_SERIF ? R.string.Tgx101FontPtSerif : appFont == Settings.APP_FONT_MERRIWEATHER ? R.string.Tgx101FontMerriweather : appFont == Settings.APP_FONT_CONDENSED ? R.string.Tgx101FontCondensed : appFont == Settings.APP_FONT_INTER ? R.string.Tgx101FontInter : appFont == Settings.APP_FONT_GOOGLE_SANS ? R.string.Tgx101FontGoogleSans : appFont == Settings.APP_FONT_GOLOS ? R.string.Tgx101FontGolos : R.string.Tgx101FontManrope);
         } else if (itemId == R.id.btn_toggleNewSetting) {
           updateSettingView(view, item, isUpdate);
+        }
+      }
+
+      @Override
+      protected void onSliderValueChanged (ListItem item, org.thunderdog.challegram.widget.SliderWrapView view, int value, int oldValue) {
+        if (item.getId() == R.id.btn_tgx101TextSize) {
+          Tgx101MagixMap.setTextSize(Settings.CHAT_FONT_SIZES[value]);
+          tgx101RefreshBoard();
         }
       }
     };
@@ -631,15 +552,13 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101CameraInAttach, 0, R.string.Tgx101CameraInAttach),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ZoomPullClose, 0, R.string.Tgx101ZoomPullClose),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101PhotoOrientation, 0, R.string.Tgx101PhotoOrientation),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101VideoOrientation, 0, R.string.Tgx101VideoOrientation),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Snooze, 0, R.string.Tgx101SnoozeSetting),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.SendPhotosInHD).setLongId(Settings.SETTING_FLAG_SEND_PHOTOS_IN_HD),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101RoundCamera, 0, R.string.Tgx101RoundCamera),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101ViewerOrientation, 0, R.string.Tgx101ViewerOrientation),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_roundVideoQuality, 0, R.string.RoundVideoQuality),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -663,7 +582,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101TextWeight, 0, R.string.Tgx101TextWeight),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_SETTING, R.id.btn_chatFontSize, 0, R.string.TextSize),
         new ListItem(ListItem.TYPE_SHADOW_BOTTOM),
 
         // TGx101: compact message menu
@@ -672,27 +590,15 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         // (user 2026-10-18) the compact menu has its switch back (off — the original full-screen menu); «at the finger» stays always on
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101MessageMenu, 0, R.string.Tgx101MessageMenu),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101TextEditor, 0, R.string.Tgx101TextEditorSetting),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         // (user 2026-12-08 «плашка текущего звонка над чатами всегда активна. убери её из настроек»): no switch, always shown
-        new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101MessageMenuHand, 0, R.string.Tgx101MessageMenuHand),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         // (user 2026-11-23 «вынеси в отдельное меню, чтобы не загромождать»): the view and its icons on one screen of their own
-        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101MessageMenuBlockIcons, 0, R.string.Tgx101MessageMenuView),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101MenuOutlinedIcons, 0, R.string.Tgx101MenuOutlinedIcons),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         // (user 2026-11-29): the photo viewer's iPhone-style bottom — on by default with gestures, off with three buttons
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ViewerBar, 0, R.string.Tgx101ViewerBar),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101EmojiEffects, 0, R.string.Tgx101EmojiEffects),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101PinnedHeader, 0, R.string.Tgx101PinnedHeader),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         // TGx101 (user 2026-10-11): long press, swipe and double tap are on the «Message gestures» screen
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Gestures, 0, R.string.Tgx101Gestures),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101DeleteStyle, 0, R.string.Tgx101DeleteStyle),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Haptics, 0, R.string.Tgx101Haptics),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -715,35 +621,12 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Filters, 0, R.string.Tgx101Filters),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideBlocked, 0, R.string.Tgx101HideBlocked),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         // (user 2026-11-10 «компактные пузыри не нужны, можно вообще убрать эту функцию»): no setting, always off
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SameSettings, 0, R.string.Tgx101SameSettings),
         new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101SameSettingsHint),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_CUSTOM - TGX101_PILLS, R.id.btn_tgx101StoriesMode, 0, R.string.Tgx101StoriesMode),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101StoriesFolders, 0, R.string.Tgx101StoriesFolders),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideChannelReactions, 0, R.string.Tgx101HideChannelReactions),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideAllReactions, 0, R.string.Tgx101HideAllReactions),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101NextChannelSwipe, 0, R.string.Tgx101NextChannelSwipe),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_pullToSearch, 0, R.string.Tgx101PullAction),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ChatsFlat, 0, R.string.Tgx101ChatsFlat),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ChatsTags, 0, R.string.Tgx101ChatsTags),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_CUSTOM - TGX101_PILLS, R.id.btn_tgx101FloatingInput, 0, R.string.Tgx101InputStyle),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101NavCapsule, 0, R.string.Tgx101NavCapsule),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SolidControls, 0, R.string.Tgx101SolidControls),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_CUSTOM - TGX101_PILLS, R.id.btn_tgx101NavBarColor, 0, R.string.Tgx101NavBarColor),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101DrawerOrder, 0, R.string.Tgx101DrawerOrder),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -753,8 +636,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Peek, 0, R.string.Tgx101Peek),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101NoAnimation, 0, R.string.Tgx101NoAnimation),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_CUSTOM - TGX101_PILLS, R.id.btn_tgx101MediaDots, 0, R.string.Tgx101MediaDots),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101SaveFolder, 0, R.string.Tgx101SaveFolder),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -767,8 +648,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SwipeToStorage, 0, R.string.Tgx101SwipeToStorage),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
 
-        new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101CapsuleTabs, 0, R.string.Tgx101CapsuleTabs),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101ChatsHoldMenu, 0, R.string.Tgx101ChatsHoldMenu),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101CapsuleMenu, 0, R.string.Tgx101CapsuleMenu),
@@ -776,8 +655,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101ContactsMenu, 0, R.string.Tgx101ContactsMenu),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101QuickCalls, 0, R.string.Tgx101QuickCalls),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideInputCamera, 0, R.string.Tgx101HideInputCamera),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideInputCommands, 0, R.string.Tgx101HideInputCommands),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -789,27 +666,13 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101FieldLine, 0, R.string.Tgx101FieldLine),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101VoiceAnim, 0, R.string.Tgx101VoiceAnim),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101RearRounds, 0, R.string.Tgx101RearRounds),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101RoundRememberCamera, 0, R.string.Tgx101RoundRememberCamera),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101RoundAskCamera, 0, R.string.Tgx101RoundAskCamera),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HidePhone, 0, R.string.Tgx101HidePhone),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ShowPeerIds, 0, R.string.Tgx101ShowPeerIds),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101MessageOnline, 0, R.string.Tgx101MessageOnline),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101BottomGap, 0, R.string.Tgx101BottomGap),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SwipeKeyboard, 0, R.string.Tgx101SwipeKeyboard),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_CUSTOM - TGX101_APP_ICON_PICKER, R.id.btn_tgx101AppIcon),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101NotificationPlane, 0, R.string.Tgx101NotificationPlane),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101ForegroundNotif, 0, R.string.Tgx101ForegroundNotif),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -841,15 +704,9 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SHADOW_TOP),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_showDiscussButton, 0, R.string.ShowDiscussButton),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_showCommentsButton, 0, R.string.ShowCommentsButton),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_showChannelMuteButton, 0, R.string.ShowChannelMuteButton),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ChannelMuteBell, 0, R.string.Tgx101ChannelMuteBell),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_hideSubscribeLink, 0, R.string.HideSubscribeLink),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_separateChannelPosts, 0, R.string.SeparateChannelPosts),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101TypeMedia, 0, R.string.Tgx101TypeMedia), // (user 2026-10-28) downloads and autoplay by kind of chat
         new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.ChannelButtonsHint),
@@ -857,24 +714,13 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
         new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101CallsSection),
         new ListItem(ListItem.TYPE_SHADOW_TOP),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101NewCallScreen, 0, R.string.Tgx101NewCallScreen),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101CallPhoto, 0, R.string.Tgx101CallPhoto),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101CallCard, 0, R.string.Tgx101CallCard),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101CallPattern, 0, R.string.Tgx101CallPattern),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101CallBubble, 0, R.string.Tgx101CallBubble),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101RingRamp, 0, R.string.Tgx101RingRamp),
-        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101RingRampTime, 0, R.string.Tgx101RingRampTime),
+        new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101RingRamp, 0, R.string.Tgx101RingRamp),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101RingStart, 0, R.string.Tgx101RingStart),
 
         new ListItem(ListItem.TYPE_SHADOW_BOTTOM),
-        new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101CallPatternHint),
 
         new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101QuickReplies),
         new ListItem(ListItem.TYPE_SHADOW_TOP),
@@ -937,14 +783,11 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
       };
     }
-    ListItem[] shown = rawItems;
-    if (true /* user 2026-10-08: all test changes go to the release */) {
-      shown = tgx101TestItems(rawItems);
-    }
-    this.adapter.setItems(shown, false);
-    // (user 2026-10-16 «убрать») no test switches («as without Premium») in MagiX any more
     if (mode == MODE_TGX101) {
+      tgx101Rows = rawItems;
       tgx101ApplySection();
+    } else {
+      this.adapter.setItems(rawItems, false);
     }
     if (forceOpenAdvanced) {
       List<ListItem> items = adapter.getItems();
@@ -1234,136 +1077,28 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
   /** TGx101: what holding a setting explains — the explanation lives here, not in the title (user 2026-11-08) */
   private static int tgx101HoldHint (int id) {
-    if (id == R.id.btn_tgx101MediaDots) return R.string.Tgx101MediaDotsHint;
-    if (id == R.id.btn_tgx101NavBarColor) return R.string.Tgx101NavBarColorHint;
     if (id == R.id.btn_tgx101SaveFolder) return R.string.Tgx101SaveFolderHint;
-    if (id == R.id.btn_tgx101CompactBubbles) return R.string.Tgx101CompactBubblesHint;
     if (id == R.id.btn_tgx101KeepHighRate) return R.string.Tgx101KeepHighRateHint;
     if (id == R.id.btn_tgx101IdleCut) return R.string.Tgx101IdleCutHint;
     return 0;
   }
 
-  private void tgx101BindPills (org.thunderdog.challegram.widget.Tgx101Pills pills, int id) {
-    if (id == R.id.btn_tgx101FloatingInput) {
-      int style = Settings.instance().tgx101InputStyle();
-      pills.bind(Lang.getString(R.string.Tgx101InputStyle),
-        new String[] {Lang.getString(R.string.Tgx101InputStyleFloating), Lang.getString(R.string.Tgx101InputStyleFlat)},
-        style == 0 ? 0 : 1, index -> {
-          boolean changed = (index == 0) != Settings.instance().useFloatingInput();
-          Settings.instance().setUseFloatingInput(index == 0);
-          if (index != 0) Settings.instance().setTgx101InputWell(false);
-          adapter.updateItemById(R.id.btn_tgx101FloatingInput);
-          if (tgx101Preview != null) tgx101Preview.invalidate();
-          // user 2026-11-10: chats already made keep the old field — the restart is offered, as with fonts
-          if (changed) tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
-        });
-    } else if (id == R.id.btn_tgx101NavBarColor) {
-      pills.bind(Lang.getString(R.string.Tgx101NavBarColor),
-        new String[] {Lang.getString(R.string.Tgx101NavBarStandard), Lang.getString(R.string.Tgx101NavBarField), Lang.getString(R.string.Tgx101NavBarClear)},
-        Settings.instance().tgx101NavBarColor(), index -> {
-          Settings.instance().setTgx101NavBarColor(index);
-          adapter.updateItemById(R.id.btn_tgx101NavBarColor);
-          context.tgx101RefreshNavBar();
-          org.thunderdog.challegram.Tgx101Diag.mark("navigation bar colour: " + index);
-        });
-    } else if (id == R.id.btn_tgx101MediaDots) {
-      pills.bind(Lang.getString(R.string.Tgx101MediaDots),
-        new String[] {Lang.getString(R.string.Tgx101MediaDotsOn), Lang.getString(R.string.Tgx101MediaDotsHidden), Lang.getString(R.string.Tgx101MediaDotsOff)},
-        Settings.instance().tgx101MediaDots(), index -> {
-          Settings.instance().setTgx101MediaDots(index);
-          adapter.updateItemById(R.id.btn_tgx101MediaDots);
-        });
-    } else if (id == R.id.btn_tgx101StoriesMode) {
-      int current = Tgx101Stories.mode();
-      pills.bind(Lang.getString(R.string.Tgx101StoriesMode),
-        new String[] {Lang.getString(R.string.Tgx101StoriesModeHeader), Lang.getString(R.string.Tgx101StoriesModeRings)},
-        current == Tgx101Stories.MODE_RINGS ? 1 : 0, index -> {
-          Tgx101Stories.setMode(index == 1 ? Tgx101Stories.MODE_RINGS : Tgx101Stories.MODE_HEADER);
-          adapter.updateItemById(R.id.btn_tgx101StoriesMode);
-          UI.showToast(R.string.Tgx101StoriesModeRestart, android.widget.Toast.LENGTH_SHORT);
-        });
-    }
+  private static final int TGX101_APP_ICON_PICKER = 1, TGX101_LOOK_BOARD = 2;
+
+  /** the picture of «Look» and the tab it is on */
+  private Tgx101Look.Board tgx101Board;
+  private int tgx101LookTab;
+
+  private void tgx101RefreshBoard () {
+    if (tgx101Board != null) tgx101Board.refresh();
   }
-
-  private static final int TGX101_APP_ICON_PICKER = 1, TGX101_PREVIEW = 2, TGX101_PILLS = 3;
-  private Tgx101MagixPreview tgx101Preview;
-
-  private static final int[] TGX101_SECTION_IDS = {
-    R.id.btn_tgx101SectionChatList, R.id.btn_tgx101SectionStories, R.id.btn_tgx101SectionMessages, R.id.btn_tgx101SectionChannels,
-    R.id.btn_tgx101SectionMedia, R.id.btn_tgx101SectionNotifications, R.id.btn_tgx101SectionText, R.id.btn_tgx101SectionCalls,
-    R.id.btn_tgx101SectionTranslate, R.id.btn_tgx101SectionIcon, R.id.btn_tgx101SectionData,
-    R.id.btn_tgx101SectionFeatures, // (user 2026-10-21) PlumaGram's own things: storage, bird, editors, AI — shown first
-    R.id.btn_tgx101SectionNav, R.id.btn_tgx101SectionInput // (user 2026-10-23, MagiX revision) out of the overloaded «Chat list»
-  };
-  private static final int TGX101_SECTION_DATA = 10, TGX101_SECTION_FEATURES = 11, TGX101_SECTION_NAV = 12, TGX101_SECTION_INPUT = 13;
-
-  // TGx101 (user 2026-11-29 «пункт „Сообщения и меню“ нужно разгрузить… с примерами»): its settings split by where they
-  // show on the screen — screens of their own inside «Messages and menu», each with a live example on top
-  private static final int TGX101_SUB_MENU = 20, TGX101_SUB_CHAT = 21, TGX101_SUB_VIEWER = 22;
-  private static final int[] TGX101_SUB_SECTIONS = {TGX101_SUB_MENU, TGX101_SUB_CHAT, TGX101_SUB_VIEWER};
-  private static final int[] TGX101_SUB_IDS = {R.id.btn_tgx101SubMenu, R.id.btn_tgx101SubChat, R.id.btn_tgx101SubViewer};
-  private static final int[] TGX101_SUB_TITLES = {R.string.Tgx101SubMenu, R.string.Tgx101SubChat, R.string.Tgx101SubViewer};
-  private static final int[] TGX101_SUB_HINTS = {R.string.Tgx101SubMenuHint, R.string.Tgx101SubChatHint, R.string.Tgx101SubViewerHint};
-  private static final int[] TGX101_SUB_ICONS = {R.drawable.baseline_more_horiz_24, R.drawable.baseline_chat_bubble_24, R.drawable.baseline_image_24};
-
-  private static int tgx101SubIndex (int section) {
-    for (int k = 0; k < TGX101_SUB_SECTIONS.length; k++) if (TGX101_SUB_SECTIONS[k] == section) return k;
-    return -1;
-  }
-
-  /** the screen inside «Messages and menu» a setting moved to, -1 — none */
-  private static int tgx101SubOf (ListItem item) {
-    int id = item.getId();
-    if (id == R.id.btn_tgx101MessageMenu || id == R.id.btn_tgx101MessageMenuHand || id == R.id.btn_tgx101MessageMenuBlockIcons || id == R.id.btn_tgx101MessageMenuBlocks
-      || id == R.id.btn_tgx101MenuOutlinedIcons || id == R.id.btn_tgx101MessageMenuOrder || id == R.id.btn_tgx101EmojiEffects || id == R.id.btn_tgx101MenuBlur
-      || id == R.id.btn_tgx101MenuHidesKeyboard || id == R.id.btn_tgx101LongPressMenu || id == R.id.btn_tgx101MenuAtFinger) return TGX101_SUB_MENU;
-    if (id == R.id.btn_tgx101PinnedHeader || id == R.id.btn_tgx101ChatMenuOrder || id == R.id.btn_tgx101Gestures || id == R.id.btn_tgx101SwipeActions || id == R.id.btn_tgx101TapMode || id == R.id.btn_tgx101DeleteStyle) return TGX101_SUB_CHAT;
-    if (id == R.id.btn_tgx101ViewerBar || id == R.id.btn_tgx101ZoomPullClose || id == R.id.btn_tgx101PhotoOrientation || id == R.id.btn_tgx101VideoOrientation) return TGX101_SUB_VIEWER;
-    return -1;
-  }
-  /** the order of the sections on MagiX's first screen */
-  private static final int[] TGX101_SECTION_ORDER = {11, 0, 12, 13, 2, 3, 1, 4, 5, 6, 7, 8, 9, 10};
-  /** for the settings search: MagiX's sections, the last one being Telegram X's own «Data» */
-  /** the screens «Messages and menus» (section 2) was split into: their sections, titles and icons — for the settings search */
-  public static int[][] tgx101SubScreens () {
-    return new int[][] {TGX101_SUB_SECTIONS.clone(), TGX101_SUB_TITLES.clone(), TGX101_SUB_ICONS.clone()};
-  }
-
-  public static int[] tgx101SectionTitles () {
-    return TGX101_SECTION_TITLES.clone();
-  }
-
-  /** the sections' icons, for the settings search's history */
-  public static int[] tgx101SectionIcons () {
-    return TGX101_SECTION_ICONS.clone();
-  }
-
-  private static final int[] TGX101_SECTION_TITLES = {
-    R.string.Tgx101SectionChatList, R.string.Tgx101SectionStories, R.string.Tgx101SectionMessages, R.string.Tgx101SectionChannels,
-    R.string.Tgx101SectionMedia, R.string.Tgx101SectionNotifications, R.string.Tgx101SectionText, R.string.Tgx101SectionCalls,
-    R.string.Tgx101SectionTranslate, R.string.Tgx101SectionIcon, R.string.Tgx101SectionData, R.string.Tgx101SectionFeatures,
-    R.string.Tgx101SectionNav, R.string.Tgx101SectionInput
-  };
-  private static final int[] TGX101_SECTION_HINTS = {
-    R.string.Tgx101SectionChatListHint, R.string.Tgx101SectionStoriesHint, R.string.Tgx101SectionMessagesHint, R.string.Tgx101SectionChannelsHint,
-    R.string.Tgx101SectionMediaHint, R.string.Tgx101SectionNotificationsHint, R.string.Tgx101SectionTextHint, R.string.Tgx101SectionCallsHint,
-    R.string.Tgx101SectionTranslateHint, R.string.Tgx101SectionIconHint, R.string.Tgx101SectionDataHint, R.string.Tgx101SectionFeaturesHint,
-    R.string.Tgx101SectionNavHint, R.string.Tgx101SectionInputHint
-  };
-  private static final int[] TGX101_SECTION_ICONS = {
-    R.drawable.baseline_forum_24, R.drawable.baseline_history_24, R.drawable.baseline_chat_bubble_24, R.drawable.baseline_bullhorn_24,
-    R.drawable.baseline_camera_alt_24, R.drawable.baseline_notifications_24, R.drawable.baseline_format_text_24, R.drawable.baseline_call_24,
-    R.drawable.baseline_translate_24, R.drawable.baseline_palette_24, R.drawable.baseline_data_usage_24, R.drawable.baseline_stars_24,
-    R.drawable.tgx101_menu_24, R.drawable.baseline_keyboard_24
-  };
 
   // TGx101 (user 2026-11-23, approved mockup «Значки внизу меню»): the row of icons as in the menu; a tap on an icon
   // opens the list of actions — the ones already in the row greyed out, the current one ticked; the 5th place may be empty
   private void tgx101ShowBlockIcons () {
     final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
     h[0] = Tgx101Sheet.show(this, () -> {
-      adapter.updateValuedSettingById(R.id.btn_tgx101MessageMenuBlockIcons);
-      adapter.updateValuedSettingById(R.id.btn_tgx101MessageMenuOrder);
+      tgx101RefreshBoard();
     }, body -> tgx101FillBlockIcons(body));
   }
 
@@ -1532,252 +1267,209 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     }
   }
 
-  private static int tgx101SectionIndex (int id) {
-    for (int i = 0; i < TGX101_SECTION_IDS.length; i++) {
-      if (TGX101_SECTION_IDS[i] == id) return i;
-    }
-    return -1;
+  private static String tgx101RingRampName (int seconds) {
+    return seconds == 0 ? Lang.getString(R.string.Tgx101AiOff) : Lang.getString(R.string.Tgx101RingRampSeconds, seconds);
   }
 
-  /** Which section a MagiX setting goes to; the last one (data) also gets anything not listed */
-  private static int tgx101SectionOf (ListItem item) {
-    int id = item.getId();
-    if (id == R.id.btn_toggleNewSetting) {
-      long flag = item.getLongId();
-      if (flag == Settings.SETTING_FLAG_PAUSE_MEDIA_ON_RECORD || flag == Settings.SETTING_FLAG_SEND_PHOTOS_IN_HD) return 4;
-      if (flag == Settings.SETTING_FLAG_KEEP_ALIVE_CONNECTION) return 5; // user 2026-10-06: looked for it under «Notifications»
-      if (flag == Settings.SETTING_FLAG_WRITE_CONTACTS_TO_PHONEBOOK) return 0; // with the other contacts settings: the data section opens Telegram X's own screen, it was unreachable
-      return TGX101_SECTION_DATA;
-    }
-    // (user 2026-10-23, MagiX revision — Ревизия-MagiX-список.md) the side / bottom menu and the bird together; the field's
-    // things together; filters with the messages; quick calls with the calls
-    if (id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101ContactsMenu || id == R.id.btn_tgx101ChatsHoldMenu
-      || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101CapsuleScrollHide
-      || id == R.id.btn_tgx101Bird || id == R.id.btn_tgx101BirdRing || id == R.id.btn_tgx101SwipeToStorage || id == R.id.btn_tgx101SolidControls || id == R.id.btn_tgx101NavBarColor) return TGX101_SECTION_NAV;
-    if (id == R.id.btn_tgx101FloatingInput || id == R.id.btn_tgx101BottomGap || id == R.id.btn_tgx101SwipeKeyboard || id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar
-      || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101SwapClipEmoji || id == R.id.btn_tgx101FieldLine || id == R.id.btn_tgx101VoiceAnim || id == R.id.btn_tgx101FormatMenu || id == R.id.btn_tgx101TextEditor) return TGX101_SECTION_INPUT;
-    if (id == R.id.btn_tgx101QuickCalls) return 7;
-    if (id == R.id.btn_tgx101Filters || id == R.id.btn_tgx101HideBlocked || id == R.id.btn_tgx101CompactBubbles || id == R.id.btn_tgx101RememberChatPlace) return 2;
-    if (id == R.id.btn_tgx101SavedSettingsOpen || id == R.id.btn_tgx101AiAll || id == R.id.btn_tgx101AiCompose || id == R.id.btn_tgx101AiSummary || id == R.id.btn_tgx101AiMissed || id == R.id.btn_tgx101AiSort || id == R.id.btn_tgx101Peek
-      || id == R.id.btn_tgx101AiOpen || id == R.id.btn_tgx101BirdOpen) return TGX101_SECTION_FEATURES;
-    if (id == R.id.btn_pullToSearch || id == R.id.btn_tgx101ChatsFlat || id == R.id.btn_tgx101ChatsTags) return 0;
-    if (id == R.id.btn_tgx101StoriesMode || id == R.id.btn_tgx101StoriesFolders) return 1;
-    if (id == R.id.btn_tgx101ChatMenuOrder || id == R.id.btn_tgx101ShowPeerIds || id == R.id.btn_tgx101MessageOnline) return 2;
-    if (id == R.id.btn_tgx101SwipeActions || id == R.id.btn_tgx101Haptics || id == R.id.btn_tgx101MenuBlur || id == R.id.btn_tgx101MenuHidesKeyboard || id == R.id.btn_tgx101LongPressMenu || id == R.id.btn_tgx101MenuAtFinger || id == R.id.btn_tgx101MessageMenu || id == R.id.btn_tgx101MessageMenuHand || id == R.id.btn_tgx101MessageMenuBlocks || id == R.id.btn_tgx101MessageMenuBlockIcons || id == R.id.btn_tgx101MenuOutlinedIcons || id == R.id.btn_tgx101ViewerBar || id == R.id.btn_tgx101EmojiEffects || id == R.id.btn_tgx101PinnedHeader || id == R.id.btn_tgx101MessageMenuOrder
-      || id == R.id.btn_tgx101TapMode || id == R.id.btn_tgx101Gestures || id == R.id.btn_tgx101DeleteStyle) return 2;
-    // quick replies to a call by message — with the calls (user 2026-10-22 «быстрые ответы на звонок перенести в «Звонки»»)
-    if (id == R.id.btn_tgx101QuickReply1 || id == R.id.btn_tgx101QuickReply2 || id == R.id.btn_tgx101QuickReply3
-      || id == R.id.btn_tgx101QuickReply4 || id == R.id.btn_tgx101QuickReply5) return 7;
-    if (id == R.id.btn_tgx101HideCompose || id == R.id.btn_tgx101HideJoin || id == R.id.btn_tgx101HideSponsored) return 0;
-    if (id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101HideInputCommands || id == R.id.btn_tgx101InputSenderAvatar || id == R.id.btn_tgx101HideInputEmoji || id == R.id.btn_tgx101SwapClipEmoji || id == R.id.btn_tgx101HidePhone || id == R.id.btn_tgx101NavCapsule || id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101SearchHoldProxy || id == R.id.btn_tgx101CapsuleScrollHide || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101ContactsMenu || id == R.id.btn_tgx101ChatsHoldMenu || id == R.id.btn_tgx101QuickCalls) return 0;
-    if (id == R.id.btn_tgx101RearRounds || id == R.id.btn_tgx101RoundRememberCamera || id == R.id.btn_tgx101RoundAskCamera) return 4;
-    if (id == R.id.btn_tgx101NoAnimation || id == R.id.btn_tgx101MediaDots || id == R.id.btn_tgx101SaveFolder) return 4; // «Media»
-    if (id == R.id.btn_tgx101HideAllReactions || id == R.id.btn_tgx101HideChannelReactions || id == R.id.btn_tgx101NextChannelSwipe || id == R.id.btn_tgx101NextChannelBackToList || id == R.id.btn_showDiscussButton || id == R.id.btn_showCommentsButton
-      || id == R.id.btn_showChannelMuteButton || id == R.id.btn_tgx101ChannelMuteBell || id == R.id.btn_hideSubscribeLink || id == R.id.btn_separateChannelPosts || id == R.id.btn_tgx101TypeMedia) return 3;
-    if (id == R.id.btn_tgx101VoiceQueue || id == R.id.btn_tgx101VoiceMic || id == R.id.btn_tgx101CameraInAttach || id == R.id.btn_tgx101ZoomPullClose || id == R.id.btn_tgx101PhotoOrientation || id == R.id.btn_tgx101VideoOrientation || id == R.id.btn_roundVideoQuality
-      || id == R.id.btn_roundStabilization) return 4;
-    if (id == R.id.btn_tgx101Snooze || id == R.id.btn_tgx101ForegroundNotif || id == R.id.btn_tgx101KeepHighRate || id == R.id.btn_tgx101IdleCut) return 5;
-    if (id == R.id.btn_tgx101AppIcon || id == R.id.btn_tgx101NotificationPlane) return 9; // user 2026-10-14: the plane icon goes with the app icon
-    if (id == R.id.btn_tgx101UiText || id == R.id.btn_tgx101HeaderIcons || id == R.id.btn_tgx101UiBold || id == R.id.btn_tgx101ChatListTextSize || id == R.id.btn_tgx101Font || id == R.id.btn_tgx101InputFontScale || id == R.id.btn_tgx101TextWeight || id == R.id.btn_chatFontSize || id == R.id.btn_bigEmojiSize) return 6;
-    if (id == R.id.btn_tgx101CallBar || id == R.id.btn_tgx101NewCallScreen || id == R.id.btn_tgx101CallPhoto || id == R.id.btn_tgx101CallCard || id == R.id.btn_tgx101CallPattern
-      || id == R.id.btn_tgx101RingRamp || id == R.id.btn_tgx101RingRampTime || id == R.id.btn_tgx101RingStart || id == R.id.btn_tgx101CallBubble) return 7;
-    if (id == R.id.btn_tgx101TranslateOnDevice || id == R.id.btn_tgx101TranslateModels || id == R.id.btn_tgx101SpeechModel || id == R.id.btn_tgx101SpeechEngine || id == R.id.btn_tgx101SuggestChatTranslation || id == R.id.btn_tgx101FakeNoPremium) return 8;
-    return 10;
+  private static int tgx101OrientationName (int mode) {
+    return mode == Settings.PLAYER_ORIENTATION_AUTO ? R.string.Tgx101OrientationAuto : mode == Settings.PLAYER_ORIENTATION_PORTRAIT ? R.string.Tgx101OrientationPortrait : R.string.Tgx101OrientationSystem;
   }
 
-  /** The full MagiX list was built; keep the section list (root) or this section's settings, grouped under their old headers */
+  private static String tgx101ViewerOrientationValue () {
+    int photo = Settings.instance().tgx101PhotoOrientation(), video = Settings.instance().tgx101PlayerOrientation();
+    String name = Lang.getString(tgx101OrientationName(photo));
+    return photo == video ? name : name + " / " + Lang.getString(tgx101OrientationName(video));
+  }
+
+  private int tgx101ChangedShown;
+
+  /** all of MagiX's own rows; a screen shows the ones the map gives it */
+  private ListItem[] tgx101Rows;
+
+  private ListItem tgx101Row (int id) {
+    if (id == R.id.btn_tgx101QuickReplies) return new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, id, 0, R.string.Tgx101QuickReplies);
+    long flag = id < 0 ? Tgx101MagixMap.flagOf(id) : 0;
+    for (ListItem item : tgx101Rows) {
+      if (id < 0 ? item.getId() == R.id.btn_toggleNewSetting && item.getLongId() == flag : item.getId() == id) return item;
+    }
+    return null;
+  }
+
+  private void tgx101AddBlock (List<ListItem> out, List<ListItem> rows, int separator, int note) {
+    if (rows.isEmpty()) return;
+    out.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+    for (int k = 0; k < rows.size(); k++) {
+      if (k > 0) out.add(new ListItem(separator));
+      out.add(rows.get(k));
+    }
+    out.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+    if (note != 0) out.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, note));
+    rows.clear();
+  }
+
+  /** (user 2026-12-22, approved list «Разгрузка настроек») the rows of this screen, as Tgx101MagixMap lays them out */
   private void tgx101ApplySection () {
-    List<ListItem> all = new java.util.ArrayList<>(adapter.getItems());
-    List<ListItem> out = new java.util.ArrayList<>();
+    tgx101ChangedShown = Tgx101MagixMap.changedCount();
+    List<ListItem> out = new ArrayList<>(), rows = new ArrayList<>();
     out.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
     if (tgx101Section < 0) {
-      out.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-      for (int k = 0; k < TGX101_SECTION_ORDER.length; k++) {
-        int i = TGX101_SECTION_ORDER[k];
-        if (k > 0) out.add(new ListItem(ListItem.TYPE_SEPARATOR));
-        out.add(new ListItem(ListItem.TYPE_VALUED_SETTING, TGX101_SECTION_IDS[i], TGX101_SECTION_ICONS[i], TGX101_SECTION_TITLES[i]));
-        if (i == 2) {
-          // (user 2026-11-13 «"подтверждение" отдельный пункт в меню MagiX»): right after «Messages and menu»
-          out.add(new ListItem(ListItem.TYPE_SEPARATOR));
-          out.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101SectionConfirm, R.drawable.baseline_playlist_add_check_24, R.string.Tgx101Confirm));
+      rows.add(Tgx101MagixMap.row(R.id.btn_tgx101Look));
+      rows.add(Tgx101MagixMap.row(R.id.btn_tgx101Functions));
+      rows.add(Tgx101MagixMap.row(R.id.btn_tgx101GesturesAll));
+      rows.add(Tgx101MagixMap.row(R.id.btn_tgx101MoreMedia)); // (user 2026-12-23): here, not in «Data and storage»
+      rows.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101SectionConfirm, R.drawable.baseline_playlist_add_check_24, R.string.Tgx101Confirm));
+      rows.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101Backup, R.drawable.baseline_import_export_24, R.string.Tgx101Backup));
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101MagixRest);
+      if (Tgx101MagixMap.changedCount() > 0) {
+        rows.add(Tgx101MagixMap.row(R.id.btn_tgx101ChangedEarlier));
+        tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101ChangedEarlierHint);
+      }
+    } else if (tgx101Section == Tgx101MagixMap.LOOK) {
+      out.clear(); // the picture has its own margins
+      out.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_LOOK_BOARD, R.id.btn_tgx101LookBoard));
+      out.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101TextSection));
+      String[] sizes = new String[Settings.CHAT_FONT_SIZES.length];
+      int current = 0;
+      for (int k = 0; k < sizes.length; k++) {
+        sizes[k] = String.valueOf(Math.round(Settings.CHAT_FONT_SIZES[k]));
+        if (Settings.CHAT_FONT_SIZES[k] <= Settings.instance().getChatFontSize()) current = k;
+      }
+      rows.add(new ListItem(ListItem.TYPE_SLIDER, R.id.btn_tgx101TextSize, 0, R.string.Tgx101LookTextSize).setSliderInfo(sizes, current));
+      rows.add(tgx101Row(R.id.btn_tgx101Font));
+      rows.add(tgx101Row(R.id.btn_tgx101TextWeight));
+      rows.add(tgx101Row(R.id.btn_bigEmojiSize));
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, 0);
+      rows.add(tgx101Row(R.id.btn_tgx101AppIcon));
+      out.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, 0);
+    } else {
+      int block = 0;
+      for (int id : Tgx101MagixMap.rows(tgx101Section)) {
+        if (id == 0) {
+          tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, Tgx101MagixMap.note(tgx101Section, block++));
+        } else if (Tgx101MagixMap.isShown(tgx101Section, id)) {
+          ListItem item = tgx101Row(id);
+          if (item != null) rows.add(item);
         }
       }
-      out.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
-      // TGx101 (approved mockup «Копия настроек», variant В): the whole app's settings to a file and back
-      out.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-      out.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101Backup, R.drawable.baseline_import_export_24, R.string.Tgx101Backup));
-      out.add(new ListItem(ListItem.TYPE_SEPARATOR));
-      // (user 2026-10-23, MagiX revision) it sat under «Data», which opens Telegram X's own screen — nowhere to be seen
-      out.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SameSettings, R.drawable.baseline_group_24, R.string.Tgx101SameSettings));
-      out.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
-      out.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101SameSettingsHint));
-      adapter.setItems(out.toArray(new ListItem[0]), false);
-      return;
-    }
-    // TGx101 (approved mockup «Фильтры и живые примеры» Е/Ж/З): a live example over the sections whose switches change
-    // what the screen looks like
-    int previewMode = tgx101Section == 3 ? Tgx101MagixPreview.MODE_CHANNEL : tgx101Section == TGX101_SECTION_INPUT ? Tgx101MagixPreview.MODE_INPUT : tgx101Section == TGX101_SECTION_NAV ? Tgx101MagixPreview.MODE_NAV
-      : tgx101Section == TGX101_SUB_MENU ? Tgx101MagixPreview.MODE_MENU : tgx101Section == TGX101_SUB_CHAT ? Tgx101MagixPreview.MODE_CHAT : tgx101Section == TGX101_SUB_VIEWER ? Tgx101MagixPreview.MODE_VIEWER : -1;
-    if (previewMode != -1) {
-      out.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_PREVIEW, R.id.btn_tgx101MagixPreview).setLongId(previewMode));
-    }
-    if (tgx101Section == 2) {
-      // the screens it was split into, first
-      out.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-      for (int k = 0; k < TGX101_SUB_IDS.length; k++) {
-        if (k > 0) out.add(new ListItem(ListItem.TYPE_SEPARATOR));
-        out.add(new ListItem(ListItem.TYPE_VALUED_SETTING, TGX101_SUB_IDS[k], TGX101_SUB_ICONS[k], TGX101_SUB_TITLES[k]));
-      }
-      out.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
-    }
-    final boolean sub = tgx101SubIndex(tgx101Section) != -1;
-    // walk the blocks: HEADER, SHADOW_TOP, items / separators (a description may sit inside), SHADOW_BOTTOM, description
-    ListItem header = null;
-    List<ListItem> kept = new java.util.ArrayList<>();
-    int blockCount = 0;
-    boolean afterKeptBlock = false;
-    for (int i = 0; i < all.size(); i++) {
-      ListItem item = all.get(i);
-      int type = item.getViewType();
-      if (type == ListItem.TYPE_HEADER) {
-        header = item;
-        kept.clear();
-        blockCount = 0;
-        afterKeptBlock = false;
-      } else if (type == ListItem.TYPE_SHADOW_TOP) {
-        afterKeptBlock = false;
-      } else if (type == ListItem.TYPE_SHADOW_BOTTOM) {
-        if (!kept.isEmpty()) {
-          // the old header only when most of its block came along (a lone «Quiet» is not «Recording and photos»)
-          if (header != null && kept.size() * 2 >= blockCount) out.add(header);
-          out.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-          for (int k = 0; k < kept.size(); k++) {
-            if (k > 0) out.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-            out.add(kept.get(k));
-          }
-          out.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
-          afterKeptBlock = kept.size() == blockCount; // its description only when the whole block is here
-        }
-        header = null;
-        kept.clear();
-        blockCount = 0;
-      } else if (type == ListItem.TYPE_DESCRIPTION) {
-        if (afterKeptBlock && i > 0 && all.get(i - 1).getViewType() == ListItem.TYPE_SHADOW_BOTTOM) out.add(item);
-        afterKeptBlock = false;
-      } else if (type != ListItem.TYPE_SEPARATOR_FULL && type != ListItem.TYPE_SEPARATOR
-        && type != ListItem.TYPE_EMPTY_OFFSET_SMALL && type != ListItem.TYPE_EMPTY_OFFSET && item.getId() != 0) {
-        blockCount++;
-        boolean here = sub ? tgx101SubOf(item) == tgx101Section : tgx101SectionOf(item) == tgx101Section && tgx101SubOf(item) == -1;
-        if (here && !(item.getId() == R.id.btn_tgx101KeepHighRate && android.os.Build.VERSION.SDK_INT < 35)) kept.add(item); // the rate: Android 15+ only
-      }
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, Tgx101MagixMap.note(tgx101Section, block));
+      if (tgx101Section == Tgx101MagixMap.EARLIER && tgx101ChangedShown == 0) out.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101ChangedEarlierNone));
     }
     adapter.setItems(out.toArray(new ListItem[0]), false);
   }
 
-
-  /** TGx101 test builds (user 2026-10-08 11:3x «приведи MagiX в порядок»): settings that are fixed now go, the long chat
-   *  list section is split into labelled groups */
-  private static ListItem[] tgx101TestItems (ListItem[] raw) {
-    java.util.Set<Integer> gone = new java.util.HashSet<>(java.util.Arrays.asList(
-      // R.id.btn_tgx101FloatingInput — back as a choice (user 2026-10-23, the docked field in variant Б)
-      R.id.btn_tgx101TextEditor, R.id.btn_tgx101MenuAtFinger, // always on (the hand choice is back — user 2026-10-08 15:40)
-      R.id.btn_tgx101MenuHidesKeyboard)); // the keyboard never closes for the menu
-    if (true /* all T changes in the release (user 2026-10-08) */) {
-      gone.add(R.id.btn_tgx101NewCallScreen); // always on in test builds (user 2026-10-08)
-      gone.add(R.id.btn_tgx101ZoomPullClose);
+  /** saves a choice of «Look» and tells the open screens what they must know at once */
+  private void tgx101ApplyLook (int id, int value) {
+    Tgx101Look.save(id, value);
+    if (id == R.id.btn_tgx101HideCompose) {
+      // (user 2026-12-15 17:24): the side menu's «Create» is there only while ✎ is hidden
+      if (context().getDrawer() != null) context().getDrawer().tgx101RebuildMenu();
+    } else if (id == R.id.btn_tgx101NavBarColor) {
+      context.tgx101RefreshNavBar();
     }
-    int[] bottomMenu = {R.id.btn_tgx101ChatsHoldMenu, R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu, R.id.btn_tgx101QuickCalls, R.id.btn_tgx101BottomGap, R.id.btn_tgx101HideCompose};
-    int[] inputButtons = {R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideInputCommands, R.id.btn_tgx101InputSenderAvatar, R.id.btn_tgx101HideInputEmoji, R.id.btn_tgx101SwapClipEmoji, R.id.btn_tgx101FieldLine, R.id.btn_tgx101VoiceAnim}; // «Line and pulse while typing» gone (user 2026-11-18 «функция не нужна»)
-    // TGx101 (user 2026-10-12 14:52 «не видно где выключатель рекламы»): channel switches get their own section
-    int[] channels = {R.id.btn_tgx101HideSponsored, R.id.btn_tgx101HideJoin};
-    int[] other = {R.id.btn_tgx101RearRounds, R.id.btn_tgx101RoundRememberCamera, R.id.btn_tgx101RoundAskCamera, R.id.btn_tgx101HidePhone, R.id.btn_tgx101NotificationPlane, R.id.btn_tgx101ForegroundNotif};
-    java.util.Map<Integer, ListItem> byId = new java.util.HashMap<>();
-    byId.put(R.id.btn_tgx101HideCompose, new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideCompose, 0, R.string.Tgx101HideCompose));
-    byId.put(R.id.btn_tgx101HideJoin, new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideJoin, 0, R.string.Tgx101HideJoin));
-    byId.put(R.id.btn_tgx101HideSponsored, new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideSponsored, 0, R.string.Tgx101HideSponsored));
-    for (ListItem item : raw) if (item.getId() != 0) byId.put(item.getId(), item);
-    java.util.Set<Integer> moved = new java.util.HashSet<>();
-    for (int[] g : new int[][] {bottomMenu, inputButtons, channels, other}) for (int id : g) moved.add(id);
-    java.util.List<ListItem> out = new java.util.ArrayList<>();
-    for (int i = 0; i < raw.length; i++) {
-      ListItem item = raw[i];
-      int id = item.getId();
-      if (gone.contains(id) || moved.contains(id)) {
-        if (i + 1 < raw.length && raw[i + 1].getViewType() == ListItem.TYPE_SEPARATOR_FULL) i++;
-        continue;
-      }
-      // the bottom gap moved out: the chat list section's hint keeps only its pull-to-search part
-      if (item.getViewType() == ListItem.TYPE_SEPARATOR_FULL && i + 1 < raw.length && raw[i + 1].getViewType() == ListItem.TYPE_DESCRIPTION && !out.isEmpty() && out.get(out.size() - 1).getViewType() == ListItem.TYPE_SEPARATOR_FULL) {
-        continue;
-      }
-      out.add(item);
-      if (item.getViewType() == ListItem.TYPE_SHADOW_BOTTOM && i > 0 && tgx101SectionHas(raw, i, R.id.btn_pullToSearch)) {
-        tgx101AddGroup(out, byId, R.string.Tgx101SectionBottomMenu, bottomMenu, 0);
-        tgx101AddGroup(out, byId, R.string.Tgx101SectionInputButtons, inputButtons, R.string.Tgx101SectionInputButtonsHint);
-        tgx101AddGroup(out, byId, R.string.Tgx101SectionChannelsAds, channels, R.string.Tgx101SectionChannelsAdsHint);
-        tgx101AddGroup(out, byId, R.string.Tgx101SectionOther, other, 0);
-      }
-    }
-    // no separator right before a section's end
-    for (int i = out.size() - 2; i >= 0; i--) {
-      if (out.get(i).getViewType() == ListItem.TYPE_SEPARATOR_FULL && (out.get(i + 1).getViewType() == ListItem.TYPE_SHADOW_BOTTOM || out.get(i + 1).getViewType() == ListItem.TYPE_DESCRIPTION)) out.remove(i);
-    }
-    return out.toArray(new ListItem[0]);
+    org.thunderdog.challegram.Tgx101Diag.mark("look: " + context.getResources().getResourceEntryName(id) + " = " + value);
+    adapter.updateValuedSettingById(id);
+    tgx101RefreshBoard();
   }
 
-  private static boolean tgx101SectionHas (ListItem[] raw, int shadowBottom, int id) {
-    for (int i = shadowBottom - 1; i >= 0 && raw[i].getViewType() != ListItem.TYPE_SHADOW_TOP; i--) if (raw[i].getId() == id) return true;
-    return false;
+  private void tgx101OpenLookAction (int id) {
+    if (id == R.id.btn_tgx101StoriesFolders) {
+      tgx101ChooseStoriesFolders();
+    } else if (id == R.id.btn_tgx101CapsuleTabs) {
+      Tgx101MenuOrderController c = new Tgx101MenuOrderController(context, tdlib);
+      c.setArguments(new Tgx101MenuOrderController.Args(Tgx101MenuOrderController.MODE_CAPSULE));
+      navigateTo(c);
+    } else if (id == R.id.btn_tgx101MessageMenuBlockIcons) {
+      tgx101ShowBlockIcons();
+    }
   }
 
-  private static void tgx101AddGroup (java.util.List<ListItem> out, java.util.Map<Integer, ListItem> byId, int title, int[] ids, int hint) {
-    out.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, title));
-    out.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-    boolean first = true;
-    for (int id : ids) {
-      ListItem item = byId.get(id);
-      if (item == null) continue;
-      if (!first) out.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-      out.add(item);
-      first = false;
+  /** the choices of a part of the picture; a restart, when one is needed, is asked about once — when they close */
+  private void tgx101ShowLook (int[] items, int[] actions) {
+    tgx101ShowLook(items, actions, 0);
+  }
+
+  private void tgx101ShowLook (int[] items, int[] actions, int firstId) {
+    final int[] before = new int[items.length];
+    for (int k = 0; k < items.length; k++) before[k] = Tgx101Look.value(items[k]);
+    final Runnable[] next = {null};
+    final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    h[0] = Tgx101Sheet.show(this, () -> {
+      if (isDestroyed()) return;
+      boolean restart = false;
+      for (int k = 0; k < items.length; k++) {
+        Tgx101Look.Item item = Tgx101Look.item(items[k]);
+        if (item != null && item.restart && Tgx101Look.value(items[k]) != before[k]) restart = true;
+      }
+      if (next[0] != null) {
+        if (restart) UI.showToast(R.string.Tgx101AppliesAfterRestart, android.widget.Toast.LENGTH_SHORT);
+        next[0].run();
+      } else if (restart) {
+        tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
+      }
+    }, body -> {
+      final View[] blockIcons = {null};
+      final java.util.Map<Integer, android.widget.LinearLayout> pages = new java.util.LinkedHashMap<>();
+      for (int id : items) {
+        Tgx101Look.Item item = Tgx101Look.item(id);
+        if (item != null) pages.put(id, Tgx101Look.choices(context, item, items.length == 1, value -> {
+          tgx101ApplyLook(id, value);
+          if (id == R.id.btn_tgx101MessageMenuBlocks && blockIcons[0] != null) blockIcons[0].setVisibility(value != 0 ? View.VISIBLE : View.INVISIBLE);
+        }));
+      }
+      if (pages.isEmpty()) return;
+      final android.widget.LinearLayout main = pages.values().iterator().next(); // the rows belong to the first setting of every part
+      for (int id : actions) {
+        String value = id == R.id.btn_tgx101StoriesFolders ? tgx101StoriesFoldersValue() : null;
+        View row = Tgx101Sheet.button(context, Lang.getString(Tgx101Look.actionTitle(id)), value, v -> {
+          next[0] = () -> tgx101OpenLookAction(id);
+          h[0].dismiss();
+        });
+        main.addView(row);
+        if (id == R.id.btn_tgx101MessageMenuBlockIcons) { // only the «blocks» menu has these icons
+          blockIcons[0] = row;
+          row.setVisibility(Settings.instance().tgx101MessageMenuBlocks() ? View.VISIBLE : View.INVISIBLE);
+        }
+      }
+      if (items.length == 1) {
+        body.addView(main);
+      } else {
+        int first = 0;
+        for (int k = 0; k < items.length; k++) if (items[k] == firstId) first = k;
+        body.addView(Tgx101Look.tabs(context, items, first, new java.util.HashMap<>(pages)));
+      }
+    });
+  }
+
+  /** from the settings search: the picture's tab with this setting, and its choices */
+  boolean tgx101OpenLook (int id) {
+    if (mode != MODE_TGX101 || tgx101Section != Tgx101MagixMap.LOOK) return false;
+    boolean action = Tgx101Look.actionTitle(id) != 0;
+    if (!action && Tgx101Look.item(id) == null) return false;
+    tgx101LookTab = Tgx101Look.tabOf(id);
+    adapter.updateItemById(R.id.btn_tgx101LookBoard);
+    if (action) {
+      tgx101OpenLookAction(id);
+    } else {
+      int[][] part = Tgx101Look.together(id);
+      tgx101ShowLook(part[0], part[1], id);
     }
-    out.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
-    if (hint != 0) out.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, hint));
+    return true;
   }
 
   @Override
   public void onClick (View v) {
-    if (tgx101Preview != null) {
-      final Tgx101MagixPreview preview = tgx101Preview;
-      UI.post(preview::invalidate); // after the switch below has saved its value
-    }
     final int id = v.getId();
     final boolean toggleResult = adapter.toggleView(v);
+    final int section = Tgx101MagixMap.sectionOfRow(id);
+    if (section != -1) {
+      Tgx101MagixMap.open(this, section);
+      return;
+    }
     if (id == R.id.btn_tgx101SectionConfirm) {
       navigateTo(new Tgx101ConfirmController(context, tdlib));
       return;
     }
-    for (int k = 0; k < TGX101_SUB_IDS.length; k++) {
-      if (TGX101_SUB_IDS[k] == id) {
-        SettingsDataController c = new SettingsDataController(context, tdlib);
-        c.setArguments(new Args(MODE_TGX101).setTgx101Section(TGX101_SUB_SECTIONS[k]));
-        navigateTo(c);
-        return;
-      }
-    }
-    int tgx101SectionIndex = tgx101SectionIndex(id);
-    if (tgx101SectionIndex != -1) {
-      if (tgx101SectionIndex == TGX101_SECTION_DATA) {
-        navigateTo(new SettingsDataController(context, tdlib)); // Telegram X's own «Data and storage»
-        return;
-      }
-      SettingsDataController c = new SettingsDataController(context, tdlib);
-      c.setArguments(new Args(MODE_TGX101).setTgx101Section(tgx101SectionIndex));
-      navigateTo(c);
-      return;
-    }
-
-
     if (id == R.id.btn_resetNetworkStats) {
       showOptions(Lang.getString(R.string.ResetStatsHint), new int[] {R.id.btn_delete, R.id.btn_cancel}, new String[] {Lang.getString(R.string.Reset), Lang.getString(R.string.Cancel)}, new int[] {OptionColor.RED, OptionColor.NORMAL}, new int[] {R.drawable.baseline_delete_forever_24, R.drawable.baseline_cancel_24}, (itemView, optionId) -> {
         if (optionId == R.id.btn_delete) {
@@ -1849,15 +1541,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         adapter.updateValuedSettingById(R.id.btn_tgx101RingStart);
         return true;
       }, true);
-    } else if (id == R.id.btn_tgx101RingRampTime) {
-      int current = Settings.instance().getTgx101RingRampSeconds();
-      int[] ids = {R.id.btn_tgx101RingRamp5, R.id.btn_tgx101RingRamp10, R.id.btn_tgx101RingRamp15, R.id.btn_tgx101RingRamp20, R.id.btn_tgx101RingRamp30};
-      ListItem[] items = new ListItem[ids.length];
-      for (int k = 0; k < ids.length; k++) {
-        int seconds = Settings.TGX101_RING_RAMP_OPTIONS[k];
-        items[k] = new ListItem(ListItem.TYPE_RADIO_OPTION, ids[k], 0, Lang.getString(R.string.Tgx101RingRampSeconds, seconds), id, current == seconds);
-      }
-      showSettings(new SettingsWrapBuilder(id).addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, R.string.Tgx101RingRampHint)).setRawItems(items).setIntDelegate(this));
     } else if (id == R.id.btn_lessDataForCalls) {
       showSettings(new SettingsWrapBuilder(id).addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, R.string.UseLessDataForCallsDesc)).setRawItems(new ListItem[] {
         new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_disabled, 0, R.string.Never, id, tdlib.files().getVoipDataSavingOption() == DataSavingOption.NEVER),
@@ -1865,22 +1548,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_mobile, 0, R.string.OnMobileNetwork, id, tdlib.files().getVoipDataSavingOption() == DataSavingOption.MOBILE),
         new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_always, 0, R.string.UseLessDataAlways, id, tdlib.files().getVoipDataSavingOption() == DataSavingOption.ALWAYS)
       }).setIntDelegate(this));
-    } else if (id == R.id.btn_tgx101FloatingInput) {
-      // (user 2026-10-23) three looks: floating, docked flat (А), docked with the well (Б); applies to chats opened afterwards
-      int style = Settings.instance().tgx101InputStyle();
-      showOptions(Lang.getString(R.string.Tgx101InputStyle), new int[] {R.id.btn_tgx101InputStyleFloating, R.id.btn_tgx101InputStyleFlat},
-        new String[] {Lang.getString(R.string.Tgx101InputStyleFloating) + (style == 0 ? "  ✓" : ""), Lang.getString(R.string.Tgx101InputStyleFlat) + (style != 0 ? "  ✓" : "")}, null, null, (optionView, optionId) -> {
-          Settings.instance().setUseFloatingInput(optionId == R.id.btn_tgx101InputStyleFloating);
-          if (optionId != R.id.btn_tgx101InputStyleFloating) Settings.instance().setTgx101InputWell(optionId == R.id.btn_tgx101InputStyleWell);
-          adapter.updateValuedSettingById(R.id.btn_tgx101FloatingInput);
-          return true;
-        });
     } else if (id == R.id.btn_tgx101BottomGap) {
       Settings.instance().setBottomGapEnabled(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101SwipeKeyboard) {
       Settings.instance().setTgx101SwipeKeyboard(toggleResult); // the view was already toggled above
-    } else if (id == R.id.btn_tgx101NotificationPlane) {
-      Settings.instance().setTgx101NotificationPlane(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101Filters) {
       navigateTo(new Tgx101FiltersController(context, tdlib));
     } else if (id == R.id.btn_pullToSearch) {
@@ -1895,14 +1566,43 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         });
     } else if (id == R.id.btn_showDiscussButton) {
       Settings.instance().setShowDiscussButton(toggleResult); // the view was already toggled above
-    } else if (id == R.id.btn_tgx101CallPhoto) {
-      showCallPhotoModes();
-    } else if (id == R.id.btn_tgx101CallCard) {
-      showCallCardModes();
-    } else if (id == R.id.btn_tgx101CallPattern) {
-      Settings.instance().setCallPattern(toggleResult ? Settings.CALL_PATTERN_PAPER_PLANES : Settings.CALL_PATTERN_NONE); // the view was already toggled above
     } else if (id == R.id.btn_tgx101RingRamp) {
-      Settings.instance().setRingRampEnabled(toggleResult); // the view was already toggled above
+      // (2026-12-22) one row for «off» and for how long it grows
+      int current = Settings.instance().isRingRampEnabled() ? Settings.instance().getTgx101RingRampSeconds() : 0;
+      ListItem[] items = new ListItem[Settings.TGX101_RING_RAMP_OPTIONS.length + 1];
+      for (int k = 0; k < items.length; k++) {
+        int seconds = k == 0 ? 0 : Settings.TGX101_RING_RAMP_OPTIONS[k - 1];
+        items[k] = new ListItem(ListItem.TYPE_RADIO_OPTION, k + 1, 0, tgx101RingRampName(seconds), id, current == seconds);
+      }
+      showSettings(new SettingsWrapBuilder(id).addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, R.string.Tgx101RingRampHint)).setRawItems(items).setIntDelegate((sid, result) -> {
+        int k = result.get(R.id.btn_tgx101RingRamp) - 1;
+        if (k < 0) return;
+        Settings.instance().setRingRampEnabled(k > 0);
+        if (k > 0) Settings.instance().setTgx101RingRampSeconds(Settings.TGX101_RING_RAMP_OPTIONS[k - 1]);
+        adapter.updateValuedSettingById(R.id.btn_tgx101RingRamp);
+      }));
+    } else if (id == R.id.btn_tgx101RoundCamera) {
+      int current = Tgx101MagixMap.roundCamera();
+      ListItem[] items = new ListItem[Tgx101MagixMap.ROUND_NAMES.length];
+      for (int k = 0; k < items.length; k++) items[k] = new ListItem(ListItem.TYPE_RADIO_OPTION, k + 1, 0, Tgx101MagixMap.ROUND_NAMES[k], id, k == current);
+      showSettings(new SettingsWrapBuilder(id).setRawItems(items).setIntDelegate((sid, result) -> {
+        int k = result.get(R.id.btn_tgx101RoundCamera) - 1;
+        if (k >= 0) Tgx101MagixMap.setRoundCamera(k);
+        adapter.updateValuedSettingById(R.id.btn_tgx101RoundCamera);
+      }));
+    } else if (id == R.id.btn_tgx101ViewerOrientation) {
+      // (2026-12-22) one choice for photos and videos; two set apart before stay so until one is picked here
+      int photo = Settings.instance().tgx101PhotoOrientation(), video = Settings.instance().tgx101PlayerOrientation();
+      final int[] modes = {Settings.PLAYER_ORIENTATION_SYSTEM, Settings.PLAYER_ORIENTATION_AUTO, Settings.PLAYER_ORIENTATION_PORTRAIT};
+      ListItem[] items = new ListItem[modes.length];
+      for (int k = 0; k < modes.length; k++) items[k] = new ListItem(ListItem.TYPE_RADIO_OPTION, k + 1, 0, tgx101OrientationName(modes[k]), id, photo == video && modes[k] == photo);
+      showSettings(new SettingsWrapBuilder(id).setRawItems(items).setIntDelegate((sid, result) -> {
+        int k = result.get(R.id.btn_tgx101ViewerOrientation) - 1;
+        if (k < 0) return;
+        Settings.instance().setTgx101PhotoOrientation(modes[k]);
+        Settings.instance().setTgx101PlayerOrientation(modes[k]);
+        adapter.updateValuedSettingById(R.id.btn_tgx101ViewerOrientation);
+      }));
     } else if (id == R.id.btn_tgx101CallBubble) {
       Settings.instance().setTgx101CallBubble(toggleResult);
       if (toggleResult && !Tgx101CallBubble.canDrawOverlays(context())) Tgx101CallBubble.requestPermission(context()); // «Display over other apps»
@@ -1912,31 +1612,12 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       tgx101ChooseHoldMenu(id, MainController.TGX101_CONTACTS_MENU_TITLES, Settings.instance().tgx101ContactsMenu(), mask -> Settings.instance().setTgx101ContactsMenu(mask));
     } else if (id == R.id.btn_tgx101QuickCalls) {
       Tgx101QuickCalls.openEditor(this, tdlib);
-    } else if (id == R.id.btn_tgx101StoriesFolders) {
-      tgx101ChooseStoriesFolders();
-    } else if (id == R.id.btn_tgx101StoriesMode) {
-      int current = Tgx101Stories.mode();
-      // (user 2026-11-01 «историю над чатами убираем как опцию, она конфликтует с архивом»): no strip above the chats
-      showOptions(Lang.getString(R.string.Tgx101StoriesMode), new int[] {3, 2},
-        new String[] {
-          Lang.getString(R.string.Tgx101StoriesModeHeader) + (current == Tgx101Stories.MODE_HEADER ? "  ✓" : ""),
-          Lang.getString(R.string.Tgx101StoriesModeRings) + (current == Tgx101Stories.MODE_RINGS ? "  ✓" : "")
-        }, null, null, (itemView, optionId) -> {
-          Tgx101Stories.setMode(optionId == 2 ? Tgx101Stories.MODE_RINGS : Tgx101Stories.MODE_HEADER);
-          adapter.updateValuedSettingById(R.id.btn_tgx101StoriesMode);
-          UI.showToast(R.string.Tgx101StoriesModeRestart, android.widget.Toast.LENGTH_SHORT);
-          return true;
-        });
     } else if (id == R.id.btn_tgx101NextChannelBackToList) {
       Settings.instance().setTgx101NextChannelBackToList(toggleResult);
     } else if (id == R.id.btn_tgx101RememberChatPlace) {
       Settings.instance().setTgx101RememberChatPlace(toggleResult);
     } else if (id == R.id.btn_tgx101NextChannelSwipe) {
       Settings.instance().setTgx101NextChannelSwipe(toggleResult); // the view was already toggled above
-    } else if (id == R.id.btn_tgx101HideAllReactions) {
-      Settings.instance().setTgx101HideAllReactions(toggleResult);
-    } else if (id == R.id.btn_tgx101HideInputCamera) {
-      Settings.instance().setTgx101HideInputCamera(toggleResult);
     } else if (id == R.id.btn_tgx101InputSenderAvatar) {
       Settings.instance().setTgx101InputSenderAvatar(toggleResult);
     } else if (id == R.id.btn_tgx101HideInputCommands) {
@@ -1967,96 +1648,19 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setTgx101AiSort(toggleResult);
     } else if (id == R.id.btn_tgx101SearchHoldProxy) {
       Settings.instance().setTgx101SearchHoldProxy(toggleResult); // user 2026-10-12: hold the chat list search → proxy
-    } else if (id == R.id.btn_tgx101HideSponsored) {
-      Settings.instance().setTgx101HideSponsored(toggleResult); // applies from the next opened channel
-    } else if (id == R.id.btn_tgx101HideJoin) {
-      Settings.instance().setTgx101HideJoinButton(toggleResult); // 4PDA 2026-10-08: applies from the next opened chat
-    } else if (id == R.id.btn_tgx101HideCompose) {
-      Settings.instance().setTgx101HideCompose(toggleResult); // user 2026-10-08 «дай возможность убирать синий карандаш»
-      // (user 2026-12-15 17:24): the side menu's «Create» is there only while ✎ is hidden
-      if (context().getDrawer() != null) context().getDrawer().tgx101RebuildMenu();
-      tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
     } else if (id == R.id.btn_tgx101CapsuleScrollHide) {
       Settings.instance().setTgx101CapsuleScrollHide(toggleResult); // user 2026-10-07 22:46 «дай возможность его не скрывать»
-    } else if (id == R.id.btn_tgx101NavCapsule) {
-      Settings.instance().setTgx101NavCapsule(toggleResult);
-      // (user 2026-12-14 «да, убери»): no question about the side menu — it isn't shown with the bottom one, and items taken
-      // out of it then were missing there after switching back
-      tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
     } else if (id == R.id.btn_tgx101HideInputEmoji) {
       Settings.instance().setTgx101HideInputEmoji(toggleResult);
     } else if (id == R.id.btn_tgx101FieldLine) {
       Settings.instance().setTgx101FieldLine(toggleResult);
     } else if (id == R.id.btn_tgx101SwapClipEmoji) {
       Settings.instance().setTgx101SwapClipEmoji(toggleResult);
-    } else if (id == R.id.btn_tgx101RearRounds) {
-      Settings.instance().setStartRoundWithRear(toggleResult);
-    } else if (id == R.id.btn_tgx101RoundRememberCamera) {
-      Settings.instance().setTgx101RoundRememberCamera(toggleResult);
-    } else if (id == R.id.btn_tgx101RoundAskCamera) {
-      Settings.instance().setTgx101RoundAskCamera(toggleResult);
-    } else if (id == R.id.btn_tgx101HidePhone) {
-      Settings.instance().setHidePhoneNumber(toggleResult);
-    } else if (id == R.id.btn_tgx101ChatsFlat) {
-      Settings.instance().setTgx101ChatListFlat(toggleResult);
-      Settings.instance().tgx101NotifyChatListLook();
-    } else if (id == R.id.btn_tgx101ChatsTags) {
-      Settings.instance().setTgx101ChatFolderTags(toggleResult);
-      Settings.instance().tgx101NotifyChatListLook();
-    } else if (id == R.id.btn_tgx101MessageOnline) {
-      Settings.instance().setTgx101MessageOnlineDot(toggleResult);
     } else if (id == R.id.btn_tgx101ShowPeerIds) {
       // TGx101 (user 2026-11-25): the ID in profiles out of the testers' menu — the same switch
       Settings.instance().setExperimentEnabled(Settings.EXPERIMENT_FLAG_SHOW_PEER_IDS, toggleResult);
-    } else if (id == R.id.btn_tgx101HideChannelReactions) {
-      Settings.instance().setTgx101HideChannelReactions(toggleResult); // the view was already toggled above; chats opened afterwards
-    } else if (id == R.id.btn_tgx101ZoomPullClose) {
-      Settings.instance().setTgx101ZoomPullClose(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101CameraInAttach) {
       Settings.instance().setCameraInAttach(toggleResult); // the view was already toggled above; applies to chats opened afterwards
-    } else if (id == R.id.btn_tgx101VoiceAnim) {
-      boolean standard = Settings.instance().tgx101VoiceAnim() == Settings.TGX101_VOICE_ANIM_STANDARD;
-      showSettings(new SettingsWrapBuilder(R.id.btn_tgx101VoiceAnim)
-        .setRawItems(new ListItem[] {
-          new ListItem(ListItem.TYPE_RADIO_OPTION, 1, 0, R.string.Tgx101VoiceAnimWave, R.id.btn_tgx101VoiceAnim, !standard),
-          new ListItem(ListItem.TYPE_RADIO_OPTION, 2, 0, R.string.Tgx101VoiceAnimStandard, R.id.btn_tgx101VoiceAnim, standard)
-        })
-        .setIntDelegate((resultId, result) -> {
-          Settings.instance().setTgx101VoiceAnim(result.get(R.id.btn_tgx101VoiceAnim) == 2 ? Settings.TGX101_VOICE_ANIM_STANDARD : Settings.TGX101_VOICE_ANIM_WAVE);
-          adapter.updateValuedSettingById(R.id.btn_tgx101VoiceAnim);
-        }));
-    } else if (id == R.id.btn_tgx101DeleteStyle) {
-      int m = Settings.instance().tgx101DeleteStyle();
-      final int sid = R.id.btn_tgx101DeleteStyle;
-      showSettings(new SettingsWrapBuilder(sid)
-        .setRawItems(new ListItem[] {
-          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_DISSOLVE + 1, 0, R.string.Tgx101DeleteDissolve, sid, m == Settings.TGX101_DELETE_DISSOLVE),
-          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_SAND + 1, 0, R.string.Tgx101DeleteSand, sid, m == Settings.TGX101_DELETE_SAND),
-          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.TGX101_DELETE_NONE + 1, 0, R.string.Tgx101DeleteNone, sid, m == Settings.TGX101_DELETE_NONE)
-        })
-        .setIntDelegate((resultId, result) -> {
-          int r = result.get(sid) - 1;
-          if (r < 0) return;
-          Settings.instance().setTgx101DeleteStyle(r);
-          adapter.updateValuedSettingById(sid);
-        }));
-    } else if (id == R.id.btn_tgx101PhotoOrientation || id == R.id.btn_tgx101VideoOrientation) {
-      final boolean photo = id == R.id.btn_tgx101PhotoOrientation;
-      final int sid = id;
-      int m = photo ? Settings.instance().tgx101PhotoOrientation() : Settings.instance().tgx101PlayerOrientation();
-      showSettings(new SettingsWrapBuilder(sid)
-        .setRawItems(new ListItem[] {
-          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.PLAYER_ORIENTATION_SYSTEM + 1, 0, R.string.Tgx101OrientationSystem, sid, m == Settings.PLAYER_ORIENTATION_SYSTEM),
-          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.PLAYER_ORIENTATION_AUTO + 1, 0, R.string.Tgx101OrientationAuto, sid, m == Settings.PLAYER_ORIENTATION_AUTO),
-          new ListItem(ListItem.TYPE_RADIO_OPTION, Settings.PLAYER_ORIENTATION_PORTRAIT + 1, 0, R.string.Tgx101OrientationPortrait, sid, m == Settings.PLAYER_ORIENTATION_PORTRAIT)
-        })
-        .setIntDelegate((resultId, result) -> {
-          int r = result.get(sid) - 1;
-          if (r < 0) return;
-          if (photo) Settings.instance().setTgx101PhotoOrientation(r);
-          else Settings.instance().setTgx101PlayerOrientation(r);
-          adapter.updateValuedSettingById(sid);
-        }));
     } else if (id == R.id.btn_tgx101VoiceMic) {
       int m = Settings.instance().tgx101VoiceMic();
       showSettings(new SettingsWrapBuilder(R.id.btn_tgx101VoiceMic)
@@ -2088,8 +1692,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setTgx101LongPressMenu(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101MenuBlur) {
       Settings.instance().setTgx101MenuBlur(toggleResult); // the view was already toggled above
-    } else if (id == R.id.btn_tgx101SolidControls) {
-      Settings.instance().setTgx101SolidControls(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101Haptics) {
       showOptions(Lang.getString(R.string.Tgx101Haptics), new int[] {R.id.btn_disabled, R.id.btn_tgx101HapticLight, R.id.btn_tgx101HapticNormal, R.id.btn_tgx101HapticStrong},
         new String[] {Lang.getString(R.string.Tgx101HapticOff), Lang.getString(R.string.Tgx101HapticLight), Lang.getString(R.string.Tgx101HapticNormal), Lang.getString(R.string.Tgx101HapticStrong)}, null, null, (optionView, optionId) -> {
@@ -2100,8 +1702,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK); // feel it at once
           return true;
         });
-    } else if (id == R.id.btn_tgx101SameSettings) {
-      Settings.instance().setTgx101SameSettingsAllAccounts(toggleResult);
     } else if (id == R.id.btn_tgx101IdleCut) {
       Settings.instance().setTgx101IdleCut(toggleResult);
       org.thunderdog.challegram.telegram.TdlibManager.instance().tgx101Wake("the cut turned " + (toggleResult ? "on" : "off")); // off: back at once
@@ -2111,9 +1711,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     } else if (id == R.id.btn_tgx101CompactBubbles) {
       Settings.instance().setTgx101CompactBubbles(toggleResult);
       tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
-    } else if (id == R.id.btn_tgx101HideBlocked) {
-      Settings.instance().setTgx101HideBlocked(toggleResult);
-      org.thunderdog.challegram.data.Tgx101BlockedSenders.refresh(tdlib, true);
     } else if (id == R.id.btn_tgx101MenuHidesKeyboard) {
       Settings.instance().setTgx101MenuHidesKeyboard(toggleResult);
     } else if (id == R.id.btn_tgx101MenuAtFinger) {
@@ -2227,8 +1824,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           if (index >= 0 && index < values.length) Settings.instance().setTgx101SnoozeMinutes(values[index]);
           adapter.updateValuedSettingById(R.id.btn_tgx101Snooze);
         }));
-    } else if (id == R.id.btn_tgx101NewCallScreen) {
-      Settings.instance().setUseNewCallScreen(toggleResult); // the view was already toggled above
     } else if (quickReplyIndex(id) != -1) {
       final int index = quickReplyIndex(id);
       openInputAlert(Lang.getString(R.string.Tgx101QuickReplyN, index + 1), Lang.getString(R.string.Tgx101QuickReplies), R.string.Done, R.string.Cancel, Settings.instance().getQuickReply(index), (inputView, result) -> {
@@ -2251,6 +1846,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         }
         Settings.instance().setTgx101TranslateEngine(engine);
         adapter.updateValuedSettingById(R.id.btn_tgx101TranslateOnDevice);
+        tgx101ApplySection(); // the packs are listed only while they are used
       }).setAllowResize(false));
     } else if (id == R.id.btn_tgx101SpeechModel) {
       showTgx101SpeechModels();
@@ -2269,6 +1865,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         }
         Settings.instance().setTgx101SpeechEngine(engine);
         adapter.updateValuedSettingById(R.id.btn_tgx101SpeechEngine);
+        tgx101ApplySection(); // the packs are listed only while they are used
         if (engine == Settings.TGX101_SPEECH_DEVICE && org.thunderdog.challegram.data.Tgx101SpeechModels.active() == null) {
           UI.showToast(R.string.Tgx101SpeechEngineNeedModel, android.widget.Toast.LENGTH_LONG);
           showTgx101SpeechModels(); // straight to the models: GigaAM is there
@@ -2280,18 +1877,12 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setTgx101SuggestChatTranslation(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101FakeNoPremium) {
       Settings.instance().setTgx101FakeNoPremium(toggleResult); // the view was already toggled above
-    } else if (id == R.id.btn_showChannelMuteButton) {
-      Settings.instance().setShowChannelMuteButton(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101ChannelMuteBell) {
       Settings.instance().setTgx101ChannelMuteBell(toggleResult); // the view was already toggled above
-    } else if (id == R.id.btn_showCommentsButton) {
-      Settings.instance().setShowCommentsButton(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_hideSubscribeLink) {
       Settings.instance().setHideChannelSubscribeLink(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101CheckUpdates) {
       org.thunderdog.challegram.service.Tgx101Updates.setEnabled(context(), toggleResult); // the view was already toggled above
-    } else if (id == R.id.btn_separateChannelPosts) {
-      Settings.instance().setSeparateChannelPosts(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_roundStabilization) {
       int mode = Settings.instance().getRoundStabilizationMode();
       showSettings(new SettingsWrapBuilder(id).addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, R.string.RoundStabilizationHint)).setRawItems(new ListItem[] {
@@ -2310,29 +1901,13 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       }).setIntDelegate(this));
     } else if (id == R.id.btn_tgx101MessageMenu) {
       Settings.instance().setUseTgx101MessageMenu(toggleResult);
-    } else if (id == R.id.btn_tgx101TextEditor) {
-      Settings.instance().setUseTgx101TextEditor(toggleResult);
     } else if (id == R.id.btn_tgx101CallBar) {
       Settings.instance().setShowTgx101CallBar(toggleResult);
-    } else if (id == R.id.btn_tgx101MessageMenuBlockIcons) {
-      tgx101ShowBlockIcons();
     } else if (id == R.id.btn_tgx101MenuOutlinedIcons) {
       Settings.instance().setTgx101MenuOutlinedIcons(toggleResult); // already toggled above
       tdlib.settings().tgx101NotifyMainChanged(); // the folder tabs redraw with the pack that follows it
-    } else if (id == R.id.btn_tgx101ViewerBar) {
-      Settings.instance().setTgx101ViewerBarMode(toggleResult ? 1 : 0);
     } else if (id == R.id.btn_tgx101EmojiEffects) {
       Settings.instance().setTgx101EmojiEffects(toggleResult);
-    } else if (id == R.id.btn_tgx101PinnedHeader) {
-      Settings.instance().setTgx101PinnedHeader(toggleResult); // the next chat opened shows it
-    } else if (id == R.id.btn_tgx101MessageMenuBlocks) {
-      Settings.instance().setTgx101MessageMenuBlocks(toggleResult); // already toggled above
-    } else if (id == R.id.btn_tgx101MessageMenuHand) {
-      boolean left = Settings.instance().isTgx101MessageMenuLeftHand();
-      showSettings(new SettingsWrapBuilder(id).setRawItems(new ListItem[] {
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_tgx101MessageMenuHandRight, 0, R.string.Tgx101MessageMenuHandRight, id, !left),
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_tgx101MessageMenuHandLeft, 0, R.string.Tgx101MessageMenuHandLeft, id, left)
-      }).setIntDelegate(this));
     } else if (id == R.id.btn_tgx101FormatMenu) {
       navigateTo(new Tgx101FormatMenuController(context, tdlib));
     } else if (id == R.id.btn_tgx101MessageMenuOrder) {
@@ -2340,10 +1915,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     } else if (id == R.id.btn_tgx101ChatsHoldMenu) {
       Tgx101MenuOrderController c = new Tgx101MenuOrderController(context, tdlib);
       c.setArguments(new Tgx101MenuOrderController.Args(Tgx101MenuOrderController.MODE_CHATS_HOLD));
-      navigateTo(c);
-    } else if (id == R.id.btn_tgx101CapsuleTabs) {
-      Tgx101MenuOrderController c = new Tgx101MenuOrderController(context, tdlib);
-      c.setArguments(new Tgx101MenuOrderController.Args(Tgx101MenuOrderController.MODE_CAPSULE));
       navigateTo(c);
     } else if (id == R.id.btn_tgx101TypeMedia) {
       org.thunderdog.challegram.data.Tgx101ChatMedia.openTypes(this);
@@ -2372,27 +1943,11 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_tgx101ChatListTextSize130, 0, R.string.Tgx101ChatListTextSize130, id, size == 130)
       }).setIntDelegate(this));
     } else if (id == R.id.btn_tgx101TextWeight) {
-      int weight = Settings.instance().getTextWeight();
-      showSettings(new SettingsWrapBuilder(id).addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, R.string.Tgx101TextWeightHint)).setRawItems(new ListItem[] {
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_tgx101TextWeight0, 0, R.string.Tgx101TextWeightNormal, id, weight == Settings.TEXT_WEIGHT_NORMAL),
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_tgx101TextWeight1, 0, R.string.Tgx101TextWeightSlightlyBolder, id, weight == Settings.TEXT_WEIGHT_SLIGHTLY_BOLDER),
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_tgx101TextWeight2, 0, R.string.Tgx101TextWeightSemibold, id, weight == Settings.TEXT_WEIGHT_SEMIBOLD)
-      }).setIntDelegate(this));
+      tgx101ShowLook(new int[] {id}, new int[0]);
     } else if (id == R.id.btn_tgx101Font) {
       tgx101ShowFonts();
-    } else if (id == R.id.btn_chatFontSize) {
-      MessagesController controller = new MessagesController(context, tdlib);
-      controller.setArguments(new MessagesController.Arguments(MessagesController.PREVIEW_MODE_FONT_SIZE, null, null));
-      navigateTo(controller);
     } else if (id == R.id.btn_bigEmojiSize) {
-      int size = Settings.instance().getBigEmojiSize();
-      showSettings(new SettingsWrapBuilder(id).addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, R.string.BigEmojiSizeHint)).setRawItems(new ListItem[] {
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_bigEmojiSizeOff, 0, R.string.BigEmojiSizeOff, id, size == Settings.BIG_EMOJI_SIZE_OFF),
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_bigEmojiSize60, 0, R.string.BigEmojiSize60, id, size == 60),
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_bigEmojiSize80, 0, R.string.BigEmojiSize80, id, size == 80),
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_bigEmojiSize100, 0, R.string.BigEmojiSize100, id, size == 100),
-        new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_bigEmojiSize125, 0, R.string.BigEmojiSize125, id, size == 125)
-      }).setIntDelegate(this));
+      tgx101ShowLook(new int[] {id}, new int[0]);
     } else if (id == R.id.btn_proxy) {
       tdlib.ui().openProxySettings(this, true);
     } else if (id == R.id.btn_dataSaver) {
@@ -2533,10 +2088,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     }
   }
 
-  private static int tgx101DeleteStyleName (int style) {
-    return style == Settings.TGX101_DELETE_NONE ? R.string.Tgx101DeleteNone : style == Settings.TGX101_DELETE_SAND ? R.string.Tgx101DeleteSand : R.string.Tgx101DeleteDissolve;
-  }
-
   private static int roundVideoQualityName (int quality) {
     switch (quality) {
       case Settings.ROUND_VIDEO_QUALITY_SD: return R.string.RoundVideoQualitySd;
@@ -2620,6 +2171,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           if (value != Settings.instance().getAppFont()) {
             Settings.instance().setAppFont(value);
             adapter.updateValuedSettingById(R.id.btn_tgx101Font);
+            tgx101RefreshBoard();
             tgx101AskRestart(R.string.Tgx101FontRestart);
           }
         });
@@ -2658,57 +2210,11 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       }
       Settings.instance().setRoundStabilizationMode(mode);
       adapter.updateValuedSettingById(R.id.btn_roundStabilization);
-    } else if (id == R.id.btn_tgx101MessageMenuBlockIcons) {
-      // the ticked ones, in the default row's order first (reply, delete, edit, forward), then the menu's order; 5 at most
-      StringBuilder places = new StringBuilder();
-      int count = 0;
-      List<Integer> wanted = new ArrayList<>();
-      for (int d : Tgx101MessageMenu.defaultBlockIconIds()) wanted.add(d);
-      for (int o : Tgx101MessageMenu.ORDERABLE_IDS) if (!wanted.contains(o)) wanted.add(o);
-      for (int itemId : wanted) {
-        if (count >= Tgx101MessageMenu.MAX_BLOCK_ICONS || result.get(itemId) == 0) continue;
-        for (int k = 0; k < Tgx101MessageMenu.ORDERABLE_IDS.length; k++) {
-          if (Tgx101MessageMenu.ORDERABLE_IDS[k] == itemId) {
-            if (places.length() > 0) places.append(',');
-            places.append(k);
-            count++;
-          }
-        }
-      }
-      Settings.instance().setTgx101MessageMenuBlockIcons(places.toString());
-      adapter.updateValuedSettingById(R.id.btn_tgx101MessageMenuBlockIcons);
-    } else if (id == R.id.btn_tgx101MessageMenuHand) {
-      Settings.instance().setTgx101MessageMenuLeftHand(result.get(R.id.btn_tgx101MessageMenuHand) == R.id.btn_tgx101MessageMenuHandLeft);
-      adapter.updateValuedSettingById(R.id.btn_tgx101MessageMenuHand);
     } else if (id == R.id.btn_tgx101ChatListTextSize) {
       final int res = result.get(R.id.btn_tgx101ChatListTextSize);
       int size = res == R.id.btn_tgx101ChatListTextSize110 ? 110 : res == R.id.btn_tgx101ChatListTextSize120 ? 120 : res == R.id.btn_tgx101ChatListTextSize130 ? 130 : 100;
       Settings.instance().setChatListTextSize(size);
       adapter.updateValuedSettingById(R.id.btn_tgx101ChatListTextSize);
-    } else if (id == R.id.btn_tgx101TextWeight) {
-      final int res = result.get(R.id.btn_tgx101TextWeight);
-      int weight = res == R.id.btn_tgx101TextWeight1 ? Settings.TEXT_WEIGHT_SLIGHTLY_BOLDER : res == R.id.btn_tgx101TextWeight2 ? Settings.TEXT_WEIGHT_SEMIBOLD : Settings.TEXT_WEIGHT_NORMAL;
-      if (weight != Settings.instance().getTextWeight()) {
-        Settings.instance().setTextWeight(weight);
-        adapter.updateValuedSettingById(R.id.btn_tgx101TextWeight);
-        tgx101AskRestart(R.string.Tgx101TextWeightRestart);
-      }
-    } else if (id == R.id.btn_bigEmojiSize) {
-      final int res = result.get(R.id.btn_bigEmojiSize);
-      int size;
-      if (res == R.id.btn_bigEmojiSizeOff) {
-        size = Settings.BIG_EMOJI_SIZE_OFF;
-      } else if (res == R.id.btn_bigEmojiSize60) {
-        size = 60;
-      } else if (res == R.id.btn_bigEmojiSize80) {
-        size = 80;
-      } else if (res == R.id.btn_bigEmojiSize125) {
-        size = 125;
-      } else {
-        size = Settings.BIG_EMOJI_SIZE_DEFAULT;
-      }
-      Settings.instance().setBigEmojiSize(size);
-      adapter.updateValuedSettingById(R.id.btn_bigEmojiSize);
     } else if (id == R.id.btn_roundVideoQuality) {
       final int res = result.get(R.id.btn_roundVideoQuality);
       int quality;
@@ -2723,11 +2229,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       }
       Settings.instance().setRoundVideoQuality(quality);
       adapter.updateValuedSettingById(R.id.btn_roundVideoQuality);
-    } else if (id == R.id.btn_tgx101RingRampTime) {
-      final int res = result.get(R.id.btn_tgx101RingRampTime);
-      int seconds = res == R.id.btn_tgx101RingRamp5 ? 5 : res == R.id.btn_tgx101RingRamp10 ? 10 : res == R.id.btn_tgx101RingRamp15 ? 15 : res == R.id.btn_tgx101RingRamp20 ? 20 : 30;
-      Settings.instance().setTgx101RingRampSeconds(seconds);
-      adapter.updateValuedSettingById(R.id.btn_tgx101RingRampTime);
     } else if (id == R.id.btn_lessDataForCalls) {
       final int res = result.get(R.id.btn_lessDataForCalls);
       final @DataSavingOption int option =
@@ -2787,14 +2288,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   }
 
   // TGx101: photo on the call screen
-
-  private static int callPhotoModeName (int mode) {
-    switch (mode) {
-      case Settings.CALL_PHOTO_FULL_SCREEN: return R.string.Tgx101CallPhotoFullScreen;
-      case Settings.CALL_PHOTO_NONE: return R.string.Tgx101CallPhotoNone;
-      default: return R.string.Tgx101CallPhotoCircle;
-    }
-  }
 
   private static int quickReplyIndex (int id) {
     if (id == R.id.btn_tgx101QuickReply1) return 0;
@@ -2867,6 +2360,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         Settings.instance().setTgx101Cloudflare(id, t);
         Settings.instance().setTgx101SpeechEngine(Settings.TGX101_SPEECH_CLOUDFLARE);
         if (adapter != null) adapter.updateValuedSettingById(R.id.btn_tgx101SpeechEngine);
+        tgx101ApplySection(); // the packs are listed only while they are used
         UI.post(() -> showOptions(Lang.getString(R.string.Tgx101CloudflareWarning), new int[] {R.id.btn_done}, new String[] {Lang.getString(R.string.OK)}, null, null, null), 300);
         return true;
       }, true), 300);
@@ -2881,48 +2375,4 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     navigateTo(new Tgx101SpeechPacksController(context, tdlib)); // (user 2026-12-11 «должно быть списком»)
   }
 
-  private static int callCardModeName (int mode) {
-    switch (mode) {
-      case Settings.CALL_CARD_SYSTEM: return R.string.Tgx101CallCardSystem;
-      case Settings.CALL_CARD_OWN: return R.string.Tgx101CallCardOwn;
-      default: return R.string.Tgx101CallCardAuto;
-    }
-  }
-
-  private void showCallCardModes () {
-    final int[] modes = {Settings.CALL_CARD_AUTO, Settings.CALL_CARD_SYSTEM, Settings.CALL_CARD_OWN};
-    final int current = Settings.instance().getCallCardMode();
-    ListItem[] items = new ListItem[modes.length];
-    for (int i = 0; i < modes.length; i++) {
-      items[i] = new ListItem(ListItem.TYPE_RADIO_OPTION, modes[i] + 1, 0, callCardModeName(modes[i]), R.id.btn_tgx101CallCard, modes[i] == current);
-    }
-    showSettings(new SettingsWrapBuilder(R.id.btn_tgx101CallCard)
-      .setRawItems(items)
-      .addHeaderItem(Lang.getString(R.string.Tgx101CallCardHint))
-      .setIntDelegate((id, result) -> {
-        int selected = result.get(R.id.btn_tgx101CallCard);
-        if (selected > 0) {
-          Settings.instance().setCallCardMode(selected - 1);
-          adapter.updateValuedSettingById(R.id.btn_tgx101CallCard);
-        }
-      }));
-  }
-
-  private void showCallPhotoModes () {
-    final int[] modes = {Settings.CALL_PHOTO_CIRCLE, Settings.CALL_PHOTO_FULL_SCREEN, Settings.CALL_PHOTO_NONE};
-    final int current = Settings.instance().getCallPhotoMode();
-    ListItem[] items = new ListItem[modes.length];
-    for (int i = 0; i < modes.length; i++) {
-      items[i] = new ListItem(ListItem.TYPE_RADIO_OPTION, modes[i] + 1, 0, callPhotoModeName(modes[i]), R.id.btn_tgx101CallPhoto, modes[i] == current);
-    }
-    showSettings(new SettingsWrapBuilder(R.id.btn_tgx101CallPhoto)
-      .setRawItems(items)
-      .setIntDelegate((id, result) -> {
-        int selected = result.get(R.id.btn_tgx101CallPhoto);
-        if (selected > 0) {
-          Settings.instance().setCallPhotoMode(selected - 1);
-          adapter.updateValuedSettingById(R.id.btn_tgx101CallPhoto);
-        }
-      }));
-  }
 }

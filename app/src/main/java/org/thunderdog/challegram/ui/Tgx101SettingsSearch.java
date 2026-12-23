@@ -63,6 +63,13 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       this.factory = factory;
     }
 
+    int section = -1;
+
+    Screen_ section (int section) {
+      this.section = section;
+      return this;
+    }
+
     Screen_ icon (int icon) {
       this.icon = icon;
       return this;
@@ -71,15 +78,80 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
 
   private static final class Entry {
     final String title, path, haystack;
+    final java.util.Set<String> stems = new java.util.HashSet<>();
     final int screen, itemId;
 
     Entry (String title, String path, int screen, int itemId) {
+      this(title, path, screen, itemId, "");
+    }
+
+    /** {@code words}: also found by these, not shown */
+    Entry (String title, String path, int screen, int itemId, String words) {
       this.title = title;
       this.path = path;
       this.screen = screen;
       this.itemId = itemId;
-      this.haystack = (title + " " + path).toLowerCase(Locale.ROOT);
+      this.haystack = plain(title + " " + path + " " + words + " " + oldNames(itemId));
+      for (String word : haystack.split("[^\\p{L}\\p{N}]+")) stems.add(stem(word));
     }
+
+    boolean has (String word) {
+      return haystack.contains(word) || stems.contains(stem(word));
+    }
+  }
+
+  /** (user 2026-12-22 «раньше по поиску можно было найти поле ввода»): what a setting was called before it was renamed or joined with others */
+  private static final int[][] OLD_NAMES = {
+    {R.id.btn_tgx101ViewerBar, R.string.Tgx101ViewerBar},
+    {R.id.btn_tgx101PinnedHeader, R.string.Tgx101PinnedHeader},
+    {R.id.btn_tgx101HideChannelReactions, R.string.Tgx101HideChannelReactions},
+    {R.id.btn_tgx101HideAllReactions, R.string.Tgx101HideAllReactions},
+    {R.id.btn_tgx101ChatsFlat, R.string.Tgx101ChatsFlat},
+    {R.id.btn_tgx101NavCapsule, R.string.Tgx101NavCapsule},
+    {R.id.btn_tgx101SolidControls, R.string.Tgx101SolidControls},
+    {R.id.btn_tgx101HideInputCamera, R.string.Tgx101HideInputCamera},
+    {R.id.btn_showCommentsButton, R.string.ShowCommentsButton},
+    {R.id.btn_separateChannelPosts, R.string.SeparateChannelPosts},
+    {R.id.btn_tgx101HideCompose, R.string.Tgx101HideCompose},
+    {R.id.btn_tgx101HideJoin, R.string.Tgx101HideJoin},
+    {R.id.btn_tgx101HideSponsored, R.string.Tgx101HideSponsored},
+    {R.id.btn_tgx101FloatingInput, R.string.Tgx101InputSection},
+    {R.id.btn_tgx101HideInputCamera, R.string.Tgx101InputSection},
+    {R.id.btn_tgx101VoiceAnim, R.string.Tgx101InputSection},
+    {R.id.btn_tgx101SendLook, R.string.Tgx101InputSection},
+    {R.id.btn_tgx101TextSize, R.string.Tgx101UiText},
+    {R.id.btn_tgx101TextSize, R.string.Tgx101ChatListTextSize},
+    {R.id.btn_tgx101TextSize, R.string.Tgx101InputFontScale},
+    {R.id.btn_tgx101RoundCamera, R.string.Tgx101RearRounds},
+    {R.id.btn_tgx101RoundCamera, R.string.Tgx101RoundRememberCamera},
+    {R.id.btn_tgx101RoundCamera, R.string.Tgx101RoundAskCamera},
+    {R.id.btn_tgx101ViewerOrientation, R.string.Tgx101PhotoOrientation},
+    {R.id.btn_tgx101ViewerOrientation, R.string.Tgx101VideoOrientation},
+    {R.id.btn_tgx101RingRamp, R.string.Tgx101RingRampTime}
+  };
+
+  /** never shown: what people call these parts, in the app's own languages */
+  private static final int[] EVERYDAY_IDS = {R.id.btn_tgx101SendLook, R.id.btn_tgx101HideCompose, R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101VoiceAnim, R.id.btn_tgx101FloatingInput, R.id.btn_tgx101CallPattern, R.id.btn_tgx101CallTheme, R.id.btn_tgx101CallNameColor};
+  private static final String[] EVERYDAY = {"стрелка самолёт самолетик перо иконка отправить літачок стрілка пір'я надіслати arrow paper plane feather send icon flecha avión pluma enviar", "карандаш новое сообщение олівець нове повідомлення pencil lápiz", "скрепка вложения скріпка вкладення paperclip attach clip adjuntar", "микрофон мікрофон microphone micrófono", "строка сообщения рядок повідомлення message field campo de mensaje", "фон звонка пёрышки фон дзвінка call background fondo", "фон звонка фон дзвінка call background fondo", "фон звонка фон дзвінка call background fondo"};
+
+  private static String oldNames (int itemId) {
+    StringBuilder b = new StringBuilder();
+    for (int k = 0; k < EVERYDAY_IDS.length; k++) if (EVERYDAY_IDS[k] == itemId) b.append(EVERYDAY[k]).append(' ');
+    for (int[] old : OLD_NAMES) if (old[0] == itemId) b.append(Lang.getString(old[1])).append(' ');
+    return b.toString();
+  }
+
+  private static String plain (String s) {
+    return s.toLowerCase(Locale.ROOT).replace('ё', 'е');
+  }
+
+  private static final String[] ENDINGS = {"ами", "ями", "ого", "его", "ому", "ему", "ов", "ев", "ей", "ах", "ях", "ом", "ем", "ам", "ям", "ый", "ий", "ой", "ая", "яя", "ое", "ее", "ые", "ие", "ых", "их", "ую", "юю",
+    "а", "е", "и", "о", "у", "ы", "ю", "я", "й", "ь", "і", "ї", "є", "s"};
+
+  /** the word without its ending: «поле» finds «Вид поля ввода» */
+  private static String stem (String word) {
+    for (String end : ENDINGS) if (word.length() - end.length() >= 3 && word.endsWith(end)) return word.substring(0, word.length() - end.length());
+    return word;
   }
 
   private static List<Screen_> screens;
@@ -133,26 +205,17 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       return c;
     }).icon(R.drawable.tgx101_magix_24));
     list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Backup), Tgx101BackupController::new).icon(R.drawable.baseline_import_export_24));
-    int[] sections = SettingsDataController.tgx101SectionTitles();
-    int[] sectionIcons = SettingsDataController.tgx101SectionIcons();
-    for (int i = 0; i < sections.length; i++) {
-      if (i == 10) continue; // Telegram X's own «Data», indexed above
-      final int section = i;
-      list.add(new Screen_(magix + " → " + Lang.getString(sections[i]), (ctx, tdlib) -> {
+    // where each of our screens is opened from (2026-12-22: MagiX keeps six rows, the rest is in the ordinary sections)
+    String[] from = {magix, magix, magix, settings + " → " + Lang.getString(R.string.Calls), settings + " → " + Lang.getString(R.string.Notifications),
+      settings + " → " + Lang.getString(R.string.Language), magix, settings + " → " + Lang.getString(R.string.Calls), magix};
+    for (int k = 0; k < from.length; k++) {
+      final int section = Tgx101MagixMap.LOOK + k;
+      if (section == Tgx101MagixMap.EARLIER && Tgx101MagixMap.changedCount() == 0) continue;
+      list.add(new Screen_(from[k] + " → " + Lang.getString(Tgx101MagixMap.title(section)), (ctx, tdlib) -> {
         SettingsDataController c = new SettingsDataController(ctx, tdlib);
         c.setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(section));
         return c;
-      }).icon(sectionIcons[i]));
-    }
-    // (2026-12-14: «Удаление сообщения» wasn't found — nothing of the screens «Messages and menus» was split into was indexed)
-    int[][] subs = SettingsDataController.tgx101SubScreens();
-    for (int k = 0; k < subs[0].length; k++) {
-      final int section = subs[0][k];
-      list.add(new Screen_(magix + " → " + Lang.getString(sections[2]) + " → " + Lang.getString(subs[1][k]), (ctx, tdlib) -> {
-        SettingsDataController c = new SettingsDataController(ctx, tdlib);
-        c.setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(section));
-        return c;
-      }).icon(subs[2][k]));
+      }).icon(Tgx101MagixMap.icon(section)).section(section));
     }
     list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Gestures), Tgx101GesturesController::new).icon(R.drawable.baseline_gesture_24));
     list.add(new Screen_(Lang.getString(R.string.Tgx101SavedOpenHome) + " → " + Lang.getString(R.string.Settings), Tgx101SavedSettingsController::new).icon(R.drawable.baseline_bookmark_24));
@@ -160,15 +223,29 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     return list;
   }
 
+  /** what is chosen on the picture has no rows of its own */
+  private static void addLook (List<Entry> out, String path, int screen) {
+    for (Tgx101Look.Item item : Tgx101Look.items()) {
+      if (item.id == R.id.btn_tgx101TextWeight || item.id == R.id.btn_bigEmojiSize) continue; // these have
+      StringBuilder words = new StringBuilder();
+      for (int name : item.names) words.append(Lang.getString(name)).append(' ');
+      out.add(new Entry(Lang.getString(item.title), path + " → " + Lang.getString(Tgx101Look.TABS[Tgx101Look.tabOf(item.id)]), screen, item.id, words.toString()));
+    }
+    for (int id : Tgx101Look.ACTIONS) {
+      out.add(new Entry(Lang.getString(Tgx101Look.actionTitle(id)), path + " → " + Lang.getString(Tgx101Look.TABS[Tgx101Look.tabOf(id)]), screen, id));
+    }
+  }
+
   /** reads each screen's own list once (and again after a language change) */
   private void buildIndex () {
-    String language = Lang.packId();
+    String language = Lang.packId() + "+" + Tgx101MagixMap.changedCount();
     if (index != null && language.equals(indexLanguage)) return;
     screens = null;
     List<Entry> out = new ArrayList<>();
     List<Screen_> all = screens(context);
     for (int s = 0; s < all.size(); s++) {
       Screen_ screen = all.get(s);
+      if (screen.section == Tgx101MagixMap.LOOK) addLook(out, screen.path, s);
       ViewController<?> c = null;
       try {
         c = screen.factory.make(context, tdlib);
@@ -253,6 +330,22 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     return column;
   }
 
+  /** the page is painted when it is made: a theme changed over it is put on here */
+  @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    if (field == null) return;
+    ((View) field.getParent()).setBackgroundColor(Theme.backgroundColor());
+    field.setBackground(Tgx101SavedHomeController.bubble(false));
+    field.setPadding(Screen.dp(16f), 0, Screen.dp(16f), 0);
+    field.setTextColor(Theme.textAccentColor());
+    field.setHintTextColor(Theme.textDecentColor());
+    if (areTemp) return;
+    empty.setTextColor(Theme.textDecentColor());
+    rowPool.clear();
+    pendingSearch.run();
+  }
+
   private final Runnable pendingSearch = () -> {
     if (field != null) search(field.getText().toString());
   };
@@ -264,7 +357,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     if (isDestroyed()) return;
     buildIndex();
     results.removeAllViews();
-    String q = query.trim().toLowerCase(Locale.ROOT);
+    String q = plain(query.trim());
     if (q.isEmpty()) {
       showRecent();
       return;
@@ -273,7 +366,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     List<Entry> found = new ArrayList<>();
     for (Entry e : index) {
       boolean all = true;
-      for (String w : words) if (!e.haystack.contains(w)) all = false;
+      for (String w : words) if (!e.has(w)) all = false;
       if (all) found.add(e);
     }
     // the item's own name first, then where it lives
@@ -303,10 +396,17 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   }
 
   private static int rank (Entry e, String q) {
-    String t = e.title.toLowerCase(Locale.ROOT);
+    String t = plain(e.title);
     if (t.startsWith(q)) return 0;
     if (t.contains(q)) return 1;
-    return 2;
+    boolean all = true;
+    for (String w : q.split("\\s+")) {
+      boolean in = t.contains(w);
+      if (!in) for (String word : t.split("[^\\p{L}\\p{N}]+")) if (stem(word).equals(stem(w))) in = true;
+      if (!in) all = false;
+    }
+    if (all) return 2; // the same words in other forms
+    return e.haystack.contains(q) ? 3 : 4;
   }
 
   private View row () {
@@ -528,6 +628,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     if (rv == null || !(rv.getAdapter() instanceof SettingsAdapter)) return;
     int position = ((SettingsAdapter) rv.getAdapter()).indexOfViewById(itemId);
     if (position < 0) {
+      if (c instanceof SettingsDataController && ((SettingsDataController) c).tgx101OpenLook(itemId)) return;
       if (attempt < 5) UI.post(() -> highlight(c, itemId, attempt + 1), 200); // lists that fill in a moment
       return;
     }

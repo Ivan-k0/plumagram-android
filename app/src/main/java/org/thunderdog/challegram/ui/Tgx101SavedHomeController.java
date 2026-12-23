@@ -360,6 +360,24 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     return outerView;
   }
 
+  private final Tgx101Paints paints = new Tgx101Paints();
+
+  @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    if (column == null || selectionPanel == null) return;
+    paints.repaint();
+    if (areTemp) return;
+    selectionPanel.repaint();
+    // the chips, the tiles and the rows take their colours when they are made
+    chips.removeAllViews();
+    buildChips();
+    forceTiles();
+    recentShown = pinnedShown = null;
+    loadPinned();
+    loadRecent();
+  }
+
   @Override
   protected View onCreateView (Context context) {
     madeStart = android.os.SystemClock.uptimeMillis();
@@ -378,7 +396,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
         lastW = w; lastH = h;
       }
     };
-    root.setBackgroundColor(Theme.backgroundColor());
+    paints.add(() -> root.setBackgroundColor(Theme.backgroundColor()));
     // TGx101 (approved mockup «Шапки списка и Хранилища», 1 at the chat list's header height; test builds): the storage
     // runs on under the header, which turns into the chat screen's veil; the kinds chips stay where they are, in the page
     tgx101Shift = org.thunderdog.challegram.BuildConfig.TGX101_TEST && org.thunderdog.challegram.navigation.Tgx101Veil.ENABLED ? HeaderView.getSize(true) : 0;
@@ -413,16 +431,17 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     search.setOrientation(LinearLayout.HORIZONTAL);
     search.setGravity(Gravity.CENTER_VERTICAL);
     search.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
-    search.setBackground(card(Theme.fillingColor(), 21f));
+    paints.add(() -> search.setBackground(card(Theme.fillingColor(), 21f)));
     Views.setClickable(search);
     // (user 2026-11-08 «нажатие на пузырь поиска должно открывать поиск как при свайпе сейчас», screenshot): the search with
     // the field and the kinds at the bottom, where the thumb is — the pull-down that opened it is gone
     search.setOnClickListener(v -> Tgx101SavedListController.openSearchReach(this));
     ImageView glass = new ImageView(context);
     glass.setImageResource(R.drawable.baseline_search_24);
-    glass.setColorFilter(Theme.getColor(ColorId.icon));
+    paints.add(() -> glass.setColorFilter(Theme.getColor(ColorId.icon)));
     search.addView(glass, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
     TextView hint = text(context, 15f, Theme.textDecentColor(), false);
+    paints.add(() -> hint.setTextColor(Theme.textDecentColor()));
     hint.setText(Lang.getString(R.string.Tgx101SavedSearchHint));
     LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     hintParams.leftMargin = Screen.dp(10f);
@@ -443,6 +462,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     // folders and tags
     foldersTitle = sectionTitle(context, Lang.getString(R.string.Tgx101SavedFoldersAndTags));
     column.addView(foldersTitle);
+    paints.add(() -> foldersTitle.setTextColor(Theme.textAccentColor()));
     tiles = new LinearLayout(context);
     tiles.setOrientation(LinearLayout.VERTICAL);
     tiles.setPadding(Screen.dp(12f), 0, Screen.dp(12f), 0);
@@ -451,7 +471,9 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     // pinned
     LinearLayout pinnedBox = new LinearLayout(context);
     pinnedBox.setOrientation(LinearLayout.VERTICAL);
-    pinnedBox.addView(sectionTitle(context, Lang.getString(R.string.Tgx101SavedPinned)));
+    TextView pinnedTitle = sectionTitle(context, Lang.getString(R.string.Tgx101SavedPinned));
+    paints.add(() -> pinnedTitle.setTextColor(Theme.textAccentColor()));
+    pinnedBox.addView(pinnedTitle);
     pinnedScroll = new HorizontalScrollView(context);
     pinnedScroll.setHorizontalScrollBarEnabled(false);
     pinnedRow = new LinearLayout(context);
@@ -467,11 +489,13 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     LinearLayout recentHeader = new LinearLayout(context);
     recentHeader.setOrientation(LinearLayout.HORIZONTAL);
     recentHeader.setGravity(Gravity.BOTTOM);
-    recentHeader.addView(sectionTitle(context, Lang.getString(R.string.Tgx101SavedRecent)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    TextView recentTitle = sectionTitle(context, Lang.getString(R.string.Tgx101SavedRecent));
+    paints.add(() -> recentTitle.setTextColor(Theme.textAccentColor()));
+    recentHeader.addView(recentTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     column.addView(recentHeader);
     recentList = new DragList(context);
     recentList.setOrientation(LinearLayout.VERTICAL);
-    recentList.setBackground(card(Theme.fillingColor(), 14f));
+    paints.add(() -> recentList.setBackground(card(Theme.fillingColor(), 14f)));
     if (android.os.Build.VERSION.SDK_INT >= 21) { // the sliding rows keep the card's round corners
       recentList.setOutlineProvider(new android.view.ViewOutlineProvider() {
         @Override
@@ -488,15 +512,15 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     // capsule with the message field's corners, no fill
     ImageView all = new ImageView(context);
     all.setImageResource(R.drawable.tgx101_dots_bold_24);
-    all.setColorFilter(accent());
+    paints.add(() -> all.setColorFilter(accent()));
     all.setScaleType(ImageView.ScaleType.CENTER);
     all.setContentDescription(Lang.getString(R.string.Tgx101SavedRecentMore));
     // (user 2026-10-17 «контур не видно — сделай современно»): an outlined button as in Material 3 — a clear line in the
     // accent, a faint tint of it inside, a ripple of it under the finger
     GradientDrawable outline = new GradientDrawable();
     outline.setCornerRadius(Screen.dp(20f)); // the chats' field
-    outline.setColor(tint(accent(), .06f));
-    outline.setStroke(Screen.dp(1.5f), tint(accent(), .65f));
+    paints.add(() -> outline.setColor(tint(accent(), .06f)));
+    paints.add(() -> outline.setStroke(Screen.dp(1.5f), tint(accent(), .65f)));
     if (android.os.Build.VERSION.SDK_INT >= 21) {
       GradientDrawable mask = new GradientDrawable();
       mask.setCornerRadius(Screen.dp(20f));
@@ -525,16 +549,16 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     // full width, square, a hairline on top — the capsule otherwise
     final boolean docked = !org.thunderdog.challegram.unsorted.Settings.instance().useFloatingInput();
     GradientDrawable barBg = new GradientDrawable();
-    barBg.setColor(Theme.fillingColor());
+    paints.add(() -> barBg.setColor(Theme.fillingColor()));
     if (docked) {
       GradientDrawable line = new GradientDrawable();
-      line.setColor(Theme.separatorColor());
+      paints.add(() -> line.setColor(Theme.separatorColor()));
       android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {line, barBg});
       layers.setLayerInset(1, 0, Math.max(1, Screen.dp(.5f)), 0, 0);
       bar.setBackground(layers);
     } else {
       barBg.setCornerRadius(Screen.dp(18f));
-      barBg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.separatorColor());
+      paints.add(() -> barBg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.separatorColor()));
       bar.setBackground(barBg);
     }
     bar.setPadding(Screen.dp(2f), Screen.dp(2f), Screen.dp(2f), Screen.dp(2f));
@@ -544,7 +568,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     // on a selection, and the attachment menu
     emojiButton = new ImageView(context);
     emojiButton.setImageResource(R.drawable.deproko_baseline_insert_emoticon_26);
-    emojiButton.setColorFilter(Theme.iconColor());
+    paints.add(() -> emojiButton.setColorFilter(Theme.iconColor()));
     emojiButton.setScaleType(ImageView.ScaleType.CENTER);
     emojiButton.setContentDescription(Lang.getString(R.string.Tgx101SavedEmoji));
     Views.setClickable(emojiButton);
@@ -592,9 +616,9 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
       public void addInlineResults (org.thunderdog.challegram.component.chat.InputView v, java.util.ArrayList<org.thunderdog.challegram.data.InlineResult<?>> items) { }
     });
     noteField.setHint(Lang.getString(R.string.Tgx101SavedNoteHint));
-    noteField.setHintTextColor(Theme.textDecentColor());
-    noteField.setTextColor(Theme.textAccentColor());
-    noteField.setHighlightColor(Theme.fillingTextSelectionColor());
+    paints.add(() -> noteField.setHintTextColor(Theme.textDecentColor()));
+    paints.add(() -> noteField.setTextColor(Theme.textAccentColor()));
+    paints.add(() -> noteField.setHighlightColor(Theme.fillingTextSelectionColor()));
     size(noteField, 16f);
     noteField.setSingleLine(false);
     noteField.setMaxLines(6);
@@ -613,7 +637,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     bar.addView(noteField, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     ImageView attach = new ImageView(context);
     attach.setImageResource(R.drawable.deproko_baseline_attach_26);
-    attach.setColorFilter(Theme.iconColor());
+    paints.add(() -> attach.setColorFilter(Theme.iconColor()));
     attach.setScaleType(ImageView.ScaleType.CENTER);
     attach.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));
     Views.setClickable(attach);
@@ -630,7 +654,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     sendButton = send;
     send.setImageResource(R.drawable.baseline_mic_24); // an empty field: hold to record a voice note (user 2026-10-16)
     send.setOnTouchListener(this::onVoiceTouch);
-    send.setColorFilter(accent());
+    paints.add(() -> { if (!recording) send.setColorFilter(accent()); });
     send.setScaleType(ImageView.ScaleType.CENTER);
     send.setContentDescription(Lang.getString(R.string.Tgx101SavedNoteSave));
     Views.setClickable(send);
@@ -2293,13 +2317,13 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     selectionTop = new LinearLayout(context);
     selectionTop.setOrientation(LinearLayout.HORIZONTAL);
     selectionTop.setGravity(Gravity.CENTER_VERTICAL);
-    selectionTop.setBackgroundColor(Theme.fillingColor());
+    paints.add(() -> selectionTop.setBackgroundColor(Theme.fillingColor()));
     selectionTop.setPadding(Screen.dp(4f), 0, Screen.dp(8f), 0);
     if (android.os.Build.VERSION.SDK_INT >= 21) selectionTop.setElevation(Screen.dp(4f));
     selectionTop.setClickable(true);
     ImageView close = new ImageView(context);
     close.setImageResource(R.drawable.baseline_close_24);
-    close.setColorFilter(Theme.getColor(ColorId.icon));
+    paints.add(() -> close.setColorFilter(Theme.getColor(ColorId.icon)));
     close.setScaleType(ImageView.ScaleType.CENTER);
     close.setContentDescription(Lang.getString(R.string.Cancel));
     Views.setClickable(close);
@@ -2307,8 +2331,10 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
     close.setOnClickListener(v -> clearSelection());
     selectionTop.addView(close, new LinearLayout.LayoutParams(Screen.dp(48f), Screen.dp(48f)));
     selectionTitle = text(context, 16f, Theme.textAccentColor(), true);
+    paints.add(() -> selectionTitle.setTextColor(Theme.textAccentColor()));
     selectionTop.addView(selectionTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     TextView all = text(context, 14f, accent(), false);
+    paints.add(() -> all.setTextColor(accent()));
     all.setText(Lang.getString(R.string.Tgx101SavedSelectAll));
     all.setPadding(Screen.dp(10f), Screen.dp(12f), Screen.dp(10f), Screen.dp(12f));
     Views.setClickable(all);
@@ -2811,7 +2837,7 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
   private void updateSendIcon () {
     if (sendButton == null || recording || checkShown) return;
     boolean empty = noteField.getText().toString().trim().isEmpty();
-    sendButton.setImageResource(empty ? R.drawable.baseline_mic_24 : R.drawable.tgx101_send_field_24);
+    sendButton.setImageResource(empty ? R.drawable.baseline_mic_24 : org.thunderdog.challegram.tool.Drawables.tgx101SendIcon(R.drawable.tgx101_send_field_24));
   }
 
   private boolean onVoiceTouch (View v, MotionEvent e) {
@@ -2958,6 +2984,11 @@ public class Tgx101SavedHomeController extends ViewController<Void> implements M
   @Override
   public void onEnterCustomEmoji (org.thunderdog.challegram.component.sticker.TGStickerObj sticker) {
     noteField.onCustomEmojiSelected(sticker);
+  }
+
+  @Override
+  public android.widget.EditText tgx101EmojiField () {
+    return noteField;
   }
 
   @Override

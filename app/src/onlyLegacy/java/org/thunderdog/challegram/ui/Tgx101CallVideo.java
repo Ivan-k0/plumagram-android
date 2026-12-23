@@ -32,6 +32,7 @@ final class Tgx101CallVideo {
     boolean isAudioRouteActive ();
     boolean onVideoStarted ();
     void onVideoStopped ();
+    void onVideoOver (boolean over);
   }
 
   Tgx101CallVideo (ViewController<?> controller, FrameLayout contentView, int index, Host host, View... hideWhenRemoteVideo) { }
@@ -42,5 +43,6 @@ final class Tgx101CallVideo {
   float chromeLift () { return 0f; }
   void onCallStateChanged (TdApi.Call call) { }
   void updateControls () { }
+  void setColors (int ink, boolean light) { }
   void destroy () { }
 }

@@ -628,6 +628,12 @@ public class Tgx101GazetaSettingsController extends RecyclerViewController<Void>
   }
 
   @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    if (!areTemp) fillShelfRow(); // the bubbles take their colours when they are made
+  }
+
+  @Override
   public void onFocus () {
     super.onFocus();
     fillShelfRow(); // a collection made or changed on its own screen

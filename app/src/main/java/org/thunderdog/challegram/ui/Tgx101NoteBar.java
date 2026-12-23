@@ -78,16 +78,16 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
     setGravity(Gravity.BOTTOM);
     docked = !org.thunderdog.challegram.unsorted.Settings.instance().useFloatingInput();
     GradientDrawable barBg = new GradientDrawable();
-    barBg.setColor(Theme.fillingColor());
+    paints.add(() -> barBg.setColor(Theme.fillingColor()));
     if (docked) {
       GradientDrawable line = new GradientDrawable();
-      line.setColor(Theme.separatorColor());
+      paints.add(() -> line.setColor(Theme.separatorColor()));
       android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {line, barBg});
       layers.setLayerInset(1, 0, Math.max(1, Screen.dp(.5f)), 0, 0);
       setBackground(layers);
     } else {
       barBg.setCornerRadius(Screen.dp(18f));
-      barBg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.separatorColor());
+      paints.add(() -> barBg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.separatorColor()));
       setBackground(barBg);
       if (android.os.Build.VERSION.SDK_INT >= 21) setElevation(Screen.dp(4f));
     }
@@ -98,7 +98,7 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
     // left (the chat's emoji, stickers and GIFs), the clip and the microphone on the right
     emojiButton = new ImageView(context);
     emojiButton.setImageResource(R.drawable.deproko_baseline_insert_emoticon_26);
-    emojiButton.setColorFilter(Theme.iconColor());
+    paints.add(() -> emojiButton.setColorFilter(Theme.iconColor()));
     emojiButton.setScaleType(ImageView.ScaleType.CENTER);
     emojiButton.setContentDescription(Lang.getString(R.string.Tgx101SavedEmoji));
     Views.setClickable(emojiButton);
@@ -148,9 +148,9 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
       if (emojiShown) closeEmoji(true);
     });
     field.setHint(Lang.getString(R.string.Tgx101SavedNoteHint));
-    field.setHintTextColor(Theme.textDecentColor());
-    field.setTextColor(Theme.textAccentColor());
-    field.setHighlightColor(Theme.fillingTextSelectionColor());
+    paints.add(() -> field.setHintTextColor(Theme.textDecentColor()));
+    paints.add(() -> field.setTextColor(Theme.textAccentColor()));
+    paints.add(() -> field.setHighlightColor(Theme.fillingTextSelectionColor()));
     field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16f);
     field.setSingleLine(false);
     field.setMaxLines(6);
@@ -166,7 +166,7 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
 
     ImageView attach = new ImageView(context);
     attach.setImageResource(R.drawable.deproko_baseline_attach_26);
-    attach.setColorFilter(Theme.iconColor());
+    paints.add(() -> attach.setColorFilter(Theme.iconColor()));
     attach.setScaleType(ImageView.ScaleType.CENTER);
     attach.setContentDescription(Lang.getString(R.string.Tgx101SavedAttach));
     Views.setClickable(attach);
@@ -183,7 +183,7 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
 
     send = new ImageView(context);
     send.setImageResource(R.drawable.baseline_mic_24);
-    send.setColorFilter(Tgx101SavedHomeController.accent());
+    paints.add(() -> { if (!recording) send.setColorFilter(Tgx101SavedHomeController.accent()); });
     send.setScaleType(ImageView.ScaleType.CENTER);
     send.setContentDescription(Lang.getString(R.string.Tgx101SavedNoteSave));
     Views.setClickable(send);
@@ -283,6 +283,11 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
   }
 
   @Override
+  public android.widget.EditText tgx101EmojiField () {
+    return field;
+  }
+
+  @Override
   public void onDeleteEmoji () {
     if (field.length() > 0) field.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL));
   }
@@ -361,7 +366,7 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
   private void updateSendIcon () {
     if (recording || checkShown) return;
     boolean empty = field.getText().toString().trim().isEmpty();
-    send.setImageResource(empty ? R.drawable.baseline_mic_24 : R.drawable.tgx101_send_field_24);
+    send.setImageResource(empty ? R.drawable.baseline_mic_24 : org.thunderdog.challegram.tool.Drawables.tgx101SendIcon(R.drawable.tgx101_send_field_24));
   }
 
   private void showCheck () {
@@ -459,6 +464,12 @@ final class Tgx101NoteBar extends LinearLayout implements org.thunderdog.challeg
     if (save) org.thunderdog.challegram.helper.Recorder.instance().save(false);
     else org.thunderdog.challegram.helper.Recorder.instance().cancel();
     resetRecordingUi();
+  }
+
+  private final Tgx101Paints paints = new Tgx101Paints();
+
+  void repaint () {
+    paints.repaint();
   }
 
   private void resetRecordingUi () {

@@ -887,7 +887,8 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
     if (ignoreLoaderClicks && !(isVideoStreaming() && vsDownloadClickRect.contains(startX, startY))) {
       return !ignoreListener && listener != null && listener.onClick(this, view, file, messageId);
     }
-    if (!isTrack && file != null && playPauseFile != null && ((Config.useCloudPlayback(playPauseFile) && !noCloud) || currentState == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED)) {
+    // (2026-12-22) a voice or music that failed to send: its play did nothing (never uploaded, see below) — it sends again
+    if (!isTrack && !isFailed() && file != null && playPauseFile != null && ((Config.useCloudPlayback(playPauseFile) && !noCloud) || currentState == TdlibFilesManager.STATE_DOWNLOADED_OR_UPLOADED)) {
       /*if (currentState == TGDownloadManager.STATE_PAUSED) {
         TGDownloadManager.instance().downloadFile(file);
       }*/
@@ -1705,7 +1706,8 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
   }
 
   public <T extends View & DrawableProvider> void draw (T view, final Canvas c) {
-    final boolean cloudPlayback = Config.useCloudPlayback(playPauseFile) && !noCloud;
+    // (user 2026-12-22) a voice or music that failed to send shows «send again» as a video does, not the play
+    final boolean cloudPlayback = Config.useCloudPlayback(playPauseFile) && !noCloud && !isFailed();
     final float playPauseAlpha = this.alpha * requestedAlpha;
     final float alpha = this.alpha * (isVideoStreaming() ? cloudAlpha : requestedAlpha);
     final boolean drawContent = file != null && alpha > 0f && !isTrack;

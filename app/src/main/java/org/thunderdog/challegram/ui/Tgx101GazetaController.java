@@ -265,6 +265,23 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     }
   }
 
+  /** (user 2026-12-23): the app's theme changed over the open feed, whose look follows it («Auto»): the header went light with
+   *  its icons lost on it, the posts stayed dark. The same as the ☀/☾ button does; under another screen — when it's back */
+  @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    if (areTemp || root == null) return;
+    UI.post(() -> { // after the header has taken the theme
+      if (isDestroyed() || !isFocused()) return;
+      applyPalette();
+      repaintHeader();
+      tgx101MatchStatusIcons();
+      String look = Tgx101Gazeta.lookSignature();
+      if (!look.equals(shownLook)) adapter.notifyDataSetChanged();
+      shownLook = look;
+    });
+  }
+
   // (user 2026-10-28 «шапка скрывается при прокрутке»; video 01:50 «дёргание текста» — the feed moving with the header
   // jerked): the feed lies under the header and never moves for it — only the header slides away over the posts going
   // up and back with them coming down, settling fully shown or hidden when the finger lets go

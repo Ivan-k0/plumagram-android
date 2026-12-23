@@ -191,6 +191,11 @@ public class Drawables {
     return bitmap;
   }
 
+  /** TGx101: the send icon chosen in MagiX — the feather's resources stand for both; anything else is returned as it is */
+  public static int tgx101SendIcon (int res) {
+    return (res == R.drawable.tgx101_send_field_24 || res == R.drawable.deproko_baseline_send_24) && org.thunderdog.challegram.unsorted.Settings.instance().tgx101SendPlane() ? R.drawable.tgx101_send_plane_24 : res;
+  }
+
   public static Drawable load (int res) {
     return load(UI.getResources(), res);
   }
@@ -198,7 +203,7 @@ public class Drawables {
   public static Drawable load (Resources resources, int res) {
     if (res == 0)
       return null;
-    Drawable drawable = ResourcesCompat.getDrawable(resources, res, null);
+    Drawable drawable = ResourcesCompat.getDrawable(resources, tgx101SendIcon(res), null);
     if (drawable == null)
       throw new Resources.NotFoundException("res == " + res);
     return drawable;

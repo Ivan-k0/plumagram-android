@@ -1520,11 +1520,14 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
       int slack = Screen.dp(3f);
       boolean atLeft = Math.abs(lastLeft - clip.left) <= slack, atRight = Math.abs(lastLeft + cellWidth - clip.right) <= slack;
       boolean atTop = Math.abs(lastTop - clip.top) <= slack, atBottom = Math.abs(lastTop + cellHeight - clip.bottom) <= slack;
+      // (user 2026-12-22 «смотри внимательно, как менялся этот угол во время открытия»): what is seen in the post ends where
+      // the frame painted over the photo ends (TGMessage#drawCornerFixes, 1 dp less than the bubble's radius), rounder than
+      // the cut under it: the viewer's photo lay over the frame's corner for 0.1 s before it took off
       thumbLocation.setRoundings(
-        atTop && atLeft ? source.getBubbleTopLeftRadius() / 1.5f : thumbLocation.topLeftRadius,
-        atTop && atRight ? source.getBubbleTopRightRadius() / 1.5f : thumbLocation.topRightRadius,
-        atBottom && atRight ? source.getBubbleBottomRightRadius() / 1.5f : thumbLocation.bottomRightRadius,
-        atBottom && atLeft ? source.getBubbleBottomLeftRadius() / 1.5f : thumbLocation.bottomLeftRadius
+        atTop && atLeft ? source.tgx101SeenRadius(0) : thumbLocation.topLeftRadius,
+        atTop && atRight ? source.tgx101SeenRadius(1) : thumbLocation.topRightRadius,
+        atBottom && atRight ? source.tgx101SeenRadius(2) : thumbLocation.bottomRightRadius,
+        atBottom && atLeft ? source.tgx101SeenRadius(3) : thumbLocation.bottomLeftRadius
       );
       org.thunderdog.challegram.Tgx101Diag.mark("viewer start corners: " + thumbLocation.topLeftRadius + " " + thumbLocation.topRightRadius + " " + thumbLocation.bottomRightRadius + " " + thumbLocation.bottomLeftRadius + ", on the bubble's edge l" + atLeft + " t" + atTop + " r" + atRight + " b" + atBottom);
     }
@@ -1542,6 +1545,7 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
       thumbLocation.set(lastLeft, lastTop + top, lastLeft + cellWidth, lastTop + cellHeight + top);
     }
     thumbLocation.setClip(0, actualTop < 0 ? -actualTop : 0, 0, actualBottom < 0 ? -actualBottom : 0);
+    thumbLocation.tgx101ShownFile = !isVideo() && showImage() ? targetImageFile : null;
     return thumbLocation;
   }
 

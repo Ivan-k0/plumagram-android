@@ -707,6 +707,12 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   };
 
   @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    if (!areTemp && adapter != null) adapter.notifyDataSetChanged(); // a row takes its colours when it is filled
+  }
+
+  @Override
   public void destroy () {
     super.destroy();
     UI.removePendingRunnable(tgx101Reload);

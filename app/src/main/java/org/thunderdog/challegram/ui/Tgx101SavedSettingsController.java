@@ -56,12 +56,20 @@ public class Tgx101SavedSettingsController extends RecyclerViewController<Void> 
     return R.string.Tgx101SavedBannerAlways;
   }
 
+  private Tgx101SavedIntroView intro;
+
+  @Override
+  public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    if (intro != null) intro.setText(); // its colours too
+  }
+
   @Override
   protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
     adapter = new SettingsAdapter(this) {
       @Override
       protected SettingHolder initCustom (android.view.ViewGroup parent) {
-        return new SettingHolder(new Tgx101SavedIntroView(parent.getContext()));
+        return new SettingHolder(intro = new Tgx101SavedIntroView(parent.getContext()));
       }
 
       @Override

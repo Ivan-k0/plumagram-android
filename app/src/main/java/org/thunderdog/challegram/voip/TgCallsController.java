@@ -231,12 +231,13 @@ public class TgCallsController extends VoIPInstance {
 
   @Keep
   protected final void handleAudioLevelChange (float audioLevel) {
-    // TGx101 (user 2026-10-20 «соединение было, но друг друга не слышали»): does my microphone hear anything — the
-    // loudest level every 3 s
+    // TGx101 (user 2026-10-20 «соединение было, но друг друга не слышали»): is anything heard — the loudest level every
+    // 3 s. tgcalls measures the sound that comes in, so this is the other person's voice; the call screen's waves follow it
+    Tgx101CallLevel.set(audioLevel);
     tgx101MaxLevel = Math.max(tgx101MaxLevel, audioLevel);
     long now = android.os.SystemClock.elapsedRealtime();
     if (now - tgx101LevelLoggedAt >= 3000) {
-      org.thunderdog.challegram.Tgx101Diag.mark("[call] my mic level max " + String.format(java.util.Locale.US, "%.3f", tgx101MaxLevel));
+      org.thunderdog.challegram.Tgx101Diag.mark("[call] incoming voice level max " + String.format(java.util.Locale.US, "%.3f", tgx101MaxLevel));
       tgx101MaxLevel = 0f;
       tgx101LevelLoggedAt = now;
     }

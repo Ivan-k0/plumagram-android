@@ -2475,9 +2475,9 @@ public class Settings {
         pmc.putString("tgx101_bar_order_" + org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_CAPSULE, org.thunderdog.challegram.ui.Tgx101BarOrder.CAPSULE_NEW_INSTALL);
         // (user 2026-11-20, the input field): the selection bar in a message — copy, quote, select all, other apps (no
         // editor); in the input — copy, cut, paste, select all, other apps; the format buttons with «Spoiler» before «Quote»
-        pmc.putString("tgx101_bar_order_" + org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_MESSAGE, "copy,quote,selectAll,apps,-editor");
-        pmc.putString("tgx101_bar_order_" + org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_INPUT, "copy,cut,paste,selectAll,apps");
-        pmc.putString(KEY_TGX101_FORMAT_MENU, "btn_bold,btn_italic,btn_monospace,btn_strikethrough,btn_underline,btn_link,btn_spoiler,btn_quote,btn_plain");
+        pmc.putString("tgx101_bar_order_" + org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_MESSAGE, TGX101_BAR_MESSAGE_FRESH);
+        pmc.putString("tgx101_bar_order_" + org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_INPUT, TGX101_BAR_INPUT_FRESH);
+        pmc.putString(KEY_TGX101_FORMAT_MENU, TGX101_FORMAT_MENU_FRESH);
         // (user 2026-11-20, messages and menus): no quick reactions in the swipe, no actions column; the column, if switched
         // on, holds translate, share, reply, copy, edit
         pmc.putBoolean(KEY_TGX101_SWIPE_REACTIONS, false);
@@ -2490,10 +2490,10 @@ public class Settings {
         // the chat's ⋮ (user 2026-11-20): call, video call, search, notifications, mute, translate, linked chat, video chat,
         // leave, background, scheduled, media, the rest, report; topics, Saved by chats, passcode, proxy, pinned — off
         pmc.putString("tgx101_bar_order_" + org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_CHAT_MENU,
-          "call,videoCall,search,notifications,mute,translate,linked,voiceChat,-topics,leave,background,-savedByChats,-passcode,-proxy,-pinned,scheduled,media,date,other,report");
+          TGX101_CHAT_MENU_FRESH);
         pmc.putString("tgx101_bar_order_" + org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_SWIPE, "translate,forward,reply,copy,edit,-pin,-save,-select,-delete,-reaction,-deleteAll,-link,-saveFile,-report");
         pmc.edit()
-          .putInt(KEY_TGX101_CAPSULE_MENU, 1 | 1 << 2 | 1 << 5 | 1 << 7)
+          .putInt(KEY_TGX101_CAPSULE_MENU, TGX101_CAPSULE_MENU_FRESH)
           .putBoolean("tgx101_capsule_menu_peek", true)
           .putBoolean("tgx101_capsule_menu_gazeta", true)
           .putBoolean("tgx101_capsule_menu_player", true)
@@ -3383,6 +3383,22 @@ public class Settings {
     return tgx101MessageMenuBlocks() ? k + "_blocks" : k;
   }
   private static final String KEY_TGX101_FORMAT_MENU = "tgx101_format_menu";
+  // what a new install starts with; anything else in these menus is the user's own choice («Changed earlier», 2026-12-22)
+  public static final String TGX101_BAR_MESSAGE_FRESH = "copy,quote,selectAll,apps,-editor", TGX101_BAR_INPUT_FRESH = "copy,cut,paste,selectAll,apps";
+  private static final String TGX101_FORMAT_MENU_FRESH = "btn_bold,btn_italic,btn_monospace,btn_strikethrough,btn_underline,btn_link,btn_spoiler,btn_quote,btn_plain";
+  public static final String TGX101_CHAT_MENU_FRESH = "call,videoCall,search,notifications,mute,translate,linked,voiceChat,-topics,leave,background,-savedByChats,-passcode,-proxy,-pinned,scheduled,media,date,other,report";
+  private static final int TGX101_CAPSULE_MENU_FRESH = 1 | 1 << 2 | 1 << 5 | 1 << 7;
+
+  public boolean tgx101FormatMenuChanged () {
+    String saved = pmc.getString(KEY_TGX101_FORMAT_MENU, null);
+    return saved != null && !saved.isEmpty() && !saved.equals(TGX101_FORMAT_MENU_FRESH);
+  }
+
+  public boolean tgx101CapsuleMenuChanged () {
+    int mask = tgx101CapsuleMenu();
+    int joined = 1 << 6 | 1 << 7 | 1 << 8; // the ones added to everybody's menu later
+    return mask != TGX101_CAPSULE_MENU_FRESH && mask != (TGX101_CAPSULE_MENU_FRESH | joined) && mask != (0x1F | joined);
+  }
 
   /** TGx101: formatting items of the text selection menu in the user's order; hidden ones are negative ids */
   public @androidx.annotation.Nullable int[] getTgx101FormatMenu () {
@@ -3890,19 +3906,8 @@ public class Settings {
     setPullToSearchEnabled(action != TGX101_PULL_NOTHING);
   }
 
-  // TGx101: status bar icon of message notifications — PlumaGram bird (default) or the Telegram plane
-  private static final String KEY_TGX101_NOTIFICATION_PLANE = "tgx101_notification_plane";
-
-  public boolean useTgx101NotificationPlane () {
-    return pmc.getBoolean(KEY_TGX101_NOTIFICATION_PLANE, false); // off: our dove in notifications (user 2026-10-16 «наш значок», «самолётик выключен»)
-  }
-
-  public void setTgx101NotificationPlane (boolean plane) {
-    pmc.putBoolean(KEY_TGX101_NOTIFICATION_PLANE, plane);
-  }
-
   public int getNotificationIconRes () {
-    return useTgx101NotificationPlane() ? R.mipmap.app_notification_plane : R.mipmap.app_notification;
+    return R.mipmap.app_notification;
   }
 
   // Channels: the bottom "Discuss" button and the comments button under posts can be hidden.
@@ -3920,7 +3925,7 @@ public class Settings {
 
   // TGx101: call screen pattern. Stored as a number so more backgrounds, colours and patterns can be added later
   public static final int CALL_PATTERN_NONE = 0;
-  public static final int CALL_PATTERN_PAPER_PLANES = 1;
+  public static final int CALL_PATTERN_FEATHERS = 1; // (2026-12-23) was the paper planes: who had turned them off has none of these either
   private static final String KEY_CALL_PATTERN = "settings_call_pattern";
 
   // TGx101: the message field floats over the chat as a rounded capsule with a shadow (approved input variant 5)
@@ -4822,11 +4827,30 @@ public class Settings {
   }
 
   public int getCallPattern () {
-    return pmc.getInt(KEY_CALL_PATTERN, CALL_PATTERN_PAPER_PLANES);
+    return pmc.getInt(KEY_CALL_PATTERN, CALL_PATTERN_FEATHERS);
   }
 
   public void setCallPattern (int pattern) {
     pmc.putInt(KEY_CALL_PATTERN, pattern);
+  }
+
+  // (user 2026-12-23) the call screen's theme and whether its ground takes the colour of the person's name
+  public static final int CALL_THEME_AUTO = 0, CALL_THEME_DARK = 1, CALL_THEME_LIGHT = 2;
+
+  public int tgx101CallTheme () {
+    return pmc.getInt("tgx101_call_theme", CALL_THEME_AUTO);
+  }
+
+  public void setTgx101CallTheme (int theme) {
+    pmc.putInt("tgx101_call_theme", theme);
+  }
+
+  public boolean tgx101CallNameColor () {
+    return pmc.getBoolean("tgx101_call_name_color", true);
+  }
+
+  public void setTgx101CallNameColor (boolean on) {
+    pmc.putBoolean("tgx101_call_name_color", on);
   }
 
   // TGx101: camera quality in video calls
@@ -5217,6 +5241,25 @@ public class Settings {
    * growing with the voice, standing still
    */
   public static final int TGX101_VOICE_ANIM_WAVE = 0, TGX101_VOICE_ANIM_STANDARD = 1;
+
+  /** TGx101 (user 2026-12-23 «народ хочет вернуть старую иконку в поле ввода»): the feather with the ring the icons grow out
+   *  of, or the paper plane with the plain change of icons there was before 18.12.2026 */
+  public static final int TGX101_SEND_FEATHER = 0, TGX101_SEND_PLANE = 1;
+  private int tgx101SendLook = -1; // read on each frame of the field's buttons
+
+  public int tgx101SendLook () {
+    if (tgx101SendLook == -1) tgx101SendLook = pmc.getInt("tgx101_send_look", TGX101_SEND_FEATHER);
+    return tgx101SendLook;
+  }
+
+  public boolean tgx101SendPlane () {
+    return tgx101SendLook() == TGX101_SEND_PLANE;
+  }
+
+  public void setTgx101SendLook (int look) {
+    tgx101SendLook = look;
+    pmc.putInt("tgx101_send_look", look);
+  }
 
   public int tgx101VoiceAnim () {
     return pmc.getInt("tgx101_voice_anim", TGX101_VOICE_ANIM_WAVE);

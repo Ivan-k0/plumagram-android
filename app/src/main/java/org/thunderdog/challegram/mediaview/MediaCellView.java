@@ -919,8 +919,35 @@ public class MediaCellView extends ViewGroup implements
 
   private FactorAnimator targetAnimator;
 
+  // (user 2026-12-22 «меняй все, чтобы добиться эталонного открытия», vivo, recorded next to the reference: 0.19 s from the
+  // touch to the first move here, about half of that there): the viewer waited for the whole photo to be decoded, 134 ms at most. The
+  // post's own picture is in memory already — the photo takes off with it at once, the whole one steps in once it has landed
+  private @Nullable ImageFile tgx101StandIn;
+
+  private boolean tgx101TakeStandIn () {
+    ImageFile shown = thumb != null ? thumb.tgx101ShownFile : null;
+    if (shown == null || shown.getClass() != ImageFile.class || media == null || media.isVideo() || media.isGif() || media.isAvatar() || receiver != imageReceiver) return false;
+    ImageFile file = new ImageFile(shown.tdlib(), shown.getFile());
+    file.setScaleType(ImageFile.FIT_CENTER);
+    file.setSize(shown.getSize());
+    file.setNoBlur();
+    if (shown.isWebp()) file.setWebp();
+    if (!file.toString().equals(shown.toString())) return false; // another picture in the cache
+    android.graphics.Bitmap bitmap = org.thunderdog.challegram.loader.ImageCache.instance().getBitmap(file);
+    if (bitmap == null || bitmap.isRecycled()) return false;
+    imagePreviewReceiver.requestFile(file);
+    if (!imagePreviewReceiver.isLoaded()) return false;
+    tgx101StandIn = file;
+    org.thunderdog.challegram.Tgx101Diag.mark("viewer: takes off with the post's picture " + bitmap.getWidth() + "×" + bitmap.getHeight());
+    return true;
+  }
+
+  private boolean tgx101StandInDrawn () {
+    return tgx101StandIn != null && revealFactor < 1f && !disappearing && preview == imagePreviewReceiver && imagePreviewReceiver.isLoaded();
+  }
+
   public void setTargetAnimator (FactorAnimator animator) {
-    if (!receiver.needPlaceholder()) {
+    if (!receiver.needPlaceholder() || tgx101StartFrame != null || tgx101TakeStandIn()) {
       targetAnimator = null;
       animator.animateTo(1f);
     } else {
@@ -1634,6 +1661,7 @@ public class MediaCellView extends ViewGroup implements
     MediaItem tgx101Was = this.media;
     android.graphics.Bitmap tgx101Kept = tgx101Was != null && media != null && !videoReady && tgx101StartFrame != null &&
       tgx101Was.getSourceChatId() == media.getSourceChatId() && tgx101Was.getSourceMessageId() == media.getSourceMessageId() && media.getSourceMessageId() != 0 ? tgx101StartFrame : null;
+    if (tgx101Was == null || media == null || tgx101Was.getSourceChatId() != media.getSourceChatId() || tgx101Was.getSourceMessageId() != media.getSourceMessageId() || media.getSourceMessageId() == 0) tgx101StandIn = null;
     this.media = media;
     tgx101Closing = false;
     boolean tgx101Had = tgx101StartFrame != null;
@@ -1694,7 +1722,7 @@ public class MediaCellView extends ViewGroup implements
             imagePreviewReceiver.requestFile(media.getPreviewImageFile());
           }
         } else if (!enableEarlyLoad) {
-          imagePreviewReceiver.requestFile(revealFactor == 0f && media.isGif() ? null : media.getPreviewImageFile());
+          imagePreviewReceiver.requestFile(tgx101StandIn != null ? tgx101StandIn : revealFactor == 0f && media.isGif() ? null : media.getPreviewImageFile());
         }
       }
       receiver = media.isAvatar() ? avatarReceiver : media.isGif() ? gifReceiver : imageReceiver;
@@ -2358,7 +2386,8 @@ public class MediaCellView extends ViewGroup implements
       }
 
       if (!hideStaticView || !videoReady || tgx101VeilFading) {
-        if (!tgx101Veil && (receiver.needPlaceholder() || (subsamplingModeEnabled && !subsamplingImageView.isReady()))) {
+        final boolean standIn = tgx101StandInDrawn();
+        if (!tgx101Veil && (standIn || receiver.needPlaceholder() || (subsamplingModeEnabled && !subsamplingImageView.isReady()))) {
           if (preview.needPlaceholder()) {
             miniThumbnail.draw(c);
           }
@@ -2380,7 +2409,7 @@ public class MediaCellView extends ViewGroup implements
         }
         if ((tgx101Veil && !disappearing) || (disappearing && tgx101VeilOnClose)) {
           tgx101DrawVeil(c);
-        } else {
+        } else if (!standIn) {
           receiver.draw(c);
         }
         if (disappearing && tgx101Frame != null && !tgx101Frame.isRecycled()) {

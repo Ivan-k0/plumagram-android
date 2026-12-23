@@ -47,6 +47,12 @@ public final class Tgx101SelectionPanel extends LinearLayout {
   private final ViewController<?> c;
   private final Host host;
   private final LinearLayout reactionsBox;
+  private final Tgx101Paints paints = new Tgx101Paints();
+
+  void repaint () {
+    paints.repaint();
+    if (getVisibility() == VISIBLE) update();
+  }
 
   public Tgx101SelectionPanel (Context context, ViewController<?> c, Host host) {
     super(context);
@@ -54,7 +60,7 @@ public final class Tgx101SelectionPanel extends LinearLayout {
     this.host = host;
     setOrientation(VERTICAL);
     android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-    bg.setColor(Theme.fillingColor());
+    paints.add(() -> bg.setColor(Theme.fillingColor()));
     float r = Screen.dp(20f);
     bg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
     setBackground(bg);
@@ -108,24 +114,27 @@ public final class Tgx101SelectionPanel extends LinearLayout {
     reactionsBox.addView(Tgx101SavedActions.reactionRow(c, messages, () -> host.afterAction(false)));
   }
 
+  private static int content (boolean primary, boolean red) {
+    return primary ? 0xffffffff : red ? Theme.getColor(ColorId.textNegative) : Theme.textAccentColor();
+  }
+
   private View capsule (Context context, int icon, int label, boolean primary, boolean withLabel, View.OnClickListener click) {
     boolean red = icon == R.drawable.baseline_delete_24;
     LinearLayout b = new LinearLayout(context);
     b.setOrientation(HORIZONTAL);
     b.setGravity(Gravity.CENTER_VERTICAL);
     b.setPadding(Screen.dp(withLabel ? 14f : 12f), 0, Screen.dp(withLabel ? 16f : 12f), 0);
-    int fill = primary ? Tgx101SavedHomeController.accent() : Theme.backgroundColor();
-    b.setBackground(Tgx101SavedHomeController.card(fill, 20f));
+    paints.add(() -> b.setBackground(Tgx101SavedHomeController.card(primary ? Tgx101SavedHomeController.accent() : Theme.backgroundColor(), 20f)));
     b.setContentDescription(Lang.getString(label));
     Views.setClickable(b);
     b.setOnClickListener(click);
-    int fg = primary ? 0xffffffff : red ? Theme.getColor(ColorId.textNegative) : Theme.textAccentColor();
     ImageView i = new ImageView(context);
     i.setImageResource(icon);
-    i.setColorFilter(fg);
+    paints.add(() -> i.setColorFilter(content(primary, red)));
     b.addView(i, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
     if (withLabel) {
-      TextView t = Tgx101SavedHomeController.text(context, 14f, fg, true);
+      TextView t = Tgx101SavedHomeController.text(context, 14f, content(primary, red), true);
+      paints.add(() -> t.setTextColor(content(primary, red)));
       t.setText(Lang.getString(label));
       t.setSingleLine(true);
       t.setPadding(Screen.dp(8f), 0, 0, 0);

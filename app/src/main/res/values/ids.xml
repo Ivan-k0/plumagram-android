@@ -1629,7 +1629,6 @@
   <item name="btn_roundStabilizationCamera2" type="id"/>
   <item name="btn_messageTranscribe" type="id"/>
   <item name="btn_pullToSearch" type="id"/>
-  <item name="btn_tgx101NotificationPlane" type="id"/>
   <item name="btn_attachFromMenu" type="id"/>
   <item name="btn_savedMessagesTags" type="id"/>
   <item name="menu_savedMessages" type="id"/>
@@ -1656,6 +1655,8 @@
   <item name="btn_tgx101LocalUnpin" type="id"/>
   <item name="btn_tgx101FakeNoPremium" type="id"/>
   <item name="btn_tgx101CallPattern" type="id"/>
+  <item name="btn_tgx101CallTheme" type="id"/>
+  <item name="btn_tgx101CallNameColor" type="id"/>
   <item name="btn_tgx101RingRamp" type="id"/>
   <item name="btn_tgx101TapMode" type="id"/>
   <item name="btn_tgx101DeleteStyle" type="id"/>
@@ -2088,8 +2089,22 @@
   <item name="btn_tgx101ConfirmGif" type="id"/>
   <item name="btn_tgx101ConfirmCalls" type="id"/>
   <item name="btn_tgx101SectionConfirm" type="id"/>
+  <item name="btn_tgx101Look" type="id"/>
+  <item name="btn_tgx101LookBoard" type="id"/>
+  <item name="btn_tgx101Functions" type="id"/>
+  <item name="btn_tgx101GesturesAll" type="id"/>
+  <item name="btn_tgx101MoreCalls" type="id"/>
+  <item name="btn_tgx101MoreNotifications" type="id"/>
+  <item name="btn_tgx101MoreLanguage" type="id"/>
+  <item name="btn_tgx101MoreMedia" type="id"/>
+  <item name="btn_tgx101QuickReplies" type="id"/>
+  <item name="btn_tgx101ChangedEarlier" type="id"/>
+  <item name="btn_tgx101RoundCamera" type="id"/>
+  <item name="btn_tgx101ViewerOrientation" type="id"/>
+  <item name="btn_tgx101TextSize" type="id"/>
   <item name="btn_tgx101FieldLine" type="id"/>
   <item name="btn_tgx101VoiceAnim" type="id"/>
+  <item name="btn_tgx101SendLook" type="id"/>
   <item name="btn_tgx101OwnAiModelPick" type="id"/>
   <item name="btn_tgx101OwnAiModelManual" type="id"/>
   <item name="btn_tgx101OwnAi" type="id"/>

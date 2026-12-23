@@ -251,9 +251,11 @@ public class SettingsLanguageController extends RecyclerViewController<Void> imp
         List<ListItem> items = new ArrayList<>(languagePack.languagePacks.length * 2);
 
         items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_chatTranslateStyle, R.drawable.baseline_translate_24, R.string.Translation));
+        items.add(new ListItem(ListItem.TYPE_SEPARATOR));
+        items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101MoreLanguage, R.drawable.baseline_mic_24, R.string.Tgx101MoreLanguage)); // TGx101: from MagiX (2026-12-22)
         items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
         //items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.TranslateSettingsDesc));
-        headerItemsOffset = 2;
+        headerItemsOffset = 4;
 
         boolean first = true;
         TdApi.LanguagePackInfo prevLanguageInfo = null;
@@ -262,7 +264,7 @@ public class SettingsLanguageController extends RecyclerViewController<Void> imp
             first = true;
           }
           if (first) {
-            boolean isEmpty = items.size() <= 3;
+            boolean isEmpty = items.size() <= headerItemsOffset + 1;
             int sectionName = getSectionName(languageInfo);
             if (!isEmpty)
               items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
@@ -403,7 +405,9 @@ public class SettingsLanguageController extends RecyclerViewController<Void> imp
   @Override
   public void onClick (View v) {
     final int viewId = v.getId();
-    if (viewId == R.id.btn_chatTranslateStyle) {
+    if (viewId == R.id.btn_tgx101MoreLanguage) {
+      Tgx101MagixMap.open(this, Tgx101MagixMap.LANGUAGE);
+    } else if (viewId == R.id.btn_chatTranslateStyle) {
       showTranslateOptions();
     } else if (viewId == R.id.language) {
       TdApi.LanguagePackInfo languageInfo = (TdApi.LanguagePackInfo) ((ListItem) v.getTag()).getData();

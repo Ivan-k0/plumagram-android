@@ -480,8 +480,42 @@ public final class Tgx101BarOrder {
 
   /** Keys in the user's order; hidden ones start with "-" */
   public static List<String> getOrder (int bar) {
-    List<String> result = new ArrayList<>();
     String saved = Settings.instance().getTgx101BarOrder(bar);
+    List<String> result = orderOf(bar, saved);
+    if (bar == BAR_DRAWER) {
+      if (saved == null) {
+        result = withOldDrawerLines(result); // the default (and «Reset») has the lines where they always were
+      } else if (!Settings.instance().isTgx101DrawerLinesMigrated()) {
+        result = withOldDrawerLines(result);
+        Settings.instance().setTgx101BarOrder(bar, android.text.TextUtils.join(",", result));
+        Settings.instance().setTgx101DrawerLinesMigrated();
+      }
+    }
+    if (!Tgx101TextEditor.EDIT_WINDOW) { // the edit window is off for now: no «Editor» to order
+      result.remove(EDITOR);
+      result.remove("-" + EDITOR);
+    }
+    return result;
+  }
+
+  /** the user has put this bar in an order of their own: it is neither the default nor one of {@code usual} (saved orders a new install starts with) */
+  static boolean isOwnOrder (int bar, String... usual) {
+    String saved = Settings.instance().getTgx101BarOrder(bar);
+    if (saved == null) return false;
+    List<String> now = orderOf(bar, saved);
+    if (sameOrder(bar, now, orderOf(bar, null))) return false;
+    for (String u : usual) if (sameOrder(bar, now, orderOf(bar, u))) return false;
+    return true;
+  }
+
+  private static boolean sameOrder (int bar, List<String> now, List<String> usual) {
+    // the side menu's lines are written into the saved order by themselves, the first time it opens
+    return now.equals(usual) || (bar == BAR_DRAWER && now.equals(withOldDrawerLines(usual)));
+  }
+
+  /** the full order {@code saved} stands for: the entries it doesn't know are added where they belong */
+  private static List<String> orderOf (int bar, String saved) {
+    List<String> result = new ArrayList<>();
     if (saved == null && bar == BAR_CHAT_MENU) saved = CHAT_NEW_INSTALL;
     if (saved != null) {
       for (String entry : saved.split(",")) {
@@ -515,17 +549,6 @@ public final class Tgx101BarOrder {
     if (bar == BAR_DRAWER) {
       int hidden = result.indexOf("-" + DRAWER_CREATE);
       if (hidden != -1) result.set(hidden, DRAWER_CREATE); // «Create» can't be hidden
-      if (saved == null) {
-        result = withOldDrawerLines(result); // the default (and «Reset») has the lines where they always were
-      } else if (!Settings.instance().isTgx101DrawerLinesMigrated()) {
-        result = withOldDrawerLines(result);
-        Settings.instance().setTgx101BarOrder(bar, android.text.TextUtils.join(",", result));
-        Settings.instance().setTgx101DrawerLinesMigrated();
-      }
-    }
-    if (!Tgx101TextEditor.EDIT_WINDOW) { // the edit window is off for now: no «Editor» to order
-      result.remove(EDITOR);
-      result.remove("-" + EDITOR);
     }
     return result;
   }

@@ -1062,6 +1062,11 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
   }
 
   @Override
+  public android.widget.EditText tgx101EmojiField () {
+    return commentField;
+  }
+
+  @Override
   public void onDeleteEmoji () {
     if (commentField.length() > 0) commentField.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL));
   }
