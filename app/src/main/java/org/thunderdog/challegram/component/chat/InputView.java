@@ -2738,6 +2738,13 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     return super.dispatchTouchEvent(event);
   }
 
+  private long tgx101TappedAt;
+
+  /** when the field was last tapped: the keyboard is asked for, but shows only some hundred milliseconds later */
+  public long tgx101TappedAt () {
+    return tgx101TappedAt;
+  }
+
   @Override
   public boolean onTouchEvent (MotionEvent event) {
     if (tgx101SafetyTap(event)) {
@@ -2766,6 +2773,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     } catch (Throwable t) {
       Log.e("System bug", t);
       return false;
+    }
+    if (action == MotionEvent.ACTION_UP && !tgx101ScrollGesture && isEnabled() && !hasSelection()) {
+      tgx101TappedAt = android.os.SystemClock.uptimeMillis();
+      invalidate();
     }
     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) tgx101ScrollGesture = false;
     return result;

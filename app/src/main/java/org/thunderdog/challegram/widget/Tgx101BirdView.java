@@ -50,6 +50,12 @@ import org.thunderdog.challegram.unsorted.Settings;
  */
 public class Tgx101BirdView extends View {
   public interface Callback {
+    /** the message field she stands over (and rides with), or null */
+    @Nullable View birdField ();
+    /** the emoji panel is in the keyboard's place */
+    boolean birdPanelShown ();
+    /** how far the field's card still stands over its rest once that panel has gone */
+    float birdFieldTail ();
     /** an action of the ring ({@link org.thunderdog.challegram.ui.Tgx101Bird#ACTION_STORAGE} etc.) */
     void onBirdAction (int action);
     /** the accounts ring: an account was picked ({@code accountId}) or «Add account» ({@code -1}) */
@@ -290,13 +296,13 @@ public class Tgx101BirdView extends View {
     tgx101Fly();
   }
 
-  // (user 2026-12-23 «птичка должна появляться и исчезать с приятной анимацией, неважно, где это происходит»): whatever takes
-  // her away — another screen, the search, the keyboard, a panel — she takes off up and to her edge and pales; back the same way,
-  // with a soft landing. Up and fast from the first frame: the field riding on the keyboard must not catch her. The view's own properties: nothing is drawn anew during the flight. A turn half way starts from where she is
-  private static final long FLY_AWAY_MS = 220, FLY_BACK_MS = 400;
+  // (user 2026-12-23 «пусть просто аккуратно затухает и появляется», after a flight up to her edge and a ride with the field):
+  // whatever takes her away — another screen, the search, a panel — she pales in her place, and comes back the same way.
+  // A turn half way starts from where she is. (the same evening, «практически как будто нет анимации, но чтобы не разом»): 160 and
+  // 220 ms were too long — four or five frames, no more
+  private static final long FADE_OUT_MS = 70, FADE_IN_MS = 80, TAP_WAIT_MS = 900;
   private float flight = 1f; // 0 — in her place, 1 — gone
   private boolean flightOut = true; // where she is going
-  private boolean flightPlain; // only pales: with the ring open the dimmed window would shift with her
   private @Nullable android.animation.ValueAnimator flightAnimator;
 
   private void tgx101Fly () {
@@ -311,15 +317,14 @@ public class Tgx101BirdView extends View {
       flightAnimator = null; // first: a cancel ends the animation too, and she would jump to where it led
       old.cancel();
     }
-    if (flight == 0f || flight == 1f) flightPlain = ring > 0f || hint > .01f;
     if (out) closeRing(false);
     // (video 2026-11-05 23:23, «подёргивания, когда свайп не завершён»): GONE asked the whole window for a new layout each time a
     // swipe «back» showed the screen below and hid it again; INVISIBLE does not, and a hidden bird takes no touches either way
     setVisibility(VISIBLE);
     final float from = flight, to = out ? 1f : 0f;
     final android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
-    animator.setDuration(Math.max(80, Math.round((out ? FLY_AWAY_MS : FLY_BACK_MS) * Math.min(1f, Math.abs(to - from)))));
-    animator.setInterpolator(out ? new android.view.animation.DecelerateInterpolator() : new android.view.animation.OvershootInterpolator(1f));
+    animator.setDuration(Math.max(32, Math.round((out ? FADE_OUT_MS : FADE_IN_MS) * Math.min(1f, Math.abs(to - from)))));
+    animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
     animator.addUpdateListener(an -> tgx101ApplyFlight(from + (to - from) * (float) an.getAnimatedValue()));
     animator.addListener(new android.animation.AnimatorListenerAdapter() {
       @Override
@@ -336,17 +341,109 @@ public class Tgx101BirdView extends View {
 
   private void tgx101ApplyFlight (float value) {
     flight = value;
-    setAlpha(Math.max(0f, Math.min(1f, 1f - value)));
-    float move = flightPlain ? 0f : value;
-    if (move != 0f) {
-      setPivotX(restCx(right));
-      setPivotY(lastDrawnCy >= 0 ? lastDrawnCy : tabCy());
+    setAlpha(Math.max(0f, Math.min(1f, 1f - value)) * rideAlpha);
+  }
+
+  // (user 2026-12-23): in a chat she is gone before the rising field gets to her — a fade of its own time alone let the field
+  // run over her — and comes back once it is down again. Read from where the field is drawn, in the same frame, so every
+  // keyboard, the emoji panel and an interrupted ride are followed alike
+  private float rideAlpha = 1f;
+  private float rideRestGap; // the field's bottom at rest, over the navigation
+  private int rideLegacyRest, rideLegacyWidth;
+  private boolean rideBusy;
+  private int rideClearFrames;
+  private long rideTapDone, ridePanelAt;
+  private long rideFrame;
+  private final int[] rideAt = new int[2];
+
+  private final android.view.ViewTreeObserver.OnPreDrawListener rideWatch = () -> {
+    if (active || flight < 1f) rideStep();
+    return true;
+  };
+
+  /** the field or what holds it is drawn off its place: a ride is on */
+  private static boolean rideMoving (View field) {
+    View view = field;
+    for (int i = 0; i < 3 && view != null; i++) {
+      if (view.getTranslationY() != 0f) return true;
+      view = view.getParent() instanceof View ? (View) view.getParent() : null;
     }
-    setTranslationX(Screen.dp(32f) * move * (right ? 1f : -1f));
-    setTranslationY(-Screen.dp(110f) * move);
-    float scale = 1f - .35f * move;
-    setScaleX(scale);
-    setScaleY(scale);
+    return false;
+  }
+
+  private void rideStep () {
+    final View field = callback != null ? callback.birdField() : null;
+    final View root = getRootView();
+    boolean busy = false, asked = false;
+    if (field != null && root != null && root.getHeight() > 0 && field.getHeight() > 0 && androidx.core.view.ViewCompat.isAttachedToWindow(field)) {
+      if (field.getParent() instanceof View) { // the field itself tells a held place for 0.45 s after the emoji panel (its cursor handles need that)
+        ((View) field.getParent()).getLocationInWindow(rideAt);
+        rideAt[1] += Math.round(field.getTop() + field.getTranslationY());
+      } else {
+        field.getLocationInWindow(rideAt);
+      }
+      final int bottom = rideAt[1] + field.getHeight();
+      int keyboard = 0;
+      float rest;
+      if (Build.VERSION.SDK_INT >= 23 && getRootWindowInsets() != null) {
+        int nav = getRootWindowInsets().getStableInsetBottom();
+        keyboard = Math.max(0, getRootWindowInsets().getSystemWindowInsetBottom() - nav);
+        int floor = root.getHeight() - nav;
+        // «Send as» keeps the field up with no keyboard: that is not its rest
+        if (keyboard == 0 && !rideMoving(field) && !callback.birdPanelShown() && floor - bottom < Screen.dp(120f)) rideRestGap = floor - bottom;
+        rest = floor - rideRestGap;
+      } else {
+        if (rideLegacyWidth != root.getWidth()) {
+          rideLegacyWidth = root.getWidth();
+          rideLegacyRest = bottom;
+        }
+        rideLegacyRest = Math.max(rideLegacyRest, bottom);
+        rest = rideLegacyRest;
+      }
+      float lift = Math.max(0f, rest - bottom);
+      // the tap comes well before the keyboard: she uses that time to pale softly, not in the few frames the field takes to reach her
+      long sinceTap = field instanceof org.thunderdog.challegram.component.chat.InputView
+        ? SystemClock.uptimeMillis() - ((org.thunderdog.challegram.component.chat.InputView) field).tgx101TappedAt() : Long.MAX_VALUE;
+      long tappedAt = SystemClock.uptimeMillis() - sinceTap;
+      if (keyboard > 0) rideTapDone = tappedAt; // it has come: from here on its own place tells
+      asked = sinceTap < TAP_WAIT_MS && Math.abs(tappedAt - rideTapDone) > 2;
+      // up: away at once; down: back as soon as the field is under her, not when the last of its slide is over
+      float clear = Screen.dp(16f);
+      if (lastDrawnCy >= 0 && getParent() instanceof View) {
+        ((View) getParent()).getLocationInWindow(at);
+        clear = Math.max(clear, rideAt[1] + lift - (at[1] + getTop() + lastDrawnCy + Screen.dp(BIRD_SIZE / 2f)) - Screen.dp(4f));
+      }
+      final boolean panel = callback.birdPanelShown();
+      busy = asked || keyboard > 0 || Math.max(lift, callback.birdFieldTail()) > clear || panel;
+      if (panel) ridePanelAt = SystemClock.uptimeMillis();
+      // the layout goes first, its slide is put on a frame later: one frame «down» is not down yet
+      if (busy) rideClearFrames = 0;
+      else if (rideBusy && ++rideClearFrames < 2) {
+        busy = true;
+        postInvalidateOnAnimation();
+      }
+    }
+    if (busy && !rideBusy) closeRing(false);
+    if (busy != rideBusy) {
+      rideBusy = busy;
+      if (asked) postInvalidateDelayed(TAP_WAIT_MS + 20); // no keyboard came (a hardware one): a frame to come back in
+      org.thunderdog.challegram.Tgx101Diag.mark("bird: " + (busy ? "away — the field goes up" : "back — the field is down"));
+    }
+    final float target = busy ? 0f : 1f;
+    long now = SystemClock.uptimeMillis();
+    float dt = rideFrame == 0 ? 16f : Math.max(1f, Math.min(34f, now - rideFrame));
+    float alpha = busy ? Math.max(0f, rideAlpha - dt / FADE_OUT_MS) : Math.min(1f, rideAlpha + dt / FADE_IN_MS);
+    if (callback != null && callback.birdPanelShown()) alpha = 0f; // it stands up at once, with no ride: she must not hang over it
+    if (alpha == rideAlpha) {
+      rideFrame = 0;
+      // the emoji panel's slide ends with no frame after it: she waited for the cursor's blink, half a second
+      if (busy && !callback.birdPanelShown() && SystemClock.uptimeMillis() - ridePanelAt < 1200) postInvalidateOnAnimation();
+      return;
+    }
+    rideFrame = now;
+    rideAlpha = alpha;
+    tgx101ApplyFlight(flight);
+    if (alpha != target) postInvalidateOnAnimation();
   }
 
   private boolean tgx101MadeRoom;
@@ -404,6 +501,7 @@ public class Tgx101BirdView extends View {
       removeCallbacks(tgx101RecheckKeyboard);
       postDelayed(tgx101RecheckKeyboard, 800); // the hold may end with no keyboard and no layout to tell
     }
+    if (callback != null && callback.birdField() != null) keyboard = false; // she rides with the field (rideStep)
     if (keyboard != tgx101AwayForKeyboard) {
       tgx101AwayForKeyboard = keyboard;
       org.thunderdog.challegram.Tgx101Diag.mark("bird: " + (keyboard ? "away — the keyboard is up" : "back — the keyboard went"));
@@ -623,7 +721,7 @@ public class Tgx101BirdView extends View {
     float x = e.getX(), y = e.getY();
     double distance = Math.hypot(x - restCx(right), y - tabCy());
     if (distance > Screen.dp(BUTTON * 1.5f)) return;
-    String why = tgx101MadeRoom ? "made room" : !active ? "not active" : getVisibility() != VISIBLE ? "hidden" : ringOpen ? "ring open" : !hitsTab(x, y) ? "beside the tab" : null;
+    String why = tgx101MadeRoom || rideBusy ? "made room" : !active ? "not active" : getVisibility() != VISIBLE ? "hidden" : ringOpen ? "ring open" : !hitsTab(x, y) ? "beside the tab" : null;
     if (why == null) return;
     org.thunderdog.challegram.Tgx101Diag.mark("bird: finger down not taken — " + why + ", " + Math.round(distance / Screen.dp(1f)) + " dp from the tab centre (tab y " + Math.round(tabCy() / Screen.dp(1f)) + ", drawn y " + Math.round(lastDrawnCy / Screen.dp(1f)) + " dp), alpha " + getAlpha());
   }
@@ -646,7 +744,7 @@ public class Tgx101BirdView extends View {
   @Override
   public boolean onTouchEvent (MotionEvent e) {
     if (e.getActionMasked() == MotionEvent.ACTION_DOWN) tgx101LogMissedDown(e);
-    if (tgx101MadeRoom) return false;
+    if (tgx101MadeRoom || rideBusy) return false;
     if (!isActive()) return false;
     if (readGeneration != placeGeneration && !moving) readPlace();
     if (forwardTarget != null) {
@@ -1188,6 +1286,7 @@ public class Tgx101BirdView extends View {
   protected void onAttachedToWindow () {
     super.onAttachedToWindow();
     getViewTreeObserver().addOnGlobalLayoutListener(tgx101KeyboardWatch);
+    getViewTreeObserver().addOnPreDrawListener(rideWatch);
     for (Item item : items) if (item.avatar != null) item.avatar.attach();
   }
 
@@ -1195,6 +1294,7 @@ public class Tgx101BirdView extends View {
   protected void onDetachedFromWindow () {
     super.onDetachedFromWindow();
     getViewTreeObserver().removeOnGlobalLayoutListener(tgx101KeyboardWatch);
+    getViewTreeObserver().removeOnPreDrawListener(rideWatch);
     for (Item item : items) if (item.avatar != null) item.avatar.detach();
   }
 

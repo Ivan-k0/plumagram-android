@@ -314,6 +314,24 @@ public final class Tgx101Bird {
       }
 
       @Override
+      public @Nullable android.view.View birdField () {
+        ViewController<?> host = host(context);
+        return host instanceof MessagesController ? ((MessagesController) host).tgx101BirdField() : null;
+      }
+
+      @Override
+      public float birdFieldTail () {
+        ViewController<?> host = host(context);
+        return host instanceof MessagesController ? ((MessagesController) host).tgx101FieldTail() : 0f;
+      }
+
+      @Override
+      public boolean birdPanelShown () {
+        ViewController<?> host = host(context);
+        return host instanceof MessagesController && ((MessagesController) host).tgx101EmojiShown();
+      }
+
+      @Override
       public Tgx101BirdView.Item[] birdItems () {
         return items(); // made at the moment the ring opens: the theme, the settings as they are now
       }

@@ -2829,10 +2829,25 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   /** TGx101 (user 2026-10-26 «птичке — возможность быть в чатах, каналах, группах (опционально)»; not in Saved Messages) */
+  public boolean tgx101EmojiShown () {
+    return emojiShown;
+  }
+
+  /** how far the field's card still stands over its rest: the emoji panel has gone, its top glides down */
+  public float tgx101FieldTail () {
+    return Math.max(0f, -tgx101TopReveal);
+  }
+
+  /** the field the bird stands over and rides up and down with; null — no field here (a channel's button, a preview). The text
+   *  itself, not the whole wrap: the wrap has the keyboard's room and the panels in it, its bottom stays as the field goes up */
+  public @Nullable View tgx101BirdField () {
+    return bottomWrap != null && bottomWrap.getVisibility() == View.VISIBLE && inputView != null && inputView.getVisibility() == View.VISIBLE ? inputView : null;
+  }
+
   /** (user 2026-12-01 11:25): the bottom is taken by something other than the keyboard — the bird steps aside */
   public boolean tgx101BottomBusy () {
     try {
-      return emojiShown || inSelectMode() || tgx101Recording || tgx101AttachOpen
+      return (emojiShown && tgx101BirdField() == null) || inSelectMode() || tgx101Recording || tgx101AttachOpen
         || (context().getInlineResultsView() != null && context().getInlineResultsView().isDisplayingItems());
     } catch (Throwable t) {
       return false;
