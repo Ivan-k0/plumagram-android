@@ -2273,7 +2273,16 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
 
   private int bottomInset, bottomInsetWithoutIme;
 
+  /** TGx101: the look of the system buttons' bar was chosen anew */
+  public void tgx101RefreshNavShade () {
+    if (childWrappers == null) return;
+    for (ViewController<?> controller : childWrappers) {
+      controller.getValue().invalidate();
+    }
+  }
+
   public void applyBottomInset (ViewController<?> controller) {
+    Tgx101NavShade.attach(controller);
     if (controller.supportsBottomInset()) {
       controller.setBottomInset(bottomInset, bottomInsetWithoutIme);
     } else {

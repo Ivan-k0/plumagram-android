@@ -1321,6 +1321,15 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     return false;
   }
 
+  /** TGx101: the screen fades out under the system's three buttons (Tgx101NavShade); false — it has a look of its own there */
+  public boolean tgx101NeedNavShade () {
+    return true;
+  }
+
+  public int tgx101NavShadeColor () {
+    return Theme.backgroundColor();
+  }
+
   protected void onBottomInsetChanged (int extraBottomInset, int extraBottomInsetWithoutIme, boolean isImeInset) {
     // override in children
   }

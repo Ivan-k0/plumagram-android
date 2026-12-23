@@ -565,6 +565,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     gestureController = new NavigationGestureController(this, navigation, drawer);
 
     rootView = new BaseRootLayout(this);
+    rootView.tgx101SetBarColor(UI.tgx101NavBarColor()); // from the first frame; later by updateNavigationBarColor, which comes only with a change
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
       rootView.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     }
@@ -1259,7 +1260,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
         // the window into it relaid the whole chat sideways (a black strip came and went, the photo jumped while
         // opening); the viewer has its own window over the cutout anyway, so keep the activity window as it is
         boolean tgx101Landscape = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isFullscreen && !(tgx101Landscape && !BitwiseUtils.hasFlag(fullScreenFlags, FULLSCREEN_FLAG_CAMERA)) && (Config.CUTOUT_ENABLED || BitwiseUtils.hasFlag(fullScreenFlags, FULLSCREEN_FLAG_CAMERA))) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !Settings.instance().useEdgeToEdge() && isFullscreen && !(tgx101Landscape && !BitwiseUtils.hasFlag(fullScreenFlags, FULLSCREEN_FLAG_CAMERA)) && (Config.CUTOUT_ENABLED || BitwiseUtils.hasFlag(fullScreenFlags, FULLSCREEN_FLAG_CAMERA))) {
           cutoutIgnored = true;
           Window w = getWindow();
           WindowManager.LayoutParams params = w.getAttributes();
@@ -1278,7 +1279,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
         // window lies anyway while the bar is shown — the «short edges» mode set for the photo stays, and the window
         // isn't laid out again on each close and the next open. Only landscape, with its cutout at a side, goes back
         boolean portrait = getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !isFullscreen && (Config.CUTOUT_ENABLED || cutoutIgnored) && !portrait) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !Settings.instance().useEdgeToEdge() && !isFullscreen && (Config.CUTOUT_ENABLED || cutoutIgnored) && !portrait) {
           Window w = getWindow();
           WindowManager.LayoutParams params = w.getAttributes();
           if (params.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT) {
@@ -2054,7 +2055,9 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     super.onConfigurationChanged(newConfig);
     // TGx101: the «short edges» mode kept in portrait after a photo (setFullScreen) goes once the phone is turned —
     // the landscape cutout is at a side, where the chat must not lie
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !isFullscreen && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+    // edge to edge the window always lies under the cutout (UI.clearActivity) and the content keeps clear by its insets:
+    // put back here, the strip beside the camera was black, in the reference it has the theme's colour
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !Settings.instance().useEdgeToEdge() && !isFullscreen && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
       WindowManager.LayoutParams params = getWindow().getAttributes();
       if (params.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT) {
         params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
@@ -4797,6 +4800,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   /** TGx101: the system buttons' bar after its setting changed (MagiX → Menu and navigation) */
   public void tgx101RefreshNavBar () {
     updateNavigationBarColor();
+    navigation.tgx101RefreshNavShade();
   }
 
   @SuppressWarnings("deprecation")
@@ -4829,6 +4833,8 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
         tgx101NavColorSet = true;
         tgx101LastNavColor = color;
         UI.setNavigationBarColor(getWindow(), color, isGestureNavigationEnabled);
+        // (user 2026-12-23 «и чтобы была сплошная заливка»): the chosen colour fills the bar whole; over a photo and the like it lets a little through
+        rootView.tgx101SetBarColor(android.graphics.Color.alpha(color) == 255 && color != UI.tgx101NavBarColor() ? ColorUtils.alphaColor(.75f, color) : color);
       }
       if (this.isWindowLight != isLight) {
         this.isWindowLight = isLight;
@@ -4857,6 +4863,9 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
     if (Config.USE_CUSTOM_NAVIGATION_COLOR) {
       updateNavigationBarColor();
+    }
+    if (navigation != null) {
+      navigation.tgx101RefreshNavShade(); // the fade under the system buttons has the theme's colour
     }
   }
 

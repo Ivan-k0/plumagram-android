@@ -94,7 +94,7 @@ public final class Tgx101Look {
     new Item(R.id.btn_tgx101HideCompose, R.string.Tgx101LookCompose, SCENE_LIST, OFF_ON, SHOW_HIDE, 150, 302, 340, 406, true),
     new Item(R.id.btn_tgx101NavCapsule, R.string.Tgx101LookNav, SCENE_LIST, OFF_ON, new int[] {R.string.Tgx101LookNavSide, R.string.Tgx101LookNavBottom}, 0, 0, 340, 430, true),
     new Item(R.id.btn_tgx101SolidControls, R.string.Tgx101LookGlass, SCENE_LIST, OFF_ON, new int[] {R.string.Tgx101LookGlassOn, R.string.Tgx101LookGlassOff}, 0, 310, 200, 414, false),
-    new Item(R.id.btn_tgx101NavBarColor, R.string.Tgx101NavBarColor, SCENE_CHAT, new int[] {0, 1, 2}, new int[] {R.string.Tgx101NavBarStandard, R.string.Tgx101NavBarField, R.string.Tgx101NavBarClear}, 0, 350, 120, 430, false),
+    new Item(R.id.btn_tgx101NavBarColor, R.string.Tgx101NavBarColor, SCENE_CHAT, new int[] {2, 1, 0}, new int[] {R.string.Tgx101NavBarClear, R.string.Tgx101NavBarField, R.string.Tgx101NavBarStandard}, 0, 350, 120, 430, false),
 
     new Item(R.id.btn_tgx101PinnedHeader, R.string.Tgx101LookPin, SCENE_CHAT, OFF_ON, new int[] {R.string.Tgx101LookPinPlain, R.string.Tgx101LookPinHeader}, 0, 0, 210, 100, false),
     new Item(R.id.btn_tgx101MessageOnline, R.string.Tgx101MessageOnline, SCENE_CHAT, SHOWN_VALUES, SHOW_HIDE, 0, 78, 130, 148, false),
@@ -506,6 +506,12 @@ public final class Tgx101Look {
     private void systemBar (Canvas c, State s, int behind) {
       int mode = s.get(R.id.btn_tgx101NavBarColor);
       if (mode != Settings.TGX101_NAVBAR_CLEAR) box(c, 0, 410, W, H, 0, mode == Settings.TGX101_NAVBAR_FIELD ? Theme.fillingColor() : Theme.backgroundColor());
+      else if (behind != 0) { // the screen fades out under the buttons (Tgx101NavShade)
+        fill.setColor(0xff000000);
+        fill.setShader(new LinearGradient(0, 404, 0, H, new int[] {ColorUtils.alphaColor(.1f, behind), behind}, new float[] {0f, .88f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 404, W, H, fill);
+        fill.setShader(null);
+      }
       systemButtons(c, Theme.textDecentColor());
     }
 
@@ -594,6 +600,7 @@ public final class Tgx101Look {
       box(c, 12, 53, 14, 75, 1, pinLine);
       write(c, Lang.getString(R.string.PinnedMessage), 22, 62, 260, 11.5f, true, pinLine);
       write(c, Lang.getString(R.string.Tgx101FilterPreviewPost), 22, 76, 270, 11.5f, false, pinText);
+      if (s.get(R.id.btn_tgx101FloatingInput) == 0) box(c, 0, 410, W, H, 0, Theme.fillingColor()); // the classic field goes on under a clear bar, as in the chat
       systemBar(c, s, 0);
       field(c, s);
     }

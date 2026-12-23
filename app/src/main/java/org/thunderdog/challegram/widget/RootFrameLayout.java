@@ -66,7 +66,15 @@ public class RootFrameLayout extends FrameLayoutFix {
     super(context);
   }
 
-  private static int getImeHeight (Object insetsRaw) {
+  /** TGx101 (Android 8 … 10): the steady height of the system's bar. The decor view takes the «stable» part out of the insets it
+   *  hands down (DecorView.updateColorViews), then the buttons were taken for a keyboard — so it is asked of the window itself */
+  private int stableBottom (android.view.WindowInsets windowInsets) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return windowInsets.getSystemWindowInsetBottom();
+    android.view.WindowInsets rootInsets = getRootWindowInsets();
+    return Math.max(windowInsets.getStableInsetBottom(), rootInsets != null ? rootInsets.getStableInsetBottom() : 0);
+  }
+
+  private int getImeHeight (Object insetsRaw) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       android.view.WindowInsets windowInsets = (android.view.WindowInsets) insetsRaw;
       android.graphics.Insets insets = windowInsets.getInsets(
@@ -79,6 +87,10 @@ public class RootFrameLayout extends FrameLayoutFix {
           android.view.WindowInsets.Type.displayCutout()
       );
       return Math.abs(insetsWithoutIme.bottom - insets.bottom);
+    }
+    if (canDetectIme() && insetsRaw != null) {
+      android.view.WindowInsets windowInsets = (android.view.WindowInsets) insetsRaw;
+      return Math.max(0, windowInsets.getSystemWindowInsetBottom() - stableBottom(windowInsets));
     }
     return 0;
   }
@@ -98,7 +110,7 @@ public class RootFrameLayout extends FrameLayoutFix {
       DISPLAY_CUTOUT = 3;
   }
 
-  private static boolean updateInsets (Rect rect, Object insetsRaw, @InsetsType int insetsType) {
+  private boolean updateInsets (Rect rect, Object insetsRaw, @InsetsType int insetsType) {
     final int left, top, right, bottom;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && insetsRaw != null) {
       android.view.WindowInsets windowInsets = (android.view.WindowInsets) insetsRaw;
@@ -137,7 +149,10 @@ public class RootFrameLayout extends FrameLayoutFix {
         left = windowInsets.getSystemWindowInsetLeft();
         top = windowInsets.getSystemWindowInsetTop();
         right = windowInsets.getSystemWindowInsetRight();
-        bottom = windowInsets.getSystemWindowInsetBottom();
+        // TGx101 (Android 8 … 10 edge to edge): the system's own bar without the keyboard — never more than its steady height
+        bottom = insetsType == InsetsType.SYSTEM_BARS_CUTOUT && canDetectIme() ?
+          Math.min(windowInsets.getSystemWindowInsetBottom(), stableBottom(windowInsets)) :
+          windowInsets.getSystemWindowInsetBottom();
       }
     } else {
       left = 0; top = 0; right = 0; bottom = 0;
@@ -299,7 +314,10 @@ public class RootFrameLayout extends FrameLayoutFix {
 
   private final Rect legacyInsets = new Rect();
 
-  private static final boolean CAN_DETECT_IME = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
+  private static boolean canDetectIme () {
+    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || Settings.instance().useEdgeToEdge();
+  }
+
   private boolean hasIgnoredChanged;
 
   public void forceHideKeyboard () {
@@ -342,7 +360,7 @@ public class RootFrameLayout extends FrameLayoutFix {
     boolean displayCutoutUpdated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && updateInsets(displayCutoutInsets, insetsRaw, InsetsType.DISPLAY_CUTOUT);
     boolean verticalSystemInsetsUpdated = !hasInsets || systemInsets.top != prevSystemInsets.top || systemInsets.bottom != prevSystemInsets.bottom;
     boolean horizontalSystemInsetsUpdated = !hasInsets || systemInsets.left != prevSystemInsets.left || systemInsets.right != prevSystemInsets.right;
-    final int imeHeight = CAN_DETECT_IME ? getImeHeight(insetsRaw) : 0;
+    final int imeHeight = canDetectIme() ? getImeHeight(insetsRaw) : 0;
     final boolean isKeyboardVisible = imeHeight > 0;
 
     boolean ignoreChanges = Settings.instance().useEdgeToEdge() && !force &&
@@ -352,7 +370,7 @@ public class RootFrameLayout extends FrameLayoutFix {
     boolean effectiveInsetsUpdated = !ignoreChanges && U.setRect(effectiveInsets, systemInsets.left, systemInsets.top, systemInsets.right, systemInsets.bottom);
     if (!ignoreChanges) {
       effectiveInsets.set(systemInsets);
-      if (CAN_DETECT_IME) {
+      if (canDetectIme()) {
         effectiveInsetsWithoutIme.set(systemInsetsWithoutIme);
       }
     }
@@ -360,7 +378,7 @@ public class RootFrameLayout extends FrameLayoutFix {
     windowInsetsRaw = insetsRaw;
     hasInsets = true;
 
-    if (CAN_DETECT_IME) {
+    if (canDetectIme()) {
       if (imeHeight > 0) {
         Keyboard.processSize(imeHeight);
         setKeyboardVisible(true);
@@ -390,7 +408,7 @@ public class RootFrameLayout extends FrameLayoutFix {
       }
     }
 
-    if (!CAN_DETECT_IME && !ignoreChanges) {
+    if (!canDetectIme() && !ignoreChanges) {
       effectiveInsetsWithoutIme.set(systemInsetsWithoutIme);
       if (isKeyboardVisible && effectiveInsetsWithoutIme.bottom == effectiveInsets.bottom) {
         effectiveInsetsWithoutIme.bottom = Math.max(0, effectiveInsets.bottom - Keyboard.getSize());
@@ -424,6 +442,7 @@ public class RootFrameLayout extends FrameLayoutFix {
       listener.onInsetsChanged(this, effectiveInsets, effectiveInsetsWithoutIme, systemInsets, systemInsetsWithoutIme, hadInsets);
     }
     requestLayout();
+    invalidate(); // TGx101: the buttons' bar is drawn here (BaseRootLayout)
   }
 
   private void notifySecondaryChanges (boolean systemGesturesUpdated, boolean displayCutoutUpdated) {

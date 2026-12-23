@@ -459,15 +459,15 @@ public class Tgx101CallBackground extends View {
         ground.setShader(new LinearGradient(0, 0, 0, h, top, end, Shader.TileMode.CLAMP));
         glow.setShader(new RadialGradient(cx, cy, 360f, mid, alpha(mid, 0f), Shader.TileMode.CLAMP));
         int[] fade = new int[9];
-        for (int i = 0; i < fade.length; i++) fade[i] = alpha(hsl(hue, s * (light ? .9f : 1.05f), light ? 60 : 50), .16f * (1f - smooth(0f, 8f, i)));
+        for (int i = 0; i < fade.length; i++) fade[i] = alpha(light ? hsl(hue + 6, s * 1.1f, 52) : hsl(hue, s * 1.05f, 50), (light ? .4f : .34f) * (1f - smooth(0f, 8f, i)));
         edge.setShader(new LinearGradient(0, 0, 0, 170f, fade, null, Shader.TileMode.CLAMP));
       }
       c.drawRect(0, 0, w, h, ground);
       c.drawRect(0, 0, w, h, glow);
       if (!feathers) return;
-      drawEdge(c, other.now, true);
-      drawEdge(c, own.now, false);
-      final float high = h + 80f, base = .24f, more = light ? .5f : .52f, reach = h * .51f;
+      drawEdge(c, other.now * .5f, true);
+      drawEdge(c, own.now, false); // the ground is darker there and the buttons cover a part
+      final float high = h + 80f, base = .24f, more = light ? .62f : .52f, reach = h * .51f;
       final int size = Screen.dp(64f);
       for (int n = 0; n < dots.size(); n++) {
         Dot p = dots.get(n);
@@ -486,9 +486,12 @@ public class Tgx101CallBackground extends View {
           float side = smooth(20f, 60f, p.x) * (1f - smooth(w - 60f, w - 20f, p.x));
           show = Math.min(show, 1f - .7f * over * side);
         }
-        float a = Math.min(1f, (base + more * lit) * show);
+        float a = Math.min(1f, base * show + more * lit * (float) Math.sqrt(show)); // a voice is seen near the buttons too
         float sway = (float) Math.sin(time * (.35f + p.f * .25f) + n * 2f);
-        ink.setColor(alpha(hsl(hue, s * (light ? 1f : .9f), light ? 40f : 62f + 5f * lit), a));
+        // (user 2026-12-23, approved mockup «Голос на светлой теме», 1 «Тёмно-синий»): on the light ground a voice thickens the feathers
+        // to a deep shade of the same colour; the dark ground stays as it was
+        float deep = Math.min(1f, lit * 1.6f);
+        ink.setColor(alpha(light ? hsl(hue + 6f * deep, s * (1f + .2f * deep), 40f - 11f * deep) : hsl(hue, s * .9f, 62f + 5f * lit), a));
         c.save();
         // (user 2026-12-23 «сильно шатать перья не нужно»): the voice moves a feather by 2.5 units and 3° at most, all one way
         c.translate(p.x + sway * 3f, y - lean * 2.5f);

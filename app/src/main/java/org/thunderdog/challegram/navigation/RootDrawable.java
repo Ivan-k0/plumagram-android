@@ -62,10 +62,13 @@ public class RootDrawable extends Drawable {
       int height = state.context.getRootView().getMeasuredHeight();
       Rect rect = state.context.getRootView().getSystemInsetsWithoutIme();
       Paint paint = Paints.fillingPaint(Color.BLACK);
+      // TGx101 (the reference: ActionBarLayout.drawInsets): beside and under a screen that ends before the bar — the background's
+      // colour; it was black under the system's film, and dark buttons of a light theme can't be seen on black
       // top part
       if (rect.top != 0) {
         c.drawRect(0, 0, width, rect.top, paint);
       }
+      if (!state.isDisabled) paint = Paints.fillingPaint(Theme.backgroundColor());
       // bottom part
       if (rect.bottom != 0) {
         c.drawRect(0, height - rect.bottom, width, height, paint);

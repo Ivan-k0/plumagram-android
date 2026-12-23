@@ -34,7 +34,6 @@ import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.InputMethodSubtype;
 import android.widget.Toast;
 
-import androidx.activity.EdgeToEdge;
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
@@ -597,6 +596,10 @@ public class UI {
       visibility = BitwiseUtils.setFlag(visibility, View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, lightNavigationBar);
     }
     visibility = BitwiseUtils.setFlag(visibility, View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR, lightStatusBar);
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && Settings.instance().useEdgeToEdge()) {
+      // TGx101 (Android 8 … 10): there «edge to edge» is these very flags, and a fresh set of flags without them put the window back above the bars
+      visibility |= View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    }
     w.getDecorView().setSystemUiVisibility(visibility);
   }
 
@@ -612,12 +615,7 @@ public class UI {
   public static void setNavigationBarColor (Window w, int color, boolean isGestureNavigationEnabled) {
     if (Config.USE_CUSTOM_NAVIGATION_COLOR) {
       if (Settings.instance().useEdgeToEdge()) {
-        if (isGestureNavigationEnabled) {
-          w.setNavigationBarColor(Color.TRANSPARENT);
-        } else {
-          int transparentColor = Color.alpha(color) == 255 ? ColorUtils.alphaColor(.75f, color) : color;
-          w.setNavigationBarColor(transparentColor);
-        }
+        w.setNavigationBarColor(Color.TRANSPARENT); // TGx101: the colour is drawn by BaseRootLayout
       } else {
         w.setNavigationBarColor(color);
       }
@@ -628,15 +626,28 @@ public class UI {
   public static void clearActivity (BaseActivity a) {
     a.requestWindowFeature(Window.FEATURE_NO_TITLE);
     Window w = a.getWindow();
-    if (Settings.instance().useEdgeToEdge()) {
+    if (Settings.instance().useEdgeToEdge() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) { // TGx101: before Android 11 the keyboard is told to the window only with «resize»
       w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
     } else {
       w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
     if (Settings.instance().useEdgeToEdge()) {
-      EdgeToEdge.enable(a);
-      if (Config.EDGE_TO_EDGE_CUSTOMIZABLE) {
-        w.setNavigationBarContrastEnforced(false);
+      // TGx101 (2026-12-23, Android 16): EdgeToEdge.enable leaves a view that sets its own bars again on every turn of the phone —
+      // a white film under the buttons and dark status icons over the blue header. Set by hand, as the reference does
+      w.getDecorView(); // creates it: the bars' controller asked for below is null-unsafe without it (crash at start, Android 11+)
+      androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        WindowManager.LayoutParams params = w.getAttributes();
+        params.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ?
+          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        w.setAttributes(params);
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        w.setStatusBarContrastEnforced(false);
+        w.setNavigationBarContrastEnforced(false); // TGx101: Android 15+ too — else the system lays its own film under the buttons
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        w.setNavigationBarDividerColor(Color.TRANSPARENT);
       }
     }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {

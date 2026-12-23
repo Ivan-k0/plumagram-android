@@ -720,6 +720,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
         }
 
         @Override
+        public boolean hideForNow () {
+          return emojiShown; // as with the keyboard: opened straight from the chat, the emoji panel had the button lying on it
+        }
+
+        @Override
         public int usualGap () {
           return Screen.dp(76f); // over the «down» arrow's place
         }
@@ -912,9 +917,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  /** the field's haze runs on under the system buttons as in the reference; without the field the common fade */
+  @Override
+  public boolean tgx101NeedNavShade () {
+    return !inPreviewMode && (tgx101BottomHaze == null || tgx101BottomHaze.getVisibility() != View.VISIBLE) && (bottomBar == null || bottomBar.getVisibility() != View.VISIBLE);
+  }
+
   private void tgx101UpdateNavScrim () {
     if (tgx101NavScrim == null) return;
-    int height = inPreviewMode || Settings.isGestureNavigation() ? 0 : extraBottomInsetWithoutIme;
+    int height = inPreviewMode || Settings.instance().tgx101NavBarColor() == Settings.TGX101_NAVBAR_CLEAR || Settings.isGestureNavigation() ? 0 : extraBottomInsetWithoutIme;
     tgx101NavScrim.setVisibility(height > 0 ? View.VISIBLE : View.GONE);
     if (height > 0) Views.setLayoutHeight(tgx101NavScrim, height);
   }
@@ -5163,6 +5174,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101BottomHaze == null) return;
     boolean field = bottomWrap != null && bottomWrap.getVisibility() == View.VISIBLE && !actionShowing;
     tgx101BottomHaze.setVisibility(field ? View.VISIBLE : View.GONE);
+    contentView.invalidate(); // the fade under the system buttons depends on it
   }
 
   @Override
@@ -15985,6 +15997,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void setEmojiShown (boolean emojiShown, boolean animated) {
     if (this.emojiShown != emojiShown) {
       this.emojiShown = emojiShown;
+      if (tgx101StorageSwitch != null) {
+        if (emojiShown) tgx101StorageSwitch.updateVisibility();
+        else tgx101StorageSwitch.postDelayed(tgx101StorageSwitch::updateVisibility, 360); // once the field is down
+      }
       if (tgx101MenuPill != null) tgx101MenuPill.post(this::tgx101CheckPillFold);
       tgx101EmojiToggledAt = android.os.SystemClock.uptimeMillis();
       // TGx101 (user video 2026-10-14 13:57): emoji tapped while the keyboard was still coming back after the attach menu —

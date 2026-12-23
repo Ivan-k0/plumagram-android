@@ -482,6 +482,11 @@ public class CallController extends ViewController<CallController.Arguments> imp
   }
 
   @Override
+  public boolean tgx101NeedNavShade () {
+    return false;
+  }
+
+  @Override
   protected void onBottomInsetChanged (int extraBottomInset, int extraBottomInsetWithoutIme, boolean isImeInset) {
     super.onBottomInsetChanged(extraBottomInset, extraBottomInsetWithoutIme, isImeInset);
     Views.setPaddingBottom(buttonWrap, extraBottomInset);

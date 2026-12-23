@@ -4115,7 +4115,7 @@ public class Settings {
   private static volatile int tgx101NavBarColor = -1;
   public int tgx101NavBarColor () {
     int v = tgx101NavBarColor;
-    if (v == -1) tgx101NavBarColor = v = pmc.getInt(KEY_TGX101_NAVBAR_COLOR, TGX101_NAVBAR_STANDARD);
+    if (v == -1) tgx101NavBarColor = v = pmc.getInt(KEY_TGX101_NAVBAR_COLOR, TGX101_NAVBAR_CLEAR); // (user 2026-12-23 «делать нужно вот как в оригинальном Телеграме»)
     return v;
   }
   public void setTgx101NavBarColor (int v) { pmc.putInt(KEY_TGX101_NAVBAR_COLOR, v); tgx101NavBarColor = v; }

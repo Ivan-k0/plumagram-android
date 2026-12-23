@@ -458,6 +458,28 @@ public class EmojiLayout extends FrameLayoutFix implements ViewPager.OnPageChang
     }
   }
 
+  // TGx101 (2026-12-23, the reference: EmojiView.drawChild): the emoji go on under the system's three buttons and fade
+  // there into the panel's colour — all of it at the bottom, 66 % in the middle of the bar, nothing at its top
+  private @Nullable android.graphics.drawable.GradientDrawable tgx101NavFade;
+  private int tgx101NavFadeColor;
+
+  @Override
+  protected void dispatchDraw (android.graphics.Canvas c) {
+    super.dispatchDraw(c);
+    int bar = extraBottomInsetWithoutKeyboard;
+    if (bar <= Screen.dp(org.thunderdog.challegram.navigation.Tgx101NavShade.BUTTONS_FROM_DP) || Settings.instance().tgx101NavBarColor() != Settings.TGX101_NAVBAR_CLEAR) return;
+    int id = isOptimizedForDisplayMessageOptionsWindow && !useDarkMode ? ColorId.filling : ColorId.chatKeyboard;
+    int color = useDarkMode ? Theme.getColor(id, ThemeId.NIGHT_BLACK) : Theme.getColor(id);
+    color = me.vkryl.core.ColorUtils.alphaColor(Math.min(1f, (bar - Screen.dp(32f)) / (float) Screen.dp(16f)), color);
+    if (tgx101NavFade == null || tgx101NavFadeColor != color) {
+      tgx101NavFadeColor = color;
+      tgx101NavFade = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+        new int[] {color, me.vkryl.core.ColorUtils.alphaColor(.66f, color), me.vkryl.core.ColorUtils.alphaColor(0f, color)});
+    }
+    tgx101NavFade.setBounds(0, getHeight() - bar, getWidth(), getHeight());
+    tgx101NavFade.draw(c);
+  }
+
   private void checkBackground () {
     if (useDarkMode) {
       setBackgroundColor(Theme.getColor(ColorId.chatKeyboard, ThemeId.NIGHT_BLACK));

@@ -15,10 +15,14 @@
 package org.thunderdog.challegram.widget;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.view.MotionEvent;
 
 import org.thunderdog.challegram.component.preview.FlingDetector;
+import org.thunderdog.challegram.navigation.Tgx101NavShade;
 import org.thunderdog.challegram.navigation.ViewController;
+import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
 
@@ -28,6 +32,24 @@ public class BaseRootLayout extends RootFrameLayout implements FlingDetector.Cal
   public BaseRootLayout (Context context) {
     super(context);
     detector = new FlingDetector(context, this);
+  }
+
+  // TGx101 (2026-12-23): from Android 15 on the system doesn't take the app's colour for the buttons' bar any more, so the bar
+  // itself is always clear and its colour is drawn here, over all screens, the same way on every version
+  private int tgx101BarColor;
+
+  public void tgx101SetBarColor (int color) {
+    if (this.tgx101BarColor != color) {
+      this.tgx101BarColor = color;
+      invalidate();
+    }
+  }
+
+  @Override
+  protected void dispatchDraw (Canvas c) {
+    super.dispatchDraw(c);
+    int height = Color.alpha(tgx101BarColor) == 0 ? 0 : Tgx101NavShade.buttonsHeight(UI.getContext(getContext()));
+    if (height > 0) c.drawRect(0, getHeight() - height, getWidth(), getHeight(), Paints.fillingPaint(tgx101BarColor));
   }
 
   @Override

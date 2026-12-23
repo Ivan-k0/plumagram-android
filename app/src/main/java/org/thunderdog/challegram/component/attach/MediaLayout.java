@@ -929,8 +929,20 @@ public class MediaLayout extends FrameLayoutFix implements
     tgx101LiftAnimator.addUpdateListener(a -> {
       tgx101Lift = (float) a.getAnimatedValue();
       setTranslationY(-tgx101Lift);
+      tgx101HoldTop();
     });
     tgx101LiftAnimator.start();
+  }
+
+  /** (Android 8.1, a short screen, 2026-12-23) the sheet rides up no higher than the status bar: the rest of the way only the bar
+   *  and the field go, the photos stay and are covered from below; opened in full, the sheet and its header stay where they are */
+  private void tgx101HoldTop () {
+    if (currentController == null) return;
+    boolean full = headerFactor > 0f;
+    float room = Math.max(0, getHeight() - HeaderView.getTopOffset() - currentController.getCurrentHeight());
+    float held = full ? tgx101Lift : Math.max(0f, tgx101Lift - room);
+    currentController.getValue().setTranslationY(held);
+    if (full && headerView != null) headerView.setTranslationY(held);
   }
 
   private void tgx101ApplyCaption (List<ImageFile> images) {
