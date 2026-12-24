@@ -1397,7 +1397,8 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         if (Lang.rtl()) item.setCompoundDrawables(arrow, null, d[2], null);
         else item.setCompoundDrawables(d[0], null, arrow, null);
         if (item.getTag() instanceof Integer && !Boolean.TRUE.equals(item.getTag(R.id.btn_tgx101NotifMenu))) {
-          item.setTag((Integer) item.getTag() + Screen.dp(32f)); // room for the arrow in the card's width
+          // room for the arrow in the card's width: the arrow and the gap before it, all of it (32 dp of 42 — the word ran at a large text)
+          item.setTag((Integer) item.getTag() + arrow.getIntrinsicWidth() + item.getCompoundDrawablePadding());
           item.setTag(R.id.btn_tgx101NotifMenu, Boolean.TRUE);
         }
         continue;
