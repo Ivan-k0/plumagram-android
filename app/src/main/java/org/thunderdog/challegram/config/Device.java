@@ -193,5 +193,8 @@ public class Device {
   public static final boolean FLYME = !StringUtils.isEmpty(Build.DISPLAY) && Build.DISPLAY.toLowerCase(Locale.ROOT).contains("flyme");
 
   // Android >= 13 has builtin clipboard toasts, but MIUI/HyperOs ships without them
-  public static final boolean HAS_BUILTIN_CLIPBOARD_TOASTS = !IS_XIAOMI && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU;
+  // TGx101 (user 2026-12-24 «должно быть уведомление о том, что текст скопирован»): only where the system's own is known to
+  // show — on the vivo with Android 16 a copy went without a word; emulators show ours, to be seen in tests
+  public static final boolean HAS_BUILTIN_CLIPBOARD_TOASTS = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    (IS_SAMSUNG || ("Google".equalsIgnoreCase(Build.MANUFACTURER) && !"ranchu".equals(Build.HARDWARE)));
 }

@@ -1130,7 +1130,7 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
         public long mediaTextComplexColor () {
           return Theme.newComplexColor(true, ColorId.iconActive);
         }
-      }, this::invalidateEmojiStatusReceiver);
+      }, this::invalidateEmojiStatusReceiver, EmojiStatusHelper.TGX101_BADGE_SHARED);
       emojiStatusDrawable.invalidateTextMedia();
       avail -= emojiStatusDrawable.getWidth(Screen.dp(6));
     }

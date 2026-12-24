@@ -4251,6 +4251,9 @@ public class Settings {
   public void setTgx101TopicsPeekCount (int v) { pmc.putInt("tgx101_topics_peek", v); }
   public boolean tgx101TopicsButtonHintShown () { return pmc.getBoolean("tgx101_topics_button_hint", false); }
   public void setTgx101TopicsButtonHintShown () { pmc.putBoolean("tgx101_topics_button_hint", true); }
+  // TGx101: the question about the IP address before the check of a proxy link — once, as in the official app
+  public boolean tgx101ProxyCheckAgreed () { return pmc.getBoolean("tgx101_proxy_check_agreed", false); }
+  public void setTgx101ProxyCheckAgreed () { pmc.putBoolean("tgx101_proxy_check_agreed", true); }
   // TGx101 (user 2026-11-07 18:24 voice, mockup «Птичка: скрыть» variant А): a new user's first ring carries «×» under it
   // once — it hides the bird after a question. Gone after any choice in the ring; those who had the app never see it
   private static final String KEY_TGX101_BIRD_HIDE_HINT = "tgx101_bird_hide_hint";
@@ -4604,7 +4607,19 @@ public class Settings {
     // (user 2026-11-24 «такие менюшки — удалить, подтверждение с галочками — текст тоже нужно увеличивать»): the menus
     // follow the chat's text too — the larger of the two
     float byChat = instance().getChatFontSize() / CHAT_FONT_SIZE_DEFAULT;
+    // (user 2026-12-24 «меню несоизмеримо нашему шрифту»): a chat that follows the system size as well is larger by it too
+    if (instance().needChatFontSizeScaling()) byChat *= system;
     return Math.min(2f, Math.max(instance().tgx101UiTextSize() / 100f * Math.max(1f, system), byChat));
+  }
+
+  /** TGx101: a menu's smaller texts (its title, the views, the names of those who reacted) grow with the rows */
+  public static void tgx101MenuText (android.widget.TextView view, float baseDp) {
+    view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, baseDp * Math.max(1f, tgx101UiScale()));
+  }
+
+  /** ...and a row of {@code dp} is as much higher as its text needs */
+  public static int tgx101MenuRow (float dp) {
+    return Math.round(org.thunderdog.challegram.tool.Screen.dp(dp) * Math.max(1f, tgx101UiScale() * .85f));
   }
 
   /** Text of a menu / list row: scaled size, bolder if chosen, one line that scrolls (marquee) when it doesn't fit */
@@ -5823,6 +5838,10 @@ public class Settings {
   }
 
   /** TGx101 (user 2026-12-09): links open in the app's own browser (they fold into the bird); off — a Chrome tab */
+  /** (user 2026-12-24 «их же можно выключить, если человек не хочет») supporters' badges by the names, on this phone only */
+  public boolean tgx101ShowBadges () { return pmc.getBoolean("tgx101_show_badges", true); }
+  public void setTgx101ShowBadges (boolean on) { pmc.putBoolean("tgx101_show_badges", on); }
+
   public boolean tgx101BuiltinBrowser () { return pmc.getBoolean("tgx101_builtin_browser", true); }
   public void setTgx101BuiltinBrowser (boolean on) { pmc.putBoolean("tgx101_builtin_browser", on); }
 

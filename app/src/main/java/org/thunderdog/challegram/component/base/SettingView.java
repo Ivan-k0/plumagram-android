@@ -461,6 +461,11 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
   }
 
   public void setData (CharSequence data) {
+    if (this.text != null) {
+      // TGx101 (2026-12-24): a reused row kept the long text of the one it showed before — the bio under «Username» after
+      // the profile was scrolled down and back
+      setText(null);
+    }
     if (this.itemData == null || data == null || !StringUtils.equalsOrBothEmpty(this.itemData, data)) {
       boolean rebuild = lastMeasuredWidth > 0;
       this.itemData = !StringUtils.isEmpty(data) ? data : null;

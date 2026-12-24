@@ -23,6 +23,7 @@ import android.widget.TextView;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.support.RippleSupport;
@@ -59,7 +60,7 @@ public class SelectTextForQuoteDialog {
     if (controller == null || formattedText == null || formattedText.text.isEmpty()) {
       return;
     }
-    showSheet(controller, formattedText.text, (start, end) ->
+    showSheet(controller, formattedText, (start, end) ->
       onReplyRequested(controller, tdlib, message, formattedText, start, end));
   }
 
@@ -71,7 +72,8 @@ public class SelectTextForQuoteDialog {
    * (user 2026-11-04 «старое окно сделай современней на всякий случай»): the app's own sheet instead of the system dialog.
    * Nothing selected: «Reply» answers the whole message and «Copy» takes all of the text.
    */
-  private static void showSheet (MessagesController controller, String text, OnReply reply) {
+  private static void showSheet (MessagesController controller, TdApi.FormattedText formattedText, OnReply reply) {
+    final String text = formattedText.text;
     final Tgx101Sheet.Handle[] handle = new Tgx101Sheet.Handle[1];
     handle[0] = Tgx101Sheet.show(controller, null, body -> {
       Context context = controller.context();
@@ -108,7 +110,7 @@ public class SelectTextForQuoteDialog {
 
       body.addView(Tgx101Sheet.row(context, R.drawable.baseline_content_copy_24, 0, Lang.getString(R.string.Copy), null, false, v -> {
         int start = textView.getSelectionStart(), end = textView.getSelectionEnd();
-        UI.copyText(start >= 0 && end > start && end <= text.length() ? text.substring(start, end) : text, R.string.CopiedText);
+        UI.copyText(start >= 0 && end > start && end <= text.length() ? TD.tgx101ToCopyText(formattedText, start, end) : TD.toCopyText(formattedText), R.string.CopiedText);
         handle[0].dismiss();
       }));
 
@@ -151,7 +153,7 @@ public class SelectTextForQuoteDialog {
     if (controller == null || text == null || text.isEmpty()) {
       return;
     }
-    showSheet(controller, text, (start, end) ->
+    showSheet(controller, new TdApi.FormattedText(text, new TdApi.TextEntity[0]), (start, end) ->
       replyWithTranscriptionPart(controller, message, start >= 0 && end > start && end <= text.length() ? text.substring(start, end) : null));
   }
 

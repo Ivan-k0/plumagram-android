@@ -1687,7 +1687,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
             final int childCount = getChildCount();
             for (int i = 0; i < childCount; i++) {
               View view = getChildAt(i);
-              if (view instanceof CircleButton && view.getVisibility() == View.VISIBLE && view.getAlpha() > 0f) {
+              if ((view instanceof CircleButton || view instanceof Tgx101SupportBar) && view.getVisibility() == View.VISIBLE && view.getAlpha() > 0f) {
                 float viewLeft = view.getLeft() + view.getTranslationX();
                 float viewTop = view.getTop() + view.getTranslationY();
 
@@ -1864,6 +1864,11 @@ public class ProfileController extends ViewController<ProfileController.Args> im
         });
       }
       loadTgx101PhotoCount();
+      if (chat != null && tdlib.chatUserId(chat) != 0) {
+        org.thunderdog.challegram.data.Tgx101Badges.refresh(() -> {
+          if (!isDestroyed() && headerCell != null) tgx101UpdateBadge();
+        });
+      }
 
       baseRecyclerView = new ComplexRecyclerView(context, this) {
         @Override
@@ -5969,9 +5974,17 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       headerCell.setText(tdlib.chatTitle(chat, false), makeSubtitle(false));
       headerCell.setAllowTitleClick(chat.id);
       headerCell.setEmojiStatus(tdlib.chatUser(chat));
+      tgx101UpdateBadge();
       tgx101ApplyProfileColor();
       headerCell.setExpandedSubtitle(makeSubtitle(true));
     }
+  }
+
+  /** (user 2026-12-24, mockup «Поддержка PlumaGram») */
+  private void tgx101UpdateBadge () {
+    final long userId = tdlib.chatUserId(chat);
+    final int badge = userId != 0 ? org.thunderdog.challegram.data.Tgx101Badges.of(userId) : org.thunderdog.challegram.data.Tgx101Badges.NONE;
+    headerCell.setTgx101Badge(badge, v -> Tgx101SupportBar.toggle(contentView, this, tdlib.cache().userFirstName(userId), badge, extraBottomInset));
   }
 
   private void setHeaderPhoto (boolean update) {

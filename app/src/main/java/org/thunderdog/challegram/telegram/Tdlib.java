@@ -9862,7 +9862,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
         tgx101ScheduleNudge(true);
       }
     };
-    runOnTdlibThread(tgx101Nudge, delay, false);
+    // Only through an open client: a closing one answers its alarms at once, and by then the instance is paused, where
+    // runOnTdlibThread throws (crash of 0.3.771 on Mi A2 Lite, 2026-12-24)
+    final CancellableRunnable nudge = tgx101Nudge;
+    sendOptional(new TdApi.SetAlarm(delay), ignored -> nudge.run());
   }
 
   private void notifyConnectionDisplayStatusChanged () {

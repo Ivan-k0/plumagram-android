@@ -359,7 +359,17 @@ public class UIHandler extends Handler {
         try {
           U.copyText((CharSequence) msg.obj);
           if (!Device.HAS_BUILTIN_CLIPBOARD_TOASTS && msg.arg1 != 0) {
-            showCustomToast(msg.arg1, Toast.LENGTH_SHORT, 0);
+            // TGx101: the plate of a copy — dark, rounded, over the message field
+            Context context = UI.getContext();
+            if (context != null) {
+              ToastView plate = new ToastView(context);
+              plate.tgx101SetPlate(org.thunderdog.challegram.R.drawable.baseline_content_copy_24);
+              plate.setText(Lang.getString(msg.arg1));
+              Toast toast = new Toast(context);
+              toast.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, Screen.dp(84f));
+              toast.setView(plate);
+              toast.show();
+            }
           }
         } catch (Throwable t) {
           Log.w("Failed to copy text", t);

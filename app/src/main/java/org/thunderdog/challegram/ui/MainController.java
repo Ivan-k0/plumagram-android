@@ -2970,6 +2970,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   @Override
   public void onFocus () {
     super.onFocus();
+    org.thunderdog.challegram.data.Tgx101Badges.refresh(null); // at most every six hours
     Tgx101NewLogin.onMainFocus(this); // TGx101: a new login that came while the chats were away
     if (getValue() != null) {
       getValue().postDelayed(this::tgx101PrepareStorage, 700); // after the chats settle
@@ -4343,6 +4344,11 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
               return errorMessage;
           }
           return null;
+        }
+
+        @Override
+        public String tgx101Preview () {
+          return ShareController.tgx101Preview(contents);
         }
       };
 

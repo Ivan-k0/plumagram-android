@@ -277,7 +277,7 @@ public final class Tgx101Proxies {
     });
   }
 
-  private static @Nullable Bitmap makeQr (@NonNull String text, int size) {
+  static @Nullable Bitmap makeQr (@NonNull String text, int size) {
     try {
       BitMatrix matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size,
         Collections.singletonMap(EncodeHintType.MARGIN, 2));

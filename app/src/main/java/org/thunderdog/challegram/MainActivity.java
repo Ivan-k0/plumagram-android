@@ -1135,7 +1135,10 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
           tgx101Input.setFocusable(false);
           tgx101Input.setFocusableInTouchMode(false);
         }
-        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+        // (emulator Android 8.1, 2026-12-24): before Android 11 a panned window is never told of the keyboard — the share
+        // window's panel stayed under it. There the window resizes, as it does everywhere else in the app
+        final int tgx101Adjust = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ? android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE : android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | tgx101Adjust);
         org.thunderdog.challegram.Tgx101Diag.mark("share: keyboard kept hidden while the chat picker opens (input " + (tgx101Input != null ? "locked" : "not focused") + ")");
         // (bug 2026-10-19 21:25, shared from another app with its keyboard up): the app started cold, nothing had the
         // focus yet — a chat's input took it 0.2 s later and our keyboard came up; the chat picker then opened squeezed
@@ -1152,7 +1155,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
         getWindow().getDecorView().postDelayed(() -> {
           // back to normal: the manifest's stateUnchanged|adjustPan, the input focusable again
           getWindow().getDecorView().getViewTreeObserver().removeOnGlobalFocusChangeListener(tgx101FocusGuard);
-          getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+          getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED | tgx101Adjust);
           if (tgx101Input != null) {
             tgx101Input.setFocusable(true);
             tgx101Input.setFocusableInTouchMode(true);

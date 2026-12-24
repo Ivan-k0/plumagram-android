@@ -573,6 +573,7 @@ public final class Tgx101MessageMenu {
     if (!tgx101OverKeyboard) {
       popup.setNeedRootInsets();
     } else {
+      popup.tgx101CoverNavigation();
       org.thunderdog.challegram.Tgx101Diag.mark("menu: over the keyboard (own window)");
     }
     popup.setOverlayStatusBar(true);
@@ -677,7 +678,11 @@ public final class Tgx101MessageMenu {
       // variant 1: the menu opens at the finger — its top a little above the touch, kept inside the screen with
       // margins from the top and the bottom edges
       final float touchY = lastTouchRawY;
-      final int bottomLimit = columnParams.bottomMargin;
+      // (user 2026-12-24 «наша менюшка тоже сильно низко опускается… не сверху шифта, а снизу шифта»): over the keyboard or
+      // the emoji panel its bottom stands no lower than the keyboard's third row of letters ends — about a third of its
+      // height. A menu too tall for that goes lower, as far as it needs
+      final int panelHeight = tgx101OverKeyboard ? imeHeight(c.context()) : c.tgx101EmojiPanelHeight();
+      final int bottomLimit = Math.max(columnParams.bottomMargin, Math.round(panelHeight * .34f));
       column.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
         @Override
         public void onLayoutChange (View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
@@ -690,13 +695,19 @@ public final class Tgx101MessageMenu {
           int maxTop = screenH - bottomLimit - h;
           int wantTop = (int) (touchY - loc[1]) - Screen.dp(64f);
           int top = Math.max(minTop, Math.min(maxTop, wantTop));
-          v.setTranslationY(top - v.getTop());
+          final float raised = top - v.getTop();
+          v.setTranslationY(raised);
+          // «More» makes the card taller: it grows upwards, and once there is no room left there, down
+          v.addOnLayoutChangeListener((w, l2, t2, r2, b2, ol2, ot2, or2, ob2) -> {
+            if (host.panel == null && !host.pinned && !host.dismissing && b2 - t2 != ob2 - ot2) w.setTranslationY(Math.min(Math.max(raised, 0f), Math.max(raised, minTop - t2)));
+          });
         }
       });
     }
     column.setOnClickListener(v -> {
       if (host.panel != null) foldPanel(host); else dismiss(host);
     }); // the free strip beside the card closes the menu; the pill and the card consume their own taps
+    Tgx101Sheet.tgx101GuardGaps(column); // and the room between them does nothing
     root.addView(column);
     host.content = column;
 
@@ -769,7 +780,7 @@ public final class Tgx101MessageMenu {
 
     // Header: read time (filled in later if it arrives after the menu is shown), or the message info
     TextView header = new TextView(context);
-    header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+    Settings.tgx101MenuText(header, 13f);
     header.setTypeface(Fonts.getRobotoRegular());
     header.setTextColor(Theme.getColor(ColorId.textLight));
     header.setMaxLines(3);
@@ -798,7 +809,7 @@ public final class Tgx101MessageMenu {
     // several kinds), «Reactions: N», up to three faces of who reacted; a tap opens the list of who reacted with a tab per reaction
     View reacted = reactedRow(context, message, () -> openReactors(c, host, message));
     if (reacted != null) {
-      cardMain.addView(reacted, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
+      cardMain.addView(reacted, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(44f)));
       cardMain.addView(divider(context), 1);
     }
     // (group 2026-11-05 14:18 «в группах нужен счётчик просмотров моих сообщений»): how many have seen it, with reactions «1/5 reacted»
@@ -968,7 +979,7 @@ public final class Tgx101MessageMenu {
       float longest = 0;
       for (ViewController.OptionItem item : sorted) longest = Math.max(longest, paint.measureText(String.valueOf(shortName(item))));
       if (bottomItem != null) longest = Math.max(longest, paint.measureText(String.valueOf(shortName(bottomItem))));
-      int need = Math.round(longest) + Screen.dp(16f + 21f + 14f + 20f);
+      int need = Math.round(longest) + Screen.dp(16f + 14f + 20f) + Math.round(Screen.dp(21f) * Math.max(1f, Settings.tgx101UiScale())) + Screen.dp(2f); // the icon grows too
       need = Math.max(need, iconItems.size() * Screen.dp(52f));
       // (screenshot 2026-11-23 at a big font: the card ran past the left edge) the column's 12 dp margins and the card's
       // own gap at its side are kept
@@ -1065,7 +1076,7 @@ public final class Tgx101MessageMenu {
       eye.setColorFilter(Theme.getColor(ColorId.icon));
       row.addView(eye, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
       text = new TextView(context);
-      text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); // «11 просмотров» beside three faces fits whole
+      Settings.tgx101MenuText(text, 14f); // «11 просмотров» beside three faces fits whole
       text.setTextColor(Theme.getColor(ColorId.text));
       text.setSingleLine(true);
       text.setEllipsize(TextUtils.TruncateAt.END);
@@ -1073,7 +1084,7 @@ public final class Tgx101MessageMenu {
       textParams.leftMargin = Screen.dp(10f);
       row.addView(text, textParams);
       // the place is kept from the start, the menu doesn't grow when the answer comes
-      cardMain.addView(row, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
+      cardMain.addView(row, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(44f)));
       cardMain.addView(divider(context), 1);
     }
     final View faces[] = new View[1];
@@ -1083,7 +1094,7 @@ public final class Tgx101MessageMenu {
         org.thunderdog.challegram.data.TGReactions reactions = message.getMessageReactions();
         int total = reactions != null ? reactions.getTotalCount() : 0;
         if (count >= total && text != null) {
-          text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+          Settings.tgx101MenuText(text, 14f);
           text.setText(Lang.getString(R.string.Tgx101ReactedOfSeen, total, count));
         }
         return;
@@ -1140,7 +1151,7 @@ public final class Tgx101MessageMenu {
     // the sign: the reaction itself when there's one kind and it's a plain emoji, ♥ otherwise
     if (list.length == 1 && list[0].type.getConstructor() == TdApi.ReactionTypeEmoji.CONSTRUCTOR) {
       TextView emoji = new org.thunderdog.challegram.widget.EmojiTextView(context);
-      emoji.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f);
+      Settings.tgx101MenuText(emoji, 18f);
       emoji.setText(((TdApi.ReactionTypeEmoji) list[0].type).emoji);
       emoji.setGravity(Gravity.CENTER);
       row.addView(emoji, new LinearLayout.LayoutParams(Screen.dp(24f), ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1151,7 +1162,7 @@ public final class Tgx101MessageMenu {
       row.addView(heart, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
     }
     TextView text = new TextView(context);
-    text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+    Settings.tgx101MenuText(text, 15f);
     text.setTextColor(Theme.getColor(ColorId.text));
     text.setSingleLine(true);
     text.setEllipsize(TextUtils.TruncateAt.END);
@@ -1485,8 +1496,8 @@ public final class Tgx101MessageMenu {
   // an even start (the first curve jumped most of the way in two frames — 0.2.32 recorded on the vivo)
   // (user 2026-12-16 «да, заметнее»: on .05/.7/.1/1 the card was 95 % grown in the first 40 ms — still «there at once»):
   // a gentler curve, the growth seen for ~0.2 s as the reference's
-  private static final long ENTER_MS = 280;
-  private static final android.view.animation.Interpolator ENTER = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
+  static final long ENTER_MS = 280;
+  static final android.view.animation.Interpolator ENTER = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
 
   private static final android.view.animation.Interpolator MORPH = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
 
@@ -1812,7 +1823,7 @@ public final class Tgx101MessageMenu {
     back.addView(arrow, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
     TextView backText = new TextView(context);
     backText.setText(Lang.getString(R.string.Tgx101Back));
-    backText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+    Settings.tgx101MenuText(backText, 15f);
     backText.setTextColor(Theme.getColor(ColorId.text));
     LinearLayout.LayoutParams backTextParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     backTextParams.leftMargin = Screen.dp(16f);
@@ -1820,7 +1831,7 @@ public final class Tgx101MessageMenu {
     Views.setClickable(back);
     RippleSupport.setTransparentSelector(back);
     back.setOnClickListener(v -> closeReactors(host)); // user 2026-10-18: out of the list only by the arrow
-    page.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
+    page.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(44f)));
     page.addView(divider(context));
 
     LinearLayout rows = new LinearLayout(context);
@@ -1853,7 +1864,7 @@ public final class Tgx101MessageMenu {
       for (String key : keys) {
         TextView chip = new org.thunderdog.challegram.widget.EmojiTextView(context);
         chip.setText(key == null ? Lang.getString(R.string.Tgx101ReactedAll, list.length) : key + " " + kinds.get(key));
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        Settings.tgx101MenuText(chip, 13.5f);
         chip.setTypeface(Fonts.getRobotoMedium());
         chip.setPadding(Screen.dp(12f), Screen.dp(5f), Screen.dp(12f), Screen.dp(5f));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1876,7 +1887,7 @@ public final class Tgx101MessageMenu {
     ScrollView scroll = new ScrollView(context) {
       @Override
       protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Screen.dp(52f) * 13 / 2, MeasureSpec.AT_MOST));
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Settings.tgx101MenuRow(52f) * 13 / 2, MeasureSpec.AT_MOST));
       }
     };
     scroll.setVerticalScrollBarEnabled(false);
@@ -1916,7 +1927,7 @@ public final class Tgx101MessageMenu {
     texts.setOrientation(LinearLayout.VERTICAL);
     TextView name = new org.thunderdog.challegram.widget.EmojiTextView(context);
     name.setText(message.tdlib().senderName(r.senderId));
-    name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+    Settings.tgx101MenuText(name, 15f);
     name.setTextColor(Theme.getColor(ColorId.text));
     name.setSingleLine(true);
     name.setEllipsize(TextUtils.TruncateAt.END);
@@ -1924,7 +1935,7 @@ public final class Tgx101MessageMenu {
     if (r.date != 0) {
       TextView when = new TextView(context);
       when.setText("♡ " + Lang.getRelativeTimestamp(r.date, java.util.concurrent.TimeUnit.SECONDS));
-      when.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+      Settings.tgx101MenuText(when, 12.5f);
       when.setTextColor(Theme.getColor(ColorId.textLight));
       when.setSingleLine(true);
       texts.addView(when);
@@ -1934,7 +1945,7 @@ public final class Tgx101MessageMenu {
     row.addView(texts, textsParams);
     TextView emoji = new org.thunderdog.challegram.widget.EmojiTextView(context);
     emoji.setText(reactionText(r.type));
-    emoji.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19f);
+    Settings.tgx101MenuText(emoji, 19f);
     row.addView(emoji);
     Views.setClickable(row);
     RippleSupport.setTransparentSelector(row);
@@ -1942,7 +1953,7 @@ public final class Tgx101MessageMenu {
       dismiss(host);
       message.tdlib().ui().openSenderProfile(c, r.senderId, null);
     });
-    row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(52f)));
+    row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(52f)));
     return row;
   }
 
@@ -2096,7 +2107,7 @@ public final class Tgx101MessageMenu {
         }
       }
     }
-    row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
+    row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(44f)));
     Views.setClickable(row);
     RippleSupport.setTransparentSelector(row);
     Tgx101FullText.attach(row, null, item.name); // «Цитатой в…»: a hold shows the whole item

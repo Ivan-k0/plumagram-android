@@ -1039,7 +1039,13 @@ public abstract class TelegramViewController<T> extends ViewController<T> {
 
   private boolean needPreventKeyboardLag;
 
+  /** TGx101: a search that keeps its bottom panel over the keyboard has to be told of the keyboard (the share grid, before Android 11) */
+  protected boolean tgx101SearchResizes () {
+    return false;
+  }
+
   private void setNeedPreventKeyboardLag (boolean needPreventKeyboardLag) {
+    if (needPreventKeyboardLag && tgx101SearchResizes()) return;
     if (this.needPreventKeyboardLag != needPreventKeyboardLag) {
       this.needPreventKeyboardLag = needPreventKeyboardLag;
       UI.setSoftInputMode(context, needPreventKeyboardLag ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN : Config.DEFAULT_WINDOW_PARAMS);

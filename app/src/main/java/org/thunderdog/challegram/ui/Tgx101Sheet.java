@@ -170,12 +170,38 @@ public final class Tgx101Sheet {
       sheet.addView(footerView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    final FrameLayout wrap = new FrameLayout(context);
-    FrameLayout.LayoutParams sheetParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-    sheetParams.leftMargin = sheetParams.rightMargin = sheetParams.bottomMargin = Screen.dp(8f);
     // (user 2026-12-16, the forward settings «как в макете»): a sheet may stand over a part of the screen it belongs to
     final int lift = tgx101NextLift;
     tgx101NextLift = 0;
+    final boolean[] closing = {false};
+    // (user 2026-12-24 «оно уходит с ужасной анимацией»): a lifted sheet comes from behind the bar it stands over and goes
+    // back behind it — the popup moves the sheet, not the full-screen wrap, and nothing is drawn below the bar's top edge
+    final FrameLayout wrap = lift == 0 ? new FrameLayout(context) : new FrameLayout(context) {
+      private final android.graphics.Path bar = new android.graphics.Path();
+
+      @Override
+      public void setTranslationY (float translationY) {
+        if (!closing[0]) sheet.setTranslationY(translationY);
+      }
+
+      @Override
+      protected void dispatchDraw (android.graphics.Canvas c) {
+        int save = c.save();
+        int edge = getHeight() - getPaddingBottom() - lift;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && sheet.getTranslationY() != 0f) {
+          // along the bar's round corners: cut straight, a wedge of the chat showed between the two
+          bar.reset();
+          bar.addRoundRect(Screen.dp(8f), edge, getWidth() - Screen.dp(8f), getHeight() + Screen.dp(40f), Screen.dp(18f), Screen.dp(18f), android.graphics.Path.Direction.CW);
+          c.clipOutPath(bar);
+        } else {
+          c.clipRect(0, 0, getWidth(), edge);
+        }
+        super.dispatchDraw(c);
+        c.restoreToCount(save);
+      }
+    };
+    FrameLayout.LayoutParams sheetParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+    sheetParams.leftMargin = sheetParams.rightMargin = sheetParams.bottomMargin = Screen.dp(8f);
     sheetParams.bottomMargin += lift;
     wrap.addView(sheet, sheetParams);
     final int topRoom = org.thunderdog.challegram.navigation.HeaderView.getTopOffset() + Screen.dp(8f); // never under the status bar
@@ -188,35 +214,27 @@ public final class Tgx101Sheet {
     // TGx101 (user's video 2026-12-16 «закрывается рывком», frame by frame: the sheet was gone in ~50 ms and the blur under
     // it at once): the sheet goes down by itself, on the window's own out-curve, by exactly its way off the screen, while
     // the popup only fades what lies under it (its own move is 0 then). Back, a tap outside and a swipe all come here
-    final boolean[] closing = {false};
     final Runnable close = () -> {
       if (popup.isWindowHidden() || closing[0]) return;
       closing[0] = true;
       View field = findInput(body);
       if (field != null && field.hasFocus()) org.thunderdog.challegram.tool.Keyboard.hide(field);
       if (lift > 0) {
-        // (user's video 2026-12-19 «анимация ухода меню — плохо»: a sheet over the forward bar flew ~1000 px down over the
-        // bar and the field in 220 ms): it sinks a little toward the bar it came from and fades
-        // (emulator frames: on one curve the fade was over in ~65 ms) — the move eases out, the fade keeps it in sight
-        // most of the way and takes it at the end
-        sheet.setPivotX(sheet.getWidth() / 2f);
-        sheet.setPivotY(sheet.getHeight());
-        // (2026-12-19: the phone and the emulator run animations at 0.5× — the 220 ms went in ~60 ms) 260 ms in real time at
-        // any animation scale; the dim lightens with it and the window goes after, not before
+        // (user's video 2026-12-19 «анимация ухода меню — плохо»: the sheet flew over the bar and the field; then it faded in
+        // place — 2026-12-24 «исчезает так плохо», frame by frame: a third of a second its words lay over the chat's words):
+        // solid all the way, it goes down behind the bar; the dim lightens with it and the window goes after, not before.
+        // 260 ms in real time at any animation scale (the user's phone runs at 0.5×)
         final float fromY = sheet.getTranslationY();
         float animScale = 1f;
         try { animScale = android.provider.Settings.Global.getFloat(context.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); } catch (Throwable ignored) { }
         android.animation.ValueAnimator out = android.animation.ValueAnimator.ofFloat(0f, 1f);
         out.setDuration(animScale > 0f && animScale < 1f ? Math.round(260 / animScale) : 260);
-        out.setInterpolator(new android.view.animation.LinearInterpolator());
+        out.setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE);
+        final float toY = (sheet.getHeight() + Screen.dp(8f)) * 1.15f; // past the edge: the curve's slow end isn't seen
         out.addUpdateListener(a -> {
           float f = (float) a.getAnimatedValue();
-          float move = org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE.getInterpolation(f);
-          sheet.setTranslationY(fromY + Screen.dp(28f) * move);
-          sheet.setScaleX(1f - .04f * move);
-          sheet.setScaleY(1f - .04f * move);
-          sheet.setAlpha(1f - f * f);
-          popup.tgx101SetDimScale(1f - move);
+          sheet.setTranslationY(fromY + (toY - fromY) * f);
+          popup.tgx101SetDimScale(1f - f);
         });
         out.addListener(new android.animation.AnimatorListenerAdapter() {
           @Override
@@ -238,7 +256,10 @@ public final class Tgx101Sheet {
       return true;
     });
     wrap.setOnClickListener(v -> close.run()); // a tap outside only closes the sheet
-    if (bare) body.setOnClickListener(v -> close.run()); // a bare sheet's empty room beside its cards is outside too
+    if (bare) {
+      body.setOnClickListener(v -> close.run()); // a bare sheet's empty room beside its cards is outside too
+      tgx101GuardGaps(body);
+    }
     sheet.popup = popup;
 
     // above the keyboard (the sheet sits in the activity's own window)
@@ -359,11 +380,143 @@ public final class Tgx101Sheet {
     // TGx101 (user's video 2026-12-16, the forward settings «закрывается за один кадр»): going down, the popup moved the
     // whole full-screen wrap by its own height (~3000 px in 220 ms) — the sheet was off the screen in 1–2 frames. It goes
     // by the sheet's own height now, as it came in
-    popup.setPopupHeightProvider(() -> closing[0] ? 0 : sheet.getHeight() + Screen.dp(8f) + lift + wrap.getPaddingBottom());
-    popup.showSimplePopupView(wrap, sheet.getMeasuredHeight() + Screen.dp(8f) + lift + Screen.getNavigationBarHeight());
+    popup.setPopupHeightProvider(() -> closing[0] ? 0 : sheet.getHeight() + Screen.dp(8f) + (lift > 0 ? 0 : wrap.getPaddingBottom()));
+    popup.showSimplePopupView(wrap, sheet.getMeasuredHeight() + Screen.dp(8f) + (lift > 0 ? 0 : Screen.getNavigationBarHeight()));
     Handle handle = new Handle(popup, body);
     handle.closer = close;
     return handle;
+  }
+
+  /** (user 2026-12-24 «почему оно не появляется поверх клавиатуры так же, как обычное всплывающее меню?»): the same content as
+   *  a bare sheet, shown as the message menu is — next to the finger, over the keyboard, which stays under it. Over the
+   *  forward bar there was too little room above the keyboard and the lower rows were cut off.
+   *  @param touchY where the finger was, on the screen: it grows out of there
+   *  @param bottomY where its bottom stands, on the screen (lower only when it has no room above) */
+  public static Handle showAtFinger (ViewController<?> c, float touchY, float bottomY, boolean overKeyboard, @Nullable Runnable onDismiss, me.vkryl.core.lambda.RunnableData<LinearLayout> fill) {
+    final Context context = c.context();
+    final PopupLayout popup = new PopupLayout(context);
+    popup.init(true);
+    if (overKeyboard) popup.tgx101CoverNavigation();
+    else popup.setNeedRootInsets(); // the emoji panel is a part of the activity's window: no window of its own needed
+    popup.setOverlayStatusBar(true);
+
+    final boolean systemBlur = overKeyboard && org.thunderdog.challegram.unsorted.Settings.instance().tgx101MenuBlur() && PopupLayout.tgx101SystemBlurAvailable(context);
+    popup.tgx101SetSystemBlur(systemBlur);
+    final android.graphics.drawable.Drawable background = systemBlur ? new android.graphics.drawable.ColorDrawable(0x33000000) : Tgx101MessageMenu.blurredBackground(c);
+    background.setAlpha(0);
+    popup.tgx101Background = background;
+
+    final FrameLayout root = new FrameLayout(context);
+    root.setBackground(background);
+    root.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    final int minTop = Screen.getStatusBarHeight() + Screen.dp(24f);
+    final int bottomMargin = Screen.dp(24f) + tgx101NavigationInset(c);
+    final LinearLayout body = new LinearLayout(context);
+    body.setOrientation(LinearLayout.VERTICAL);
+    final int shadow = Screen.dp(12f); // the cards' shadows aren't cut by the scroll's edges
+    final android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+    scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    scroll.setVerticalScrollBarEnabled(false);
+    scroll.setClipToPadding(false);
+    scroll.setPadding(Screen.dp(8f), shadow, Screen.dp(8f), shadow);
+    scroll.addView(body, new android.widget.ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    fill.runWithData(body);
+    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+    params.topMargin = minTop - shadow;
+    params.bottomMargin = bottomMargin - shadow;
+    root.addView(scroll, params);
+
+    final boolean[] closing = {false};
+    final android.animation.ValueAnimator fadeIn = android.animation.ValueAnimator.ofInt(0, 255);
+    final Runnable close = () -> {
+      if (popup.isWindowHidden() || closing[0]) return;
+      closing[0] = true;
+      fadeIn.cancel();
+      final int from = background.getAlpha();
+      // goes as the message menu does: the dim and the menu together, on one curve
+      final android.view.animation.Interpolator curve = new android.view.animation.DecelerateInterpolator(1.4f);
+      android.animation.ValueAnimator out = android.animation.ValueAnimator.ofInt(from, 0);
+      out.setDuration(150);
+      out.setInterpolator(curve);
+      out.addUpdateListener(a -> {
+        background.setAlpha((int) a.getAnimatedValue());
+        popup.tgx101SetBlurFactor((int) a.getAnimatedValue() / 255f);
+      });
+      out.addListener(new android.animation.AnimatorListenerAdapter() {
+        @Override
+        public void onAnimationEnd (android.animation.Animator animation) {
+          popup.hideWindow(false);
+        }
+      });
+      scroll.animate().cancel();
+      scroll.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(150).setInterpolator(curve).start();
+      out.start();
+    };
+    popup.setBackListener((fromTop, commit) -> {
+      if (commit) close.run();
+      return true;
+    });
+    root.setOnClickListener(v -> close.run());
+    body.setOnClickListener(v -> close.run()); // the free room beside the cards
+    tgx101GuardGaps(body);
+
+    fadeIn.setDuration(Tgx101MessageMenu.ENTER_MS);
+    fadeIn.setInterpolator(Tgx101MessageMenu.ENTER);
+    fadeIn.addUpdateListener(a -> {
+      background.setAlpha((int) a.getAnimatedValue());
+      popup.tgx101SetBlurFactor((int) a.getAnimatedValue() / 255f);
+    });
+    fadeIn.start();
+    scroll.setAlpha(0f);
+    scroll.setScaleX(.8f);
+    scroll.setScaleY(.8f);
+    scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+      @Override
+      public void onLayoutChange (View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+        v.removeOnLayoutChangeListener(this);
+        int[] at = new int[2];
+        root.getLocationOnScreen(at);
+        int want = Math.round(bottomY) - at[1] - (v.getHeight() - shadow);
+        int top = Math.max(minTop - shadow, Math.min(v.getTop(), want));
+        v.setTranslationY(top - v.getTop());
+        v.setPivotX(org.thunderdog.challegram.unsorted.Settings.instance().isTgx101MessageMenuLeftHand() ? Screen.dp(12f) : v.getWidth() - Screen.dp(12f));
+        v.setPivotY(Math.max(0f, Math.min(v.getHeight(), touchY - at[1] - top)));
+        v.post(() -> {
+          if (!closing[0]) v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Tgx101MessageMenu.ENTER_MS).setInterpolator(Tgx101MessageMenu.ENTER).start();
+        });
+      }
+    });
+    popup.setDismissListener(p -> {
+      if (onDismiss != null) onDismiss.run();
+    });
+    popup.showNonAnimatedView(root);
+    Handle handle = new Handle(popup, body);
+    handle.closer = close;
+    return handle;
+  }
+
+  /** (user 2026-12-24 «эта щель не должна быть кликабельна — случайно попадёшь, чтобы нельзя было сбить меню»): the room
+   *  between the pieces of a menu is a part of it — a tap there does nothing. Beside them it closes the menu, as before */
+  static void tgx101GuardGaps (LinearLayout column) {
+    final boolean[] inGap = {false};
+    column.setOnTouchListener((v, e) -> {
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN) inGap[0] = tgx101InGap(column, e.getX(), e.getY());
+      return inGap[0];
+    });
+  }
+
+  private static boolean tgx101InGap (LinearLayout column, float x, float y) {
+    View above = null;
+    for (int i = 0; i < column.getChildCount(); i++) {
+      View child = column.getChildAt(i);
+      if (child.getVisibility() != View.VISIBLE || child.getHeight() == 0) continue;
+      if (above != null && y >= above.getBottom() && y <= child.getTop()) {
+        // by the narrower of the two (a bubble's line takes the whole width), and a little past its corners
+        return x >= Math.max(above.getLeft(), child.getLeft()) - Screen.dp(20f) && x <= Math.min(above.getRight(), child.getRight()) + Screen.dp(20f);
+      }
+      above = child;
+    }
+    return false;
   }
 
   private static @Nullable android.widget.EditText findInput (View v) {
@@ -468,7 +621,7 @@ public final class Tgx101Sheet {
     android.widget.TextView v = new android.widget.TextView(context);
     v.setText(text);
     v.setTextColor(Theme.textAccentColor());
-    v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f);
+    org.thunderdog.challegram.unsorted.Settings.tgx101MenuText(v, 17f);
     v.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
     v.setPadding(Screen.dp(20f), Screen.dp(4f), Screen.dp(20f), Screen.dp(8f));
     return v;
@@ -502,7 +655,7 @@ public final class Tgx101Sheet {
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(Screen.dp(20f), 0, Screen.dp(20f), 0);
-    row.setMinimumHeight(Screen.dp(52f));
+    row.setMinimumHeight(org.thunderdog.challegram.unsorted.Settings.tgx101MenuRow(52f));
     org.thunderdog.challegram.tool.Views.setClickable(row);
     org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(row);
     row.setOnClickListener(click);
@@ -526,15 +679,17 @@ public final class Tgx101Sheet {
     android.widget.TextView label = new org.thunderdog.challegram.widget.EmojiTextView(context); // reactions in the app's emoji
     label.setText(text);
     label.setTextColor(Theme.textAccentColor());
-    label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16f);
+    label.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular()); // the app's font, not the system's
     label.setSingleLine(true);
     label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    org.thunderdog.challegram.unsorted.Settings.tgx101StyleRow(label, 16f); // with the font, as the menus (user 2026-12-24)
     row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (value != null) {
       android.widget.TextView v = new android.widget.TextView(context);
       v.setText(value);
       v.setTextColor(Theme.textDecentColor());
-      v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+      v.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
+      org.thunderdog.challegram.unsorted.Settings.tgx101MenuText(v, 14f);
       row.addView(v);
     }
     if (selected) {

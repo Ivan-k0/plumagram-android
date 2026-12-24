@@ -347,11 +347,11 @@ public final class Tgx101TextEditor {
         UI.showToast(R.string.Tgx101EditorSelectFirst, android.widget.Toast.LENGTH_SHORT);
         return;
       }
-      UI.copyText(formattedText.text.substring(start, end), R.string.CopiedText);
+      UI.copyText(TD.tgx101ToCopyText(formattedText, start, end), R.string.CopiedText);
       if (dialog[0] != null) dialog[0].dismiss();
     });
     addToolButton(grid, R.drawable.tgx101_select_all_24, R.string.Tgx101EditorCopyAll, 3, v -> {
-      UI.copyText(formattedText.text, R.string.CopiedText);
+      UI.copyText(TD.toCopyText(formattedText), R.string.CopiedText);
       if (dialog[0] != null) dialog[0].dismiss();
     });
     addToolButton(grid, R.drawable.baseline_close_24, R.string.Cancel, 3, v -> {

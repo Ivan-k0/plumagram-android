@@ -4811,6 +4811,9 @@ public class TdlibUi extends Handler {
     String title = Lang.getString(R.string.EnableProxyAlertTitle);
     msg.insert(0, title);
     msg.setSpan(TD.newBoldSpan(title), 0, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    if (Tgx101ProxyStatus.isSupported(proxy)) {
+      Tgx101ProxyStatus.append(tdlib, proxy, msg); // TGx101: «Status: Check» right in the window, as in the official app
+    }
     msg.append("\n\n");
     msg.append(Lang.getString(R.string.EnableProxyAlertHint));
     if (proxy.type.getConstructor() == TdApi.ProxyTypeMtproto.CONSTRUCTOR) {

@@ -102,7 +102,7 @@ abstract class Tgx101HoldMenu {
     int[] at = new int[2];
     anchor.getLocationOnScreen(at);
     int navigationInset = Settings.instance().useEdgeToEdge() && c.context().getRootView().getSystemInsetsWithoutIme() != null ? c.context().getRootView().getSystemInsetsWithoutIme().bottom : 0;
-    int cardWidth = Math.min(Screen.dp(250f), Screen.currentWidth() - Screen.dp(80f));
+    int cardWidth = Math.min(Math.round(Screen.dp(250f) * Math.max(1f, org.thunderdog.challegram.unsorted.Settings.tgx101UiScale())), Screen.currentWidth() - Screen.dp(80f));
     FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT, (beside ? Gravity.TOP : Gravity.BOTTOM) | (rightOfAnchor ? Gravity.LEFT : Gravity.RIGHT));
     if (rightOfAnchor) {
       cp.leftMargin = Math.min(at[0] + anchor.getWidth() + Screen.dp(4f), Math.max(Screen.dp(12f), Screen.currentWidth() - cardWidth - Screen.dp(12f)));
@@ -235,6 +235,7 @@ abstract class Tgx101HoldMenu {
       r.addView(i, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
     }
     TextView t = Tgx101SavedHomeController.text(context, 15f, Theme.textAccentColor(), false);
+    org.thunderdog.challegram.unsorted.Settings.tgx101MenuText(t, 15f);
     t.setText(text);
     t.setSingleLine(true);
     t.setEllipsize(TextUtils.TruncateAt.END);
@@ -247,7 +248,7 @@ abstract class Tgx101HoldMenu {
       m.setColorFilter(Theme.textDecentColor());
       r.addView(m, new LinearLayout.LayoutParams(Screen.dp(18f), Screen.dp(18f)));
     }
-    card.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f)));
+    card.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, org.thunderdog.challegram.unsorted.Settings.tgx101MenuRow(44f)));
     rows.add(r);
     hovers.add(hover);
   }

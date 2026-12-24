@@ -299,13 +299,13 @@ public final class Tgx101CompactMenu {
     if (headerText != null) {
       TextView header = new TextView(context);
       header.setText(headerText);
-      header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+      Settings.tgx101MenuText(header, 13f);
       header.setTextColor(color(forcedTheme, ColorId.textLight));
       header.setMaxLines(3);
       header.setEllipsize(TextUtils.TruncateAt.END);
       header.setGravity(Lang.gravity());
       header.setPadding(Screen.dp(16f), Screen.dp(6f), Screen.dp(16f), Screen.dp(6f));
-      header.setMaxWidth(Screen.dp(260f));
+      header.setMaxWidth(Math.min(Screen.currentWidth() - Screen.dp(48f), Math.round(Screen.dp(260f) * Math.max(1f, Settings.tgx101UiScale()))));
       card.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       card.addView(divider(context, forcedTheme));
     }

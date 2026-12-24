@@ -2147,4 +2147,6 @@
   <item name="btn_tgx101OpenWithPdf" type="id"/>
   <item name="btn_tgx101OpenWithText" type="id"/>
   <item name="btn_tgx101PipAudioOnly" type="id"/>
+  <item name="controller_tgx101Support" type="id"/>
+  <item name="btn_tgx101Support" type="id"/>
 </resources>

@@ -26,6 +26,7 @@ import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.charts.LayoutHelper;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.data.TGSource;
 import org.thunderdog.challegram.data.TranslationsManager;
@@ -551,7 +552,7 @@ public class TranslationControllerV2 extends BottomSheetViewController.BottomShe
       if (id == R.id.btn_copyTranslation) {
         TdApi.FormattedText text = mTranslationsManager.getCachedTextTranslation(originalText.text, mTranslationsManager.getCurrentTranslatedLanguage());
         if (text != null) {
-          UI.copyText(text.text, R.string.CopiedText);
+          UI.copyText(TD.toCopyText(text), R.string.CopiedText);
         }
       }
 

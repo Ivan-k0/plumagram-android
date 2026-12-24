@@ -123,7 +123,7 @@ public class BetterChatView extends BaseView implements Destroyable, RemoveHelpe
     super(context, tdlib);
     this.avatarReceiver = new AvatarReceiver(this);
     this.subtitleMediaReceiver = new ComplexReceiver(this, Config.MAX_ANIMATED_EMOJI_REFRESH_RATE);
-    this.emojiStatusHelper = new EmojiStatusHelper(tdlib, this, null);
+    this.emojiStatusHelper = new EmojiStatusHelper(tdlib, this, null).setTgx101BadgeMode(EmojiStatusHelper.TGX101_BADGE_SHARED);
     avatarReceiver.setBounds(Screen.dp(11f), Screen.dp(10f), Screen.dp(11f) + Screen.dp(52f), Screen.dp(10f) + Screen.dp(52f));
   }
 
@@ -264,6 +264,8 @@ public class BetterChatView extends BaseView implements Destroyable, RemoveHelpe
   }
 
   public void setEmojiStatus (@Nullable TdApi.User user) {
+    // TGx101: the own account here is «Saved Messages», no person to badge
+    emojiStatusHelper.setTgx101BadgeMode(user != null && user.id == tdlib.myUserId() ? EmojiStatusHelper.TGX101_BADGE_NONE : EmojiStatusHelper.TGX101_BADGE_SHARED);
     emojiStatusHelper.updateEmoji(user, new TextColorSetOverride(TextColorSets.Regular.NORMAL) {
       @Override
       public long mediaTextComplexColor () {

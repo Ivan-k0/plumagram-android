@@ -411,6 +411,13 @@ public class TextEntityCustom extends TextEntity {
       case LINK_TYPE_NONE: {
         if (onClickListener != null) {
           onClickListener.onClick(view);
+        } else if (isMonospace()) {
+          // TGx101: as inline code in messages — a tap copies it
+          if (callback == null || callback.canCopyContent()) {
+            UI.copyText(text.getText().substring(getStart(), getEnd()), R.string.CopiedText);
+          } else {
+            UI.showToast(R.string.ChannelNoCopy, android.widget.Toast.LENGTH_SHORT);
+          }
         }
         break;
       }

@@ -1547,6 +1547,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   protected void onStop () {
     super.onStop();
+    tgx101DropSplashExit();
     tgx101BackAfterNotification();
     // The dialog of the request only pauses the activity, so it's left once stopped, e.g. by Home
     if (isRequestingMicForCall) {
@@ -1635,12 +1636,23 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
             }
             Tgx101Diag.mark("splash: fades out" + (ready ? "" : " (the screen isn't ready in 0.7 s)"));
             splashView.animate().alpha(0f).setDuration(200).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).withEndAction(splashView::remove).start();
+            tgx101DropSplashExit();
           }
         });
       });
     } catch (Throwable t) {
       Tgx101Diag.mark("splash: no exit animation (" + t.getClass().getSimpleName() + ")");
     }
+  }
+
+  // TGx101 (user 2026-12-24 «мигает открытие приложения во время поделиться»): with the listener left on, an intent that
+  // brings the running app back (share, notification, link) held the system's empty splash-coloured window over the ready
+  // screen for 0.2 s more. It's for the launch only: gone after the first splash, or once the app has left the screen
+  private void tgx101DropSplashExit () {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+    try {
+      getSplashScreen().clearOnExitAnimationListener();
+    } catch (Throwable ignored) { }
   }
 
   private void tgx101FadeInRestored () {
@@ -3653,6 +3665,9 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       window.hideTemporarily();
     }
     notifyBackPressAvailabilityChanged();
+    // (emulator Android 16, 2026-12-24): asked before the menu was on screen, «back» stayed with the system — over a chat's
+    // menu in the chat list it left the app, the menu still open
+    UI.post(this::notifyBackPressAvailabilityChanged);
   }
 
   public boolean hasAnimatingWindow () {
@@ -3691,6 +3706,16 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     return false;
   }
 
+  public boolean tgx101HasOverKeyboard (PopupLayout except) {
+    for (PopupLayout window : windows) if (window != except && window.tgx101IsOverKeyboard()) return true;
+    return false;
+  }
+
+  /** see {@link PopupLayout#tgx101MoveIntoActivity} */
+  public void tgx101SettleOverKeyboard (PopupLayout except) {
+    for (PopupLayout window : new java.util.ArrayList<>(windows)) if (window != except) window.tgx101MoveIntoActivity();
+  }
+
   public boolean hasMoreWindow () {
     for (PopupLayout window : windows) {
       if (window.getBoundView() instanceof MenuMoreWrap) {
@@ -3724,6 +3749,27 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
         }, 80);
       }
     }
+  }
+
+  private @Nullable java.lang.ref.WeakReference<PopupLayout> tgx101KeyboardUnder;
+
+  /** see {@link PopupLayout#tgx101KeyboardBackAtOnce}. A frame later: whoever closes the window to go to another chat says so
+   *  in the same step (tgx101ForgetInputRestore). What doesn't fit here is left to removeWindowFromList */
+  public void tgx101GiveKeyboardBackUnder (PopupLayout window) {
+    tgx101KeyboardUnder = null;
+    if (tgx101RestoreInput == null || isKeyboardVisible || windows.size() != 1 || windows.get(0) != window) return;
+    UI.post(() -> {
+      final View input = tgx101RestoreInput != null ? tgx101RestoreInput.get() : null;
+      if (input == null || isKeyboardVisible || windows.size() != 1 || windows.get(0) != window || !androidx.core.view.ViewCompat.isAttachedToWindow(input) || !input.isShown()) return;
+      Tgx101Diag.mark("keyboard: given back while the window over the chat goes down");
+      tgx101KeyboardUnder = new java.lang.ref.WeakReference<>(window);
+      org.thunderdog.challegram.tool.Keyboard.show(input);
+    }, 16);
+  }
+
+  /** the keyboard coming up now is the chat's, not this leaving window's */
+  public boolean tgx101IsKeyboardUnder (@Nullable PopupLayout window) {
+    return window != null && tgx101KeyboardUnder != null && tgx101KeyboardUnder.get() == window;
   }
 
   private @Nullable java.lang.ref.WeakReference<View> tgx101RestoreInput;
@@ -3803,6 +3849,18 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       }
     }
     setWindowDecorSystemUiVisibility(computeUiVisibility(), true); // the viewer's dimmed navigation goes away too
+  }
+
+  /** TGx101: a chat is opened from the share window — what is still open over the navigation (a photo, a sticker set) goes */
+  public void tgx101CloseWindowsForChat (PopupLayout except) {
+    tgx101CloseMediaViewer();
+    for (int i = windows.size() - 1; i >= 0; i--) {
+      PopupLayout window = windows.get(i);
+      if (window != except && window.isBoundWindowShowing() && !(window.getBoundController() instanceof org.thunderdog.challegram.mediaview.MediaViewController)) {
+        Tgx101Diag.mark("share: a window over the chat closed — " + window);
+        window.hideWindow(true);
+      }
+    }
   }
 
   public boolean dismissLastOpenWindow (boolean byKeyPress, boolean byBackPress, boolean byHeaderBackPress, boolean commit) {

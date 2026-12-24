@@ -1355,6 +1355,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void updatePhotoRevealFactor () {
     float factor = commonFactor * (1f - pipFactor);
     context.setPhotoRevealFactor(factor);
+    if (popupView != null) popupView.tgx101SetEdgeShade(factor);
     if (factor > 0f) {
       tgx101WasRevealed = true;
     } else if (tgx101WasRevealed) {
@@ -8433,6 +8434,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     } else if (tgx101OverKb) {
       // TGx101: the keyboard is up — the viewer opens in its own window above it (see PopupLayout#tgx101SetOverKeyboard)
       popupView.tgx101SetOverKeyboard();
+      popupView.tgx101CoverNavigation();
       popupView.setNeedFullScreen(true);
       popupView.init(true);
       popupView.setIgnoreAllInsets(true);

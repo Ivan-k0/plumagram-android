@@ -1301,7 +1301,13 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     setBottomInset(inset, withoutIme);
   }
 
+  /** the keyboard is not for this screen: it is on its way out */
+  protected boolean tgx101IgnoresBottomInset () {
+    return false;
+  }
+
   public final void setBottomInset (int extraBottomInset, int extraBottomInsetWithoutIme) {
+    if (tgx101IgnoresBottomInset()) return;
     if (extraBottomInset < this.extraBottomInset && tgx101HoldBottomInset(extraBottomInset)) {
       boolean scheduled = tgx101PendingInset != -1;
       tgx101PendingInset = extraBottomInset;

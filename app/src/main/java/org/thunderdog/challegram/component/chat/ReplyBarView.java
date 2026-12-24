@@ -94,9 +94,7 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
   private void tgx101ShowForwardIcon (boolean show) {
     if (tgx101ForwardIcon == null) return;
     tgx101ForwardIcon.setVisibility(show ? View.VISIBLE : View.GONE);
-    int start = show ? Screen.dp(TGX101_FORWARD_ICON_WIDTH - 8f) : 0;
-    if (Lang.rtl()) pinnedMessagesBar.setPadding(Screen.dp(TGX101_CLOSE_WIDTH), 0, start, 0);
-    else pinnedMessagesBar.setPadding(start, 0, Screen.dp(TGX101_CLOSE_WIDTH), 0);
+    checkPinnedMessagesBarPadding();
     if (!show) pinnedMessagesBar.tgx101SetTitleChip(null);
   }
 
@@ -181,7 +179,7 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
 
     params = FrameLayoutFix.newParams(Screen.dp(56f), ViewGroup.LayoutParams.MATCH_PARENT);
     params.gravity = Lang.reverseGravity();
-    params.rightMargin = Screen.dp(TGX101_CLOSE_WIDTH);
+    params.leftMargin = params.rightMargin = Screen.dp(TGX101_CLOSE_WIDTH); // the side the gravity needs, also right to left
     replaceMediaView = newButton(R.id.btn_replace, R.drawable.dot_baseline_image_replace_24, themeProvider);
     replaceMediaView.setLayoutParams(params);
     replaceMediaView.setVisibility(View.GONE);
@@ -189,7 +187,7 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
 
     params = FrameLayoutFix.newParams(Screen.dp(56f), ViewGroup.LayoutParams.MATCH_PARENT);
     params.gravity = Lang.reverseGravity();
-    params.rightMargin = Screen.dp(46 + TGX101_CLOSE_WIDTH);
+    params.leftMargin = params.rightMargin = Screen.dp(46 + TGX101_CLOSE_WIDTH);
     editMediaView = newButton(R.id.btn_edit, R.drawable.baseline_brush_24, themeProvider);
     editMediaView.setLayoutParams(params);
     editMediaView.setVisibility(View.GONE);
@@ -197,7 +195,7 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
 
     params = FrameLayoutFix.newParams(Screen.dp(56f), ViewGroup.LayoutParams.MATCH_PARENT);
     params.gravity = Lang.reverseGravity();
-    params.rightMargin = Screen.dp(TGX101_CLOSE_WIDTH);
+    params.leftMargin = params.rightMargin = Screen.dp(TGX101_CLOSE_WIDTH); // the side the gravity needs, also right to left
     linkPreviewToggleView = new LinkPreviewToggleView(getContext());
     linkPreviewToggleView.setLayoutParams(params);
     linkPreviewToggleView.setVisibility(View.GONE);
@@ -409,10 +407,18 @@ public class ReplyBarView extends FrameLayoutFix implements View.OnClickListener
     boolean onRequestToggleLargeMedia (ReplyBarView view, View buttonView, MessagesController.MessageInputContext messageContext, LinkPreview linkPreview);
   }
 
+  // TGx101 (user 2026-12-24 «кнопка в поле цитаты налазит на текст»): the room on both sides is counted in one place — each
+  // update of the bar (typing, the link loaded) gave the text the buttons' room back, as the buttons themselves didn't change
   private void checkPinnedMessagesBarPadding () {
+    if (linkPreviewToggleView == null) return; // not built yet
     final int buttonsCount = (Views.isValid(linkPreviewToggleView) ? 1 : 0)
       + (Views.isValid(editMediaView) ? 1 : 0)
       + (Views.isValid(replaceMediaView) ? 1 : 0);
-    pinnedMessagesBar.setPadding(0, 0, Screen.dp(TGX101_CLOSE_WIDTH + (buttonsCount > 0 ? buttonsCount * 48f + 1.5f : 0)), 0);
+    int start = tgx101ForwardIcon.getVisibility() == View.VISIBLE ? Screen.dp(TGX101_FORWARD_ICON_WIDTH - 8f) : 0;
+    int end = Screen.dp(TGX101_CLOSE_WIDTH + (buttonsCount > 0 ? buttonsCount * 48f + 1.5f : 0));
+    int left = Lang.rtl() ? end : start, right = Lang.rtl() ? start : end;
+    if (pinnedMessagesBar.getPaddingLeft() != left || pinnedMessagesBar.getPaddingRight() != right) {
+      pinnedMessagesBar.setPadding(left, 0, right, 0);
+    }
   }
 }

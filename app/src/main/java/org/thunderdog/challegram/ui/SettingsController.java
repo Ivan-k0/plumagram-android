@@ -801,6 +801,11 @@ public class SettingsController extends ViewController<Void> implements
     items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_privacyPolicy, R.drawable.baseline_policy_24, R.string.PrivacyPolicy));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
 
+    // TGx101 (user 2026-12-24, mockup «Поддержка PlumaGram»): on its own, before the updates
+    items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+    items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101Support, R.drawable.baseline_favorite_24, R.string.Tgx101Support));
+    items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
     AppInstallationUtil.DownloadUrl downloadUrl = AppUpdater.getDownloadUrl(null);
     @DrawableRes int downloadIconRes;
@@ -1888,6 +1893,8 @@ public class SettingsController extends ViewController<Void> implements
       tdlib.ui().openUrl(this, appBuildInfo.changesUrlFrom(previousBuildInfo), new TdlibUi.UrlOpenParameters().disableInstantView());
     } else if (viewId == R.id.btn_tdlib) {
       viewSourceCode(SourceCodeType.TDLIB);
+    } else if (viewId == R.id.btn_tgx101Support) {
+      navigateTo(new Tgx101SupportController(context, tdlib));
     } else if (viewId == R.id.btn_tgx101Channel) {
       tdlib.ui().openUrl(this, "https://t.me/plumagram", new TdlibUi.UrlOpenParameters());
     } else if (viewId == R.id.btn_sourceCode) {

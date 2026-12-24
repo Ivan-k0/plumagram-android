@@ -21,17 +21,21 @@ import org.thunderdog.challegram.unsorted.Settings;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import me.vkryl.leveldb.LevelDB;
 
 /**
- * TGx101: order of the Share sheet. Saved Messages first, then two rows of private chats you
- * share with most (then chat with most), then any chats you share with most, then the chat list.
- * "Share with most" = this app's own count of shares per chat plus Telegram's top forward chats.
+ * TGx101: order of the Share sheet. Saved Messages and the chats opened last make the first row; then the people you
+ * share and talk with most, then any such chats, then the chat list. The chats the user put somewhere in the rows two to
+ * four keep their places among them.
+ * "Most" = this app's own count of shares per chat, Telegram's top forward chats and its top people, taken together.
  */
 final class Tgx101ShareOrder {
   private Tgx101ShareOrder () { }
@@ -47,54 +51,137 @@ final class Tgx101ShareOrder {
     return "tgx101_share_ids_" + tdlib.id();
   }
 
-  // Chats the user pinned to the first two rows (long press in the Share sheet), in pinning order
+  // (user 2026-12-24 «первый ряд закреплён, менять можно второй, третий и четвёртый, пятый нельзя; какую иконку не
+  // переставлял — та следует правилам остальных: с кем чаще, тот ближе»): one chat carried froze the five rows whole
+  // (24 chats in the old «tgx101_share_pinned_», not read any more: nothing tells the moved ones there from the rest).
+  // Now only the chats the user put somewhere are kept, each with its place counted from the second row's start
 
-  private static String pinnedKey (Tdlib tdlib) {
-    return "tgx101_share_pinned_" + tdlib.id();
+  static final int MOVABLE_ROWS = 3;
+
+  private static String placesKey (Tdlib tdlib) {
+    return "tgx101_share_places_" + tdlib.id();
   }
 
-  static List<Long> pinnedIds (Tdlib tdlib) {
-    List<Long> ids = new ArrayList<>();
-    String value = Settings.instance().pmc().getString(pinnedKey(tdlib), "");
+  /** place (0 — the second row's first) → chat, in the order of the places */
+  static TreeMap<Integer, Long> places (Tdlib tdlib) {
+    TreeMap<Integer, Long> places = new TreeMap<>();
+    String value = Settings.instance().pmc().getString(placesKey(tdlib), "");
     if (value != null && !value.isEmpty()) {
       for (String part : value.split(",")) {
+        int at = part.indexOf(':');
+        if (at <= 0) continue;
         try {
-          ids.add(Long.parseLong(part));
+          places.put(Integer.parseInt(part.substring(0, at)), Long.parseLong(part.substring(at + 1)));
         } catch (NumberFormatException ignored) { }
       }
     }
-    return ids;
+    return places;
+  }
+
+  private static void savePlaces (Tdlib tdlib, TreeMap<Integer, Long> places) {
+    StringBuilder b = new StringBuilder();
+    for (Map.Entry<Integer, Long> e : places.entrySet()) {
+      if (b.length() > 0) b.append(',');
+      b.append(e.getKey()).append(':').append(e.getValue());
+    }
+    Settings.instance().pmc().putString(placesKey(tdlib), b.toString());
+  }
+
+  static void clearPlaces (Tdlib tdlib) {
+    savePlaces(tdlib, new TreeMap<>());
+    saveAge(tdlib, new ArrayList<>());
+  }
+
+  // who was pinned earlier: when every place is taken, the oldest gives way
+
+  private static String ageKey (Tdlib tdlib) {
+    return "tgx101_share_pin_age_" + tdlib.id();
+  }
+
+  /** the placed chats, the one put first at the start */
+  private static List<Long> byAge (Tdlib tdlib, TreeMap<Integer, Long> places) {
+    List<Long> age = new ArrayList<>();
+    String value = Settings.instance().pmc().getString(ageKey(tdlib), "");
+    if (value != null && !value.isEmpty()) {
+      for (String part : value.split(",")) {
+        try {
+          long id = Long.parseLong(part);
+          if (places.containsValue(id) && !age.contains(id)) age.add(id);
+        } catch (NumberFormatException ignored) { }
+      }
+    }
+    for (Long id : places.values()) if (!age.contains(id)) age.add(0, id);
+    return age;
+  }
+
+  private static void saveAge (Tdlib tdlib, List<Long> age) {
+    StringBuilder b = new StringBuilder();
+    for (long id : age) {
+      if (b.length() > 0) b.append(',');
+      b.append(id);
+    }
+    Settings.instance().pmc().putString(ageKey(tdlib), b.toString());
+  }
+
+  /** @return who gives way when these are pinned: the ones pinned earliest, as many as there is no free place for */
+  static List<Long> toReplace (Tdlib tdlib, List<Long> chatIds, int limit) {
+    TreeMap<Integer, Long> seen = new TreeMap<>(places(tdlib).headMap(limit)); // (a narrower screen shows fewer places)
+    int free = limit - seen.size();
+    List<Long> age = byAge(tdlib, seen);
+    age.removeAll(chatIds);
+    int need = Math.max(0, Math.min(age.size(), chatIds.size() - free));
+    return new ArrayList<>(age.subList(0, need));
+  }
+
+  /** Free places are filled from the last row's end to the second row's start; past them a chat takes the place it replaces. */
+  static void pin (Tdlib tdlib, List<Long> chatIds, List<Long> replaced, int limit) {
+    TreeMap<Integer, Long> places = places(tdlib);
+    List<Long> age = byAge(tdlib, places);
+    int taken = 0;
+    for (long chatId : chatIds) {
+      if (places.containsValue(chatId)) continue;
+      int at = limit - 1;
+      while (at >= 0 && places.containsKey(at)) at--;
+      if (at < 0) {
+        if (taken >= replaced.size()) break;
+        Long gone = replaced.get(taken++);
+        for (Map.Entry<Integer, Long> e : places.entrySet()) if (e.getValue().equals(gone)) { at = e.getKey(); break; }
+        if (at < 0) break;
+        age.remove(gone);
+      }
+      places.put(at, chatId);
+      age.add(chatId);
+    }
+    savePlaces(tdlib, places);
+    saveAge(tdlib, age);
+  }
+
+  static void unpin (Tdlib tdlib, long chatId) {
+    TreeMap<Integer, Long> places = places(tdlib);
+    if (places.values().remove(chatId)) {
+      savePlaces(tdlib, places);
+      saveAge(tdlib, byAge(tdlib, places));
+    }
   }
 
   static boolean isPinned (Tdlib tdlib, long chatId) {
-    return pinnedIds(tdlib).contains(chatId);
+    return places(tdlib).containsValue(chatId);
   }
 
-  /** @return false when the two rows are already full */
-  static boolean setPinned (Tdlib tdlib, long chatId, boolean pinned, int limit) {
-    List<Long> ids = pinnedIds(tdlib);
-    ids.remove(chatId);
-    if (pinned) {
-      if (ids.size() >= limit) return false;
-      ids.add(chatId);
-    }
-    StringBuilder b = new StringBuilder();
-    for (long id : ids) {
-      if (b.length() > 0) b.append(',');
-      b.append(id);
-    }
-    Settings.instance().pmc().putString(pinnedKey(tdlib), b.toString());
-    return true;
-  }
-
-  /** TGx101 (user 2026-12-04): the first five rows as the user dragged them, Saved Messages wherever it was put */
-  static void setOrder (Tdlib tdlib, List<Long> ids) {
-    StringBuilder b = new StringBuilder();
-    for (long id : ids) {
-      if (b.length() > 0) b.append(',');
-      b.append(id);
-    }
-    Settings.instance().pmc().putString(pinnedKey(tdlib), b.toString());
+  /**
+   * The user put the chat at the place. Whoever the user had put there before goes where the chat came from (the two
+   * changed places), or back to the common order when that is outside the movable rows.
+   * @param from the place it was carried from, -1 — outside the movable rows
+   */
+  static void putAt (Tdlib tdlib, long chatId, int from, int to) {
+    TreeMap<Integer, Long> places = places(tdlib);
+    List<Long> age = byAge(tdlib, places);
+    places.values().remove(chatId);
+    Long before = places.put(to, chatId);
+    if (!age.contains(chatId)) age.add(chatId);
+    if (before != null && from >= 0 && !places.containsKey(from)) places.put(from, before);
+    savePlaces(tdlib, places);
+    saveAge(tdlib, age);
   }
 
   // (user 2026-12-18): the chats the user was in last — «был в чате, ушёл по ссылке, оплатил — поделиться тому же
@@ -228,38 +315,57 @@ final class Tgx101ShareOrder {
     void run (List<Long> chatIds);
   }
 
-  private static List<Long> build (Tdlib tdlib, int privateSlots, long[] forwardTop, long[] usersTop) {
-    // Own share counts first (most shared), then Telegram's top forward chats
-    List<Long> counted = countedIds(tdlib);
-    LevelDB pmc = Settings.instance().pmc();
-    List<long[]> scored = new ArrayList<>();
-    for (long id : counted) {
-      scored.add(new long[] {id, pmc.getInt(countKey(tdlib, id), 0)});
+  /** what a chat's place in one of the lists is worth: the first ones much, the far ones little */
+  private static void addRank (Map<Long, Double> score, List<Long> ids) {
+    for (int i = 0; i < ids.size(); i++) {
+      Double was = score.get(ids.get(i));
+      score.put(ids.get(i), (was != null ? was : 0.0) + 1.0 / (i + 3));
     }
-    Collections.sort(scored, (a, b) -> Long.compare(b[1], a[1]));
-    Set<Long> shareRank = new LinkedHashSet<>();
-    for (long[] item : scored) shareRank.add(item[0]);
-    for (long id : forwardTop) shareRank.add(id);
+  }
+
+  private static List<Long> asList (long[] ids) {
+    List<Long> list = new ArrayList<>(ids.length);
+    for (long id : ids) list.add(id);
+    return list;
+  }
+
+  private static List<Long> build (Tdlib tdlib, int privateSlots, long[] forwardTop, long[] usersTop) {
+    LevelDB pmc = Settings.instance().pmc();
+    List<long[]> counted = new ArrayList<>();
+    for (long id : countedIds(tdlib)) {
+      counted.add(new long[] {id, pmc.getInt(countKey(tdlib, id), 0)});
+    }
+    Collections.sort(counted, (a, b) -> Long.compare(b[1], a[1]));
+    List<Long> shared = new ArrayList<>();
+    for (long[] item : counted) shared.add(item[0]);
+    List<Long> talked = new ArrayList<>();
+    for (long id : usersTop) {
+      // (user 2026-12-17 «премиум бот остался спереди — первые строки заняты своими людьми»): Telegram's «chatted with
+      // most» counts bots too; the rows of people don't take them
+      if (!tdlib.isBotChat(id)) talked.add(id);
+    }
+    // (user 2026-12-24 «с кем чаще общаешься или делишься, тот и ближе»): shares and talking count together — one share
+    // long ago stood before the person talked to every day
+    Map<Long, Double> score = new LinkedHashMap<>();
+    addRank(score, shared);
+    addRank(score, asList(forwardTop));
+    addRank(score, talked);
+    List<Long> ranked = new ArrayList<>(score.keySet());
+    Collections.sort(ranked, (a, b) -> Double.compare(score.get(b), score.get(a)));
 
     long selfChatId = tdlib.selfChatId();
     Set<Long> result = new LinkedHashSet<>();
-    // Placed by the user first — the order of the first rows as dragged (Saved Messages included where it was put)
-    for (long id : pinnedIds(tdlib)) {
-      result.add(id);
-    }
-    // Two rows of private chats: shared with most, then chatted with most
-    for (long id : shareRank) {
+    // the rows of people, the closest first
+    for (long id : ranked) {
       if (result.size() >= privateSlots) break;
       if (id != selfChatId && tdlib.isUserChat(id) && !tdlib.isBotChat(id)) result.add(id);
     }
-    // (user 2026-12-17 «премиум бот остался спереди — первые строки заняты своими людьми»): Telegram's «chatted with
-    // most» counts bots too; the rows of people don't take them
-    for (long id : usersTop) {
-      if (result.size() >= privateSlots) break;
-      if (id != selfChatId && tdlib.isUserChat(id) && !tdlib.isBotChat(id)) result.add(id);
+    // then any chats, the closest first
+    for (long id : ranked) {
+      if (id != selfChatId) result.add(id);
     }
-    // Then any chats shared with most
-    for (long id : shareRank) {
+    // those with a place of their own are needed loaded; the grid puts them there (see ShareController.processChats)
+    for (long id : places(tdlib).values()) {
       if (id != selfChatId) result.add(id);
     }
     return new ArrayList<>(result);

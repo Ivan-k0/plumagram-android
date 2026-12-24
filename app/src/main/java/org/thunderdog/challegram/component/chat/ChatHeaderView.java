@@ -142,6 +142,13 @@ public class ChatHeaderView extends ComplexHeaderView {
     }
   }
 
+  /** (user 2026-12-24 «давай как у них») the supporter's badge in an open chat's header too; a tap there opens the profile as before */
+  @Override
+  public void setEmojiStatus (TdApi.User user) {
+    super.setEmojiStatus(user);
+    setTgx101Badge(user != null ? org.thunderdog.challegram.data.Tgx101Badges.of(user.id) : org.thunderdog.challegram.data.Tgx101Badges.NONE, null);
+  }
+
   // Updates (new)
 
   private Tdlib tdlib;

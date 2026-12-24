@@ -219,6 +219,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     }
     list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Gestures), Tgx101GesturesController::new).icon(R.drawable.baseline_gesture_24));
     list.add(new Screen_(Lang.getString(R.string.Tgx101SavedOpenHome) + " → " + Lang.getString(R.string.Settings), Tgx101SavedSettingsController::new).icon(R.drawable.baseline_bookmark_24));
+    list.add(new Screen_(settings, Tgx101SupportController::new).icon(R.drawable.baseline_favorite_24)); // opened as a whole
     screens = list;
     return list;
   }
@@ -249,6 +250,10 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       ViewController<?> c = null;
       try {
         c = screen.factory.make(context, tdlib);
+        if (c instanceof Tgx101SupportController) {
+          out.add(new Entry(Lang.getString(R.string.Tgx101Support), screen.path, s, R.id.btn_tgx101Support, "Boosty " + Lang.getString(R.string.Tgx101SupportShow)));
+          continue;
+        }
         c.getValue(); // builds the screen's list
         if (!(c instanceof RecyclerViewController)) continue;
         RecyclerView rv = ((RecyclerViewController<?>) c).getRecyclerView();

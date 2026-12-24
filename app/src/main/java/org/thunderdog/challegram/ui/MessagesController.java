@@ -3705,6 +3705,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       sendPendingAttachment(sendOptions, applyMarkdown);
     } else if (tgx101Forward != null) {
       tgx101SendForward(sendOptions, applyMarkdown);
+    } else if (tgx101Share != null) {
+      tgx101SendShare(sendOptions, applyMarkdown);
     } else if (hasAttachedFiles()) {
       if (isSendingText) {
         return;
@@ -5572,7 +5574,23 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void tgx101UpdateHeaderRoom () {
     if (headerCell == null) return;
     boolean selecting = inSelectMode() && !inSearchMode() && tgx101SelectKeepsChat();
-    headerCell.setInnerRightMargin(selecting ? Math.max(tgx101HeaderRight, tgx101SelectButtonsWidth + Screen.dp(4f)) : tgx101HeaderRight);
+    int right = Math.max(tgx101HeaderRight, tgx101MenuWidth());
+    headerCell.setInnerRightMargin(selecting ? Math.max(right, tgx101SelectButtonsWidth + Screen.dp(4f)) : right);
+  }
+
+  // The chat's own buttons, when there are more of them than ⋮: the name ran under the tags button in Saved Messages
+  // («Saved Messages» in English), under the timer in a secret chat and under «文A»
+  private int tgx101MenuWidth () {
+    if (chat == null) return 0;
+    int menuId = getMenuId();
+    if (menuId == R.id.menu_savedMessages || menuId == R.id.menu_tgx101SavedTabs) {
+      return Screen.dp(48f + 49f + 49f - 8f); // the leftmost button's icon stands 12 dp inside it
+    } else if (menuId == R.id.menu_secretChat) {
+      return Screen.dp(39f + 49f); // StopwatchHeaderButton.WIDTH and ⋮
+    } else if (menuId == R.id.menu_more && tgx101Veil && tgx101TrButton != null && tgx101TrButton.isShown2()) {
+      return tgx101HeaderRight + Screen.dp(48f);
+    }
+    return 0;
   }
 
   // TGx101: header button to drop a confirmation under
@@ -10322,6 +10340,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       replyBarView.setPendingAttachment(pendingAttachmentPlaceholder(), pendingAttachment);
     } else if (tgx101Forward != null) {
       replyBarView.tgx101SetForward(tgx101Forward[0], tgx101ForwardTitle(), tgx101ForwardChip());
+    } else if (tgx101Share != null) {
+      replyBarView.tgx101SetForward(tgx101ShareMessage(), Lang.getString(R.string.Share), null);
     } else if (reply != null) {
       replyBarView.setReplyTo(reply.message, reply.quote);
     } else {
@@ -10345,6 +10365,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       setPendingAttachment(null);
     } else if (tgx101Forward != null) {
       tgx101SetPendingForward(null);
+    } else if (tgx101Share != null) {
+      tgx101SetPendingShare(null, null);
     } else {
       closeReply(true, true);
     }
@@ -10364,12 +10386,58 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** (user 2026-12-16 «кнопка в чат»): from the share grid — its «no name» / «no captions» and the typed comment come along */
   public void tgx101SetPendingForward (@Nullable TdApi.Message[] messages, boolean noName, boolean noCaptions, @Nullable String comment) {
     tgx101Forward = messages != null && messages.length > 0 ? messages : null;
+    if (tgx101Forward != null) tgx101Share = null; // the last thing shared here
     tgx101ForwardNoName = noName || noCaptions;
     tgx101ForwardNoCaptions = noCaptions;
     if (comment != null && !comment.trim().isEmpty() && inputView != null) {
       inputView.setInput(comment, true, true);
     }
     org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: " + (tgx101Forward != null ? tgx101Forward.length + " message(s)" : "removed"));
+    updateReplyBarVisibility(true);
+    checkSendButton(true);
+  }
+
+  // (user 2026-12-24 «один раз нажал — открывается чат, и оно там цитатой»): a chat tapped in the share window opens with
+  // whatever is shared over its field — a link, a text, a photo or a file, not only messages; it goes by «Send»
+
+  public interface Tgx101PendingShare {
+    /** what it is, in a line: the link, the file's name, «Photo» */
+    @NonNull String preview ();
+    /** @return what sends it with the comment typed under it */
+    @NonNull ArrayList<TdApi.Function<?>> functions (long chatId, @Nullable TdApi.FormattedText comment, TdApi.MessageSendOptions options);
+  }
+
+  private @Nullable Tgx101PendingShare tgx101Share;
+
+  public void tgx101SetPendingShare (@Nullable Tgx101PendingShare share, @Nullable String comment) {
+    tgx101Share = share;
+    if (share != null) tgx101Forward = null;
+    if (comment != null && !comment.trim().isEmpty() && inputView != null) inputView.setInput(comment, true, true);
+    org.thunderdog.challegram.Tgx101Diag.mark("share in the field: " + (share != null ? "set" : "removed"));
+    updateReplyBarVisibility(true);
+    checkSendButton(true);
+  }
+
+  private TdApi.Message tgx101ShareMessage () {
+    TdApi.Message message = pendingAttachmentPlaceholder();
+    message.content = new TdApi.MessageText(new TdApi.FormattedText(tgx101Share != null ? tgx101Share.preview() : "", new TdApi.TextEntity[0]), null, null);
+    return message;
+  }
+
+  private void tgx101SendShare (TdApi.MessageSendOptions sendOptions, boolean applyMarkdown) {
+    Tgx101PendingShare share = tgx101Share;
+    if (share == null) return;
+    TdApi.FormattedText comment = inputView != null && !inputView.isEmpty() ? inputView.getOutputText(applyMarkdown) : null;
+    ArrayList<TdApi.Function<?>> functions = share.functions(getChatId(), Td.isEmpty(comment) ? null : comment, Td.newSendOptions(sendOptions, null, obtainSilentMode()));
+    org.thunderdog.challegram.Tgx101Diag.mark("share in the field: sent, " + functions.size() + " request(s), comment " + !Td.isEmpty(comment));
+    if (functions.isEmpty()) return; // nothing could be made of it: the bar and the words stay
+    tdlib.runOnTdlibThread(() -> { // one after another, in their order
+      for (TdApi.Function<?> function : functions) {
+        tdlib.client().send(function, org.thunderdog.challegram.data.Tgx101SavedStore.savedAware(tdlib, function, tdlib.messageHandler()));
+      }
+    });
+    tgx101Share = null;
+    if (inputView != null) inputView.setInput("", false, true);
     updateReplyBarVisibility(true);
     checkSendButton(true);
   }
@@ -10388,6 +10456,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** TGx101 (user 2026-12-16 «делай как ты предложил»): the forward's settings — the message as it will look on top
    *  (the «Forwarded from» line comes and goes with the choice), the modes with icons, «Forward to another chat»,
    *  «Don't forward» in red. A choice shows in the preview first, then the sheet goes down and the bar changes after it */
+  /** the open emoji panel's height, 0 without it */
+  int tgx101EmojiPanelHeight () {
+    return emojiShown && emojiLayout != null ? emojiLayout.getHeight() : 0;
+  }
+
   private void tgx101ForwardOptions () {
     if (tgx101Forward == null) return;
     final TdApi.Message[] messages = tgx101Forward;
@@ -10400,7 +10473,21 @@ public class MessagesController extends ViewController<MessagesController.Argume
     final View[] fromLine = new View[2]; // the «Forwarded from» line, the caption
     org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: the settings opened");
     // (user 2026-12-16 «окно не как в макете»): it stands right over the forward bar — the bar and the field stay seen
-    if (replyBarView != null && replyBarView.getHeight() > 0) {
+    final boolean keyboardUp = Tgx101MessageMenu.imeHeight(context()) > 0 && Settings.instance().useEdgeToEdge();
+    final boolean atFinger = replyBarView != null && replyBarView.getHeight() > 0 && Settings.instance().tgx101MenuAtFinger() && (keyboardUp || emojiShown);
+    float touchY = 0f, bottomY = 0f;
+    if (atFinger) {
+      int[] at = new int[2];
+      replyBarView.getLocationOnScreen(at);
+      touchY = at[1] + replyBarView.getHeight() / 2f;
+      // (user 2026-12-24 «меню слишком низко… нижний край должен быть там, где начинается shift»): the menu's bottom stands
+      // where the keyboard's third row of letters begins — a little over a half of its height — on any keyboard
+      int panel = keyboardUp ? Tgx101MessageMenu.imeHeight(context()) : emojiLayout != null ? emojiLayout.getHeight() : 0;
+      View panelView = keyboardUp || emojiLayout == null ? replyBarView.getRootView() : emojiLayout;
+      panelView.getLocationOnScreen(at);
+      bottomY = at[1] + panelView.getHeight() - panel * .47f;
+      org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: the menu at the finger, over the " + (keyboardUp ? "keyboard" : "emoji panel"));
+    } else if (replyBarView != null && replyBarView.getHeight() > 0) {
       int[] at = new int[2];
       replyBarView.getLocationOnScreen(at);
       View root = replyBarView.getRootView();
@@ -10408,12 +10495,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && root.getRootWindowInsets() != null) nav = root.getRootWindowInsets().getStableInsetBottom();
       Tgx101Sheet.tgx101NextLift = Math.max(0, root.getHeight() - nav - at[1]);
     }
-    Tgx101Sheet.tgx101NextBare = true; // (user 2026-12-19 mockup): the bubble alone on the chat, the rows in a card under it
-    h[0] = Tgx101Sheet.show(this, () -> {
+    final Runnable gone = () -> {
       Runnable r = after[0];
       after[0] = null;
       if (r != null) r.run(); // after the sheet is down: the bar changes under no moving sheet
-    }, sheetBody -> {
+    };
+    final me.vkryl.core.lambda.RunnableData<LinearLayout> fill = sheetBody -> {
       final View preview = tgx101ForwardPreview(messages, fromLine); // (mockup А): no title — the preview says what it is
       sheetBody.addView(preview);
       final LinearLayout body = Tgx101Sheet.card(context());
@@ -10440,7 +10527,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
         tgx101ShowForwardMode(fromLine, chosen);
         if (apply[0] != null) tgx101MarkRow(apply[0], chosen != startMode);
       };
-      rows.add(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_person_24, 0, Lang.getString(R.string.Tgx101ForwardWithName), null, true, v -> choose.runWithInt(0))));
+      rows.add(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_person_24, 0, Lang.getString(R.string.Tgx101ForwardWithNameShort), null, true, v -> choose.runWithInt(0))));
+      rows.get(0).setContentDescription(Lang.getString(R.string.Tgx101ForwardWithName));
       rows.add(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.infanf_baseline_incognito_24, 0, Lang.getString(R.string.Tgx101ForwardNoName), null, true, v -> choose.runWithInt(1))));
       if (dropCaptions) {
         rows.add(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_eye_off_24, 0, Lang.getString(R.string.Tgx101ForwardNoCaptions), null, true, v -> choose.runWithInt(2))));
@@ -10476,6 +10564,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101MarkRow(apply[0], false);
       actions.addView(apply[0]);
       tgx101AddDivider(actions);
+      // (user 2026-12-24 «всё исправил, нажал — и сообщение сразу ушло, а так „Применить“ и потом ещё „Отправить“»): it goes
+      // at once in the mode chosen here, the same way as by the send button
+      actions.addView(tgx101CompactRow(Tgx101Sheet.row(context(), Settings.instance().tgx101MenuOutlinedIcons() ? R.drawable.tgx101_ph_send_24 : R.drawable.baseline_send_24, 0, Lang.getString(R.string.Send), null, false, v -> {
+        final int chosen = mode[0];
+        after[0] = () -> {
+          if (tgx101Forward != messages || sendButton == null) return;
+          tgx101ForwardNoName = chosen != 0;
+          tgx101ForwardNoCaptions = chosen == 2;
+          org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: sent from the menu, mode " + chosen);
+          sendButton.performClick();
+        };
+        h[0].dismiss();
+      })));
+      tgx101AddDivider(actions);
       actions.addView(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_forward_24, 0, Lang.getString(R.string.Tgx101ForwardElsewhere), null, false, v -> {
         after[0] = () -> {
           org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: to another chat");
@@ -10491,7 +10593,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101PaintRed(cancel);
       tgx101AddDivider(actions);
       actions.addView(cancel);
-    });
+      tgx101FitMenuCards(body, actions);
+    };
+    if (atFinger) {
+      h[0] = Tgx101Sheet.showAtFinger(this, touchY, bottomY, keyboardUp, gone, fill);
+      return;
+    }
+    Tgx101Sheet.tgx101NextBare = true; // (user 2026-12-19 mockup): the bubble alone on the chat, the rows in a card under it
+    h[0] = Tgx101Sheet.show(this, gone, fill);
     // (user 2026-12-19 «пузырь плохо выглядит»): over the bare chat the bubble ran into its messages — the chat dims under
     // this menu as under the message menu, the bubble stands out
     h[0].popup.tgx101SetKeepsDim();
@@ -10508,17 +10617,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** (user 2026-12-19 «само меню громоздкое» → «окно меньше не стало… сделай его компактным»): the forward menu's rows as
    *  a context menu's — lower, smaller words and icons */
   private static View tgx101CompactRow (View row) {
-    row.setMinimumHeight(Screen.dp(40f));
+    // (user 2026-12-24 «меню очень маленькое, несоизмеримо нашему шрифту… должен меняться в соответствии со шрифтом»)
+    row.setMinimumHeight(Settings.tgx101MenuRow(40f));
     row.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
     if (row instanceof ViewGroup) {
       ViewGroup g = (ViewGroup) row;
       for (int i = 0; i < g.getChildCount(); i++) {
         View v = g.getChildAt(i);
         if (v instanceof android.widget.TextView) {
-          ((android.widget.TextView) v).setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+          Settings.tgx101StyleRow((android.widget.TextView) v, 15f);
         } else if (v instanceof ImageView && v.getLayoutParams() instanceof LinearLayout.LayoutParams) {
           LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) v.getLayoutParams();
-          p.width = p.height = Screen.dp(20f);
+          p.width = p.height = Math.round(Screen.dp(20f) * Math.max(1f, Settings.tgx101UiScale()));
           p.rightMargin = Screen.dp(12f);
         }
       }
@@ -10526,12 +10636,39 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return row;
   }
 
-  /** a card of the forward menu: narrow, at the right under the bubble */
+  /** (user 2026-12-24 «зачем такое широкое меню? надо узеньким, как наше всплывающее»): as wide as the longest of its
+   *  words needs, both cards the same */
+  private static void tgx101FitMenuCards (LinearLayout... cards) {
+    int widest = Screen.dp(156f);
+    for (LinearLayout card : cards) {
+      for (int i = 0; i < card.getChildCount(); i++) {
+        if (!(card.getChildAt(i) instanceof ViewGroup)) continue;
+        ViewGroup row = (ViewGroup) card.getChildAt(i);
+        int need = row.getPaddingLeft() + row.getPaddingRight() + Screen.dp(6f);
+        for (int j = 0; j < row.getChildCount(); j++) {
+          View v = row.getChildAt(j);
+          if (v.getVisibility() == View.GONE) continue;
+          if (v instanceof android.widget.TextView) {
+            android.widget.TextView text = (android.widget.TextView) v;
+            need += (int) Math.ceil(text.getPaint().measureText(text.getText().toString()));
+          } else if (v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+            need += p.width + p.leftMargin + p.rightMargin;
+          }
+        }
+        widest = Math.max(widest, need);
+      }
+    }
+    widest = Math.min(widest, Screen.currentWidth() - Screen.dp(24f));
+    for (LinearLayout card : cards) card.getLayoutParams().width = widest;
+  }
+
+  /** a card of the forward menu: narrow, under the bubble, on the side of the hand chosen for the menus */
   private static LinearLayout.LayoutParams tgx101MenuCardParams (int top) {
-    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Screen.dp(248f), ViewGroup.LayoutParams.WRAP_CONTENT);
-    p.gravity = Gravity.RIGHT;
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Math.min(Screen.currentWidth() - Screen.dp(24f), Math.round(Screen.dp(248f) * Math.max(1f, Settings.tgx101UiScale()))), ViewGroup.LayoutParams.WRAP_CONTENT);
+    p.gravity = Settings.instance().isTgx101MessageMenuLeftHand() ? Gravity.LEFT : Gravity.RIGHT;
     p.topMargin = top;
-    p.rightMargin = Screen.dp(4f);
+    p.leftMargin = p.rightMargin = Screen.dp(4f);
     return p;
   }
 
@@ -10603,8 +10740,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     head.setOrientation(LinearLayout.VERTICAL);
     android.widget.TextView label = new android.widget.TextView(context());
     label.setText(Lang.getString(R.string.Tgx101ForwardedFrom));
+    label.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
     label.setTextColor(Theme.getColor(ColorId.bubbleOut_messageAuthor));
-    label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+    Settings.tgx101MenuText(label, 15f);
     label.setSingleLine(true);
     head.addView(label, tgx101Wrap());
     LinearLayout who = new LinearLayout(context());
@@ -10620,7 +10758,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     android.widget.TextView name = new android.widget.TextView(context());
     name.setText(originName);
     name.setTextColor(Theme.getColor(ColorId.bubbleOut_messageAuthor));
-    name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+    Settings.tgx101MenuText(name, 15f);
     name.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
     name.setSingleLine(true);
     name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -10639,6 +10777,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // a media message: its kind on top, the caption under it is what «without captions» drops
       android.widget.TextView kind = new android.widget.TextView(context());
       kind.setText(Lang.getString(cp.placeholderText));
+      kind.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
       kind.setTextColor(Theme.getColor(ColorId.bubbleOut_textLink));
       kind.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, Settings.instance().getChatFontSize());
       bubble.addView(kind, tgx101Wrap());
@@ -10648,6 +10787,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (!StringUtils.isEmpty(text)) {
       body = new org.thunderdog.challegram.widget.EmojiTextView(context());
       body.setText(text);
+      body.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
       body.setTextColor(Theme.getColor(ColorId.bubbleOut_text));
       body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, Settings.instance().getChatFontSize());
       body.setMaxLines(3);
@@ -10658,8 +10798,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (messages.length > 1) {
       android.widget.TextView more = new android.widget.TextView(context());
       more.setText(Lang.getString(R.string.Tgx101ForwardMore, messages.length - 1));
+      more.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
       more.setTextColor(Theme.getColor(ColorId.bubbleOut_textLink));
-      more.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+      Settings.tgx101MenuText(more, 14f);
       bubble.addView(more, tgx101Wrap());
     }
     // the time and the ticks in the bubble's corner, as in the chat
@@ -10668,6 +10809,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     meta.setGravity(Gravity.CENTER_VERTICAL);
     android.widget.TextView time = new android.widget.TextView(context());
     time.setText(Lang.time(System.currentTimeMillis() / 1000L, java.util.concurrent.TimeUnit.SECONDS));
+    time.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
     time.setTextColor(Theme.getColor(ColorId.bubbleOut_time));
     time.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12f);
     meta.addView(time);
@@ -10683,8 +10825,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
     bubble.addView(meta, mp);
 
     tgx101ShowForwardMode(fromLineOut, tgx101ForwardNoCaptions ? 2 : tgx101ForwardNoName ? 1 : 0);
-    FrameLayoutFix.LayoutParams bp = FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.RIGHT | Gravity.BOTTOM);
-    bp.leftMargin = Screen.dp(56f); // an outgoing bubble keeps the chat's room on its left
+    FrameLayoutFix.LayoutParams bp = FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, (Settings.instance().isTgx101MessageMenuLeftHand() ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM);
+    if (Settings.instance().isTgx101MessageMenuLeftHand()) bp.rightMargin = Screen.dp(56f); // over its menu
+    else bp.leftMargin = Screen.dp(56f); // an outgoing bubble keeps the chat's room on its left
+    bubble.setClickable(true); // a part of the menu: a tap on it doesn't close
     FrameLayoutFix outer = new FrameLayoutFix(context());
     outer.setPadding(Screen.dp(4f), 0, Screen.dp(4f), 0);
     outer.addView(bubble, bp);
@@ -10844,6 +10988,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     TdApi.Message message = new TdApi.Message();
     message.chatId = getChatId();
     message.senderId = new TdApi.MessageSenderUser(tdlib.myUserId());
+    message.canBeSaved = true; // (emulator 2026-12-24): taken for a protected one, it forbade screenshots here and in the chats opened after
     message.content = new TdApi.MessageText(new TdApi.FormattedText("", new TdApi.TextEntity[0]), null, null);
     return message;
   }
@@ -10899,6 +11044,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101ForwardOptions();
       return;
     }
+    if (!isEditingMessage() && pendingAttachment == null && tgx101Share != null) return; // nothing to choose or to go to
     if (!isEditingMessage() && pendingAttachment != null) {
       // Tapping the attached file offers to replace it.
       openPendingAttachmentPicker();
@@ -13012,6 +13158,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101TrButton.setState(language != null ? org.thunderdog.challegram.component.chat.Tgx101TranslateButton.STATE_ON : org.thunderdog.challegram.component.chat.Tgx101TranslateButton.STATE_OFFER);
     tgx101PlaceTranslateButton();
     tgx101TrButton.setShown(show, animated && isFocused());
+    tgx101UpdateHeaderRoom();
     boolean pinned = pinnedMessagesBar != null && topBar.isVisible(pinnedMessagesItem);
     tgx101SetPinnedRightExtra(show && pinned ? Screen.dp(org.thunderdog.challegram.component.chat.Tgx101TranslateButton.SIZE_DP + 6f) : 0, animated && isFocused());
     if (tgx101TranslateUndo != null) {
@@ -17128,7 +17275,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private void checkSendButton (boolean animated) {
-    setSendVisible(inputView.getText().length() > 0 || isEditingMessage() || hasAttachedFiles() || pendingAttachment != null || tgx101Forward != null, animated && getParentOrSelf().isAttachedToNavigationController());
+    setSendVisible(inputView.getText().length() > 0 || isEditingMessage() || hasAttachedFiles() || pendingAttachment != null || tgx101Forward != null || tgx101Share != null, animated && getParentOrSelf().isAttachedToNavigationController());
   }
 
   private void displaySendButton () {

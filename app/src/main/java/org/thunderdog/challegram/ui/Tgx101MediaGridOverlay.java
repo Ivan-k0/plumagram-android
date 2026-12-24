@@ -696,7 +696,9 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
       layoutArrow();
       tmpRect.set(arrowRect);
       tmpRect.inset(-Screen.dp(6f), -Screen.dp(6f));
-      if (tmpRect.contains(x, y)) return TARGET_ARROW;
+      // (2026-12-24) at the profile's top the grid lies under the profile's rows, and it gets their touches too: a tap there on
+      // the arrow nobody sees threw the profile down to the media
+      if (arrowRect.centerY() > naturalTop() && tmpRect.contains(x, y)) return TARGET_ARROW;
     }
     if (thumbAlpha > .3f && !isRowOnScreen() && x >= list.getMeasuredWidth() - Screen.dp(KNOB + 18f)) {
       float top = thumbTop();

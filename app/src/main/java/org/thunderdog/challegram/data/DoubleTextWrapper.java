@@ -525,7 +525,7 @@ public class DoubleTextWrapper implements MessageSourceProvider, UserProvider, T
       public long mediaTextComplexColor () {
         return Theme.newComplexColor(true, ColorId.iconActive);
       }
-    }, this::invalidateEmojiStatusReceiver);
+    }, this::invalidateEmojiStatusReceiver, allowSavedMessages && user != null && user.id == tdlib.myUserId() ? EmojiStatusHelper.TGX101_BADGE_NONE : EmojiStatusHelper.TGX101_BADGE_BOTH);
     emojiStatusDrawable.invalidateTextMedia();
     availWidth -= emojiStatusDrawable.getWidth(Screen.dp(6));
 

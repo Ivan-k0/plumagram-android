@@ -428,7 +428,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
   @Override
   public void onMenuItemPressed (int id, View view) {
     if (id == R.id.menu_btn_copy) {
-      StringBuilder b = new StringBuilder();
+      android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(); // keeps the formatting
       List<Tgx101Gazeta.Post> ordered = new ArrayList<>(posts);
       ordered.retainAll(selected);
       for (Tgx101Gazeta.Post p : ordered) {

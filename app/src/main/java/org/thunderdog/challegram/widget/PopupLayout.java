@@ -256,9 +256,101 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   private Object tgx101BackCallback; // android.window.OnBackInvokedCallback, Android 13+
 
+  /** (user 2026-12-24 «если можешь исправить — исправляй»; frames: the window was gone in 0.1 s, the keyboard came 0.2 s after
+   *  it, an empty band under the field meanwhile): the keyboard this window took away rises while it goes down, not after */
+  public boolean tgx101KeyboardBackAtOnce;
+
+  private boolean tgx101CoversNavigation;
+
+  /** A menu's own window over the keyboard: down to the very edge — it stopped above the system's navigation bar, a strip of
+   *  the keyboard stayed light under the dim */
+  public void tgx101CoverNavigation () {
+    this.tgx101CoversNavigation = true;
+  }
+
+  private float tgx101EdgeShade;
+  private EdgeHolder tgx101Edges;
+
+  /** the viewer's black under the system's navigation bar: as opaque as the viewer's own */
+  public void tgx101SetEdgeShade (float shade) {
+    tgx101EdgeShade = shade;
+    if (tgx101Edges != null) tgx101Edges.setShade(shade);
+  }
+
+  /** The window reaches under the navigation bar, what is in it stays where it was — above the bar; the rest is only
+   *  painted (a photo over the keyboard: a strip of the keyboard was seen below it) */
+  @android.annotation.TargetApi(Build.VERSION_CODES.R)
+  private static class EdgeHolder extends android.widget.FrameLayout {
+    private float shade;
+
+    EdgeHolder (Context context, float shade) {
+      super(context);
+      this.shade = shade;
+      setWillNotDraw(false);
+    }
+
+    void setShade (float shade) {
+      if (this.shade != shade) {
+        this.shade = shade;
+        invalidate();
+      }
+    }
+
+    @Override
+    public android.view.WindowInsets dispatchApplyWindowInsets (android.view.WindowInsets insets) {
+      android.graphics.Insets nav = insets.getInsets(android.view.WindowInsets.Type.navigationBars());
+      if (getPaddingLeft() != nav.left || getPaddingRight() != nav.right || getPaddingBottom() != nav.bottom) {
+        setPadding(nav.left, 0, nav.right, nav.bottom);
+      }
+      super.dispatchApplyWindowInsets(insets.inset(nav.left, 0, nav.right, nav.bottom));
+      return insets;
+    }
+
+    @Override
+    protected void onDraw (Canvas c) {
+      int alpha = Math.round(255f * Math.max(0f, Math.min(1f, shade)));
+      if (alpha == 0) return;
+      android.graphics.Paint paint = org.thunderdog.challegram.tool.Paints.fillingPaint(alpha << 24);
+      int right = getWidth() - getPaddingRight(), bottom = getHeight() - getPaddingBottom();
+      if (bottom < getHeight()) c.drawRect(0, bottom, getWidth(), getHeight(), paint);
+      if (getPaddingLeft() > 0) c.drawRect(0, 0, getPaddingLeft(), bottom, paint);
+      if (right < getWidth()) c.drawRect(right, 0, getWidth(), bottom, paint);
+    }
+  }
+
   public boolean tgx101IsOverKeyboard () {
     return tgx101OverKeyboard;
   }
+
+  /** (emulator 2026-12-24: a photo opened over the keyboard, «Share» — the picker came up under the photo): what opens
+   *  next lives in the activity's window, below the viewer's own one. By then the keyboard is away, a window over it is no
+   *  longer needed: the viewer goes on in the activity, as one opened without the keyboard */
+  public void tgx101MoveIntoActivity () {
+    if (!tgx101OverKeyboard || needRootInsets || window == null || isHidden || isDismissed) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("popup: from its window over the keyboard into the activity, another one opens over it");
+    tgx101ReleaseUnder();
+    final boolean shown = !isTemporarilyHidden;
+    final PopupWindow old = window;
+    window = null;
+    tgx101BackCallback = null; // it goes with its window
+    tgx101OverKeyboard = false;
+    needRootInsets = true;
+    if (shown) {
+      // its own window stands with its last picture until the activity has drawn the viewer: closed at once, the chat
+      // showed through for a frame
+      final View oldRoot = getRootView();
+      oldRoot.getViewTreeObserver().addOnPreDrawListener(() -> false);
+      if (getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) getParent()).removeView(this);
+      UI.getContext(getContext()).addToRoot(this, shouldOverlayStatusBar());
+      UI.post(() -> {
+        try {
+          old.dismiss();
+        } catch (Throwable ignored) { }
+      }, 70);
+    }
+  }
+
+  private static final long TGX101_KEYBOARD_AWAY_MS = 280;
 
   @Override
   public boolean dispatchKeyEvent (android.view.KeyEvent event) {
@@ -410,7 +502,16 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   private void showSystemWindow (View anchorView) {
     final BaseActivity context = UI.getContext(getContext());
-    window = new PopupWindow(this, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    View content = this;
+    if (tgx101OverKeyboard) {
+      // a frame of its own around it: a window that closes takes its content out of whatever parent it has by then, the
+      // viewer moved into the activity would go with it (tgx101MoveIntoActivity)
+      if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
+      android.widget.FrameLayout holder = tgx101CoversNavigation && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? (tgx101Edges = new EdgeHolder(context, tgx101EdgeShade)) : new android.widget.FrameLayout(context);
+      holder.addView(this, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      content = holder;
+    }
+    window = new PopupWindow(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     if (tgx101OverKeyboard) {
       window.setFocusable(true);
       window.setOutsideTouchable(false);
@@ -463,6 +564,10 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             updated = true;
           }
+          if (tgx101CoversNavigation && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            ((WindowManager.LayoutParams) rootView.getLayoutParams()).setFitInsetsTypes(0);
+            updated = true;
+          }
           if (updated) {
             // WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);?
             context.getWindowManager().updateViewLayout(rootView, rootView.getLayoutParams());
@@ -492,6 +597,22 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   }
 
   public void showBoundWindow (View anchorView) {
+    if (needRootInsets) {
+      final BaseActivity context = UI.getContext(getContext());
+      if (context.tgx101HasOverKeyboard(this) && context.isKeyboardVisible()) {
+        // the keyboard still stands under the viewer: it goes while the viewer covers it, only then the viewer moves
+        ViewController<?> c = context.navigation().getCurrentStackItem();
+        if (c != null) c.hideSoftwareKeyboard();
+        UI.post(() -> {
+          if (!isHidden && !isDismissed) tgx101ShowBoundWindow(anchorView);
+        }, TGX101_KEYBOARD_AWAY_MS);
+        return;
+      }
+    }
+    tgx101ShowBoundWindow(anchorView);
+  }
+
+  private void tgx101ShowBoundWindow (View anchorView) {
     if (hideKeyboard || Device.HIDE_POPUP_KEYBOARD) {
       ViewController<?> c = UI.getContext(getContext()).navigation().getCurrentStackItem();
       if (c != null) {
@@ -500,6 +621,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
     // context.hideContextualPopups();
     if (needRootInsets) {
+      UI.getContext(getContext()).tgx101SettleOverKeyboard(this);
       UI.getContext(getContext()).addToRoot(this, shouldOverlayStatusBar());
     } else {
       showSystemWindow(anchorView);
@@ -1105,6 +1227,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
 
     if (animated) {
+      if (tgx101KeyboardBackAtOnce && getContext() instanceof BaseActivity) ((BaseActivity) getContext()).tgx101GiveKeyboardBackUnder(this);
       launchHideAnimation();
     } else {
       if (dismissListener != null) {
@@ -1292,6 +1415,10 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   public static final android.view.animation.Interpolator TGX101_IN_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
   public static final android.view.animation.Interpolator TGX101_OUT_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
 
+  /** (user 2026-12-24 «и даже крестиком… надо сделать всё плавно»): at 0.5× animations the window and its dim left in 0.1 s,
+   *  a jerk — with this it takes its 220 ms at any scale below 1 */
+  public boolean tgx101RealTimeOut;
+
   private static final int REVEAL_ANIMATOR = 0;
   private FactorAnimator animator;
 
@@ -1306,7 +1433,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       // exactly the official app's BottomSheet: in — 400 ms «ease out quint», out — 180 ms «ease out»
       animator.setInterpolator(in ? androidx.core.view.animation.PathInterpolatorCompat.create(.23f, 1f, .32f, 1f) : TGX101_OUT_CURVE);
       long duration = in ? 400l : 220l;
-      if (in && tgx101RealTimeIn) {
+      if (in ? tgx101RealTimeIn : tgx101RealTimeOut) {
         // (user 2026-12-19 «окно поделиться из внешнего приложения появляется не плавно»): at 0.5× animations its 400 ms
         // went in ~5 frames — this one keeps its time whatever the scale
         float scale = 1f;
@@ -1460,6 +1587,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   public void onCustomShowComplete () {
     tgx101ReleaseUnder();
     hasCompletelyShown = true;
+    UI.getContext(getContext()).notifyBackPressAvailabilityChanged(); // TGx101: «back» is ours while it is shown
     if (showListener != null) {
       showListener.onPopupCompletelyShown(this);
     }

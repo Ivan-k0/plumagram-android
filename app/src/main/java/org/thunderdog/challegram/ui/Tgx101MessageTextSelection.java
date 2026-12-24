@@ -37,6 +37,7 @@ import org.thunderdog.challegram.Tgx101Diag;
 import org.thunderdog.challegram.component.chat.MessageView;
 import org.thunderdog.challegram.component.chat.Tgx101SelectionBar;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.data.TGMessageText;
 import org.thunderdog.challegram.telegram.Tdlib;
@@ -317,6 +318,13 @@ public final class Tgx101MessageTextSelection {
       return text.getText().substring(start, end);
     }
 
+    /** The selected part with its formatting; plain when the bubble shows a text of its own */
+    private CharSequence selectedCopyText () {
+      String selected = selectedText();
+      int[] range = mapToMessage();
+      return formatted.text.substring(range[0], range[1]).equals(selected) ? TD.tgx101ToCopyText(formatted, range[0], range[1]) : selected;
+    }
+
     // Bar actions
 
     private List<Tgx101SelectionBar.Action> buildActions (Context context) {
@@ -334,7 +342,7 @@ public final class Tgx101MessageTextSelection {
         SelectTextForQuoteDialog.onReplyRequested(controller, tdlib, msg, formatted, range[0], range[1]);
       }));
       actions.add(new Tgx101SelectionBar.Action(Tgx101BarOrder.COPY, Lang.getString(R.string.Copy), () -> {
-        UI.copyText(selectedText(), R.string.CopiedText);
+        UI.copyText(selectedCopyText(), R.string.CopiedText);
         close("copy");
       }));
       if (!Tgx101MessageMenu.isHidden(R.id.btn_tgx101QuoteShare)) { // off with the message menu's item (MagiX → message menu)

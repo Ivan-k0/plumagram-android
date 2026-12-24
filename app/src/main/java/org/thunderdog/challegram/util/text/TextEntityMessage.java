@@ -640,8 +640,11 @@ public class TextEntityMessage extends TextEntity {
       case TdApi.TextEntityTypeTonAddress.CONSTRUCTOR: {
         String tonAddress = Td.substring(text.getText(), clickableEntity);
         if (callback == null || !callback.onTonAddressClick(tonAddress)) {
-          if (tdlib != null) {
-            tdlib.ui().openTonAddress(context, tonAddress);
+          // TGx101 (user 2026-12-24 «тапаю, и он у меня копируется сразу или как?»): the tap did nothing at all
+          if (callback == null || callback.canCopyContent()) {
+            UI.copyText(tonAddress, R.string.CopiedText);
+          } else {
+            UI.showToast(R.string.ChannelNoCopy, android.widget.Toast.LENGTH_SHORT);
           }
         }
         break;
@@ -679,8 +682,17 @@ public class TextEntityMessage extends TextEntity {
         }
         break;
       }
+      case TdApi.TextEntityTypeCode.CONSTRUCTOR: {
+        // TGx101 (4PDA 2026-12-23 «нажал на него, и текст скопировал в буфер. В PlumaGram этот текст обычный»): a tap on
+        // inline code copies it, as in the official app; blocks have their own copy button
+        if (callback == null || callback.canCopyContent()) {
+          UI.copyText(Td.substring(text.getText(), clickableEntity), R.string.CopiedText);
+        } else {
+          UI.showToast(R.string.ChannelNoCopy, android.widget.Toast.LENGTH_SHORT);
+        }
+        break;
+      }
       case TdApi.TextEntityTypeBold.CONSTRUCTOR:
-      case TdApi.TextEntityTypeCode.CONSTRUCTOR:
       case TdApi.TextEntityTypeCustomEmoji.CONSTRUCTOR:
       case TdApi.TextEntityTypeItalic.CONSTRUCTOR:
       case TdApi.TextEntityTypeMediaTimestamp.CONSTRUCTOR:
@@ -754,14 +766,13 @@ public class TextEntityMessage extends TextEntity {
       case TdApi.TextEntityTypeCashtag.CONSTRUCTOR:
 
       case TdApi.TextEntityTypeBankCardNumber.CONSTRUCTOR:
-      case TdApi.TextEntityTypeTonAddress.CONSTRUCTOR:
       case TdApi.TextEntityTypeDateTime.CONSTRUCTOR:
 
       case TdApi.TextEntityTypeMention.CONSTRUCTOR:
       case TdApi.TextEntityTypeMentionName.CONSTRUCTOR: {
         ids.append(R.id.btn_openLink);
         strings.append(
-          Td.isBankCardNumber(clickableEntity.type) || Td.isTonAddress(clickableEntity.type) ?
+          Td.isBankCardNumber(clickableEntity.type) ?
             R.string.OpenInExternalApp :
             R.string.Open
         );
@@ -772,6 +783,7 @@ public class TextEntityMessage extends TextEntity {
       case TdApi.TextEntityTypePhoneNumber.CONSTRUCTOR: {
         break;
       }
+      case TdApi.TextEntityTypeTonAddress.CONSTRUCTOR: // TGx101: nothing here opens an address, it is only copied
       case TdApi.TextEntityTypePreCode.CONSTRUCTOR:
       case TdApi.TextEntityTypeCode.CONSTRUCTOR:
       case TdApi.TextEntityTypePre.CONSTRUCTOR:

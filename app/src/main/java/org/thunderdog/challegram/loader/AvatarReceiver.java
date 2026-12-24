@@ -718,7 +718,15 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     // No remote resource, only generated placeholder
     enabledReceivers = 0;
     complexReceiver.clear();
+    // TGx101 (user 2026-12-24 «почему нет иконки»: a chat without a photo empty in the share search): the letters are drawn
+    // with the small preview's alpha, and a preview dropped before it came (the cell given to another chat) left it at 0
+    ImageReceiver primary = minithumbnailReceiver();
+    boolean tgx101WasFaded = primary.getAlpha() != 1f;
+    primary.forceAlpha(1f);
     updateState(placeholder, null, null, null, options);
+    if (tgx101WasFaded) {
+      invalidate();
+    }
   }
 
   private void requestPhoto (@NonNull TdApi.ProfilePhoto profilePhoto, @Nullable TdApi.ChatPhoto photoFull, boolean allowAnimation, @Options int options) {

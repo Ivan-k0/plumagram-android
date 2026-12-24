@@ -27,6 +27,7 @@ import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.data.TD;
+import org.thunderdog.challegram.data.Tgx101Badges;
 import org.thunderdog.challegram.loader.ComplexReceiver;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.loader.ImageReceiver;
@@ -58,6 +59,16 @@ public class EmojiStatusHelper implements Destroyable {
   private @Nullable View.OnClickListener clickListenerToSet;
 
   private @Nullable String sharedUsageId;
+  private int tgx101BadgeMode = TGX101_BADGE_NONE;
+
+  // TGx101 (user 2026-12-24 «давай как у них»): the supporter's badge in the chat list, messages, members and search.
+  // SHARED: one place by the name, an emoji status takes it; BOTH: the badge comes after the status
+  public static final int TGX101_BADGE_NONE = 0, TGX101_BADGE_SHARED = 1, TGX101_BADGE_BOTH = 2;
+
+  public EmojiStatusHelper setTgx101BadgeMode (int mode) {
+    this.tgx101BadgeMode = mode;
+    return this;
+  }
 
   public EmojiStatusHelper (@Nullable Tdlib tdlib, View v, @Nullable String sharedUsageId) {
     this.tdlib = tdlib;
@@ -130,11 +141,11 @@ public class EmojiStatusHelper implements Destroyable {
   }
 
   public void updateEmoji (Tdlib tdlib, @Nullable TdApi.User user, TextColorSet textColorSet, int defaultStarIconId, int textSize) {
-    if (user == null || !user.isPremium) {
+    if (user == null || !(user.isPremium || (tgx101BadgeMode != TGX101_BADGE_NONE && Tgx101Badges.of(user.id) != Tgx101Badges.NONE))) {
       clear();
       return;
     }
-    emojiStatusDrawable = new EmojiStatusDrawable(sharedUsageId, tdlib, user, clickListenerToSet, textColorSet, this::invalidateEmojiStatusReceiver, defaultStarIconId, textSize);
+    emojiStatusDrawable = new EmojiStatusDrawable(sharedUsageId, tdlib, user, clickListenerToSet, textColorSet, this::invalidateEmojiStatusReceiver, defaultStarIconId, textSize, tgx101BadgeMode);
     emojiStatusDrawable.ignoreDraw = ignoreDraw;
     invalidateEmojiStatusReceiver(emojiStatusDrawable.emojiStatus, null);
   }
@@ -244,8 +255,8 @@ public class EmojiStatusHelper implements Destroyable {
     return tm != null ? tm.getSticker() : null;
   }
 
-  public static EmojiStatusDrawable makeDrawable (String sharedUsageId, Tdlib tdlib, @Nullable TdApi.User user, TextColorSet textColorSet, Text.TextMediaListener textMediaListener) {
-    return new EmojiStatusDrawable(sharedUsageId, tdlib, user, null, textColorSet, textMediaListener, R.drawable.baseline_premium_star_16, 15);
+  public static EmojiStatusDrawable makeDrawable (String sharedUsageId, Tdlib tdlib, @Nullable TdApi.User user, TextColorSet textColorSet, Text.TextMediaListener textMediaListener, int tgx101BadgeMode) {
+    return new EmojiStatusDrawable(sharedUsageId, tdlib, user, null, textColorSet, textMediaListener, R.drawable.baseline_premium_star_16, 15, tgx101BadgeMode);
   }
 
   public static class EmojiStatusDrawable implements Destroyable {
@@ -264,15 +275,18 @@ public class EmojiStatusHelper implements Destroyable {
     private float lastDrawScale = 1f;
     private final @Nullable TdApi.Sticker sticker;
     private boolean ignoreDraw;
+    private final int tgx101Badge;
 
-    private EmojiStatusDrawable (@Nullable String sharedUsageId, Tdlib tdlib, @Nullable TdApi.User user, @Nullable View.OnClickListener clickListener, @Nullable TextColorSet textColorSet, Text.TextMediaListener textMediaListener, int defaultStarIconId, int textSize) {
+    private EmojiStatusDrawable (@Nullable String sharedUsageId, Tdlib tdlib, @Nullable TdApi.User user, @Nullable View.OnClickListener clickListener, @Nullable TextColorSet textColorSet, Text.TextMediaListener textMediaListener, int defaultStarIconId, int textSize, int tgx101BadgeMode) {
       this.emojiStatus = makeText(sharedUsageId, tdlib, user, clickListener, textColorSet, textMediaListener, textSize);
-      this.needDrawEmojiStatus = user != null && user.isPremium;
+      this.tgx101Badge = user != null && (tgx101BadgeMode == TGX101_BADGE_BOTH || (tgx101BadgeMode == TGX101_BADGE_SHARED && emojiStatus == null)) ? Tgx101Badges.of(user.id) : Tgx101Badges.NONE;
+      this.needDrawEmojiStatus = user != null && (user.isPremium || tgx101Badge != Tgx101Badges.NONE);
       this.textSize = textSize;
       this.textColorSet = textColorSet;
       this.textMediaListener = textMediaListener;
       this.clickListener = clickListener;
-      this.starDrawable = emojiStatus == null && needDrawEmojiStatus ? Drawables.get(defaultStarIconId) : null;
+      // the badge stands in for the plain premium star, as in the reference
+      this.starDrawable = emojiStatus == null && needDrawEmojiStatus && tgx101Badge == Tgx101Badges.NONE ? Drawables.get(defaultStarIconId) : null;
       this.preview = null;
       this.imageReceiver = null;
       this.gifReceiver = null;
@@ -282,6 +296,7 @@ public class EmojiStatusHelper implements Destroyable {
 
     private EmojiStatusDrawable (View v, @Nullable String sharedUsageId, boolean isPremium, @Nullable TdApi.Sticker sticker, @Nullable View.OnClickListener clickListener, @Nullable TextColorSet textColorSet, int defaultStarIconId, int textSize) {
       this.emojiStatus = null;
+      this.tgx101Badge = Tgx101Badges.NONE;
       this.needDrawEmojiStatus = isPremium;
       this.textSize = textSize;
       this.textColorSet = textColorSet;
@@ -344,7 +359,7 @@ public class EmojiStatusHelper implements Destroyable {
       if (imageReceiver != null) {
         return Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize));
       } else if (emojiStatus != null) {
-        return emojiStatus.getWidth();
+        return emojiStatus.getWidth() + tgx101SecondWidth();
       } else if (needDrawEmojiStatus) {
         return Screen.dp(18);
       }
@@ -355,11 +370,28 @@ public class EmojiStatusHelper implements Destroyable {
       if (imageReceiver != null) {
         return Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize)) + offset;
       } else if (emojiStatus != null) {
-        return emojiStatus.getWidth() + offset;
+        return emojiStatus.getWidth() + tgx101SecondWidth() + offset;
       } else if (needDrawEmojiStatus) {
         return Screen.dp(18) + offset;
       }
       return 0;
+    }
+
+    /** the badge standing after an emoji status, with the gap between them */
+    private int tgx101SecondWidth () {
+      return tgx101Badge != Tgx101Badges.NONE ? Screen.dp(3f) + Screen.dp(18f) : 0;
+    }
+
+    private void tgx101DrawBadge (Canvas c, float x, int startY, float alpha) {
+      Drawable d = Drawables.get(Tgx101Badges.icon(tgx101Badge));
+      if (d == null) return;
+      float scale = (float) Screen.dp(18f) / d.getMinimumWidth();
+      int color = Tgx101Badges.color(tgx101Badge, Theme.isDark() ? 0xffffffff : 0xff000000);
+      int save = Views.save(c);
+      c.translate(x, startY + (Screen.dp(textSize + 2) - Screen.dp(18f)) / 2f + Screen.dp(2f)); // by the middle of the letters
+      c.scale(scale, scale);
+      Drawables.draw(c, d, 0, 0, Paints.getPorterDuffPaint(ColorUtils.alphaColor(alpha, color)));
+      Views.restore(c, save);
     }
 
     public void requestMedia (ComplexReceiver complexReceiver) {
@@ -466,6 +498,11 @@ public class EmojiStatusHelper implements Destroyable {
         }
       } else if (emojiStatus != null) {
         emojiStatus.draw(c, startX, startY, null, alpha, emojiStatusReceiver);
+        if (tgx101Badge != Tgx101Badges.NONE) {
+          tgx101DrawBadge(c, startX + emojiStatus.getWidth() + Screen.dp(3f), startY, alpha);
+        }
+      } else if (tgx101Badge != Tgx101Badges.NONE) {
+        tgx101DrawBadge(c, startX, startY, alpha);
       } else if (starDrawable != null && textColorSet != null) {
         long complexColor = textColorSet.mediaTextComplexColor();
         Paint p;

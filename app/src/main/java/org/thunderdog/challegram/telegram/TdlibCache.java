@@ -1780,6 +1780,15 @@ public class TdlibCache implements LiveLocationManager.OutputDelegate, CleanupSt
     __deleteGlobalStatusListener(listener);
   }
 
+  /** TGx101: a supporter's badge came or went — redrawn everywhere the way a changed emoji status is */
+  public void tgx101NotifyUserChanged (long userId) {
+    TdApi.User user;
+    synchronized (dataLock) {
+      user = users.get(userId); // user() reports an unknown one as a bug, and most of the list is unknown here
+    }
+    if (user != null) notifyUserListeners(user);
+  }
+
   private void notifyUserListeners (TdApi.User user) {
     notifyListeners(userListeners.iterator(0L), user);
     notifyListeners(userListeners.iterator(user.id), user);

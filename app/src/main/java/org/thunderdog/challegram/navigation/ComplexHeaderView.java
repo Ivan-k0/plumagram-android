@@ -457,6 +457,29 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
     }
   }
 
+  // TGx101 (user 2026-12-24, mockup «Поддержка PlumaGram»): a supporter's badge after the name and its other icons
+  private int tgx101Badge;
+  private View.OnClickListener tgx101BadgeClick;
+  private final RectF tgx101BadgeClickRect = new RectF();
+
+  public void setTgx101Badge (int badge, View.OnClickListener onClick) {
+    this.tgx101BadgeClick = onClick;
+    if (this.tgx101Badge != badge) {
+      this.tgx101Badge = badge;
+      tgx101BadgeClickRect.setEmpty();
+      layoutTitle();
+      invalidate();
+    }
+  }
+
+  private int tgx101BadgeWidth () {
+    return tgx101Badge != 0 ? Screen.dp(24f) : 0;
+  }
+
+  private boolean tgx101OnBadge (float x, float y) {
+    return tgx101Badge != 0 && tgx101BadgeClick != null && tgx101BadgeClickRect.contains(x, y);
+  }
+
   public void setShowVerify (boolean showVerify) {
     if (setFlags(BitwiseUtils.setFlag(flags, FLAG_SHOW_VERIFY, showVerify))) {
       layoutTitle();
@@ -736,7 +759,7 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
   }
 
   private int getExpandedMaxTextWidth () {
-    return (int) ((float) (getMeasuredWidth() - Screen.dp(11f) * 2) / avatarTextScale) - (BitwiseUtils.hasFlag(flags, FLAG_SHOW_VERIFY) ? Screen.dp(20f) : 0);
+    return (int) ((float) (getMeasuredWidth() - Screen.dp(11f) * 2) / avatarTextScale) - (BitwiseUtils.hasFlag(flags, FLAG_SHOW_VERIFY) ? Screen.dp(20f) : 0) - tgx101BadgeWidth();
   }
 
   /*private int calculateTextMaxWidth (boolean allowScale) {
@@ -921,7 +944,7 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
   }
 
   private int getTextOffsetRight () {
-    int right = 0;
+    int right = tgx101BadgeWidth();
     if ((flags & FLAG_SHOW_VERIFY) != 0) {
       right += Screen.dp(20f);
     }
@@ -1224,6 +1247,20 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
           iconsAdded += drawable.getMinimumWidth();
         }
 
+        if (tgx101Badge != 0) {
+          // with the photo opened wide the name may take several lines: after its last one, and after the emoji status there
+          float statusWidth = emojiStatusHelper.needDrawEmojiStatus() ? emojiStatusHelper.getWidth() + Screen.dp(6f) : 0;
+          float toBadgeLeft = trimmedTitleExpanded != null ? trimmedTitleExpanded.getLastLineWidth() + statusWidth : baseIconLeft;
+          float badgeLeft = baseIconLeft + (toBadgeLeft - baseIconLeft) * avatarExpandFactor + iconsAdded + Screen.dp(4f);
+          Drawable drawable = getSparseDrawable(org.thunderdog.challegram.data.Tgx101Badges.icon(tgx101Badge), 0);
+          float badgeTop = iconTop + trimmedTitle.getHeight() / 2f - drawable.getMinimumHeight() / 2f;
+          Drawables.draw(c, drawable, badgeLeft, badgeTop, Paints.getPorterDuffPaint(org.thunderdog.challegram.data.Tgx101Badges.color(tgx101Badge, titleColor)));
+          float left = baseTextLeft + badgeLeft * textScaleFactor, top = baseTitleTop + badgeTop * textScaleFactor;
+          float size = drawable.getMinimumWidth() * textScaleFactor;
+          tgx101BadgeClickRect.set(left - Screen.dp(3f), top - Screen.dp(12f), left + size + Screen.dp(12f), top + size + Screen.dp(12f));
+          iconsAdded += tgx101BadgeWidth();
+        }
+
         if (showFake || showScam) {
           int baseX = (int) (iconLeft + iconsAdded + Screen.dp(10f));
           int baseY = (int) (iconTop - Screen.dp(1.5f));
@@ -1439,6 +1476,7 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
       || !isCollapsed() && (
         BitwiseUtils.hasFlag(flags, FLAG_ALLOW_TITLE_CLICK) && trimmedTitleClickRect.contains(x, y)
         || emojiStatusClickRect.contains(x, y)
+        || tgx101OnBadge(x, y)
       )
       || checkCaught(x, y, false);
   }
@@ -1446,6 +1484,11 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
   @Override
   public void onClickAt (View view, float x, float y) {
     if (!isCollapsed()) {
+      if (tgx101OnBadge(x, y)) {
+        tgx101BadgeClick.onClick(view);
+        return;
+      }
+
       if (emojiStatusClickRect.contains(x, y)) {
         emojiStatusHelper.performClick(view);
         return;

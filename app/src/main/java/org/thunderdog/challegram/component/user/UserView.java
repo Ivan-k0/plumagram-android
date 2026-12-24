@@ -104,7 +104,7 @@ public class UserView extends BaseView implements Destroyable, RemoveHelper.Remo
 
     avatarReceiver = new AvatarReceiver(this);
     complexReceiver = new ComplexReceiver(this);
-    emojiStatusHelper = new EmojiStatusHelper(tdlib, this, null);
+    emojiStatusHelper = new EmojiStatusHelper(tdlib, this, null).setTgx101BadgeMode(EmojiStatusHelper.TGX101_BADGE_BOTH);
     layoutReceiver();
 
     removeHelper = new RemoveHelper(this, R.drawable.baseline_remove_circle_24);

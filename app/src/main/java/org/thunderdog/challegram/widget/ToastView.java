@@ -38,14 +38,30 @@ public class ToastView extends NoScrollTextView {
     setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
   }
 
+  private boolean tgx101Plate;
+
+  /** TGx101: a dark rounded plate with an icon before the text */
+  public void tgx101SetPlate (int icon) {
+    tgx101Plate = true;
+    final float scale = Math.min(1.5f, Math.max(1f, org.thunderdog.challegram.unsorted.Settings.tgx101UiScale())); // with the menus
+    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f * scale);
+    setMaxWidth(Screen.currentWidth() - Screen.dp(32f));
+    setPadding(Screen.dp(14f), Screen.dp(12f), Screen.dp(18f), Screen.dp(12f));
+    android.graphics.drawable.Drawable d = getResources().getDrawable(icon).mutate();
+    d.setColorFilter(0xff8fd0ff, android.graphics.PorterDuff.Mode.SRC_IN);
+    d.setBounds(0, 0, Math.round(Screen.dp(20f) * scale), Math.round(Screen.dp(20f) * scale));
+    setCompoundDrawables(d, null, null, null);
+    setCompoundDrawablePadding(Screen.dp(10f));
+  }
+
   @Override
   protected void onDraw (Canvas c) {
     RectF rectF = Paints.getRectF();
     int width = getMeasuredWidth();
     int height = getMeasuredHeight();
-    int radius = Screen.dp(10f);
+    int radius = Screen.dp(tgx101Plate ? 14f : 10f);
     rectF.set(0, 0, width, height);
-    c.drawRoundRect(rectF, radius, radius, Paints.fillingPaint(0xa0000000));
+    c.drawRoundRect(rectF, radius, radius, Paints.fillingPaint(tgx101Plate ? (org.thunderdog.challegram.theme.Theme.isDark() ? 0xff34495a : 0xff22313d) : 0xa0000000));
 
     super.onDraw(c);
   }

@@ -5388,6 +5388,11 @@ public class TD {
     return toSpanned(text, TextEntityOption.ALLOW_INTERNAL, true);
   }
 
+  /** TGx101 (user 2026-12-24 «При копировании моно пропадает»): a part of the text with its formatting, as in the official app */
+  public static CharSequence tgx101ToCopyText (TdApi.FormattedText text, int start, int end) {
+    return toCopyText(Td.substring(text, start, end));
+  }
+
   public static CharSequence toCopyText (String text, TdApi.TextEntityType type) {
     final TdApi.TextEntity entity = new TdApi.TextEntity(0, text.length(), type);
     return toCopyText(new TdApi.FormattedText(text, new TdApi.TextEntity[] {entity}));
