@@ -868,7 +868,8 @@ public final class Tgx101Diag {
     private static volatile long dispatchStart; // 0 = idle
     private static volatile String stack;
     private static volatile boolean enabled;
-    private static Thread sampler;
+    private static volatile Thread sampler;
+    private static volatile boolean parked; // the main thread is idle: the sampler sleeps until its next message
 
     static void setEnabled (boolean enable) {
       if (enabled == enable) return;
@@ -879,6 +880,7 @@ public final class Tgx101Diag {
           if (line.startsWith(">")) {
             stack = null;
             dispatchStart = SystemClock.uptimeMillis();
+            if (parked) java.util.concurrent.locks.LockSupport.unpark(sampler);
           } else if (dispatchStart != 0) {
             long duration = SystemClock.uptimeMillis() - dispatchStart;
             dispatchStart = 0;
@@ -896,12 +898,19 @@ public final class Tgx101Diag {
       } else {
         main.setMessageLogging(null);
         dispatchStart = 0;
+        java.util.concurrent.locks.LockSupport.unpark(sampler); // it sees enabled = false and ends
       }
     }
 
     private static void sample () {
       Thread mainThread = Looper.getMainLooper().getThread();
       while (enabled) {
+        if (dispatchStart == 0) {
+          parked = true;
+          if (dispatchStart == 0 && enabled) java.util.concurrent.locks.LockSupport.park();
+          parked = false;
+          if (!enabled) return;
+        }
         try {
           Thread.sleep(25);
         } catch (InterruptedException e) {

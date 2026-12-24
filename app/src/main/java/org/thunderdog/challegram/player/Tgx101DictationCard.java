@@ -323,7 +323,7 @@ public final class Tgx101DictationCard extends LinearLayout {
   private final android.view.ViewTreeObserver.OnPreDrawListener glassFollow = this::followGlass;
 
   private boolean followGlass () {
-    if (look == null) return true;
+    if (look == null || !isShown()) return true;
     for (View v : new View[] {scroll, langChip, translateChip, sendChip, langScroll}) {
       if (v.getVisibility() != VISIBLE || v.getWidth() == 0) continue;
       v.getLocationInWindow(glassLoc);
@@ -338,7 +338,6 @@ public final class Tgx101DictationCard extends LinearLayout {
   protected void onAttachedToWindow () {
     super.onAttachedToWindow();
     getViewTreeObserver().addOnPreDrawListener(glassFollow);
-    startHaze();
   }
 
   @Override
@@ -359,6 +358,8 @@ public final class Tgx101DictationCard extends LinearLayout {
   private @Nullable android.animation.ValueAnimator hazeBreath;
   private float hazeB;
 
+  // started by drawing, not by being attached: the card waits hidden in every open chat, and the endless animation woke
+  // the main thread at each frame of the screen there (night run 2026-12-24: 128 wakeups a second at rest)
   private void startHaze () {
     if (hazeBreath != null) return;
     hazePaint.setStyle(android.graphics.Paint.Style.STROKE);
@@ -367,8 +368,12 @@ public final class Tgx101DictationCard extends LinearLayout {
     hazeBreath.setRepeatCount(android.animation.ValueAnimator.INFINITE);
     hazeBreath.setInterpolator(new android.view.animation.LinearInterpolator());
     hazeBreath.addUpdateListener(a -> {
+      if (!isShown()) {
+        stopHaze(); // the next draw starts it again
+        return;
+      }
       hazeB = (float) (.5 - .5 * Math.cos(2 * Math.PI * (float) a.getAnimatedValue()));
-      if (scroll.getVisibility() == VISIBLE && scroll.getAlpha() > 0f && isShown()) invalidate();
+      if (scroll.getVisibility() == VISIBLE && scroll.getAlpha() > 0f) invalidate();
     });
     hazeBreath.start();
   }
@@ -483,6 +488,7 @@ public final class Tgx101DictationCard extends LinearLayout {
 
   @Override
   protected void dispatchDraw (android.graphics.Canvas canvas) {
+    startHaze();
     drawChipShadows(canvas);
     drawHaze(canvas, false);
     super.dispatchDraw(canvas);
