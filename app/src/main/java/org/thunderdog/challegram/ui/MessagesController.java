@@ -4081,12 +4081,21 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public static final int PREVIEW_MODE_SEARCH = 4;
   public static final int PREVIEW_MODE_WALLPAPER_OBJECT = 5;
 
+  /** the chat opened by itself (at the end, at the unread, at the place left), not at a message asked for */
+  private static boolean tgx101IsPlaceOfOpening (int highlightMode) {
+    return highlightMode == MessagesManager.HIGHLIGHT_MODE_NONE || highlightMode == MessagesManager.HIGHLIGHT_MODE_UNREAD ||
+      highlightMode == MessagesManager.HIGHLIGHT_MODE_UNREAD_NEXT || highlightMode == MessagesManager.HIGHLIGHT_MODE_POSITION_RESTORE;
+  }
+
   @Override
   public boolean saveInstanceState (Bundle outState, String keyPrefix) {
     Arguments args = getArguments();
     if (args != null) {
       super.saveInstanceState(outState, keyPrefix);
-      outState.putInt(keyPrefix + "type", args.constructor);
+      // a topic opened at its end (0) is kept with its place too, as one opened at the unread (1)
+      final TdApi.ForumTopic topic = args.constructor <= 1 && args.searchFilter == null && args.chat != null ? tgx101TopicState(args.chat.id) : null;
+      final int constructor = topic != null ? 1 : args.constructor;
+      outState.putInt(keyPrefix + "type", constructor);
       outState.putLong(keyPrefix + "chat_id", args.chat != null ? args.chat.id : 0);
       outState.putString(keyPrefix + "chat_list", args.chatList != null ? TD.makeChatListKey(args.chatList) : "");
       if (args.messageThread != null) {
@@ -4094,11 +4103,23 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
       Td.put(outState, keyPrefix + "topicId", args.messageTopicId);
       Td.put(outState, keyPrefix + "filter_", args.searchFilter);
-      if (args.constructor == 1 || args.constructor == 4) {
-        outState.putInt(keyPrefix + "mode", args.highlightMode);
-        if (args.highlightMessageId != null) {
-          outState.putLong(keyPrefix + "message_id", args.highlightMessageId.getMessageId());
-          outState.putLong(keyPrefix + "message_chat_id", args.highlightMessageId.getChatId());
+      if (constructor == 1 || constructor == 4) {
+        int highlightMode = args.highlightMode;
+        MessageId highlightMessageId = args.highlightMessageId;
+        if (topic != null && tgx101IsPlaceOfOpening(highlightMode)) {
+          // (night run 2026-12-24): the app closed by the system at the end of a topic came back where the topic had been
+          // opened. After the last read one now: nothing came since — the end, something came — the first unread
+          long readUpTo = topic.unreadCount > 0 ? topic.lastReadInboxMessageId : Math.max(topic.lastReadInboxMessageId, tgx101TopicLastId);
+          if (readUpTo != 0) {
+            highlightMode = MessagesManager.HIGHLIGHT_MODE_UNREAD;
+            highlightMessageId = new MessageId(args.chat.id, readUpTo);
+          }
+        }
+        org.thunderdog.challegram.Tgx101Diag.mark("place kept for a restart: mode " + highlightMode + ", msg " + (highlightMessageId != null ? highlightMessageId.getMessageId() >> 20 : 0) + ", opened with " + args.highlightMode + ", topic " + (topic != null ? "last " + (tgx101TopicLastId >> 20) + " read " + (topic.lastReadInboxMessageId >> 20) + " unread " + topic.unreadCount : "—"));
+        outState.putInt(keyPrefix + "mode", highlightMode);
+        if (highlightMessageId != null) {
+          outState.putLong(keyPrefix + "message_id", highlightMessageId.getMessageId());
+          outState.putLong(keyPrefix + "message_chat_id", highlightMessageId.getChatId());
         }
       }
       if (args.constructor == 2) {
@@ -4137,7 +4158,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
         int highlightMode = in.getInt(keyPrefix + "mode", 0);
         long highlightMessageId = in.getLong(keyPrefix + "message_id", 0);
         long highlightMessageChatId = in.getLong(keyPrefix + "message_chat_id", 0);
-        args = new Arguments(chatList, chat, messageThread, topicId, highlightMessageId != 0 ? new MessageId(highlightMessageChatId, highlightMessageId) : null, highlightMode, filter);
+        MessageId place = highlightMessageId != 0 ? new MessageId(highlightMessageChatId, highlightMessageId) : null;
+        if (chat != null && topicId == null && filter == null && tgx101IsPlaceOfOpening(highlightMode)) {
+          // a whole chat: decided anew, as when it is opened — it was read further since, or something came
+          highlightMode = MessagesManager.getAnchorHighlightMode(tdlib.id(), chat, messageThread);
+          place = MessagesManager.getAnchorMessageId(tdlib.id(), chat, messageThread, highlightMode);
+        }
+        org.thunderdog.challegram.Tgx101Diag.mark("place after a restart: mode " + highlightMode + ", msg " + (place != null ? place.getMessageId() >> 20 : 0) + ", topic " + (topicId != null));
+        args = new Arguments(chatList, chat, messageThread, topicId, place, highlightMode, filter);
         break;
       }
       case 2: {
@@ -4208,8 +4236,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
       this.chat = chat;
       this.messageThread = messageThread;
       this.messageTopicId = messageTopicId;
-      this.highlightMode = MessagesManager.getAnchorHighlightMode(tdlib.id(), chat, messageThread);
-      this.highlightMessageId = MessagesManager.getAnchorMessageId(tdlib.id(), chat, messageThread, highlightMode);
+      if (messageThread == null && messageTopicId instanceof TdApi.MessageTopicForum) {
+        // one topic: the whole group's unread say nothing about it, it opened somewhere in the middle — its end
+        this.highlightMode = MessagesManager.HIGHLIGHT_MODE_NONE;
+        this.highlightMessageId = null;
+      } else {
+        this.highlightMode = MessagesManager.getAnchorHighlightMode(tdlib.id(), chat, messageThread);
+        this.highlightMessageId = MessagesManager.getAnchorMessageId(tdlib.id(), chat, messageThread, highlightMode);
+      }
       this.searchFilter = filter;
 
       this.inPreviewMode = false;
@@ -4846,14 +4880,32 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  private @Nullable String tgx101CountersAsked; // UI thread
+  private boolean tgx101CountersAgain;
+
   private void tgx101UpdateForumTopicCounters (boolean animated) {
     final TdApi.Chat chat = this.chat;
     if (chat == null || !(messageTopicId instanceof TdApi.MessageTopicForum)) return;
     final int forumTopicId = ((TdApi.MessageTopicForum) messageTopicId).forumTopicId;
+    // each message read on the way asked anew, dozens a second in a long topic: one at a time, and once more after it
+    final String asking = chat.id + ":" + forumTopicId;
+    if (asking.equals(tgx101CountersAsked)) {
+      tgx101CountersAgain = true;
+      return;
+    }
+    tgx101CountersAsked = asking;
+    tgx101CountersAgain = false;
     TdApi.GetForumTopic request = new TdApi.GetForumTopic();
     request.chatId = chat.id;
     request.forumTopicId = forumTopicId;
     tdlib.send(request, (topic, error) -> runOnUiThreadOptional(() -> {
+      if (asking.equals(tgx101CountersAsked)) {
+        UI.post(() -> {
+          if (!asking.equals(tgx101CountersAsked)) return;
+          tgx101CountersAsked = null;
+          if (tgx101CountersAgain && !isDestroyed()) tgx101UpdateForumTopicCounters(true);
+        }, 250);
+      }
       if (topic == null || this.chat == null || this.chat.id != chat.id || !(messageTopicId instanceof TdApi.MessageTopicForum) || ((TdApi.MessageTopicForum) messageTopicId).forumTopicId != forumTopicId) return;
       tgx101ApplyTopic(topic);
       setUnreadCountBadge(areScheduledOnly() ? 0 : topic.unreadCount, animated);

@@ -790,6 +790,8 @@ public class TdlibMessageViewer {
       });
     }
 
+    private final java.util.Set<String> tgx101Checking = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
     private final java.util.Map<String, Long> tgx101FeedRead = new java.util.concurrent.ConcurrentHashMap<>();
 
     private void viewMessagesImpl (long chatId, long[] messageIds, TdApi.MessageSource messageSource, boolean forceRead, @Nullable RunnableBool after) {
@@ -814,7 +816,14 @@ public class TdlibMessageViewer {
                 org.thunderdog.challegram.Tgx101Diag.mark("topic read: topic " + topicId + " now " + (topic != null ? "read up to " + (topic.lastReadInboxMessageId >> 20) + ", " + topic.unreadCount + " unread" : TD.toErrorString(topicError)));
                 if (topic != null && topic.unreadCount == 0) org.thunderdog.challegram.ui.Tgx101TopicsController.syncChatRead(context.tdlib, chatId);
               });
-              check.run();
+              // once for the messages read in a row: scrolling a long topic asked after every one of them
+              String key = chatId + ":" + topicId;
+              if (tgx101Checking.add(key)) {
+                context.tdlib.ui().postDelayed(() -> {
+                  tgx101Checking.remove(key);
+                  check.run();
+                }, 300);
+              }
             });
           }
           if (error == null && messageSource.getConstructor() == TdApi.MessageSourceChatHistory.CONSTRUCTOR && context.tdlib.isForum(chatId)) tgx101ReadInTopics(chatId, messageIds);
