@@ -240,7 +240,7 @@ public final class Tgx101Cast {
   private static void connect (Source s, MediaRouter.RouteInfo route) {
     pendingSource = s;
     deviceName = route.getName();
-    Tgx101Diag.mark("cast: connecting to " + route.getName());
+    Tgx101Diag.mark("cast: connecting");
     UI.showToast(Lang.getString(R.string.Tgx101CastConnecting, route.getName()), Toast.LENGTH_SHORT);
     try {
       router.selectRoute(route);

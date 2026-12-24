@@ -382,6 +382,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     tgx101Listening = true;
     tdlib.listeners().subscribeToMessageUpdates(getArgumentsStrict().chat.id, tgx101Messages);
     tdlib.listeners().subscribeToChatUpdates(getArgumentsStrict().chat.id, tgx101Topics);
+    tdlib.cache().subscribeToSupergroupUpdates(tgx.td.ChatId.toSupergroupId(getArgumentsStrict().chat.id), tgx101Members);
     // (user 2026-10-22 «свайп между темами и лентой — как в списке чатов, во время прокрутки, без ложных срабатываний»):
     // a clearly sideways swipe to the left brings the feed in from the right, following the finger, the switch's thumb
     // with it; past a third or flung it opens, else it slides back. Back from the feed is the usual swipe to the right
@@ -492,7 +493,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
 
   @Override
   protected int getMenuId () {
-    return R.id.menu_search;
+    return R.id.menu_tgx101Topics; // its own: with «menu_search» the next screen's header («Add members») kept these buttons instead of the search
   }
 
   @Override
@@ -507,7 +508,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
 
   @Override
   public void fillMenuItems (int id, org.thunderdog.challegram.navigation.HeaderView header, LinearLayout menu) {
-    if (id == R.id.menu_search) {
+    if (id == R.id.menu_tgx101Topics) {
       // (user 2026-11-08 «иконку поиска — на иконку Лента»): the search goes into ⋮
       org.thunderdog.challegram.navigation.HeaderButton feedButton = header.addButton(menu, R.id.menu_btn_tgx101Feed, R.drawable.baseline_format_list_bulleted_type_24, getHeaderIconColorId(), this, Screen.dp(48f));
       feedButton.setTag(Lang.getString(R.string.Tgx101FeedButton));
@@ -710,8 +711,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   private boolean tgx101OwnIsRead (TdApi.ForumTopic topic) {
     TdApi.Message last = topic.lastMessage;
     if (topic.unreadCount == 0 || last == null || !(last.isOutgoing || tdlib.isSelfSender(last))) return false;
-    topic.unreadCount = 0;
-    topic.unreadMentionCount = 0;
+    topic.unreadCount = 0; // a mention stays: it's read by looking at it, not by writing below it
     topic.lastReadInboxMessageId = Math.max(topic.lastReadInboxMessageId, last.id);
     return true;
   }
@@ -779,6 +779,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       long chatId = getArgumentsStrict().chat.id;
       tdlib.listeners().unsubscribeFromMessageUpdates(chatId, tgx101Messages);
       tdlib.listeners().unsubscribeFromChatUpdates(chatId, tgx101Topics);
+      tdlib.cache().unsubscribeFromSupergroupUpdates(tgx.td.ChatId.toSupergroupId(chatId), tgx101Members);
     }
   }
 
@@ -807,6 +808,17 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     @Override
     public void onNewMessage (TdApi.Message message) {
       runOnUiThreadOptional(() -> tgx101OnMessage(message));
+      switch (message.content.getConstructor()) {
+        // someone came or went: asks for the group's data anew, as an open chat does — with no request the number stayed old
+        case TdApi.MessageChatAddMembers.CONSTRUCTOR:
+        case TdApi.MessageChatJoinByLink.CONSTRUCTOR:
+        case TdApi.MessageChatJoinByRequest.CONSTRUCTOR:
+        case TdApi.MessageChatDeleteMember.CONSTRUCTOR:
+          runOnUiThread(() -> {
+            if (!isDestroyed() && headerCell != null) headerCell.updateUserStatus(getArgumentsStrict().chat);
+          }, 500);
+          break;
+      }
     }
 
     @Override
@@ -846,6 +858,14 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
           }
         }
       });
+    }
+  };
+
+  // the number of members in the header: it stayed as it was when the list opened
+  private final org.thunderdog.challegram.telegram.TdlibCache.SupergroupDataChangeListener tgx101Members = new org.thunderdog.challegram.telegram.TdlibCache.SupergroupDataChangeListener() {
+    @Override
+    public void onSupergroupFullUpdated (long supergroupId, TdApi.SupergroupFullInfo newSupergroupFull) {
+      runOnUiThreadOptional(() -> headerCell.updateUserStatus(getArgumentsStrict().chat));
     }
   };
 

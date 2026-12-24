@@ -245,7 +245,7 @@ public final class Tgx101LiveDictation {
         }
         if (stop) {
           String fin = DictationAsr.nativeSessionFinish(s);
-          Tgx101Diag.mark("dictation: before finish committed «" + committed + "» partial «" + partial + "», finish " + (fin != null && fin.length() > 600 ? fin.substring(0, 600) : fin));
+          Tgx101Diag.mark("dictation: before finish committed " + committed.length() + " chars, partial " + partial.length() + " chars"); // lengths only: the journal never holds what was said
           handle(gen, fin, offsetMs);
           synchronized (this) {
             if (gen == generation && !partial.isEmpty()) { // whatever the tail still held is final now
@@ -285,7 +285,10 @@ public final class Tgx101LiveDictation {
         for (int i = 0; i < events.length(); i++) {
           JSONObject e = events.getJSONObject(i);
           String type = e.optString("type");
-          if (BuildConfig.TGX101_DIAG && !"partial".equals(type)) Tgx101Diag.mark("dictation: event " + (e.toString().length() > 300 ? e.toString().substring(0, 300) : e));
+          if (BuildConfig.TGX101_DIAG && !"partial".equals(type)) {
+            JSONArray said = e.optJSONArray("words"); // how many words, never the words themselves
+            Tgx101Diag.mark("dictation: event " + type + (said != null ? ", " + said.length() + " words" : "") + (e.has("at") ? ", at " + e.optDouble("at") + ", p " + e.optDouble("p") : ""));
+          }
           if ("commit".equals(type)) {
             JSONArray words = e.optJSONArray("words");
             if (words != null) for (int k = 0; k < words.length(); k++) {

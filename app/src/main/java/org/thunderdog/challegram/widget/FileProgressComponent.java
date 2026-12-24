@@ -623,7 +623,7 @@ public class FileProgressComponent implements TdlibFilesManager.FileListener, Fa
               // TGx101 (user 2026-10-31, a .mov from a friend that «doesn't open»): a video file without the MP4/MOV header
               // is broken — say so instead of doing nothing
               if (tgx101IsBrokenVideo(downloadedFile.local.path)) {
-                org.thunderdog.challegram.Tgx101Diag.mark("file: " + U.getFileName(downloadedFile.local.path) + " has no video header — broken");
+                org.thunderdog.challegram.Tgx101Diag.mark("file: " + downloadedFile.id + " has no video header — broken");
                 UI.showToast(R.string.Tgx101FileBroken, android.widget.Toast.LENGTH_LONG);
                 return;
               }
