@@ -37,6 +37,22 @@ import org.thunderdog.challegram.widget.PopupLayout;
  * at the top.
  */
 public final class Tgx101Sheet {
+  /**
+   * Something that goes along with a view's own animation, frame by frame. ViewPropertyAnimator's listener is Android 4.4+
+   * (lint, 2026-12-24: on 4.1–4.3 letting a sheet go closed the app); below, a timer of the same length does it.
+   */
+  static android.view.ViewPropertyAnimator tgx101OnFrame (android.view.ViewPropertyAnimator animator, @androidx.annotation.Nullable Runnable frame) {
+    if (android.os.Build.VERSION.SDK_INT >= 19) {
+      animator.setUpdateListener(frame != null ? a -> frame.run() : null);
+    } else if (frame != null) {
+      android.animation.ValueAnimator timer = android.animation.ValueAnimator.ofFloat(0f, 1f);
+      timer.setDuration(animator.getDuration() + 32); // the last frame after the view has come to its place
+      timer.addUpdateListener(a -> frame.run());
+      timer.start();
+    }
+    return animator;
+  }
+
   private Tgx101Sheet () { }
 
   /** TGx101: the next sheet stands this many pixels higher (over the forward bar: the bar and the field stay in sight) */
@@ -248,7 +264,7 @@ public final class Tgx101Sheet {
         return;
       } else {
         float way = wrap.getHeight() - sheet.getTop() - sheet.getTranslationY();
-        sheet.animate().translationY(Math.max(way, sheet.getHeight() + Screen.dp(8f))).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE).setUpdateListener(null).start();
+        tgx101OnFrame(sheet.animate().translationY(Math.max(way, sheet.getHeight() + Screen.dp(8f))).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE), null).start();
       }
       popup.hideWindow(true);
     };
@@ -434,7 +450,7 @@ public final class Tgx101Sheet {
       if (popup.isWindowHidden() || closing[0]) return;
       closing[0] = true;
       fadeIn.cancel();
-      final int from = background.getAlpha();
+      final int from = android.os.Build.VERSION.SDK_INT >= 19 ? background.getAlpha() : 255;
       // goes as the message menu does: the dim and the menu together, on one curve
       final android.view.animation.Interpolator curve = new android.view.animation.DecelerateInterpolator(1.4f);
       android.animation.ValueAnimator out = android.animation.ValueAnimator.ofInt(from, 0);
@@ -641,7 +657,7 @@ public final class Tgx101Sheet {
             if (closer != null) closer.run(); else if (popup != null) popup.hideWindow(true);
             else if (swipedAway != null) swipedAway.run();
           } else {
-            animate().translationY(0f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).setUpdateListener(a -> pulled()).start();
+            tgx101OnFrame(animate().translationY(0f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)), this::pulled).start();
           }
           return true;
         }

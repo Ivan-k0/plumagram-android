@@ -3884,16 +3884,14 @@ public class ShareController extends TelegramViewController<ShareController.Args
           float pxPerMs = Math.max(tgx101PullSpeed, way / 280f);
           long duration = (long) (Math.max(120f, Math.min(320f, left / pxPerMs)) / scale);
           if (popupLayout != null) context().tgx101GiveKeyboardBackUnder(popupLayout); // the chat's keyboard rises as it slides away
-          root.animate().translationY(Math.max(way, by)).setDuration(duration)
-            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
-            .setUpdateListener(a -> tgx101DimWithPull(root))
+          Tgx101Sheet.tgx101OnFrame(root.animate().translationY(Math.max(way, by)).setDuration(duration)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f)), () -> tgx101DimWithPull(root))
             .withEndAction(() -> {
               if (popupLayout != null) popupLayout.hideWindow(false);
             }).start();
         } else {
-          root.animate().translationY(0f).setDuration((long) (260 / scale))
-            .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f))
-            .setUpdateListener(a -> tgx101DimWithPull(root)).start();
+          Tgx101Sheet.tgx101OnFrame(root.animate().translationY(0f).setDuration((long) (260 / scale))
+            .setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f)), () -> tgx101DimWithPull(root)).start();
         }
         return true;
       }

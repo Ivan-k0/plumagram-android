@@ -1129,7 +1129,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     if (added && (page.nextOffsetDate != 0 || page.nextOffsetMessageId != 0 || page.nextOffsetForumTopicId != 0)) {
       tdlib.send(new TdApi.GetForumTopics(chatId, "", 0, false, false, page.nextOffsetDate, page.nextOffsetMessageId, page.nextOffsetForumTopicId, PAGE_SIZE), (next, error) -> {
         if (next != null) c.runOnUiThreadOptional(() -> {
-          if (list.isAttachedToWindow()) addPickPage(c, chatId, list, next, seen, icons, infos, onPicked);
+          if (androidx.core.view.ViewCompat.isAttachedToWindow(list)) addPickPage(c, chatId, list, next, seen, icons, infos, onPicked);
         });
       });
     }
@@ -1663,9 +1663,9 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       LinearLayout.LayoutParams stateParams = new LinearLayout.LayoutParams(Screen.dp(16f), Screen.dp(16f));
       stateParams.leftMargin = Screen.dp(6f);
       muteIcon = new ImageView(context);
-      titleLine.addView(muteIcon, new LinearLayout.LayoutParams(stateParams));
+      titleLine.addView(muteIcon, new LinearLayout.LayoutParams((ViewGroup.MarginLayoutParams) stateParams));
       lockIcon = new ImageView(context);
-      titleLine.addView(lockIcon, new LinearLayout.LayoutParams(stateParams));
+      titleLine.addView(lockIcon, new LinearLayout.LayoutParams((ViewGroup.MarginLayoutParams) stateParams));
       titleLine.addView(stateIcon, stateParams);
       date = newText(context, 13f, false);
       LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
