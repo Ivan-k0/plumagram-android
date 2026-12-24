@@ -827,6 +827,16 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     }
 
     @Override
+    public void onMessageUnreadReactionsChanged (long chatId, long messageId, @Nullable TdApi.UnreadReaction[] unreadReactions, int unreadReactionCount) {
+      tgx101RefreshMarks(chatId, messageId);
+    }
+
+    @Override
+    public void onMessageMentionRead (long chatId, long messageId) {
+      tgx101RefreshMarks(chatId, messageId);
+    }
+
+    @Override
     public void onMessagesDeleted (long chatId, long[] messageIds) {
       runOnUiThreadOptional(() -> {
         for (TdApi.ForumTopic topic : topics) {
@@ -866,6 +876,20 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       });
     }
   };
+
+  /** a reaction came or a mention was read: the update names the message only, the counts are its topic's */
+  private void tgx101RefreshMarks (long chatId, long messageId) {
+    tdlib.send(new TdApi.GetMessage(chatId, messageId), (message, error) -> {
+      if (message == null || !(message.topicId instanceof TdApi.MessageTopicForum)) return;
+      tdlib.send(new TdApi.GetForumTopic(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId), (fresh, topicError) -> runOnUiThreadOptional(() -> {
+        TdApi.ForumTopic topic = fresh != null ? tgx101Topic(fresh.info.forumTopicId) : null;
+        if (topic == null || (topic.unreadReactionCount == fresh.unreadReactionCount && topic.unreadMentionCount == fresh.unreadMentionCount)) return;
+        topic.unreadReactionCount = fresh.unreadReactionCount;
+        topic.unreadMentionCount = fresh.unreadMentionCount;
+        if (adapter != null) adapter.notifyDataSetChanged();
+      }));
+    });
+  }
 
   private @Nullable TdApi.ForumTopic tgx101Topic (int forumTopicId) {
     for (TdApi.ForumTopic topic : topics) if (topic.info.forumTopicId == forumTopicId) return topic;
@@ -1566,8 +1590,8 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
 
   private final class Row extends RecyclerView.ViewHolder {
     private final LinearLayout layout;
-    private final TextView icon, title, subtitle, date, badge;
-    private final ImageView actionIcon, stateIcon, muteIcon, lockIcon;
+    private final TextView icon, title, subtitle, date, badge, mentionBadge;
+    private final ImageView reactionBadge, actionIcon, stateIcon, muteIcon, lockIcon;
 
     private void showState (ImageView view, int res) {
       if (res != 0) {
@@ -1581,8 +1605,8 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     Row (View view) {
       super(view);
       layout = null;
-      icon = title = subtitle = date = badge = null;
-      actionIcon = stateIcon = muteIcon = lockIcon = null;
+      icon = title = subtitle = date = badge = mentionBadge = null;
+      reactionBadge = actionIcon = stateIcon = muteIcon = lockIcon = null;
     }
 
     Row (Context context, int viewType) {
@@ -1634,10 +1658,20 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       texts.addView(subtitleLine);
       subtitle = newText(context, 14f, false);
       subtitleLine.addView(subtitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-      badge = newText(context, 12f, true);
-      badge.setGravity(Gravity.CENTER);
-      badge.setMinWidth(Screen.dp(22f));
-      badge.setPadding(Screen.dp(6f), Screen.dp(1f), Screen.dp(6f), Screen.dp(1f));
+      // a reaction, a mention, the count — each its own, as in the chat list
+      reactionBadge = new ImageView(context);
+      reactionBadge.setScaleType(ImageView.ScaleType.CENTER);
+      reactionBadge.setVisibility(View.GONE);
+      LinearLayout.LayoutParams reactionParams = new LinearLayout.LayoutParams(Screen.dp(22f), Screen.dp(22f));
+      reactionParams.leftMargin = Screen.dp(8f);
+      subtitleLine.addView(reactionBadge, reactionParams);
+      mentionBadge = newBadge(context);
+      mentionBadge.setText("@");
+      mentionBadge.setVisibility(View.GONE);
+      LinearLayout.LayoutParams mentionParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(22f));
+      mentionParams.leftMargin = Screen.dp(8f);
+      subtitleLine.addView(mentionBadge, mentionParams);
+      badge = newBadge(context);
       LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(22f));
       badgeParams.leftMargin = Screen.dp(8f);
       subtitleLine.addView(badge, badgeParams);
@@ -1655,6 +1689,21 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       view.setEllipsize(TextUtils.TruncateAt.END);
       if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
       return view;
+    }
+
+    private TextView newBadge (Context context) {
+      TextView view = newText(context, 12f, true);
+      view.setGravity(Gravity.CENTER);
+      view.setMinWidth(Screen.dp(22f));
+      view.setPadding(Screen.dp(6f), Screen.dp(1f), Screen.dp(6f), Screen.dp(1f));
+      return view;
+    }
+
+    private GradientDrawable pill (boolean muted) {
+      GradientDrawable pill = new GradientDrawable();
+      pill.setCornerRadius(Screen.dp(11f));
+      pill.setColor(Theme.getColor(muted ? ColorId.badgeMuted : ColorId.badge));
+      return pill;
     }
 
     private void applyTheme () {
@@ -1705,20 +1754,28 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
         date.setVisibility(View.GONE);
       }
 
-      int unread = topic.unreadMentionCount > 0 ? topic.unreadMentionCount : topic.unreadCount;
-      if (unread > 0) {
-        // muted: its own setting, or the group's when it uses the default — grey, as in the chat list
-        boolean muted = topic.unreadMentionCount == 0 && tdlib.topicMuteFor(getArgumentsStrict().chat.id, topic.notificationSettings) > 0;
-        GradientDrawable pill = new GradientDrawable();
-        pill.setCornerRadius(Screen.dp(11f));
-        pill.setColor(Theme.getColor(muted ? ColorId.badgeMuted : ColorId.badge));
-        badge.setBackground(pill);
-        badge.setTextColor(Theme.getColor(muted ? ColorId.badgeMutedText : ColorId.badgeText));
-        badge.setText(topic.unreadMentionCount > 0 ? "@" : unread > 999 ? "999+" : String.valueOf(unread));
-        badge.setVisibility(View.VISIBLE);
-      } else {
-        badge.setVisibility(View.GONE);
+      // muted: its own setting, or the group's when it uses the default — grey, as in the chat list
+      boolean muted = tdlib.topicMuteFor(getArgumentsStrict().chat.id, topic.notificationSettings) > 0;
+      if (topic.unreadReactionCount > 0) {
+        Drawable heart = ContextCompat.getDrawable(context(), R.drawable.baseline_favorite_14);
+        if (heart != null) heart.mutate().setColorFilter(Paints.getColorFilter(Theme.getColor(muted ? ColorId.badgeMutedText : ColorId.badgeText)));
+        reactionBadge.setImageDrawable(heart);
+        reactionBadge.setBackground(pill(muted));
       }
+      reactionBadge.setVisibility(topic.unreadReactionCount > 0 ? View.VISIBLE : View.GONE);
+      if (topic.unreadMentionCount > 0) {
+        mentionBadge.setBackground(pill(false));
+        mentionBadge.setTextColor(Theme.getColor(ColorId.badgeText));
+      }
+      mentionBadge.setVisibility(topic.unreadMentionCount > 0 ? View.VISIBLE : View.GONE);
+      // a mention alone says it all without «1»
+      boolean showCount = topic.unreadCount > 0 && !(topic.unreadCount == 1 && topic.unreadMentionCount > 0);
+      if (showCount) {
+        badge.setBackground(pill(muted));
+        badge.setTextColor(Theme.getColor(muted ? ColorId.badgeMutedText : ColorId.badgeText));
+        badge.setText(topic.unreadCount > 999 ? "999+" : String.valueOf(topic.unreadCount));
+      }
+      badge.setVisibility(showCount ? View.VISIBLE : View.GONE);
 
       layout.setOnClickListener(v -> openTopic(topic));
       layout.setOnLongClickListener(v -> {
@@ -1737,6 +1794,8 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       subtitle.setVisibility(View.GONE);
       date.setVisibility(View.GONE);
       badge.setVisibility(View.GONE);
+      mentionBadge.setVisibility(View.GONE);
+      reactionBadge.setVisibility(View.GONE);
       showState(muteIcon, 0);
       showState(lockIcon, 0);
       showState(stateIcon, 0);
@@ -1752,6 +1811,8 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       subtitle.setVisibility(View.GONE);
       date.setVisibility(View.GONE);
       badge.setVisibility(View.GONE);
+      mentionBadge.setVisibility(View.GONE);
+      reactionBadge.setVisibility(View.GONE);
       showState(muteIcon, 0);
       showState(lockIcon, 0);
       showState(stateIcon, 0);
