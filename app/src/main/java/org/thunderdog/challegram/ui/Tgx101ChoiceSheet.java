@@ -103,7 +103,7 @@ public final class Tgx101ChoiceSheet {
     popup.setNeedRootInsets();
     popup.tgx101AllowWhileBusy = true;
 
-    LinearLayout sheet = new LinearLayout(context);
+    Tgx101Sheet.DragSheet sheet = new Tgx101Sheet.DragSheet(context);
     sheet.setOrientation(LinearLayout.VERTICAL);
     sheet.setPadding(Screen.dp(20f), Screen.dp(10f), Screen.dp(20f), Screen.dp(20f));
     GradientDrawable bg = new GradientDrawable();
@@ -291,7 +291,7 @@ public final class Tgx101ChoiceSheet {
     wrap.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
     wrap.setClickable(true);
     wrap.setOnClickListener(v -> popup.hideWindow(true));
-    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, sheet, Screen.dp(64f), null); // a swipe down closes it
+    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, sheet, null); // a swipe down closes it
     popup.showSimplePopupView(wrap, Screen.dp(420f));
   }
 

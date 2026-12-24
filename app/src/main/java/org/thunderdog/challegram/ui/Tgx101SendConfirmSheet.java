@@ -71,7 +71,7 @@ public final class Tgx101SendConfirmSheet {
     popup.tgx101AllowWhileBusy = true; // a voice's card comes up while its recording panel is still open
 
     final int accent = Theme.getColor(ColorId.textNeutral);
-    LinearLayout card = new LinearLayout(context);
+    Tgx101Sheet.DragSheet card = new Tgx101Sheet.DragSheet(context);
     card.setOrientation(LinearLayout.VERTICAL);
     card.setPadding(Screen.dp(14f), Screen.dp(14f), Screen.dp(14f), Screen.dp(12f));
     GradientDrawable bg = new GradientDrawable();
@@ -204,7 +204,7 @@ public final class Tgx101SendConfirmSheet {
     });
     org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
     int height = Screen.dp(8f + 14f + 22f + 12f + 60f + 6f + 40f + 6f + 46f + 12f);
-    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, card, Screen.dp(56f), null); // a swipe down closes it
+    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, card, null); // a swipe down closes it
     popup.showSimplePopupView(wrap, height);
   }
 

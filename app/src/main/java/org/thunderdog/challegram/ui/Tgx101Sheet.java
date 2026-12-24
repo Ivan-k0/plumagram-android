@@ -535,7 +535,7 @@ public final class Tgx101Sheet {
 
   /** The column that follows the finger */
   /** How much of a sheet at the bottom of its room is still on the screen: 1 at its place, 0 gone */
-  static float tgx101Share (View sheet) {
+  public static float tgx101Share (View sheet) {
     View room = (View) sheet.getParent();
     float way = room != null ? room.getHeight() - sheet.getTop() : 0f;
     return way > 0f ? Math.max(0f, Math.min(1f, 1f - Math.max(0f, sheet.getTranslationY()) / way)) : 1f;
@@ -543,37 +543,23 @@ public final class Tgx101Sheet {
 
   /** A card at the bottom of {@code wrap} that a swipe down closes. (user 2026-12-24 «затемнение вместе с движением»): the dim
    *  goes with the finger; closing, the card goes its own height — with none told, the popup moved the wrap by the whole
-   *  screen: the card was gone in a frame or two while the dim stayed on */
-  static void tgx101SwipeCloses (PopupLayout popup, FrameLayout wrap, View card, float far, @Nullable Runnable onSwipe) {
-    final float[] downY = {0f};
-    card.setOnTouchListener((v, e) -> {
-      if (popup.isWindowHidden()) return true;
-      switch (e.getActionMasked()) {
-        case MotionEvent.ACTION_DOWN:
-          v.animate().cancel();
-          downY[0] = e.getRawY() - v.getTranslationY();
-          return true;
-        case MotionEvent.ACTION_MOVE:
-          v.setTranslationY(Math.max(0f, e.getRawY() - downY[0]));
-          popup.tgx101SetPullShare(tgx101Share(v));
-          return true;
-        case MotionEvent.ACTION_UP:
-        case MotionEvent.ACTION_CANCEL:
-          if (e.getActionMasked() == MotionEvent.ACTION_UP && v.getTranslationY() > far) {
-            if (onSwipe != null) onSwipe.run();
-            popup.hideWindow(true);
-          } else {
-            v.animate().translationY(0f).setDuration(150).setUpdateListener(a -> popup.tgx101SetPullShare(tgx101Share(v))).start();
-          }
-          return true;
-      }
-      return false;
-    });
+   *  screen: the card was gone in a frame or two while the dim stayed on. The card takes the finger from its rows too
+   *  (night run 2026-12-24: only the title and the gaps could be pulled, a list of choices did not move at all) */
+  static void tgx101SwipeCloses (PopupLayout popup, FrameLayout wrap, DragSheet card, @Nullable Runnable onSwipe) {
+    card.popup = popup;
+    card.upGive = 0f;
+    if (onSwipe != null) card.closer = () -> {
+      if (popup.isWindowHidden()) return;
+      onSwipe.run();
+      popup.hideWindow(true);
+    };
     popup.setPopupHeightProvider(() -> Math.max(0, Math.round(wrap.getHeight() - card.getTop() - card.getTranslationY())));
   }
 
   public static final class DragSheet extends LinearLayout {
-    PopupLayout popup;
+    public PopupLayout popup;
+    /** how much it gives upward; 0 for one that stands on the bottom edge: a gap would open under it */
+    public float upGive = .15f;
     @Nullable Runnable closer;
     /** a sheet outside a popup (a window of its own): what a swipe away does */
     public @Nullable Runnable swipedAway;
@@ -640,7 +626,7 @@ public final class Tgx101Sheet {
           return true;
         case MotionEvent.ACTION_MOVE: {
           float dy = e.getRawY() - downY;
-          setTranslationY(dy > 0 ? dy : dy * .15f); // upward only a little give
+          setTranslationY(dy > 0 ? dy : dy * upGive); // upward only a little give
           pulled();
           return true;
         }

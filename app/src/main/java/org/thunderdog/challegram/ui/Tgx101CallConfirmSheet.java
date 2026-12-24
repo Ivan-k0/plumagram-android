@@ -56,7 +56,7 @@ public final class Tgx101CallConfirmSheet {
     popup.init(true);
     popup.setNeedRootInsets();
 
-    LinearLayout sheet = new LinearLayout(context);
+    Tgx101Sheet.DragSheet sheet = new Tgx101Sheet.DragSheet(context);
     sheet.setOrientation(LinearLayout.VERTICAL);
     sheet.setGravity(Gravity.CENTER_HORIZONTAL);
     sheet.setPadding(Screen.dp(14f), Screen.dp(10f), Screen.dp(14f), Screen.dp(14f));
@@ -145,7 +145,7 @@ public final class Tgx101CallConfirmSheet {
       if (!answered[0]) Tgx101Diag.mark("contact call: cancelled");
     });
     int height = Screen.dp(8f + 10f + 4f + 12f + 52f + 6f + 22f + 14f + 52f + 10f + 18f + 14f);
-    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, sheet, Screen.dp(56f), () -> Tgx101Diag.mark("contact call: cancelled by a swipe")); // a swipe down closes it
+    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, sheet, () -> Tgx101Diag.mark("contact call: cancelled by a swipe")); // a swipe down closes it
     popup.showSimplePopupView(wrap, height);
   }
 }

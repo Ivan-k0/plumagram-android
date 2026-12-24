@@ -630,7 +630,9 @@ public final class Tgx101M3Sheets {
     root.setOnClickListener(v -> popup.hideWindow(true));
     root.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-    final LinearLayout sheet = new LinearLayout(context);
+    final org.thunderdog.challegram.ui.Tgx101Sheet.DragSheet sheet = new org.thunderdog.challegram.ui.Tgx101Sheet.DragSheet(context); // a swipe down closes it, as the other sheets
+    sheet.popup = popup;
+    sheet.upGive = 0f;
     sheet.setOrientation(LinearLayout.VERTICAL);
     sheet.setClickable(true);
     // above the navigation buttons or the gesture bar — the rows never go under them (the screen's own inset is 0 when
@@ -778,6 +780,12 @@ public final class Tgx101M3Sheets {
 
       @Override
       public boolean launchHideAnimation (PopupLayout p, me.vkryl.android.animator.FactorAnimator originalAnimator) {
+        if (animator != null) animator.cancel();
+        sheet.animate().cancel();
+        // pulled down: it goes on from under the finger, and the dim with it
+        factor = org.thunderdog.challegram.ui.Tgx101Sheet.tgx101Share(sheet);
+        popup.setRevealFactor(factor);
+        popup.tgx101SetPullShare(1f);
         run(0f, 220, new androidx.interpolator.view.animation.FastOutSlowInInterpolator(), p::onCustomHideAnimationComplete);
         return true;
       }
