@@ -16,7 +16,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -189,27 +188,6 @@ public final class Tgx101SendConfirmSheet {
     buttonsParams.topMargin = Screen.dp(6f);
     card.addView(buttons, buttonsParams);
 
-    // a swipe down cancels
-    final float[] downY = {0f};
-    card.setOnTouchListener((v, e) -> {
-      switch (e.getActionMasked()) {
-        case MotionEvent.ACTION_DOWN:
-          downY[0] = e.getRawY();
-          return true;
-        case MotionEvent.ACTION_MOVE:
-          v.setTranslationY(Math.max(0f, e.getRawY() - downY[0]));
-          return true;
-        case MotionEvent.ACTION_UP:
-        case MotionEvent.ACTION_CANCEL:
-          if (v.getTranslationY() > Screen.dp(56f)) {
-            popup.hideWindow(true);
-          } else {
-            v.animate().translationY(0f).setDuration(150).start();
-          }
-          return true;
-      }
-      return false;
-    });
 
     FrameLayout wrap = new FrameLayout(context);
     FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -226,6 +204,7 @@ public final class Tgx101SendConfirmSheet {
     });
     org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
     int height = Screen.dp(8f + 14f + 22f + 12f + 60f + 6f + 40f + 6f + 46f + 12f);
+    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, card, Screen.dp(56f), null); // a swipe down closes it
     popup.showSimplePopupView(wrap, height);
   }
 

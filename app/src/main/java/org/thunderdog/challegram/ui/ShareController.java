@@ -3711,9 +3711,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   /** The dim (and the blur) behind the window goes with it, under the finger and after: 1 at its place, 0 off the screen */
   private void tgx101DimWithPull (View root) {
     if (popupLayout == null || popupLayout.isWindowHidden()) return;
-    float share = Math.max(0f, Math.min(1f, 1f - root.getTranslationY() / tgx101PullWay(root)));
-    popupLayout.tgx101SetDimScale(share);
-    popupLayout.tgx101SetBlurFactor(share);
+    popupLayout.tgx101SetPullShare(1f - root.getTranslationY() / tgx101PullWay(root));
   }
 
   private boolean tgx101OnPull (RecyclerView rv, MotionEvent e) {
@@ -5562,7 +5560,6 @@ public class ShareController extends TelegramViewController<ShareController.Args
     // popupLayout.set®(View.LAYER_TYPE_HARDWARE, Views.LAYER_PAINT);
     popupLayout.setBoundController(this);
     popupLayout.setPopupHeightProvider(this);
-    popupLayout.tgx101RealTimeOut = true;
     popupLayout.setOverlayStatusBar(overlayStatusBar);
     popupLayout.init(Settings.instance().useEdgeToEdge());
     popupLayout.setAlwaysApplyIme(true);

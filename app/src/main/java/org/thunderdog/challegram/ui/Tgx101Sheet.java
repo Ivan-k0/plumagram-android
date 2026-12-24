@@ -209,6 +209,7 @@ public final class Tgx101Sheet {
     // buttons): the sheet sits in the activity's own window, drawn to the very bottom of the screen — it stands above the
     // system's navigation bar, whatever its kind and height, from the first frame
     wrap.setPadding(0, topRoom, 0, tgx101NavigationInset(c));
+    wrap.setClipToPadding(false); // going down, the sheet was cut above the system's bar: a strip of the chat showed under it
     wrap.setClickable(true);
     // (user 2026-11-05 «закрывалось тоже нормально»): the keyboard goes down together with the sheet, not after it is gone
     // TGx101 (user's video 2026-12-16 «закрывается рывком», frame by frame: the sheet was gone in ~50 ms and the blur under
@@ -225,6 +226,7 @@ public final class Tgx101Sheet {
         // solid all the way, it goes down behind the bar; the dim lightens with it and the window goes after, not before.
         // 260 ms in real time at any animation scale (the user's phone runs at 0.5×)
         final float fromY = sheet.getTranslationY();
+        final float fromShare = tgx101Share(sheet); // swiped: the dim goes on from where the finger left it, not from the full one
         float animScale = 1f;
         try { animScale = android.provider.Settings.Global.getFloat(context.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); } catch (Throwable ignored) { }
         android.animation.ValueAnimator out = android.animation.ValueAnimator.ofFloat(0f, 1f);
@@ -234,7 +236,7 @@ public final class Tgx101Sheet {
         out.addUpdateListener(a -> {
           float f = (float) a.getAnimatedValue();
           sheet.setTranslationY(fromY + (toY - fromY) * f);
-          popup.tgx101SetDimScale(1f - f);
+          popup.tgx101SetDimScale(fromShare * (1f - f));
         });
         out.addListener(new android.animation.AnimatorListenerAdapter() {
           @Override
@@ -246,7 +248,7 @@ public final class Tgx101Sheet {
         return;
       } else {
         float way = wrap.getHeight() - sheet.getTop() - sheet.getTranslationY();
-        sheet.animate().translationY(Math.max(way, sheet.getHeight() + Screen.dp(8f))).setDuration(220).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE).start();
+        sheet.animate().translationY(Math.max(way, sheet.getHeight() + Screen.dp(8f))).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE).setUpdateListener(null).start();
       }
       popup.hideWindow(true);
     };
@@ -532,11 +534,51 @@ public final class Tgx101Sheet {
   }
 
   /** The column that follows the finger */
+  /** How much of a sheet at the bottom of its room is still on the screen: 1 at its place, 0 gone */
+  static float tgx101Share (View sheet) {
+    View room = (View) sheet.getParent();
+    float way = room != null ? room.getHeight() - sheet.getTop() : 0f;
+    return way > 0f ? Math.max(0f, Math.min(1f, 1f - Math.max(0f, sheet.getTranslationY()) / way)) : 1f;
+  }
+
+  /** A card at the bottom of {@code wrap} that a swipe down closes. (user 2026-12-24 «затемнение вместе с движением»): the dim
+   *  goes with the finger; closing, the card goes its own height — with none told, the popup moved the wrap by the whole
+   *  screen: the card was gone in a frame or two while the dim stayed on */
+  static void tgx101SwipeCloses (PopupLayout popup, FrameLayout wrap, View card, float far, @Nullable Runnable onSwipe) {
+    final float[] downY = {0f};
+    card.setOnTouchListener((v, e) -> {
+      if (popup.isWindowHidden()) return true;
+      switch (e.getActionMasked()) {
+        case MotionEvent.ACTION_DOWN:
+          v.animate().cancel();
+          downY[0] = e.getRawY() - v.getTranslationY();
+          return true;
+        case MotionEvent.ACTION_MOVE:
+          v.setTranslationY(Math.max(0f, e.getRawY() - downY[0]));
+          popup.tgx101SetPullShare(tgx101Share(v));
+          return true;
+        case MotionEvent.ACTION_UP:
+        case MotionEvent.ACTION_CANCEL:
+          if (e.getActionMasked() == MotionEvent.ACTION_UP && v.getTranslationY() > far) {
+            if (onSwipe != null) onSwipe.run();
+            popup.hideWindow(true);
+          } else {
+            v.animate().translationY(0f).setDuration(150).setUpdateListener(a -> popup.tgx101SetPullShare(tgx101Share(v))).start();
+          }
+          return true;
+      }
+      return false;
+    });
+    popup.setPopupHeightProvider(() -> Math.max(0, Math.round(wrap.getHeight() - card.getTop() - card.getTranslationY())));
+  }
+
   public static final class DragSheet extends LinearLayout {
     PopupLayout popup;
     @Nullable Runnable closer;
     /** a sheet outside a popup (a window of its own): what a swipe away does */
     public @Nullable Runnable swipedAway;
+    /** a sheet outside a popup: its own dim under it, goes with the finger */
+    public @Nullable View dim;
     private final int touchSlop;
     private float downX, downY;
     private boolean dragging;
@@ -545,6 +587,12 @@ public final class Tgx101Sheet {
     public DragSheet (Context context) {
       super(context);
       touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+    }
+
+    private void pulled () {
+      float share = tgx101Share(this);
+      if (popup != null) popup.tgx101SetPullShare(share);
+      else if (dim != null) dim.setAlpha(share);
     }
 
     private boolean childScrolledDown (View v, float x, float y) {
@@ -593,6 +641,7 @@ public final class Tgx101Sheet {
         case MotionEvent.ACTION_MOVE: {
           float dy = e.getRawY() - downY;
           setTranslationY(dy > 0 ? dy : dy * .15f); // upward only a little give
+          pulled();
           return true;
         }
         case MotionEvent.ACTION_UP:
@@ -606,7 +655,7 @@ public final class Tgx101Sheet {
             if (closer != null) closer.run(); else if (popup != null) popup.hideWindow(true);
             else if (swipedAway != null) swipedAway.run();
           } else {
-            animate().translationY(0f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+            animate().translationY(0f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).setUpdateListener(a -> pulled()).start();
           }
           return true;
         }

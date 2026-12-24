@@ -15,7 +15,6 @@ package org.thunderdog.challegram.ui;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -131,28 +130,6 @@ public final class Tgx101CallConfirmSheet {
     hintParams.topMargin = Screen.dp(10f);
     sheet.addView(hint, hintParams);
 
-    // a swipe down cancels (the hint says so)
-    final float[] downY = {0f};
-    sheet.setOnTouchListener((v, e) -> {
-      switch (e.getActionMasked()) {
-        case MotionEvent.ACTION_DOWN:
-          downY[0] = e.getRawY();
-          return true;
-        case MotionEvent.ACTION_MOVE:
-          v.setTranslationY(Math.max(0f, e.getRawY() - downY[0]));
-          return true;
-        case MotionEvent.ACTION_UP:
-        case MotionEvent.ACTION_CANCEL:
-          if (v.getTranslationY() > Screen.dp(56f)) {
-            Tgx101Diag.mark("contact call: cancelled by a swipe");
-            popup.hideWindow(true);
-          } else {
-            v.animate().translationY(0f).setDuration(150).start();
-          }
-          return true;
-      }
-      return false;
-    });
 
     android.widget.FrameLayout wrap = new android.widget.FrameLayout(context);
     android.widget.FrameLayout.LayoutParams sheetParams = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -168,6 +145,7 @@ public final class Tgx101CallConfirmSheet {
       if (!answered[0]) Tgx101Diag.mark("contact call: cancelled");
     });
     int height = Screen.dp(8f + 10f + 4f + 12f + 52f + 6f + 22f + 14f + 52f + 10f + 18f + 14f);
+    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, sheet, Screen.dp(56f), () -> Tgx101Diag.mark("contact call: cancelled by a swipe")); // a swipe down closes it
     popup.showSimplePopupView(wrap, height);
   }
 }

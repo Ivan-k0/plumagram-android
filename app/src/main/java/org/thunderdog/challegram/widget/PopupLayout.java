@@ -1415,9 +1415,15 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   public static final android.view.animation.Interpolator TGX101_IN_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
   public static final android.view.animation.Interpolator TGX101_OUT_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
 
-  /** (user 2026-12-24 «и даже крестиком… надо сделать всё плавно»): at 0.5× animations the window and its dim left in 0.1 s,
-   *  a jerk — with this it takes its 220 ms at any scale below 1 */
-  public boolean tgx101RealTimeOut;
+  private static final long TGX101_OUT_MS = 220;
+
+  /** (user 2026-12-24 «и даже крестиком… надо сделать всё плавно»): at 0.5× animations a window from below and its dim left in
+   *  0.1 s, a jerk — it takes its 220 ms at any scale below 1. The duration to give an animation for that */
+  public static long tgx101OutDuration (Context context) {
+    float scale = 1f;
+    try { scale = android.provider.Settings.Global.getFloat(context.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); } catch (Throwable ignored) { }
+    return scale > 0f && scale < 1f ? Math.round(TGX101_OUT_MS / scale) : TGX101_OUT_MS;
+  }
 
   private static final int REVEAL_ANIMATOR = 0;
   private FactorAnimator animator;
@@ -1432,8 +1438,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       boolean in = toFactor > factor;
       // exactly the official app's BottomSheet: in — 400 ms «ease out quint», out — 180 ms «ease out»
       animator.setInterpolator(in ? androidx.core.view.animation.PathInterpolatorCompat.create(.23f, 1f, .32f, 1f) : TGX101_OUT_CURVE);
-      long duration = in ? 400l : 220l;
-      if (in ? tgx101RealTimeIn : tgx101RealTimeOut) {
+      long duration = in ? 400l : tgx101OutDuration(getContext());
+      if (in && tgx101RealTimeIn) {
         // (user 2026-12-19 «окно поделиться из внешнего приложения появляется не плавно»): at 0.5× animations its 400 ms
         // went in ~5 frames — this one keeps its time whatever the scale
         float scale = 1f;
@@ -1499,6 +1505,14 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     if (tgx101DimScale == scale) return;
     tgx101DimScale = scale;
     if (backgroundView != null) backgroundView.setAlpha(factor * scale);
+  }
+
+  /** (user 2026-12-24 «затемнение вместе с движением»): the window is under a finger — 1 at its place, 0 off the screen. The
+   *  dim and the blur keep this share; let go to close, they go on from it, not from the full dim */
+  public void tgx101SetPullShare (float share) {
+    share = Math.max(0f, Math.min(1f, share));
+    tgx101SetDimScale(share);
+    tgx101SetBlurFactor(factor * share);
   }
 
   /** (user 2026-11-27): the dim over the screen under the popup right now, as drawn */
@@ -1570,7 +1584,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       }
       backgroundView.setAlpha(factor * tgx101DimScale);
       if (animationType == ANIMATION_TYPE_SIMPLE || (animationType == ANIMATION_TYPE_CUSTOM && tgx101SystemBlur)) {
-        tgx101SetBlurFactor(tgx101BlurFromMenu && tgx101From != null ? 1f : factor);
+        tgx101SetBlurFactor(tgx101BlurFromMenu && tgx101From != null ? 1f : factor * tgx101DimScale);
       }
       tgx101UpdateHandoff(factor);
     }

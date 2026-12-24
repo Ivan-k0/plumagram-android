@@ -80,6 +80,7 @@ public class VoIPFeedbackActivity extends Activity {
 
     sheet = new Tgx101Sheet.DragSheet(this);
     sheet.swipedAway = this::close;
+    sheet.dim = scrim;
     sheet.setOrientation(LinearLayout.VERTICAL);
     int pad = Screen.dp(20f);
     sheet.setPadding(pad, Screen.dp(20f), pad, Screen.dp(8f));
@@ -216,7 +217,7 @@ public class VoIPFeedbackActivity extends Activity {
     if (closing) return;
     closing = true;
     hideKeyboard();
-    scrim.animate().alpha(0f).setDuration(180).start();
+    scrim.animate().alpha(0f).setDuration(180).setInterpolator(new DecelerateInterpolator(1.6f)).start(); // with the sheet, on its curve
     sheet.animate().translationY(sheet.getHeight() + Screen.dp(8f)).setDuration(180).setInterpolator(new DecelerateInterpolator(1.6f))
       .withEndAction(this::finish).start();
   }

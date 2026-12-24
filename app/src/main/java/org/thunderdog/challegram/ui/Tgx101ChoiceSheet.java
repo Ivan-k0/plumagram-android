@@ -17,7 +17,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -285,24 +284,6 @@ public final class Tgx101ChoiceSheet {
     sheet.addView(buttons, buttonsParams);
     fill[0].run();
 
-    // a swipe down closes it
-    final float[] downY = {0f};
-    sheet.setOnTouchListener((v, e) -> {
-      switch (e.getActionMasked()) {
-        case MotionEvent.ACTION_DOWN:
-          downY[0] = e.getRawY();
-          return true;
-        case MotionEvent.ACTION_MOVE:
-          v.setTranslationY(Math.max(0f, e.getRawY() - downY[0]));
-          return true;
-        case MotionEvent.ACTION_UP:
-        case MotionEvent.ACTION_CANCEL:
-          if (v.getTranslationY() > Screen.dp(64f)) popup.hideWindow(true);
-          else v.animate().translationY(0f).setDuration(150).start();
-          return true;
-      }
-      return false;
-    });
 
     FrameLayout wrap = new FrameLayout(context);
     ViewController<?> c = UI.getCurrentStackItem(context);
@@ -310,6 +291,7 @@ public final class Tgx101ChoiceSheet {
     wrap.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
     wrap.setClickable(true);
     wrap.setOnClickListener(v -> popup.hideWindow(true));
+    Tgx101Sheet.tgx101SwipeCloses(popup, wrap, sheet, Screen.dp(64f), null); // a swipe down closes it
     popup.showSimplePopupView(wrap, Screen.dp(420f));
   }
 
