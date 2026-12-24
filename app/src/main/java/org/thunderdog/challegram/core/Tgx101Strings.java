@@ -422,6 +422,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101TopicsTabFeed, "Лента");
     RU.put(R.string.Tgx101TopicsSearchHint, "Поиск тем");
     RU.put(R.string.Tgx101TopicNoMessages, "Сообщений пока нет");
+    RU.put(R.string.Tgx101TopicPick, "Выберите тему");
+    RU.put(R.string.Tgx101TopicClosedHint, "Тема закрыта");
     RU.put(R.string.Tgx101TopicHidden, "скрыта");
     RU.put(R.string.BigEmojiSize, "Размер эмодзи и стикеров");
     RU.put(R.string.BigEmojiSizeOff, "Выкл (обычные эмодзи)");

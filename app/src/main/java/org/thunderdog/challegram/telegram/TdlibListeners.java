@@ -1330,6 +1330,7 @@ public class TdlibListeners {
   }
 
   void updateForumTopicInfo (TdApi.UpdateForumTopicInfo update) {
+    org.thunderdog.challegram.ui.Tgx101TopicsController.noteTopicName(tdlib, update.info);
     runForumUpdate(update.info.chatId, update.info.forumTopicId, listener ->
       listener.onForumTopicInfoChanged(update.info)
     );
@@ -1347,6 +1348,7 @@ public class TdlibListeners {
     String key = uniqueForumTopicKey(u.chatId, u.forumTopicId);
     synchronized (tgx101LastForumTopic) {
       TdApi.UpdateForumTopic last = tgx101LastForumTopic.put(key, u);
+      if (last == null || !sameNotificationSettings(last.notificationSettings, u.notificationSettings)) tdlib.tgx101KeepTopicMute(u.chatId, u.forumTopicId, u.notificationSettings);
       if (last == null) return false;
       return last.isPinned == u.isPinned &&
         last.lastReadInboxMessageId == u.lastReadInboxMessageId &&
@@ -1356,6 +1358,22 @@ public class TdlibListeners {
         last.unreadPollVoteCount == u.unreadPollVoteCount &&
         sameNotificationSettings(last.notificationSettings, u.notificationSettings) &&
         tgx.td.Td.equalsTo(last.draftMessage, u.draftMessage, false);
+    }
+  }
+
+  /** the topic's own notification settings as TDLib last told them, null — not known, the group's apply */
+  public @Nullable TdApi.ChatNotificationSettings tgx101TopicSettings (long chatId, int forumTopicId) {
+    synchronized (tgx101LastForumTopic) {
+      TdApi.UpdateForumTopic last = tgx101LastForumTopic.get(uniqueForumTopicKey(chatId, forumTopicId));
+      return last != null ? last.notificationSettings : null;
+    }
+  }
+
+  /** how far the topic was read as TDLib last told, 0 — not known */
+  public long tgx101TopicLastRead (long chatId, int forumTopicId) {
+    synchronized (tgx101LastForumTopic) {
+      TdApi.UpdateForumTopic last = tgx101LastForumTopic.get(uniqueForumTopicKey(chatId, forumTopicId));
+      return last != null ? last.lastReadInboxMessageId : 0;
     }
   }
 
@@ -1374,6 +1392,7 @@ public class TdlibListeners {
 
   void updateForumTopic (TdApi.UpdateForumTopic update) {
     if (tgx101SameForumTopic(update)) return;
+    tdlib.notifications().tgx101TopicRead(update.chatId, update.forumTopicId, update.lastReadInboxMessageId);
     runForumUpdate(update.chatId, update.forumTopicId, listener ->
       listener.onForumTopicUpdated(update.chatId, update.forumTopicId, update.isPinned, update.lastReadInboxMessageId, update.lastReadOutboxMessageId, update.notificationSettings)
     );

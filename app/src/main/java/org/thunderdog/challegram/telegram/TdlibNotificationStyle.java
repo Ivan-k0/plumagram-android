@@ -313,7 +313,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
 
     final TdlibNotification lastNotification = group.lastNotification();
 
-    final String chatTitle = tdlib.chatTitle(chat);
+    final String chatTitle = group.tgx101Title(tdlib.chatTitle(chat));
     final boolean onlyPinned = group.isOnlyPinned();
     final boolean onlyScheduled = group.isOnlyScheduled();
     final boolean onlySilent = group.isOnlyInitiallySilent();
@@ -321,7 +321,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     final CharSequence visualChatTitle = Lang.getNotificationTitle(
       chat.id,
       chatTitle,
-      group.getTotalCount(),
+      group.tgx101Count(),
       tdlib.isSelfChat(group.getChatId()),
       tdlib.isMultiChat(chat),
       isChannel,
@@ -472,7 +472,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
 
     NotificationCompat.Style style = null;
 
-    NotificationCompat.MessagingStyle messagingStyle = newMessagingStyle(this.context, chat, group.getTotalCount(), group.isMention(), onlyPinned, onlyScheduled, onlySilent, !isRebuild);
+    NotificationCompat.MessagingStyle messagingStyle = newMessagingStyle(this.context, chat, chatTitle, group.tgx101Count(), group.isMention(), onlyPinned, onlyScheduled, onlySilent, !isRebuild);
 
     final List<List<TdlibNotification>> mergedNotifications = new ArrayList<>();
     TdlibNotification prevNotification = null;
@@ -1139,7 +1139,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
   }
 
   @SuppressWarnings("deprecation")
-  public static NotificationCompat.MessagingStyle newMessagingStyle (TdlibNotificationManager context, TdApi.Chat chat, int messageCount, boolean areMentions, boolean arePinned, boolean areOnlyScheduled, boolean areOnlySilent, boolean allowDownload) {
+  public static NotificationCompat.MessagingStyle newMessagingStyle (TdlibNotificationManager context, TdApi.Chat chat, String chatTitle, int messageCount, boolean areMentions, boolean arePinned, boolean areOnlyScheduled, boolean areOnlySilent, boolean allowDownload) {
     Tdlib tdlib = context.tdlib();
     TdApi.User user = context.myUser();
     NotificationCompat.MessagingStyle style;
@@ -1155,11 +1155,11 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
       boolean isGroupConversation = !tdlib.isUserChat(chat) && !tdlib.isChannelChat(chat);
       if (isGroupConversation) {
-        style.setConversationTitle(Lang.getNotificationTitle(chat.id, tdlib.chatTitle(chat), messageCount, tdlib.isSelfChat(chat), tdlib.isMultiChat(chat), tdlib.isChannelChat(chat), areMentions, arePinned, areOnlyScheduled, areOnlySilent));
+        style.setConversationTitle(Lang.getNotificationTitle(chat.id, chatTitle, messageCount, tdlib.isSelfChat(chat), tdlib.isMultiChat(chat), tdlib.isChannelChat(chat), areMentions, arePinned, areOnlyScheduled, areOnlySilent));
       }
       style.setGroupConversation(isGroupConversation);
     } else {
-      style.setConversationTitle(Lang.getNotificationTitle(chat.id, tdlib.chatTitle(chat), messageCount, tdlib.isSelfChat(chat), tdlib.isMultiChat(chat), tdlib.isChannelChat(chat), areMentions, arePinned, areOnlyScheduled, areOnlySilent));
+      style.setConversationTitle(Lang.getNotificationTitle(chat.id, chatTitle, messageCount, tdlib.isSelfChat(chat), tdlib.isMultiChat(chat), tdlib.isChannelChat(chat), areMentions, arePinned, areOnlyScheduled, areOnlySilent));
       style.setGroupConversation(true);
     }
     return style;
@@ -1309,7 +1309,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
           final boolean onlyPinned = lastNotification.group().isOnlyPinned();
           final boolean onlyScheduled = lastNotification.group().isOnlyScheduled();
           final boolean onlySilent = lastNotification.group().isOnlyInitiallySilent();
-          style = newMessagingStyle(tdlib.notifications(), chat, notifications.size(), isMention, onlyPinned, onlyScheduled, onlySilent, !isRebuild);
+          style = newMessagingStyle(tdlib.notifications(), chat, tdlib.chatTitle(chat), notifications.size(), isMention, onlyPinned, onlyScheduled, onlySilent, !isRebuild);
           boolean usePreview = allowPreview && tdlib.notifications().isShowPreviewEnabled(chat.id, lastNotification.group().isMention());
           for (TdlibNotification notification : notifications) {
             CharSequence preview;

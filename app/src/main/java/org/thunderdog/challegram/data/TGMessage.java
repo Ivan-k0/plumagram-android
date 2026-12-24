@@ -6612,7 +6612,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     if (messageThread != null) {
       lastReadMessageId = msg.isOutgoing ? messageThread.getLastReadOutboxMessageId() : messageThread.getLastReadInboxMessageId();
     } else if (chat != null) {
-      lastReadMessageId = msg.isOutgoing ? chat.lastReadOutboxMessageId : chat.lastReadInboxMessageId;
+      lastReadMessageId = msg.isOutgoing ? chat.lastReadOutboxMessageId : messagesController().tgx101LastReadInbox(chat);
     } else {
       return false;
     }

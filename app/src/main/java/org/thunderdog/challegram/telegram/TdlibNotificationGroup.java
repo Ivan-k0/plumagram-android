@@ -118,6 +118,24 @@ public class TdlibNotificationGroup implements Iterable<TdlibNotification> {
     return null;
   }
 
+  /** how many the title tells about: TDLib counts muted topics' messages too, which aren't shown */
+  public int tgx101Count () {
+    return tdlib.isForum(chatId) && type.getConstructor() == TdApi.NotificationGroupTypeMessages.CONSTRUCTOR ? visualSize() : totalCount;
+  }
+
+  /** the chat's name for the title, with the topic when all that is shown is from one */
+  public String tgx101Title (String chatTitle) {
+    TdApi.MessageTopic topicId = getMessageTopicId();
+    if (topicId == null) return chatTitle;
+    for (TdlibNotification notification : this) {
+      if (!(notification.getNotificationContent() instanceof TdApi.NotificationTypeNewMessage)) return chatTitle;
+      TdApi.Message message = ((TdApi.NotificationTypeNewMessage) notification.getNotificationContent()).message;
+      if (message == null || !tgx.td.Td.equalsTo(message.topicId, topicId)) return chatTitle;
+    }
+    String name = org.thunderdog.challegram.ui.Tgx101TopicsController.topicName(tdlib, chatId, topicId, null);
+    return name != null ? chatTitle + " › " + name : chatTitle;
+  }
+
   public boolean isSelfChat () {
     return tdlib.isSelfChat(chatId);
   }
@@ -136,7 +154,14 @@ public class TdlibNotificationGroup implements Iterable<TdlibNotification> {
     // TGx101 (user 2026-10-13 «переход через любое уведомление должен вести к этому сообщению; если уведомлений от
     // одного чата много — к первому непрочитанному»): not only mentions — the oldest message still notified about
     // (read ones leave the notification) is the first unread one
+    // In a group with topics — within the topic of the message seen in the notification, the last one: a tap opened the
+    // topic where something older was still unread
+    TdApi.MessageTopic topicId = getMessageTopicId();
     for (TdlibNotification notification : this) {
+      if (topicId != null && notification.getNotificationContent() instanceof TdApi.NotificationTypeNewMessage) {
+        TdApi.Message message = ((TdApi.NotificationTypeNewMessage) notification.getNotificationContent()).message;
+        if (message != null && !tgx.td.Td.equalsTo(message.topicId, topicId)) continue;
+      }
       long messageId = notification.findMessageId();
       if (messageId != 0)
         return messageId;

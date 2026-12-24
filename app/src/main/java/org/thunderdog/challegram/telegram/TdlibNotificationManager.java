@@ -3044,15 +3044,16 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
   void onUpdateNewMessage (TdApi.UpdateNewMessage update) {
     if (update.message.isOutgoing || update.message.sendingState != null)
       return;
+    tgx101NotifyOfTopic(update.message);
     ViewController<?> c = null;
     try {
       c = UI.getCurrentStackItem();
     } catch (IndexOutOfBoundsException ignored) { }
     if (c instanceof MessagesController && c.isSameTdlib(tdlib)) {
       long activeChatId = ((MessagesController) c).getActiveChatId();
-      if (activeChatId != 0 && update.message.chatId == activeChatId && tdlib.chatNotificationsEnabled(activeChatId)) {
+      if (activeChatId != 0 && update.message.chatId == activeChatId && tdlib.messageNotificationsEnabled(update.message)) {
         TdApi.ChatMemberStatus status = tdlib.chatStatus(update.message.chatId);
-        if (status == null || TD.isMember(status)) {
+        if ((status == null || TD.isMember(status)) && ((MessagesController) c).tgx101Shows(update.message)) { // another topic's message: the capsule rings for it
           playIncomingSound();
         }
       }
@@ -3165,6 +3166,103 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
     return status != null && !TD.isMember(status, false);
   }
 
+  // (2026-12-24, topics): a muted group with one topic switched on. TDLib gives no notification for a muted group whatever
+  // its topics say, so the app makes that one itself — through the same way TDLib's own go, under group ids TDLib never uses
+
+  private static final int TGX101_TOPIC_GROUPS = 700_000_000, TGX101_TOPIC_IDS = 1 << 30;
+  private final java.util.Map<Long, java.util.TreeMap<Integer, TdApi.Message>> tgx101TopicMessages = new java.util.HashMap<>();
+
+  private static int tgx101TopicGroupId (long chatId) {
+    return TGX101_TOPIC_GROUPS + (int) ((chatId ^ (chatId >>> 32)) & 0xFFFFFF);
+  }
+
+  private void tgx101NotifyOfTopic (TdApi.Message message) {
+    if (!(message.topicId instanceof TdApi.MessageTopicForum) || message.schedulingState != null || message.containsUnreadMention) return; // a mention is told about by TDLib
+    final long chatId = message.chatId;
+    if (tdlib.chatMuteFor(chatId) == 0 || !tdlib.messageNotificationsEnabled(message)) return;
+    if (message.id <= tdlib.listeners().tgx101TopicLastRead(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId)) return;
+    TdApi.ChatMemberStatus status = tdlib.chatStatus(chatId);
+    if (status == null || !TD.isMember(status, false)) return;
+    if (UI.isResumed()) {
+      ViewController<?> c = null;
+      try {
+        c = UI.getCurrentStackItem();
+      } catch (IndexOutOfBoundsException ignored) { }
+      if (c instanceof MessagesController && c.isSameTdlib(tdlib) && c.getChatId() == chatId && ((MessagesController) c).tgx101Shows(message)) return; // it's on the screen
+    }
+    final int id = TGX101_TOPIC_IDS + (int) (message.id >> 20);
+    final int total;
+    synchronized (tgx101TopicMessages) {
+      java.util.TreeMap<Integer, TdApi.Message> shown = tgx101TopicMessages.get(chatId);
+      if (shown == null) tgx101TopicMessages.put(chatId, shown = new java.util.TreeMap<>());
+      if (shown.put(id, message) != null) return;
+      total = shown.size();
+    }
+    if (tdlib.listeners().tgx101TopicSettings(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId) == null) {
+      tdlib.send(new TdApi.GetForumTopic(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId), (topic, error) -> { }); // its read mark — for the tap, and to take this away once read elsewhere
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("notifications: a topic is on in the muted chat " + chatId + " — told by the app");
+    onUpdateNotificationGroup(new TdApi.UpdateNotificationGroup(tgx101TopicGroupId(chatId), new TdApi.NotificationGroupTypeMessages(), chatId, chatId, -1, total,
+      new TdApi.Notification[] {new TdApi.Notification(id, message.date, false, new TdApi.NotificationTypeNewMessage(message, true))}, new int[0]));
+  }
+
+  /** the topic was read up to this message (0 as the topic — the whole chat): its notifications made above leave */
+  public void tgx101TopicRead (long chatId, int forumTopicId, long lastReadMessageId) {
+    final int[] removed;
+    final int total;
+    synchronized (tgx101TopicMessages) {
+      java.util.TreeMap<Integer, TdApi.Message> shown = tgx101TopicMessages.get(chatId);
+      if (shown == null) return;
+      java.util.ArrayList<Integer> ids = new java.util.ArrayList<>();
+      for (java.util.Map.Entry<Integer, TdApi.Message> e : shown.entrySet()) {
+        TdApi.Message m = e.getValue();
+        if (m.id <= lastReadMessageId && (forumTopicId == 0 || ((TdApi.MessageTopicForum) m.topicId).forumTopicId == forumTopicId)) ids.add(e.getKey());
+      }
+      if (ids.isEmpty()) return;
+      removed = new int[ids.size()];
+      for (int i = 0; i < removed.length; i++) {
+        removed[i] = ids.get(i);
+        shown.remove(ids.get(i));
+      }
+      total = shown.size();
+      if (total == 0) tgx101TopicMessages.remove(chatId);
+    }
+    onUpdateNotificationGroup(new TdApi.UpdateNotificationGroup(tgx101TopicGroupId(chatId), new TdApi.NotificationGroupTypeMessages(), chatId, chatId, 0, total, new TdApi.Notification[0], removed));
+  }
+
+  /** (tester 2026-12-24): TDLib makes notifications by the whole group's mute — a topic muted by itself still rang */
+  private boolean tgx101DropMutedTopics (TdApi.UpdateNotificationGroup update) {
+    if (update.type == null || update.type.getConstructor() != TdApi.NotificationGroupTypeMessages.CONSTRUCTOR) return false;
+    if (update.addedNotifications == null || update.addedNotifications.length == 0 || !tdlib.isForum(update.chatId)) return false;
+    java.util.ArrayList<TdApi.Notification> kept = new java.util.ArrayList<>();
+    for (TdApi.Notification n : update.addedNotifications) {
+      TdApi.Message message = n.type instanceof TdApi.NotificationTypeNewMessage ? ((TdApi.NotificationTypeNewMessage) n.type).message : null;
+      if (message != null && message.topicId instanceof TdApi.MessageTopicForum) {
+        if (!tdlib.messageNotificationsEnabled(message)) {
+          tdlib.client().send(new TdApi.RemoveNotification(update.notificationGroupId, n.id), tdlib.silentHandler());
+          continue;
+        }
+        int forumTopicId = ((TdApi.MessageTopicForum) message.topicId).forumTopicId;
+        if (tdlib.listeners().tgx101TopicSettings(update.chatId, forumTopicId) == null) {
+          // never heard of this topic: learn it now, and take the notification back if it was muted on another device
+          tdlib.send(new TdApi.GetForumTopic(update.chatId, forumTopicId), (topic, error) -> {
+            if (topic == null) return;
+            tdlib.tgx101KeepTopicMute(update.chatId, forumTopicId, topic.notificationSettings);
+            if (tdlib.topicMuteFor(update.chatId, topic.notificationSettings) > 0) {
+              tdlib.client().send(new TdApi.RemoveNotification(update.notificationGroupId, n.id), tdlib.silentHandler());
+            }
+          });
+        }
+      }
+      kept.add(n);
+    }
+    int dropped = update.addedNotifications.length - kept.size();
+    if (dropped == 0) return false;
+    org.thunderdog.challegram.Tgx101Diag.mark("notifications: " + dropped + " from muted topics of chat " + update.chatId + " taken back");
+    update.addedNotifications = kept.toArray(new TdApi.Notification[0]);
+    return true;
+  }
+
   @TdlibThread
   void onUpdateNotificationGroup (TdApi.UpdateNotificationGroup update) {
     if (tgx101FromNonMember(update)) {
@@ -3175,6 +3273,7 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
       update.addedNotifications = new TdApi.Notification[0];
       if (update.removedNotificationIds == null || update.removedNotificationIds.length == 0) return;
     }
+    if (tgx101DropMutedTopics(update) && update.addedNotifications.length == 0 && (update.removedNotificationIds == null || update.removedNotificationIds.length == 0)) return;
     if (Config.FOREGROUND_SERVICE_DEMO) {
       Context context = UI.getContext();
       @PushProcessor.ShowStatus int result = PushProcessor.showForegroundNotification(context, tdlib.context(), false, -1, tdlib.accountId(), true, new CountDownLatch(0));

@@ -6177,6 +6177,8 @@
   <string name="Tgx101TopicsTabFeed">Feed</string>
   <string name="Tgx101TopicsSearchHint">Search topics</string>
   <string name="Tgx101TopicNoMessages">No messages yet</string>
+  <string name="Tgx101TopicPick">Choose a topic</string>
+  <string name="Tgx101TopicClosedHint">This topic is closed</string>
   <string name="Tgx101TopicHidden">hidden</string>
   <string name="BigEmojiSize">Emoji and sticker size</string>
   <string name="BigEmojiSizeOff">Off (regular emoji)</string>

@@ -1377,6 +1377,21 @@ public class TdlibUi extends Handler {
     });
   }
 
+  /** the same choice for one topic of a group */
+  public void showTopicMuteOptions (final ViewController<?> context, final long chatId, final int forumTopicId, @Nullable TdApi.ChatNotificationSettings settings, @Nullable Runnable after) {
+    StringList strings = new StringList(5);
+    IntList icons = new IntList(5);
+    IntList ids = new IntList(5);
+    int muteFor = tdlib.topicMuteFor(chatId, settings);
+    boolean forever = TD.isMutedForever(muteFor);
+    fillMuteOptions(ids, icons, strings, null, muteFor > 0, !forever, true, false, false, null, false);
+    context.showOptions(null, ids.get(), strings.get(), null, icons.get(), (itemView, id) -> {
+      int chosen = getMuteDurationForId(id);
+      if (chosen >= 0) tdlib.setTopicMuteFor(chatId, forumTopicId, settings, chosen, after);
+      return true;
+    });
+  }
+
   public int getIconForSetting (@Nullable TdApi.Chat chat) {
     final int muteFor = tdlib.chatMuteFor(chat);
     return muteFor >= MUTE_MAX ? R.drawable.baseline_notifications_off_24 : muteFor > 0 ? R.drawable.baseline_notifications_paused_24 : R.drawable.baseline_notifications_24;
@@ -2483,6 +2498,13 @@ public class TdlibUi extends Handler {
     if (params != null && params.highlightSet) {
       highlightMode = params.highlightMode;
       highlightMessageId = params.highlightMessageId;
+    } else if (messageThread == null && messageTopicId instanceof TdApi.MessageTopicForum) {
+      // the group's own read mark and remembered place say nothing about one of its topics: the topic's place, or its end
+      org.thunderdog.challegram.unsorted.Settings.SavedMessageId saved = org.thunderdog.challegram.unsorted.Settings.instance().tgx101RememberChatPlace() ?
+        org.thunderdog.challegram.unsorted.Settings.instance().getScrollMessageId(tdlib.id(), chat.id, messageTopicId) : null;
+      boolean restore = saved != null && !saved.readFully && saved.id.getMessageId() != 0;
+      highlightMode = restore ? MessagesManager.HIGHLIGHT_MODE_POSITION_RESTORE : MessagesManager.HIGHLIGHT_MODE_NONE;
+      highlightMessageId = restore ? saved.id : null;
     } else {
       highlightMode = MessagesManager.getAnchorHighlightMode(tdlib.id(), chat, messageThread);
       highlightMessageId = MessagesManager.getAnchorMessageId(tdlib.id(), chat, messageThread, highlightMode);

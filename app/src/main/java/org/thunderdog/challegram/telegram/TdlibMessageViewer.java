@@ -769,6 +769,29 @@ public class TdlibMessageViewer {
       }
     }
 
+    /** (2026-12-24, topics): the group's feed shows every topic's messages, but reading them there left them unread in their topics */
+    private void tgx101ReadInTopics (long chatId, long[] messageIds) {
+      context.tdlib.send(new TdApi.GetMessages(chatId, messageIds), (messages, error) -> {
+        if (messages == null) return;
+        final java.util.Map<Integer, Long> newest = new java.util.HashMap<>();
+        for (TdApi.Message message : messages.messages) {
+          if (message == null || !(message.topicId instanceof TdApi.MessageTopicForum)) continue;
+          int topicId = ((TdApi.MessageTopicForum) message.topicId).forumTopicId;
+          Long now = newest.get(topicId);
+          if (now == null || now < message.id) newest.put(topicId, message.id);
+        }
+        for (java.util.Map.Entry<Integer, Long> e : newest.entrySet()) {
+          String key = chatId + ":" + e.getKey();
+          Long sent = tgx101FeedRead.get(key);
+          if (sent != null && sent >= e.getValue()) continue; // scrolling back up over what was read
+          tgx101FeedRead.put(key, e.getValue());
+          viewMessagesImpl(chatId, new long[] {e.getValue()}, new TdApi.MessageSourceForumTopicHistory(), true, null);
+        }
+      });
+    }
+
+    private final java.util.Map<String, Long> tgx101FeedRead = new java.util.concurrent.ConcurrentHashMap<>();
+
     private void viewMessagesImpl (long chatId, long[] messageIds, TdApi.MessageSource messageSource, boolean forceRead, @Nullable RunnableBool after) {
       if (messageIds.length > 0) {
         context.tdlib.send(new TdApi.ViewMessages(chatId, messageIds, messageSource, forceRead), (ok, error) -> {
@@ -794,6 +817,7 @@ public class TdlibMessageViewer {
               check.run();
             });
           }
+          if (error == null && messageSource.getConstructor() == TdApi.MessageSourceChatHistory.CONSTRUCTOR && context.tdlib.isForum(chatId)) tgx101ReadInTopics(chatId, messageIds);
           if (after != null) {
             after.runWithBool(error == null);
           }

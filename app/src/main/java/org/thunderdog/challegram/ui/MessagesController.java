@@ -1847,7 +1847,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     mentionButton.setOnLongClickListener(v -> {
       long chatId = getChatId();
       if (chatId != 0 && !isDestroyed()) {
-        tdlib.send(new TdApi.ReadAllChatMentions(chatId), tdlib.typedOkHandler());
+        tdlib.send(tgx101InForumTopic() ? new TdApi.ReadAllForumTopicMentions(chatId, ((TdApi.MessageTopicForum) getMessageTopicId()).forumTopicId) : new TdApi.ReadAllChatMentions(chatId), tdlib.typedOkHandler());
         return true;
       }
       return false;
@@ -1962,7 +1962,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     reactionsButton.setOnLongClickListener(v -> {
       long chatId = getChatId();
       if (chatId != 0 && !isDestroyed()) {
-        tdlib.send(new TdApi.ReadAllChatReactions(chatId), tdlib.typedOkHandler());
+        tdlib.send(tgx101InForumTopic() ? new TdApi.ReadAllForumTopicReactions(chatId, ((TdApi.MessageTopicForum) getMessageTopicId()).forumTopicId) : new TdApi.ReadAllChatReactions(chatId), tdlib.typedOkHandler());
         return true;
       }
       return false;
@@ -3278,6 +3278,93 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // and its own draft — saved to the topic — never came back. Its draft is the topic's, loaded with it
   private @Nullable TdApi.DraftMessage tgx101TopicDraft;
 
+  // (tester 2026-12-24 «чаты с темами»): what this one topic knows of itself — its read mark, unread count, last message and
+  // notifications. The arrow, «New messages» and the mute went by the whole group's
+  private volatile @Nullable TdApi.ForumTopic tgx101Topic;
+  private volatile long tgx101TopicLastId;
+
+  private void tgx101ResetTopic () {
+    tgx101Topic = null;
+    tgx101TopicLastId = 0;
+    if (chat != null && messageThread == null && messageTopicId instanceof TdApi.MessageTopicForum) {
+      // from the topics list: known at once. Its last message isn't taken for the end — newer ones may have come since
+      tgx101Topic = Tgx101TopicsController.takeOpeningTopic(chat.id, ((TdApi.MessageTopicForum) messageTopicId).forumTopicId);
+    }
+  }
+
+  /** the topic open here, null — the whole group, comments, or not known yet */
+  public @Nullable TdApi.ForumTopic tgx101TopicState (long chatId) {
+    return messageThread == null && messageTopicId instanceof TdApi.MessageTopicForum && getChatId() == chatId ? tgx101Topic : null;
+  }
+
+  /** the newest message of the topic open here, 0 — not known */
+  public long tgx101TopicLastMessageId (long chatId) {
+    return tgx101TopicState(chatId) != null ? tgx101TopicLastId : 0;
+  }
+
+  public long tgx101LastReadInbox (TdApi.Chat chat) {
+    TdApi.ForumTopic topic = tgx101TopicState(chat.id);
+    return topic != null ? topic.lastReadInboxMessageId : tgx101TopicPending(chat.id) ? tgx101PendingLastRead() : chat.lastReadInboxMessageId;
+  }
+
+  public boolean tgx101HasUnread (TdApi.Chat chat) {
+    TdApi.ForumTopic topic = tgx101TopicState(chat.id);
+    return topic != null ? topic.unreadCount > 0 : tgx101TopicPending(chat.id) ? tgx101PendingLastRead() != 0 : chat.unreadCount > 0;
+  }
+
+  /** a topic is open, and the server hasn't told about it yet: the group's own marks say nothing about it */
+  public boolean tgx101TopicPending (long chatId) {
+    return messageThread == null && messageTopicId instanceof TdApi.MessageTopicForum && getChatId() == chatId && tgx101Topic == null;
+  }
+
+  private long tgx101PendingLastRead () {
+    return tdlib.listeners().tgx101TopicLastRead(getChatId(), ((TdApi.MessageTopicForum) messageTopicId).forumTopicId);
+  }
+
+  private boolean tgx101CanGoUnread () {
+    if (messageThread == null && messageTopicId instanceof TdApi.MessageTopicForum) {
+      TdApi.ForumTopic topic = tgx101Topic;
+      return topic != null && topic.unreadCount > 0 && topic.lastReadInboxMessageId != 0 && tgx101TopicLastId > topic.lastReadInboxMessageId;
+    }
+    return MessagesManager.canGoUnread(chat, messageThread);
+  }
+
+  private MessageId tgx101UnreadAnchor () {
+    TdApi.ForumTopic topic = tgx101TopicState(getChatId());
+    return topic != null ? new MessageId(getChatId(), topic.lastReadInboxMessageId) : MessagesManager.getAnchorMessageId(tdlib.id(), chat, messageThread, MessagesManager.HIGHLIGHT_MODE_UNREAD);
+  }
+
+  /** a new message of this topic is on the screen's list */
+  public void tgx101NoteTopicMessage (TdApi.Message message) {
+    TdApi.ForumTopic topic = tgx101TopicState(message.chatId);
+    if (topic == null || message.schedulingState != null) return;
+    if (tgx101TopicLastId != 0) tgx101TopicLastId = Math.max(tgx101TopicLastId, message.id);
+    if (!message.isOutgoing && message.id > topic.lastReadInboxMessageId) topic.unreadCount++;
+  }
+
+  private void tgx101ApplyTopic (TdApi.ForumTopic topic) {
+    TdApi.ForumTopic old = tgx101Topic;
+    if (old != null && old.info.forumTopicId == topic.info.forumTopicId) {
+      topic.lastReadInboxMessageId = Math.max(topic.lastReadInboxMessageId, old.lastReadInboxMessageId); // the server is late with it
+    }
+    tgx101Topic = topic;
+    if (topic.lastMessage != null) tgx101TopicLastId = Math.max(tgx101TopicLastId, topic.lastMessage.id);
+    if (topic.lastMessage != null && topic.lastReadInboxMessageId >= tgx101TopicLastId) topic.unreadCount = 0;
+    manager.onCanLoadMoreBottomChanged();
+    if (old == null ? topic.info.isClosed : old.info.isClosed != topic.info.isClosed) updateBottomBar(true);
+  }
+
+  private boolean tgx101TopicClosedForMe () {
+    TdApi.ForumTopic topic = tgx101TopicState(getChatId());
+    return topic != null && topic.info.isClosed && !topic.info.isOutgoing && !Tgx101TopicsController.canManageTopics(tdlib, getChatId());
+  }
+
+  /** do messages here ring: the topic's own setting, or the chat's */
+  private boolean tgx101NotificationsOn () {
+    TdApi.ForumTopic topic = tgx101TopicState(getChatId());
+    return topic != null ? tdlib.topicMuteFor(getChatId(), topic.notificationSettings) == 0 : tdlib.chatNotificationsEnabled(getChatId());
+  }
+
   private boolean tgx101InForumTopic () {
     return getMessageTopicId() instanceof TdApi.MessageTopicForum;
   }
@@ -3293,6 +3380,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       org.thunderdog.challegram.Tgx101Diag.mark("draft: topic " + ((TdApi.MessageTopicForum) topicId).forumTopicId + " loaded → " + (topic == null ? "error " + error : topic.draftMessage == null ? "no draft" : "draft " + (topic.draftMessage.content instanceof TdApi.DraftMessageContentText ? ((TdApi.DraftMessageContentText) topic.draftMessage.content).text.text.length() : -1) + " chars")
         + ", same screen " + (getChatId() == chatId && Td.equalsTo(getMessageTopicId(), topicId)) + ", typed " + (inputView != null && inputView.textChangedSinceChatOpened()) + ", editing " + isEditingMessage());
       if (topic == null || getChatId() != chatId || !Td.equalsTo(getMessageTopicId(), topicId)) return;
+      tgx101ApplyTopic(topic);
       boolean same = Td.equalsTo(Td.textContent(tgx101TopicDraft), Td.textContent(topic.draftMessage));
       tgx101TopicDraft = topic.draftMessage;
       if (!same && inputView != null && !inputView.textChangedSinceChatOpened() && !isEditingMessage()) {
@@ -3310,6 +3398,16 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   public boolean compareChat (long chatId, @Nullable ThreadInfo threadInfo) {
     return getChatId() == chatId && ((this.messageThread == null && threadInfo == null) || (this.messageThread != null && this.messageThread.equals(threadInfo)));
+  }
+
+  /** would this message of the open chat be on this screen */
+  public boolean tgx101Shows (TdApi.Message message) {
+    return messageThread != null || Td.matchesTopic(message.topicId, messageTopicId);
+  }
+
+  /** this very screen: the topic, or the whole chat when {@code topicId} is null */
+  public boolean tgx101ShowsExactly (long chatId, @Nullable TdApi.MessageTopic topicId) {
+    return getChatId() == chatId && Td.equalsTo(getMessageTopicId(), topicId);
   }
 
   public boolean compareChat (long chatId, TdApi.MessageTopic topicId) {
@@ -3935,15 +4033,21 @@ public class MessagesController extends ViewController<MessagesController.Argume
         openSearchMode();
       }
     } else if (id == R.id.btn_mute) {
-      if (chat != null) {
+      TdApi.ForumTopic topic = tgx101TopicState(getChatId());
+      if (topic != null) {
+        tdlib.ui().showTopicMuteOptions(this, chat.id, topic.info.forumTopicId, topic.notificationSettings, null);
+      } else if (chat != null) {
         tdlib.ui().toggleMute(this, chat.id, false, null);
       }
+    } else if (id == R.id.btn_tgx101TopicClose) {
+      TdApi.ForumTopic topic = tgx101TopicState(getChatId());
+      if (topic != null) tdlib.send(new TdApi.ToggleForumTopicIsClosed(chat.id, topic.info.forumTopicId, !topic.info.isClosed), tdlib.typedOkHandler());
     } else if (id == R.id.btn_tgx101NotifSound) {
       if (chat != null) tgx101ToggleChatSound(chat.id);
     } else if (id == R.id.btn_tgx101NotifOff) {
-      if (chat != null) tdlib.setMuteFor(chat.id, TdlibUi.MUTE_FOREVER);
+      tgx101SetMute(TdlibUi.MUTE_FOREVER);
     } else if (id == R.id.btn_tgx101NotifOn) {
-      if (chat != null) tdlib.setMuteFor(chat.id, 0);
+      tgx101SetMute(0);
     } else if (id == R.id.btn_tgx101ChatMedia) {
       if (chat != null) {
         org.thunderdog.challegram.data.Tgx101ChatMedia.openSheet(this, chat.id);
@@ -4328,6 +4432,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     this.customCaptionPlaceholder = null;
     this.messageThread = args.messageThread;
     this.messageTopicId = args.messageTopicId;
+    tgx101ResetTopic();
     this.openedFromChatList = args.chatList;
     this.linkedChatId = 0;
     this.areScheduled = args.areScheduled;
@@ -4750,6 +4855,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     request.forumTopicId = forumTopicId;
     tdlib.send(request, (topic, error) -> runOnUiThreadOptional(() -> {
       if (topic == null || this.chat == null || this.chat.id != chat.id || !(messageTopicId instanceof TdApi.MessageTopicForum) || ((TdApi.MessageTopicForum) messageTopicId).forumTopicId != forumTopicId) return;
+      tgx101ApplyTopic(topic);
       setUnreadCountBadge(areScheduledOnly() ? 0 : topic.unreadCount, animated);
       setMentionCountBadge(topic.unreadMentionCount);
       setReactionCountBadge(topic.unreadReactionCount);
@@ -4761,8 +4867,26 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // TGx101: messages read in this forum topic → the arrow counter goes down
     tdlib.ui().post(() -> {
       if (getChatId() == chatId && messageTopicId instanceof TdApi.MessageTopicForum && ((TdApi.MessageTopicForum) messageTopicId).forumTopicId == messageThreadId) {
+        TdApi.ForumTopic topic = tgx101Topic;
+        if (topic != null) {
+          topic.lastReadInboxMessageId = Math.max(topic.lastReadInboxMessageId, lastReadInboxMessageId);
+          topic.notificationSettings = notificationSettings;
+          if (headerCell != null) headerCell.setShowMute(!tgx101NotificationsOn());
+        }
         updateCounters(true);
       }
+    });
+  }
+
+  @Override
+  public void onForumTopicInfoChanged (TdApi.ForumTopicInfo info) {
+    tdlib.ui().post(() -> {
+      TdApi.ForumTopic topic = tgx101TopicState(info.chatId);
+      if (topic == null || topic.info.forumTopicId != info.forumTopicId || isDestroyed()) return;
+      boolean closedChanged = topic.info.isClosed != info.isClosed;
+      topic.info = info;
+      if (headerCell != null) Tgx101TopicsController.showTopicHeader(MessagesController.this, headerCell, chat, topic);
+      if (closedChanged) updateBottomBar(true);
     });
   }
 
@@ -4792,8 +4916,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // unread if it is still below, else to the end
       // (2026-11-17, the place always remembered): the arrow keeps going by what is on screen — the «first unread
       // again» way it took with the switch on is the one that slid down a little on every tap
-      if (chat != null && MessagesManager.canGoUnread(chat, messageThread)) {
-        MessageId messageId = MessagesManager.getAnchorMessageId(tdlib.id(), chat, messageThread, MessagesManager.HIGHLIGHT_MODE_UNREAD);
+      if (chat != null && tgx101CanGoUnread()) {
+        MessageId messageId = tgx101UnreadAnchor();
         int firstUnreadIndex = manager.indexOfFirstUnreadMessage();
         TGMessage bottom = manager.findBottomMessage();
         MessageId bottomMessageId = bottom != null ? bottom.toMessageId() : null;
@@ -5044,6 +5168,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
         CharSequence restrictionStatus = tdlib.getBasicMessageRestrictionText(chat);
         if (restrictionStatus != null && !hasSendSomeMediaPermission()) {
           showActionButton(restrictionStatus, ACTION_EMPTY, false);
+        } else if (tgx101TopicClosedForMe()) {
+          showActionButton(Lang.getString(R.string.Tgx101TopicClosedHint), ACTION_EMPTY, false);
         } else if (isReplyRequired()) {
           showActionButton(Lang.getMarkdownString(this, R.string.ReplyRequiredHint), ACTION_AWAITING_REPLY, false);
         } else {
@@ -6856,7 +6982,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     // TGx101: joining a channel / group is in this ⋮ menu — first only with the «Join» bar hidden (user 2026-10-08 18:0x),
     // now always (user's voice note 2026-10-19 «через три точки в канале дать подписаться, или присоединиться в группу»)
-    tdlib.ui().addDeleteChatOptions(getChatId(), ids, strings, !tdlib.isChannel(chat.id), true);
+    // (2026-12-24): one topic's menu has nothing of the whole group — «Clear history» there cleared every topic
+    final boolean inTopic = tgx101InForumTopic();
+    if (!inTopic) tdlib.ui().addDeleteChatOptions(getChatId(), ids, strings, !tdlib.isChannel(chat.id), true);
 
     if (!messagesHidden) {
       if (ChatId.isUserChat(chat.id)) {
@@ -6918,20 +7046,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (chat.videoChat != null && chat.videoChat.groupCallId != 0 && !areScheduledOnly()) {
       ids.append(R.id.btn_tgx101VoiceChat);
       strings.append(R.string.Tgx101VoiceChatJoin);
-    } else if (!areScheduledOnly() && Tgx101GroupCallController.canStart(tdlib, chat)) {
+    } else if (!inTopic && !areScheduledOnly() && Tgx101GroupCallController.canStart(tdlib, chat)) {
       ids.append(R.id.btn_tgx101VoiceChatStart);
       strings.append(R.string.Tgx101VoiceChatStart);
     }
 
     // TGx101 (task from 4PDA 2026-11-26 «как массово удалить все свои отправленные сообщения в заданном канале»): every
     // message of mine in this chat (its comments / a group), for everyone
-    if (!areScheduledOnly() && messageThread == null && !tdlib.isSelfChat(chat.id) && !isSecretChat()) {
+    if (!inTopic && !areScheduledOnly() && messageThread == null && !tdlib.isSelfChat(chat.id) && !isSecretChat()) {
       ids.append(R.id.btn_tgx101DeleteMine);
       strings.append(R.string.Tgx101DeleteMine);
     }
 
     // TGx101 (user 2026-10-15 «дать возможность включать и выключать автоудаление»): right in the chat menu
-    if (!areScheduledOnly() && messageThread == null && !tdlib.isSelfChat(chat.id) && tdlib.canChangeMessageAutoDeleteTime(chat.id)) {
+    if (!inTopic && !areScheduledOnly() && messageThread == null && !tdlib.isSelfChat(chat.id) && tdlib.canChangeMessageAutoDeleteTime(chat.id)) {
       ids.append(R.id.btn_tgx101AutoDelete);
       strings.append(chat.messageAutoDeleteTime != 0 ? Lang.getString(R.string.Tgx101AutoDeleteOn, tgx101AutoDeleteName(chat.messageAutoDeleteTime)) : Lang.getString(R.string.Tgx101AutoDelete));
     }
@@ -6943,7 +7071,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
 
     // TGx101: export the chat history to a file (Android 7.0+)
-    if (!messagesHidden && Tgx101ChatExport.canExport(chat)) {
+    if (!inTopic && !messagesHidden && Tgx101ChatExport.canExport(chat)) {
       ids.append(R.id.btn_exportChat);
       strings.append(R.string.ChatExport);
     }
@@ -6957,6 +7085,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
     StringList moreStrings = new StringList(4);
     Tgx101BarOrder.applyToChatMenu(ids, strings, moreIds, moreStrings);
     org.thunderdog.challegram.Tgx101Diag.mark("chat menu: " + ids.size() + " items, channel " + tdlib.isChannel(chat.id) + ", media " + tgx101HadMedia + " → " + (ids.indexOf(R.id.btn_tgx101ChatMedia) != -1));
+    TdApi.ForumTopic openTopic = tgx101TopicState(chat.id);
+    if (openTopic != null && (openTopic.info.isOutgoing || Tgx101TopicsController.canManageTopics(tdlib, chat.id))) {
+      ids.append(R.id.btn_tgx101TopicClose);
+      strings.append(openTopic.info.isClosed ? R.string.Tgx101TopicReopen : R.string.Tgx101TopicClose);
+    }
     int notifAt = ids.indexOf(R.id.btn_tgx101NotifMenu);
     if (notifAt > 0) { // «Notifications ›» first, as on the mockup (after Saved Messages' «as chats», which is first too)
       int[] srcIds = ids.get().clone();
@@ -7005,8 +7138,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private String[] tgx101MenuTitles, tgx101MoreTitles;
 
   private int tgx101ChatMenuIcon (int id) {
-    if (id == R.id.btn_tgx101NotifMenu) return tdlib.chatNotificationsEnabled(chat.id) ? R.drawable.baseline_notifications_24 : R.drawable.baseline_notifications_off_24;
+    if (id == R.id.btn_tgx101NotifMenu) return tgx101NotificationsOn() ? R.drawable.baseline_notifications_24 : R.drawable.baseline_notifications_off_24;
     if (id == R.id.btn_clearChatHistory) return R.drawable.baseline_delete_sweep_24;
+    if (id == R.id.btn_tgx101TopicClose) return R.drawable.baseline_lock_24;
     if (id == R.id.btn_tgx101AutoDelete) return R.drawable.baseline_auto_delete_24;
     if (id == R.id.btn_exportChat) return R.drawable.baseline_file_download_24;
     if (id == R.id.btn_attachFromMenu) return R.drawable.deproko_baseline_attach_26;
@@ -7024,6 +7158,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (id == R.id.btn_tgx101ChatMoreBack) return R.drawable.baseline_arrow_back_24; // «стереть своё» — not the clear-history broom (user 2026-11-27 «иконку придумай другую»)
     if (id == R.id.btn_sendScreenshotNotification) return R.drawable.baseline_info_24;
     return Tgx101BarOrder.chatIconOf(Tgx101BarOrder.chatKeyOf(id));
+  }
+
+  private void tgx101SetMute (int muteFor) {
+    if (chat == null) return;
+    TdApi.ForumTopic topic = tgx101TopicState(chat.id);
+    if (topic != null) tdlib.setTopicMuteFor(chat.id, topic.info.forumTopicId, topic.notificationSettings, muteFor, null);
+    else if (!tgx101InForumTopic()) tdlib.setMuteFor(chat.id, muteFor); // a topic not loaded yet never mutes the whole group
   }
 
   /** «Silent»: this chat's notifications without a sound (an empty custom sound); a custom sound it had comes back */
@@ -7123,7 +7264,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public boolean tgx101MenuPage (int id, org.thunderdog.challegram.navigation.HeaderView header) {
     if (chat == null || tgx101MenuIds == null) return false;
     if (id == R.id.btn_tgx101NotifMenu) {
-      boolean enabled = tdlib.chatNotificationsEnabled(chat.id);
+      final boolean inTopic = tgx101InForumTopic();
+      boolean enabled = tgx101NotificationsOn();
       IntList ids = new IntList(5);
       StringList strings = new StringList(5);
       IntList icons = new IntList(5);
@@ -7131,10 +7273,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (enabled) {
         // (user 2026-11-26 «без звука — нужна»): notifications come, only silent
         boolean sound = tdlib.notifications().isSoundEnabled(chat.id);
+        if (!inTopic) { // the sound is kept for a whole chat only
         ids.append(R.id.btn_tgx101NotifSound); strings.append(sound ? R.string.Tgx101NotifSilent : R.string.Tgx101NotifSound); icons.append(sound ? R.drawable.baseline_volume_off_24 : R.drawable.baseline_volume_up_24);
+        }
         ids.append(R.id.btn_mute); strings.append(R.string.Tgx101MuteFor); icons.append(R.drawable.baseline_notifications_paused_24);
       }
-      ids.append(R.id.btn_tgx101ChatNotifications); strings.append(R.string.Tgx101NotifCustomize); icons.append(R.drawable.baseline_tune_24);
+      if (!inTopic) { ids.append(R.id.btn_tgx101ChatNotifications); strings.append(R.string.Tgx101NotifCustomize); icons.append(R.drawable.baseline_tune_24); }
       if (enabled) {
         ids.append(R.id.btn_tgx101NotifOff); strings.append(R.string.Tgx101NotifOff); icons.append(R.drawable.baseline_notifications_off_24);
       } else {
@@ -9703,7 +9847,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       return;
     }
     boolean animated = isUpdate && scrollToBottomVisible.getFloatValue() > 0f && isFocused();
-    boolean isMuted = messageThread == null && !tdlib.chatNotificationsEnabled(getChatId());
+    boolean isMuted = messageThread == null && !tgx101NotificationsOn();
     unreadCountView.setCounter(unreadCount, isMuted, animated);
     if (tgx101MissedPill != null) {
       tgx101MissedPill.setVisibility(messageThread == null && Tgx101AiMissed.canShow(tdlib, getChat(), unreadCount) ? View.VISIBLE : View.GONE);
@@ -10404,7 +10548,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     /** what it is, in a line: the link, the file's name, «Photo» */
     @NonNull String preview ();
     /** @return what sends it with the comment typed under it */
-    @NonNull ArrayList<TdApi.Function<?>> functions (long chatId, @Nullable TdApi.FormattedText comment, TdApi.MessageSendOptions options);
+    @NonNull ArrayList<TdApi.Function<?>> functions (long chatId, @Nullable TdApi.MessageTopic topicId, @Nullable TdApi.FormattedText comment, TdApi.MessageSendOptions options);
   }
 
   private @Nullable Tgx101PendingShare tgx101Share;
@@ -10428,7 +10572,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     Tgx101PendingShare share = tgx101Share;
     if (share == null) return;
     TdApi.FormattedText comment = inputView != null && !inputView.isEmpty() ? inputView.getOutputText(applyMarkdown) : null;
-    ArrayList<TdApi.Function<?>> functions = share.functions(getChatId(), Td.isEmpty(comment) ? null : comment, Td.newSendOptions(sendOptions, null, obtainSilentMode()));
+    ArrayList<TdApi.Function<?>> functions = share.functions(getChatId(), getMessageTopicId(), Td.isEmpty(comment) ? null : comment, Td.newSendOptions(sendOptions, null, obtainSilentMode()));
     org.thunderdog.challegram.Tgx101Diag.mark("share in the field: sent, " + functions.size() + " request(s), comment " + !Td.isEmpty(comment));
     if (functions.isEmpty()) return; // nothing could be made of it: the bar and the words stay
     tdlib.runOnTdlibThread(() -> { // one after another, in their order
@@ -12982,7 +13126,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       .build(),
       (itemView, id) -> {
         if (id == R.id.btn_unpinMessage) {
-          tdlib.send(new TdApi.UnpinAllChatMessages(getChatId()), tdlib.typedOkHandler());
+          tdlib.send(tgx101InForumTopic() ? new TdApi.UnpinAllForumTopicMessages(getChatId(), ((TdApi.MessageTopicForum) getMessageTopicId()).forumTopicId) : new TdApi.UnpinAllChatMessages(getChatId()), tdlib.typedOkHandler());
         } else if (id == R.id.btn_dismissForSelf) {
           manager.dismissPinnedMessage();
         }
@@ -19241,7 +19385,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public void onNotificationSettingsChanged (long chatId, TdApi.ChatNotificationSettings settings) {
     tdlib.ui().post(() -> {
       if (getHeaderChatId() == chatId) {
-        headerCell.setShowMute(TD.needMuteIcon(settings, tdlib.scopeNotificationSettings(chatId)));
+        headerCell.setShowMute(tgx101TopicState(chatId) != null ? !tgx101NotificationsOn() : TD.needMuteIcon(settings, tdlib.scopeNotificationSettings(chatId)));
       }
       if (getChatId() == chatId) {
         updateCounters(true);
@@ -19468,6 +19612,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     manager.updateTimeFormat();
     if (headerCell != null) {
       headerCell.setChat(tdlib, chat, messageThread);
+      Tgx101TopicsController.bindTopicHeader(this, headerCell, chat, messageTopicId);
       if (messageThread != null) {
         updateMessageThreadSubtitle();
       }
@@ -19483,6 +19628,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       manager.rebuildLayouts();
       if (headerCell != null) {
         headerCell.setChat(tdlib, chat, messageThread);
+        Tgx101TopicsController.bindTopicHeader(this, headerCell, chat, messageTopicId);
         if (messageThread != null) {
           updateMessageThreadSubtitle();
         }

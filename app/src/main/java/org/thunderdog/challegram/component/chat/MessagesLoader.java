@@ -281,7 +281,9 @@ public class MessagesLoader implements Client.ResultHandler {
 
   @Nullable
   public TdApi.MessageTopic getMessageTopicId () {
-    return messageThread != null ? messageThread.getMessageTopicId() : null;
+    // (2026-12-24): a topic opened by itself has no thread — null here let every new message of the whole group into it,
+    // and they were marked as read there
+    return messageThread != null ? messageThread.getMessageTopicId() : topicId;
   }
 
   @Nullable
@@ -1492,6 +1494,7 @@ public class MessagesLoader implements Client.ResultHandler {
     final long chatId, lastReadOutboxMessageId, lastReadInboxMessageId;
     final boolean hasUnreadMessages;
     final LongSparseArray<TdApi.ChatAdministrator> chatAdmins = manager.getChatAdmins();
+    final boolean tgx101InTopic = messageThread == null && chat != null && topicId instanceof TdApi.MessageTopicForum;
     if (messageThread != null) {
       chatId = messageThread.getChatId();
       lastReadOutboxMessageId = messageThread.getLastReadOutboxMessageId();
@@ -1500,8 +1503,9 @@ public class MessagesLoader implements Client.ResultHandler {
     } else if (chat != null) {
       chatId = chat.id;
       lastReadOutboxMessageId = chat.lastReadOutboxMessageId;
-      lastReadInboxMessageId = chat.lastReadInboxMessageId;
-      hasUnreadMessages = chat.unreadCount > 0;
+      // one topic of a group: its own marks — by the group's, the «New messages» line stood in the wrong place or not at all
+      lastReadInboxMessageId = manager.controller().tgx101LastReadInbox(chat);
+      hasUnreadMessages = manager.controller().tgx101HasUnread(chat);
     } else {
       chatId = lastReadInboxMessageId = lastReadOutboxMessageId = 0;
       hasUnreadMessages = false;
@@ -1639,7 +1643,7 @@ public class MessagesLoader implements Client.ResultHandler {
           }
         } else if (!unreadFound) {
           if (top != null && top.getBiggestId() >= lastReadInboxMessageId ||
-              (messageThread != null && cur.getBiggestId() > lastReadInboxMessageId)) {
+              ((messageThread != null || tgx101InTopic) && cur.getBiggestId() > lastReadInboxMessageId)) {
             unreadFound = true;
             if (cur.isOutgoing()) {
               lookForInbox = true;
@@ -2006,6 +2010,12 @@ public class MessagesLoader implements Client.ResultHandler {
           }
         } else if (chat != null) {
           if (chat.lastMessage != null && messageId.getMessageId() >= chat.lastMessage.id) {
+            return true;
+          }
+          // (tester 2026-12-24, topics): the group's last message is most often in another topic — a topic stood at its own
+          // end while the arrow called further down
+          long tgx101Last = manager.controller().tgx101TopicLastMessageId(chat.id);
+          if (tgx101Last != 0 && messageId.getMessageId() >= tgx101Last) {
             return true;
           }
         }

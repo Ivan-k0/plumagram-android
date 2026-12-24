@@ -5707,6 +5707,62 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     setChatNotificationSettings(chatId, chatSettings);
   }
 
+  // (tester 2026-12-24 «для каждой темы отдельно нельзя вкл/выкл уведомления»): a topic's own mute; what it doesn't set
+  // itself comes from its group
+
+  public int topicMuteFor (long chatId, @Nullable TdApi.ChatNotificationSettings settings) {
+    return settings == null || settings.useDefaultMuteFor ? chatMuteFor(chatId) : settings.muteFor;
+  }
+
+  public boolean messageNotificationsEnabled (TdApi.Message message) {
+    if (message.topicId instanceof TdApi.MessageTopicForum) {
+      int forumTopicId = ((TdApi.MessageTopicForum) message.topicId).forumTopicId;
+      TdApi.ChatNotificationSettings settings = listeners().tgx101TopicSettings(message.chatId, forumTopicId);
+      if (settings != null) return topicMuteFor(message.chatId, settings) == 0;
+      // TDLib names a topic's settings only once the topic was asked for, and after a restart a message comes before that
+      Boolean kept = tgx101KeptTopicMute(message.chatId, forumTopicId);
+      if (kept != null) return !kept;
+    }
+    return chatMuteFor(message.chatId) == 0;
+  }
+
+  private static String tgx101TopicMuteKey (int accountId, long chatId, int forumTopicId) {
+    return "tgx101_topic_mute_" + accountId + "_" + chatId + "_" + forumTopicId;
+  }
+
+  /** is the topic muted, as last seen on this phone; null — it goes with its group or was never seen */
+  private @Nullable Boolean tgx101KeptTopicMute (long chatId, int forumTopicId) {
+    long until = org.thunderdog.challegram.unsorted.Settings.instance().pmc().getLong(tgx101TopicMuteKey(id(), chatId, forumTopicId), -1);
+    return until == -1 ? null : until > System.currentTimeMillis();
+  }
+
+  /** keeps a topic's own mute for the messages that come before TDLib names it */
+  public void tgx101KeepTopicMute (long chatId, int forumTopicId, @Nullable TdApi.ChatNotificationSettings settings) {
+    if (settings == null) return;
+    me.vkryl.leveldb.LevelDB pmc = org.thunderdog.challegram.unsorted.Settings.instance().pmc();
+    String key = tgx101TopicMuteKey(id(), chatId, forumTopicId);
+    long was = pmc.getLong(key, -1);
+    if (settings.useDefaultMuteFor) {
+      if (was != -1) pmc.remove(key);
+      return;
+    }
+    long until = settings.muteFor > 0 ? System.currentTimeMillis() + settings.muteFor * 1000L : 0;
+    if (was == -1 || Math.abs(was - until) > 60_000L) pmc.putLong(key, until);
+  }
+
+  public void setTopicMuteFor (long chatId, int forumTopicId, @Nullable TdApi.ChatNotificationSettings now, int muteFor, @Nullable Runnable after) {
+    TdApi.ChatNotificationSettings s = now != null ?
+      new TdApi.ChatNotificationSettings(now.useDefaultMuteFor, now.muteFor, now.useDefaultSound, now.soundId, now.useDefaultShowPreview, now.showPreview, now.useDefaultMuteStories, now.muteStories, now.useDefaultStorySound, now.storySoundId, now.useDefaultShowStoryPoster, now.showStoryPoster, now.useDefaultDisablePinnedMessageNotifications, now.disablePinnedMessageNotifications, now.useDefaultDisableMentionNotifications, now.disableMentionNotifications) :
+      new TdApi.ChatNotificationSettings(true, 0, true, 0, true, false, true, false, true, 0, true, false, true, false, true, false);
+    s.muteFor = muteFor;
+    s.useDefaultMuteFor = muteFor == 0 && chatMuteFor(chatId) == 0;
+    org.thunderdog.challegram.Tgx101Diag.mark("topics: topic " + forumTopicId + " mute " + muteFor + (s.useDefaultMuteFor ? " (as the group)" : ""));
+    send(new TdApi.SetForumTopicNotificationSettings(chatId, forumTopicId, s), (ok, error) -> {
+      if (error != null) UI.showError(error);
+      else if (after != null) UI.post(after);
+    });
+  }
+
   public void setScopeMuteFor (TdApi.NotificationSettingsScope scope, int muteFor) {
     TdApi.ScopeNotificationSettings settings = scopeNotificationSettings(scope);
     if (settings != null) {
@@ -9117,6 +9173,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       Settings.instance().setScrollMessageId(accountId, update.chatId, null, null);
       org.thunderdog.challegram.Tgx101Diag.mark("read elsewhere: chat " + update.chatId + " — its place left is forgotten");
     }
+    if (update.unreadCount == 0) notifications().tgx101TopicRead(update.chatId, 0, Long.MAX_VALUE);
     listeners.updateChatReadInbox(update, availabilityChanged, chat, chatLists);
   }
 

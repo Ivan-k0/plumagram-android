@@ -251,6 +251,10 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   private static final java.util.Map<String, String> topicNames = new java.util.concurrent.ConcurrentHashMap<>();
   private static final java.util.Set<String> topicNamesLoading = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
+  public static void noteTopicName (Tdlib tdlib, TdApi.ForumTopicInfo info) {
+    if (!StringUtils.isEmpty(info.name)) topicNames.put(tdlib.id() + ":" + info.chatId + ":" + info.forumTopicId, info.name);
+  }
+
   /** The topic's name, or null while it loads — {@code onLoaded} runs on the UI thread once it's known */
   public static @Nullable String topicName (Tdlib tdlib, long chatId, @Nullable TdApi.MessageTopic topicId, @Nullable Runnable onLoaded) {
     if (!(topicId instanceof TdApi.MessageTopicForum)) return null;
@@ -274,7 +278,9 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     if (!(topicId instanceof TdApi.MessageTopicForum) || header == null) return;
     int forumTopicId = ((TdApi.MessageTopicForum) topicId).forumTopicId;
     String known = topicName(context.tdlib(), chat.id, topicId, null);
-    if (known != null) header.setText(known, context.tdlib().chatTitle(chat)); // at once, not the group's name first
+    TdApi.ForumTopic state = context instanceof MessagesController ? ((MessagesController) context).tgx101TopicState(chat.id) : null;
+    if (state != null) showTopicHeader(context, header, chat, state); // from the list: name, icon and mute at once
+    else if (known != null) header.setText(known, context.tdlib().chatTitle(chat)); // at once, not the group's name first
     context.tdlib().send(new TdApi.GetForumTopic(chat.id, forumTopicId), (topic, error) -> {
       if (topic == null) return;
       context.runOnUiThreadOptional(() -> {
@@ -282,9 +288,41 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
         // visited): the chat screen is reused for the next chat — a topic's name that came late was written over the
         // header of a chat that was no topic at all. It goes only on the topic it was asked for
         if (!stillShowsTopic(context, chat.id, forumTopicId)) return;
-        header.setText(topic.info.name, context.tdlib().chatTitle(chat));
+        noteTopicName(context.tdlib(), topic.info);
+        showTopicHeader(context, header, chat, topic);
+        long emojiId = topic.info.icon != null ? topic.info.icon.customEmojiId : 0;
+        if (emojiId != 0 && iconEmoji.get(emojiId) == null) {
+          context.tdlib().send(new TdApi.GetCustomEmojiStickers(new long[] {emojiId}), (stickers, error2) -> context.runOnUiThreadOptional(() -> {
+            if (stickers == null || stickers.stickers.length == 0 || StringUtils.isEmpty(stickers.stickers[0].emoji)) return;
+            iconEmoji.put(emojiId, stickers.stickers[0].emoji);
+            if (stillShowsTopic(context, chat.id, forumTopicId)) showTopicHeader(context, header, chat, topic);
+          }));
+        }
       });
     });
+  }
+
+  private static final int[] TOPIC_COLORS = {0xFB6F5F, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0x8EEE98, 0x6FB9F0, 0xFF93B2}; // by the built-in accent colours' ids
+
+  /** the topic's name, its own icon as in the list (the group's photo stood there for every topic) and its own mute */
+  public static void showTopicHeader (ViewController<?> context, ChatHeaderView header, TdApi.Chat chat, TdApi.ForumTopic topic) {
+    TdApi.ForumTopicInfo info = topic.info;
+    header.setText(info.name, context.tdlib().chatTitle(chat));
+    header.setShowMute(context.tdlib().topicMuteFor(chat.id, topic.notificationSettings) > 0);
+    int accent = org.thunderdog.challegram.telegram.TdlibAccentColor.InternalId.INACTIVE;
+    if (!info.isGeneral && info.icon != null) {
+      for (int i = 0; i < TOPIC_COLORS.length; i++) {
+        if (TOPIC_COLORS[i] == (info.icon.color & 0xffffff)) {
+          accent = i;
+          break;
+        }
+      }
+    }
+    String emoji = info.icon != null && info.icon.customEmojiId != 0 ? iconEmoji.get(info.icon.customEmojiId) : null;
+    header.getAvatarReceiver().requestPlaceholder(context.tdlib(), new org.thunderdog.challegram.data.AvatarPlaceholder.Metadata(
+      new org.thunderdog.challegram.telegram.TdlibAccentColor(accent),
+      new org.thunderdog.challegram.util.text.Letters(emoji != null ? emoji : info.isGeneral ? "#" : firstLetter(info.name))
+    ), org.thunderdog.challegram.loader.AvatarReceiver.Options.FULL_SIZE | org.thunderdog.challegram.loader.AvatarReceiver.Options.FORCE_FORUM);
   }
 
   private static boolean stillShowsTopic (ViewController<?> context, long chatId, int forumTopicId) {
@@ -319,7 +357,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   private final List<Object> rows = new ArrayList<>();
   private static final Object ROW_SWITCH = new Object(), ROW_EMPTY = new Object();
   private TopicsAdapter adapter;
-  private boolean loaded, needReload;
+  private boolean loaded, needReload, tgx101Listening;
   private int loadGeneration;
   private ChatHeaderView headerCell;
   private @Nullable String searchQuery;
@@ -341,6 +379,9 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     }
     adapter = new TopicsAdapter();
     recyclerView.setAdapter(adapter);
+    tgx101Listening = true;
+    tdlib.listeners().subscribeToMessageUpdates(getArgumentsStrict().chat.id, tgx101Messages);
+    tdlib.listeners().subscribeToChatUpdates(getArgumentsStrict().chat.id, tgx101Topics);
     // (user 2026-10-22 «свайп между темами и лентой — как в списке чатов, во время прокрутки, без ложных срабатываний»):
     // a clearly sideways swipe to the left brings the feed in from the right, following the finger, the switch's thumb
     // with it; past a third or flung it opens, else it slides back. Back from the feed is the usual swipe to the right
@@ -492,6 +533,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       if (canCreateTopics()) {
         ids.add(R.id.btn_tgx101TopicNew); titles.add(Lang.getString(R.string.Tgx101TopicNew)); icons.add(R.drawable.baseline_add_24);
       }
+      ids.add(R.id.btn_mute); titles.add(Lang.getString(R.string.Notifications)); icons.add(tdlib.chatNotificationsEnabled(getArgumentsStrict().chat.id) ? R.drawable.baseline_notifications_24 : R.drawable.baseline_notifications_off_24);
       ids.add(R.id.btn_tgx101TopicsSearch); titles.add(Lang.getString(R.string.Search)); icons.add(R.drawable.baseline_search_24);
       ids.add(R.id.btn_tgx101TopicsInfo); titles.add(Lang.getString(R.string.GroupInfo)); icons.add(R.drawable.baseline_info_24);
       ids.add(R.id.btn_reportChat); titles.add(Lang.getString(R.string.Report)); icons.add(R.drawable.baseline_report_24);
@@ -507,7 +549,11 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       if (headerView != null) headerView.openSearchMode();
       return;
     }
-    if (id == R.id.btn_tgx101TopicNew) {
+    if (id == R.id.btn_mute) {
+      tdlib.ui().showMuteOptions(this, chat.id, true, () -> {
+        if (adapter != null) adapter.notifyDataSetChanged();
+      });
+    } else if (id == R.id.btn_tgx101TopicNew) {
       createTopic();
     } else if (id == R.id.btn_tgx101TopicsInfo) {
       onChatHeaderClick();
@@ -650,12 +696,24 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     String key = tdlib.id() + ":" + chatId + ":" + forumTopicId;
     Long known = readUpTo.get(key);
     if (known == null || known < messageId) readUpTo.put(key, messageId);
+    tdlib.notifications().tgx101TopicRead(chatId, forumTopicId, messageId);
   }
 
   /** Puts the newer read mark known from TDLib or from this app's reads on a topic; true when it changed */
   private boolean tgx101KeepFreshRead (TdApi.ForumTopic topic) {
     boolean changed = tgx101KeepOwnRead(topic);
-    return tgx101KeepTdlibRead(topic) || changed;
+    changed = tgx101KeepTdlibRead(topic) || changed;
+    return tgx101OwnIsRead(topic) || changed;
+  }
+
+  /** one's own message at the end: nothing is unread there (a message shared into a topic stood as unread for its sender) */
+  private boolean tgx101OwnIsRead (TdApi.ForumTopic topic) {
+    TdApi.Message last = topic.lastMessage;
+    if (topic.unreadCount == 0 || last == null || !(last.isOutgoing || tdlib.isSelfSender(last))) return false;
+    topic.unreadCount = 0;
+    topic.unreadMentionCount = 0;
+    topic.lastReadInboxMessageId = Math.max(topic.lastReadInboxMessageId, last.id);
+    return true;
   }
 
   private boolean tgx101KeepOwnRead (TdApi.ForumTopic topic) {
@@ -717,6 +775,11 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     super.destroy();
     UI.removePendingRunnable(tgx101Reload);
     tgx101WatchTopic(0);
+    if (tgx101Listening) {
+      long chatId = getArgumentsStrict().chat.id;
+      tdlib.listeners().unsubscribeFromMessageUpdates(chatId, tgx101Messages);
+      tdlib.listeners().unsubscribeFromChatUpdates(chatId, tgx101Topics);
+    }
   }
 
   private void tgx101WatchTopic (int forumTopicId) {
@@ -736,6 +799,118 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
 
   private @Nullable TdApi.ChatMemberStatus status () {
     return tdlib.chatStatus(getArgumentsStrict().chat.id);
+  }
+
+  // (2026-12-24, found on the emulator): the open list stood still while people wrote — a row, its time and its count
+  // changed only after coming back to it. A new message is put into its row right here, nothing is asked from the server
+  private final org.thunderdog.challegram.telegram.MessageListener tgx101Messages = new org.thunderdog.challegram.telegram.MessageListener() {
+    @Override
+    public void onNewMessage (TdApi.Message message) {
+      runOnUiThreadOptional(() -> tgx101OnMessage(message));
+    }
+
+    @Override
+    public void onMessageSendSucceeded (TdApi.Message message, long oldMessageId) {
+      runOnUiThreadOptional(() -> tgx101OnMessage(message));
+    }
+
+    @Override
+    public void onMessageContentChanged (long chatId, long messageId, TdApi.MessageContent newContent) {
+      runOnUiThreadOptional(() -> {
+        for (TdApi.ForumTopic topic : topics) {
+          if (topic.lastMessage != null && topic.lastMessage.id == messageId) {
+            topic.lastMessage.content = newContent;
+            if (adapter != null) adapter.notifyDataSetChanged();
+          }
+        }
+      });
+    }
+
+    @Override
+    public void onMessagesDeleted (long chatId, long[] messageIds) {
+      runOnUiThreadOptional(() -> {
+        for (TdApi.ForumTopic topic : topics) {
+          if (topic.lastMessage != null && me.vkryl.core.ArrayUtils.contains(messageIds, topic.lastMessage.id)) {
+            tgx101ReloadSoon(); // what stands before it is known to the server only
+            return;
+          }
+        }
+      });
+    }
+  };
+
+  private final org.thunderdog.challegram.telegram.ChatListener tgx101Topics = new org.thunderdog.challegram.telegram.ChatListener() {
+    @Override
+    public void onForumTopicUpdated (long chatId, long messageThreadId, boolean isPinned, long lastReadInboxMessageId, long lastReadOutboxMessageId, TdApi.ChatNotificationSettings notificationSettings) {
+      runOnUiThreadOptional(() -> {
+        TdApi.ForumTopic topic = tgx101Topic((int) messageThreadId);
+        if (topic == null) return;
+        topic.notificationSettings = notificationSettings;
+        if (topic.isPinned != isPinned) tgx101ReloadSoon(); // the order is the server's
+        if (lastReadInboxMessageId > topic.lastReadInboxMessageId) tgx101RefreshTopic((int) messageThreadId); // read here or on another device
+        if (adapter != null) adapter.notifyDataSetChanged();
+      });
+    }
+
+    @Override
+    public void onForumTopicInfoChanged (TdApi.ForumTopicInfo info) {
+      runOnUiThreadOptional(() -> {
+        TdApi.ForumTopic topic = tgx101Topic(info.forumTopicId);
+        if (topic == null) {
+          tgx101ReloadSoon(); // a new one
+          return;
+        }
+        topic.info = info;
+        topicNames.put(tdlib.id() + ":" + info.chatId + ":" + info.forumTopicId, info.name);
+        buildRows();
+      });
+    }
+  };
+
+  private @Nullable TdApi.ForumTopic tgx101Topic (int forumTopicId) {
+    for (TdApi.ForumTopic topic : topics) if (topic.info.forumTopicId == forumTopicId) return topic;
+    return null;
+  }
+
+  private boolean tgx101ReloadBooked;
+
+  /** one reload for whatever comes within a second: a busy group must not ask the server for each message */
+  private void tgx101ReloadSoon () {
+    if (tgx101ReloadBooked) return;
+    tgx101ReloadBooked = true;
+    UI.post(() -> {
+      tgx101ReloadBooked = false;
+      if (!isDestroyed()) load();
+    }, 1000);
+  }
+
+  private void tgx101OnMessage (TdApi.Message message) {
+    if (!loaded || message.schedulingState != null || !(message.topicId instanceof TdApi.MessageTopicForum)) return;
+    TdApi.ForumTopic topic = tgx101Topic(((TdApi.MessageTopicForum) message.topicId).forumTopicId);
+    if (topic == null) {
+      tgx101ReloadSoon();
+      return;
+    }
+    if (topic.lastMessage != null && topic.lastMessage.id >= message.id) return;
+    topic.lastMessage = message;
+    if (!message.isOutgoing && !tdlib.isSelfSender(message) && message.id > topic.lastReadInboxMessageId) { // («topic closed» of one's own isn't outgoing)
+      topic.unreadCount++;
+      if (message.containsUnreadMention) topic.unreadMentionCount++;
+    }
+    tgx101OwnIsRead(topic);
+    if (!topic.isPinned) { // up, right under the pinned ones
+      topics.remove(topic);
+      int at = 0;
+      while (at < topics.size() && topics.get(at).isPinned) at++;
+      topics.add(at, topic);
+    }
+    buildRows();
+  }
+
+  public static boolean canManageTopics (Tdlib tdlib, long chatId) {
+    TdApi.ChatMemberStatus status = tdlib.chatStatus(chatId);
+    return status != null && (status.getConstructor() == TdApi.ChatMemberStatusCreator.CONSTRUCTOR ||
+      (status.getConstructor() == TdApi.ChatMemberStatusAdministrator.CONSTRUCTOR && ((TdApi.ChatMemberStatusAdministrator) status).rights.canManageTopics));
   }
 
   private boolean canManageTopics () {
@@ -816,9 +991,104 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
         if (topic.info.name != null && topic.info.name.toLowerCase().contains(q)) rows.add(topic);
       }
     }
-    if (loaded && rows.size() == (searchQuery == null ? 1 : 0)) rows.add(ROW_EMPTY);
+    if (loaded && rows.isEmpty()) rows.add(ROW_EMPTY); // (it stood under a group's only topic since the strip above left)
     if (adapter != null) adapter.notifyDataSetChanged();
     loadIconEmoji();
+  }
+
+  private static void fillTopicIcon (TextView icon, TdApi.ForumTopicInfo info) {
+    // (mockup «Группы с темами»): the topic's own emoji on a soft square of its colour; without one — its letter
+    int color = 0xff000000 | (info.isGeneral ? 0x8E9CA8 : info.icon.color);
+    String emoji = info.icon != null && info.icon.customEmojiId != 0 ? iconEmoji.get(info.icon.customEmojiId) : null;
+    GradientDrawable square = new GradientDrawable();
+    square.setCornerRadius(Screen.dp(12f));
+    if (emoji != null) {
+      square.setColor(me.vkryl.core.ColorUtils.alphaColor(.16f, color));
+      icon.setText(emoji);
+      icon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22f);
+      icon.setTextColor(0xff000000);
+    } else {
+      square.setColor(color);
+      icon.setText(info.isGeneral ? "#" : firstLetter(info.name));
+      icon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f);
+      icon.setTextColor(0xffffffff);
+    }
+    icon.setBackground(square);
+  }
+
+  /**
+   * (tester 2026-12-24 «поделиться нельзя в конкретную тему»): what is shared with a group with topics goes into one of
+   * them — chosen here, as in the official app. Closed ones only for those who may write there
+   */
+  public static void pickTopic (ViewController<?> c, long chatId, me.vkryl.core.lambda.RunnableData<TdApi.ForumTopicInfo> onPicked) {
+    final Tdlib tdlib = c.tdlib();
+    tdlib.send(new TdApi.GetForumTopics(chatId, "", 0, false, false, 0, 0, 0, PAGE_SIZE), (page, error) -> c.runOnUiThreadOptional(() -> {
+      if (page == null) {
+        UI.showToast(TD.toErrorString(error), Toast.LENGTH_SHORT);
+        return;
+      }
+      final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+      final List<TextView> icons = new ArrayList<>();
+      final List<TdApi.ForumTopicInfo> infos = new ArrayList<>();
+      h[0] = Tgx101Sheet.show(c, null, body -> {
+        body.addView(Tgx101Sheet.title(c.context(), Lang.getString(R.string.Tgx101TopicPick)));
+        LinearLayout list = new LinearLayout(c.context());
+        list.setOrientation(LinearLayout.VERTICAL);
+        body.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addPickPage(c, chatId, list, page, new java.util.HashSet<>(), icons, infos, info -> {
+          h[0].dismiss();
+          onPicked.runWithData(info);
+        });
+      });
+    }));
+  }
+
+  private static void addPickPage (ViewController<?> c, long chatId, LinearLayout list, TdApi.ForumTopics page, java.util.Set<Integer> seen, List<TextView> icons, List<TdApi.ForumTopicInfo> infos, me.vkryl.core.lambda.RunnableData<TdApi.ForumTopicInfo> onPicked) {
+    final Tdlib tdlib = c.tdlib();
+    final boolean manage = canManageTopics(tdlib, chatId);
+    final List<Long> missing = new ArrayList<>();
+    boolean added = false;
+    for (TdApi.ForumTopic topic : page.topics) {
+      final TdApi.ForumTopicInfo info = topic.info;
+      if (!seen.add(info.forumTopicId)) continue; // a pinned topic comes again with the next page
+      added = true;
+      if (info.isHidden || (info.isClosed && !manage && !info.isOutgoing)) continue;
+      View row = Tgx101Sheet.row(c.context(), 0, 0, info.name, null, false, v -> onPicked.runWithData(info));
+      TextView icon = new TextView(c.context());
+      icon.setGravity(Gravity.CENTER);
+      icon.setTypeface(Typeface.DEFAULT_BOLD);
+      fillTopicIcon(icon, info);
+      LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Screen.dp(38f), Screen.dp(38f));
+      ip.rightMargin = Screen.dp(14f);
+      ((LinearLayout) row).addView(icon, 0, ip);
+      list.addView(row);
+      icons.add(icon);
+      infos.add(info);
+      topicNames.put(tdlib.id() + ":" + chatId + ":" + info.forumTopicId, info.name);
+      long id = info.icon != null ? info.icon.customEmojiId : 0;
+      if (id != 0 && iconEmoji.get(id) == null) missing.add(id);
+    }
+    if (!missing.isEmpty()) {
+      long[] ids = new long[missing.size()];
+      for (int i = 0; i < ids.length; i++) ids[i] = missing.get(i);
+      tdlib.send(new TdApi.GetCustomEmojiStickers(ids), (stickers, error) -> c.runOnUiThreadOptional(() -> {
+        if (stickers == null) return;
+        for (TdApi.Sticker sticker : stickers.stickers) {
+          if (sticker.fullType instanceof TdApi.StickerFullTypeCustomEmoji && !StringUtils.isEmpty(sticker.emoji)) {
+            iconEmoji.put(((TdApi.StickerFullTypeCustomEmoji) sticker.fullType).customEmojiId, sticker.emoji);
+          }
+        }
+        for (int i = 0; i < icons.size(); i++) fillTopicIcon(icons.get(i), infos.get(i));
+      }));
+    }
+    // a big group: the rest comes in behind the first hundred
+    if (added && (page.nextOffsetDate != 0 || page.nextOffsetMessageId != 0 || page.nextOffsetForumTopicId != 0)) {
+      tdlib.send(new TdApi.GetForumTopics(chatId, "", 0, false, false, page.nextOffsetDate, page.nextOffsetMessageId, page.nextOffsetForumTopicId, PAGE_SIZE), (next, error) -> {
+        if (next != null) c.runOnUiThreadOptional(() -> {
+          if (list.isAttachedToWindow()) addPickPage(c, chatId, list, next, seen, icons, infos, onPicked);
+        });
+      });
+    }
   }
 
   /** The custom emoji of the topics' icons → their base emoji, shown as the icon */
@@ -854,9 +1124,22 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     return openingDrafts.remove(chatId + ":" + forumTopicId);
   }
 
+  // the topic as the list knows it, for the chat screen about to open: its read mark and unread count are there at once
+  private static final java.util.Map<String, TdApi.ForumTopic> openingTopics = new java.util.concurrent.ConcurrentHashMap<>();
+
+  @Nullable
+  public static TdApi.ForumTopic takeOpeningTopic (long chatId, int forumTopicId) {
+    return openingTopics.remove(chatId + ":" + forumTopicId);
+  }
+
+  private static TdApi.ForumTopic copyOf (TdApi.ForumTopic t) {
+    return new TdApi.ForumTopic(t.info, t.lastMessage, t.order, t.isPinned, t.unreadCount, t.lastReadInboxMessageId, t.lastReadOutboxMessageId, t.unreadMentionCount, t.unreadReactionCount, t.unreadPollVoteCount, t.notificationSettings, t.draftMessage);
+  }
+
   private void openTopic (TdApi.ForumTopic topic) {
     tgx101WatchTopic(topic.info.forumTopicId);
     String draftKey = getArgumentsStrict().chat.id + ":" + topic.info.forumTopicId;
+    openingTopics.put(draftKey, copyOf(topic));
     if (topic.draftMessage != null) openingDrafts.put(draftKey, topic.draftMessage); else openingDrafts.remove(draftKey);
     TdlibUi.ChatOpenParameters params = new TdlibUi.ChatOpenParameters().keepStack();
     params.messageTopicId = new TdApi.MessageTopicForum(topic.info.forumTopicId);
@@ -985,6 +1268,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       }
     };
     final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    final Runnable[] submitNow = new Runnable[1];
     h[0] = Tgx101Sheet.show(this, null, body -> {
       Context ctx = context();
       body.addView(Tgx101Sheet.title(ctx, Lang.getString(creating ? R.string.Tgx101TopicNew : R.string.Tgx101TopicEdit)));
@@ -1145,9 +1429,9 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
         submit.run();
         return true;
       });
-      body.addView(Tgx101SavedActions.primaryButton(ctx, Lang.getString(R.string.Done), v -> submit.run()));
+      submitNow[0] = submit;
       refreshPreview[0].run();
-    });
+    }, false, footer -> footer.addView(Tgx101SavedActions.primaryButton(context(), Lang.getString(R.string.Done), v -> submitNow[0].run())));
     if (field[0] != null) {
       field[0].requestFocus();
       field[0].postDelayed(() -> {
@@ -1159,11 +1443,21 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   private void showTopicOptions (TdApi.ForumTopic topic) {
     boolean manage = canManageTopics();
     boolean own = topic.info.isOutgoing && canCreateTopics();
-    if (!manage && !own) return;
+    final boolean muted = tdlib.topicMuteFor(getArgumentsStrict().chat.id, topic.notificationSettings) > 0;
     List<Integer> ids = new ArrayList<>();
     List<String> titles = new ArrayList<>();
     List<Integer> colors = new ArrayList<>();
     List<Integer> icons = new ArrayList<>();
+    // (tester 2026-12-24): the menu opened for the topic's owner and admins only; its notifications are everyone's own
+    if (muted) {
+      ids.add(R.id.btn_tgx101NotifOn); titles.add(Lang.getString(R.string.EnableNotifications)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_notifications_active_24);
+    } else {
+      ids.add(R.id.btn_tgx101NotifOff); titles.add(Lang.getString(R.string.Tgx101NotifOff)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_notifications_off_24);
+      ids.add(R.id.btn_mute); titles.add(Lang.getString(R.string.Tgx101MuteFor)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_notifications_paused_24);
+    }
+    if (topic.unreadCount > 0 && topic.lastMessage != null) {
+      ids.add(R.id.btn_markChatAsRead); titles.add(Lang.getString(R.string.MarkAsRead)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_done_all_24);
+    }
     if (manage || own) {
       ids.add(R.id.btn_tgx101TopicEdit); titles.add(Lang.getString(R.string.Tgx101TopicEdit)); colors.add(OptionColor.NORMAL); icons.add(R.drawable.baseline_edit_24);
     }
@@ -1182,7 +1476,20 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     showOptions(topic.info.name, toArray(ids), titles.toArray(new String[0]), toArray(colors), toArray(icons), (itemView, id) -> {
       long chatId = getArgumentsStrict().chat.id;
       int topicId = topic.info.forumTopicId;
-      if (id == R.id.btn_tgx101TopicEdit) {
+      if (id == R.id.btn_tgx101NotifOn || id == R.id.btn_tgx101NotifOff) {
+        tdlib.setTopicMuteFor(chatId, topicId, topic.notificationSettings, id == R.id.btn_tgx101NotifOn ? 0 : TdlibUi.MUTE_FOREVER, null);
+      } else if (id == R.id.btn_mute) {
+        tdlib.ui().showTopicMuteOptions(this, chatId, topicId, topic.notificationSettings, null);
+      } else if (id == R.id.btn_markChatAsRead) {
+        long lastId = topic.lastMessage.id;
+        tdlib.send(new TdApi.ViewMessages(chatId, new long[] {lastId}, new TdApi.MessageSourceForumTopicHistory(), true), (ok, error) -> {
+          if (error == null) noteRead(tdlib, chatId, topicId, lastId);
+          runOnUiThreadOptional(() -> {
+            tgx101KeepOwnRead(topic);
+            if (adapter != null) adapter.notifyDataSetChanged();
+          });
+        });
+      } else if (id == R.id.btn_tgx101TopicEdit) {
         editTopic(topic);
       } else if (id == R.id.btn_tgx101TopicPin) {
         send(new TdApi.ToggleForumTopicIsPinned(chatId, topicId, !topic.isPinned));
@@ -1260,13 +1567,22 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   private final class Row extends RecyclerView.ViewHolder {
     private final LinearLayout layout;
     private final TextView icon, title, subtitle, date, badge;
-    private final ImageView actionIcon, stateIcon;
+    private final ImageView actionIcon, stateIcon, muteIcon, lockIcon;
+
+    private void showState (ImageView view, int res) {
+      if (res != 0) {
+        Drawable d = ContextCompat.getDrawable(context(), res);
+        if (d != null) d.mutate().setColorFilter(Paints.getColorFilter(Theme.textDecentColor())); // TGx101: setTint needs Android 5
+        view.setImageDrawable(d);
+      }
+      view.setVisibility(res != 0 ? View.VISIBLE : View.GONE);
+    }
 
     Row (View view) {
       super(view);
       layout = null;
       icon = title = subtitle = date = badge = null;
-      actionIcon = stateIcon = null;
+      actionIcon = stateIcon = muteIcon = lockIcon = null;
     }
 
     Row (Context context, int viewType) {
@@ -1302,6 +1618,10 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       stateIcon = new ImageView(context);
       LinearLayout.LayoutParams stateParams = new LinearLayout.LayoutParams(Screen.dp(16f), Screen.dp(16f));
       stateParams.leftMargin = Screen.dp(6f);
+      muteIcon = new ImageView(context);
+      titleLine.addView(muteIcon, new LinearLayout.LayoutParams(stateParams));
+      lockIcon = new ImageView(context);
+      titleLine.addView(lockIcon, new LinearLayout.LayoutParams(stateParams));
       titleLine.addView(stateIcon, stateParams);
       date = newText(context, 13f, false);
       LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1348,34 +1668,12 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     void bindTopic (TdApi.ForumTopic topic) {
       applyTheme();
       TdApi.ForumTopicInfo info = topic.info;
-      // (mockup «Группы с темами»): the topic's own emoji on a soft square of its colour; without one — its letter
-      int color = 0xff000000 | (info.isGeneral ? 0x8E9CA8 : info.icon.color);
-      String emoji = info.icon != null && info.icon.customEmojiId != 0 ? iconEmoji.get(info.icon.customEmojiId) : null;
-      GradientDrawable square = new GradientDrawable();
-      square.setCornerRadius(Screen.dp(12f));
-      if (emoji != null) {
-        square.setColor(me.vkryl.core.ColorUtils.alphaColor(.16f, color));
-        icon.setText(emoji);
-        icon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22f);
-        icon.setTextColor(0xff000000);
-      } else {
-        square.setColor(color);
-        icon.setText(info.isGeneral ? "#" : firstLetter(info.name));
-        icon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f);
-        icon.setTextColor(0xffffffff);
-      }
-      icon.setBackground(square);
+      fillTopicIcon(icon, info);
 
       title.setText(info.isHidden ? info.name + " · " + Lang.getString(R.string.Tgx101TopicHidden) : info.name);
-      int stateRes = info.isClosed ? R.drawable.baseline_lock_24 : topic.isPinned ? R.drawable.deproko_baseline_pin_24 : 0;
-      if (stateRes != 0) {
-        Drawable d = ContextCompat.getDrawable(context(), stateRes);
-        if (d != null) d.mutate().setColorFilter(Paints.getColorFilter(Theme.textDecentColor())); // TGx101: setTint needs Android 5
-        stateIcon.setImageDrawable(d);
-        stateIcon.setVisibility(View.VISIBLE);
-      } else {
-        stateIcon.setVisibility(View.GONE);
-      }
+      showState(muteIcon, tdlib.topicMuteFor(getArgumentsStrict().chat.id, topic.notificationSettings) > 0 ? R.drawable.baseline_notifications_off_24 : 0);
+      showState(lockIcon, topic.info.isClosed ? R.drawable.baseline_lock_24 : 0); // (a pinned topic didn't show it was closed)
+      showState(stateIcon, topic.isPinned ? R.drawable.deproko_baseline_pin_24 : 0);
 
       TdApi.Message last = topic.lastMessage;
       String draftText = topic.draftMessage != null && topic.draftMessage.content instanceof TdApi.DraftMessageContentText ? ((TdApi.DraftMessageContentText) topic.draftMessage.content).text.text : null;
@@ -1410,8 +1708,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       int unread = topic.unreadMentionCount > 0 ? topic.unreadMentionCount : topic.unreadCount;
       if (unread > 0) {
         // muted: its own setting, or the group's when it uses the default — grey, as in the chat list
-        boolean topicMuted = topic.notificationSettings != null && (topic.notificationSettings.useDefaultMuteFor ? !tdlib.chatNotificationsEnabled(getArgumentsStrict().chat.id) : topic.notificationSettings.muteFor > 0);
-        boolean muted = topicMuted && topic.unreadMentionCount == 0;
+        boolean muted = topic.unreadMentionCount == 0 && tdlib.topicMuteFor(getArgumentsStrict().chat.id, topic.notificationSettings) > 0;
         GradientDrawable pill = new GradientDrawable();
         pill.setCornerRadius(Screen.dp(11f));
         pill.setColor(Theme.getColor(muted ? ColorId.badgeMuted : ColorId.badge));
@@ -1440,7 +1737,9 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       subtitle.setVisibility(View.GONE);
       date.setVisibility(View.GONE);
       badge.setVisibility(View.GONE);
-      stateIcon.setVisibility(View.GONE);
+      showState(muteIcon, 0);
+      showState(lockIcon, 0);
+      showState(stateIcon, 0);
       layout.setOnClickListener(listener);
       layout.setOnLongClickListener(null);
     }
@@ -1453,7 +1752,9 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       subtitle.setVisibility(View.GONE);
       date.setVisibility(View.GONE);
       badge.setVisibility(View.GONE);
-      stateIcon.setVisibility(View.GONE);
+      showState(muteIcon, 0);
+      showState(lockIcon, 0);
+      showState(stateIcon, 0);
       layout.setOnClickListener(null);
     }
   }

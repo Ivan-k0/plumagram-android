@@ -2667,6 +2667,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     ThreadInfo messageThread = loader.getMessageThread();
     if (messageThread != null) {
       messageThread.updateNewMessage(message);
+    } else {
+      controller.tgx101NoteTopicMessage(message.getMessage());
     }
     if (!message.isOutgoing()) {
       controller.checkSwitchPm(message.getMessage());
@@ -3460,7 +3462,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
     TdApi.Chat chat = tdlib.chatStrict(chatId);
     ThreadInfo messageThread = loader.getMessageThread();
-    long lastReadInboxMessageId = messageThread != null ? messageThread.getLastReadInboxMessageId() : chat.lastReadInboxMessageId;
+    long lastReadInboxMessageId = messageThread != null ? messageThread.getLastReadInboxMessageId() : controller.tgx101LastReadInbox(chat);
 
     // (user 2026-10-30, recording 09:50 «как в другом клиенте — аккуратно растворяется»): an album losing one picture was
     // laid out again at once, the pictures jumping. Its old look is photographed first and dissolves over the new one
@@ -3944,7 +3946,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           readFully = scrollChatId == loader.getChatId() && threadInfo.getLastMessageId() == scrollMessageId;
         } else {
           TdApi.Chat chat = tdlib.chat(scrollChatId);
-          readFully = chat != null && chat.lastMessage != null && chat.lastMessage.id == scrollMessageId;
+          long tgx101Last = controller.tgx101TopicLastMessageId(scrollChatId);
+          readFully = tgx101Last != 0 ? tgx101Last == scrollMessageId : chat != null && chat.lastMessage != null && chat.lastMessage.id == scrollMessageId;
         }
         View view = manager.findViewByPosition(firstVisibleItemPosition);
         if (view != null && view.getParent() != null) {
@@ -3957,7 +3960,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         if (isAtEnd && !hasReturnMessage()) {
           scrollMessageId = scrollMessageChatId = scrollOffsetInPixels = 0;
           scrollMessageOtherIds = null;
-        } else if (tgx101Chat != null && tgx101Chat.unreadCount > 0 && !message.isOutgoing() && scrollMessageId > tgx101Chat.lastReadInboxMessageId) {
+        } else if (tgx101Chat != null && controller.tgx101HasUnread(tgx101Chat) && !message.isOutgoing() && scrollMessageId > controller.tgx101LastReadInbox(tgx101Chat)) {
           // TGx101 (user 2026-11-17, as the official app): left standing on messages not read yet — no place is kept,
           // the chat opens on the first unread one next time
           org.thunderdog.challegram.Tgx101Diag.mark("scroll: left on unread messages — no place kept, next time on the first unread");

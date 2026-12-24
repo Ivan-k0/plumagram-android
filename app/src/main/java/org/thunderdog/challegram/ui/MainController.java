@@ -4155,7 +4155,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       ShareController c = new ShareController(context, tdlib);
       ShareController.ShareProviderDelegate delegate = new ShareController.ShareProviderDelegate() {
         @Override
-        public void generateFunctionsForChat (long chatId, TdApi.Chat chat, TdApi.MessageSendOptions sendOptions, ArrayList<TdApi.Function<?>> functions) {
+        public void generateFunctionsForChat (long chatId, @Nullable TdApi.MessageTopic topicId, TdApi.Chat chat, TdApi.MessageSendOptions sendOptions, ArrayList<TdApi.Function<?>> functions) {
           picked.add(chatId); // nothing is sent yet
           pickedOptions.add(sendOptions);
         }
@@ -4172,7 +4172,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
           for (int i = 0; i < picked.size(); i++) {
             ArrayList<TdApi.Function<?>> functions = new ArrayList<>();
             if (caption[0] != null) video.caption = caption[0]; // the picker's comment as the video's caption
-            TD.processSingle(tdlib, picked.get(i), pickedOptions.get(i), functions, tdlib.filegen().createThumbnail(video, ChatId.isSecret(picked.get(i))));
+            TD.processSingle(tdlib, picked.get(i), null, pickedOptions.get(i), functions, tdlib.filegen().createThumbnail(video, ChatId.isSecret(picked.get(i))));
             for (TdApi.Function<?> function : functions) tdlib.client().send(function, org.thunderdog.challegram.data.Tgx101SavedStore.savedAware(tdlib, function, tdlib.messageHandler()));
           }
           return;
@@ -4194,7 +4194,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     if (m == null) {
       org.thunderdog.challegram.Tgx101Diag.mark("share: the chat isn't open, video sent as is");
       ArrayList<TdApi.Function<?>> functions = new ArrayList<>();
-      TD.processSingle(tdlib, chatId, Td.newSendOptions(), functions, tdlib.filegen().createThumbnail(video, ChatId.isSecret(chatId)));
+      TD.processSingle(tdlib, chatId, null, Td.newSendOptions(), functions, tdlib.filegen().createThumbnail(video, ChatId.isSecret(chatId)));
       for (TdApi.Function<?> function : functions) tdlib.client().send(function, org.thunderdog.challegram.data.Tgx101SavedStore.savedAware(tdlib, function, tdlib.messageHandler())); // TGx101: Saved → the «where to keep it» sheet
       return;
     }
@@ -4297,7 +4297,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       final TdApi.FormattedText[] comment = new TdApi.FormattedText[1];
       ShareController.ShareProviderDelegate shareDelegate = new ShareController.ShareProviderDelegate() {
         @Override
-        public void generateFunctionsForChat (long chatId, TdApi.Chat chat, TdApi.MessageSendOptions sendOptions, ArrayList<TdApi.Function<?>> functions) {
+        public void generateFunctionsForChat (long chatId, @Nullable TdApi.MessageTopic topicId, TdApi.Chat chat, TdApi.MessageSendOptions sendOptions, ArrayList<TdApi.Function<?>> functions) {
           List<TdApi.InputMessageContent> album = null;
           boolean captionPut = comment[0] == null;
           final int firstFunction = functions.size();
@@ -4318,21 +4318,21 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
                   album = new ArrayList<>();
                 album.add(content);
                 if (album.size() == TdConstants.MAX_MESSAGE_GROUP_SIZE)
-                  TD.processAlbum(tdlib, chatId, sendOptions, functions, album);
+                  TD.processAlbum(tdlib, chatId, topicId, sendOptions, functions, album);
               } else {
-                TD.processAlbum(tdlib, chatId, sendOptions, functions, album);
-                TD.processSingle(tdlib, chatId, sendOptions, functions, content);
+                TD.processAlbum(tdlib, chatId, topicId, sendOptions, functions, album);
+                TD.processSingle(tdlib, chatId, topicId, sendOptions, functions, content);
               }
             } else {
-              TD.processSingle(tdlib, chatId, sendOptions, functions, content);
+              TD.processSingle(tdlib, chatId, topicId, sendOptions, functions, content);
             }
           }
           if (mergeAlbum) {
-            TD.processAlbum(tdlib, chatId, sendOptions, functions, album);
+            TD.processAlbum(tdlib, chatId, topicId, sendOptions, functions, album);
           }
           if (!captionPut) {
             // nothing could carry it (a contact, a location…): the comment goes first, on its own, as in the picker
-            functions.addAll(firstFunction, TD.sendMessageText(chatId, null, null, sendOptions, new TdApi.InputMessageText(comment[0], null, false), tdlib.maxMessageTextLength()));
+            functions.addAll(firstFunction, TD.sendMessageText(chatId, topicId, null, sendOptions, new TdApi.InputMessageText(comment[0], null, false), tdlib.maxMessageTextLength()));
           }
         }
 

@@ -83,14 +83,14 @@ public final class Tgx101Island {
     if (settings.tgx101FgShow() == Settings.TGX101_FG_SYSTEM) return; // the system notification does it all
     final long chatId = message.chatId;
     if (tdlib.isSelfChat(chatId)) return;
-    if (!tdlib.chatNotificationsEnabled(chatId) && !message.containsUnreadMention) return;
+    if (!tdlib.messageNotificationsEnabled(message) && !message.containsUnreadMention) return;
     // (user 2026-11-27 video «зашёл в чат, на который не подписан, вышел — и плашка сыплет сообщения, в системе их нет»):
     // a group only looked into (a channel's comments) still gets its messages for a while — no capsule for a chat that
     // isn't in any of my lists, as TDLib gives no notification for it either
     TdApi.Chat chat = tdlib.chat(chatId);
     if (chat == null || chat.positions == null || chat.positions.length == 0) return;
     UI.post(() -> {
-      if (!passes(tdlib, chatId)) return;
+      if (!passes(tdlib, chatId, message)) return;
       // the app's own sound / vibration — the shade gets nothing while the app is open
       if (settings.tgx101FgSound()) tdlib.notifications().tgx101PlayInAppSound();
       if (settings.tgx101FgVibrate()) vibrate();
@@ -99,14 +99,16 @@ public final class Tgx101Island {
   }
 
   /** the app on screen with this account, the chat not the open one, not quieted by two swipes */
-  private static boolean passes (Tdlib tdlib, long chatId) {
+  private static boolean passes (Tdlib tdlib, long chatId, @Nullable TdApi.Message message) {
     BaseActivity context = UI.getUiContext();
     if (context == null || !UI.isResumed() || context.isPasscodeShowing()) return false;
     Long until = snoozedUntil.get(chatId);
     if (until != null && until > SystemClock.uptimeMillis()) return false;
     ViewController<?> top = context.navigation() != null ? context.navigation().getCurrentStackItem() : null;
     if (top == null || top.tdlib() != tdlib) return false; // only the account on screen
-    return !(top instanceof MessagesController && ((MessagesController) top).getChatId() == chatId);
+    if (top instanceof Tgx101TopicsController && top.getChatId() == chatId) return false; // its row moves up before the eyes
+    // one topic of the group is open: a message of another one isn't seen there
+    return !(top instanceof MessagesController && ((MessagesController) top).getChatId() == chatId && (message == null || ((MessagesController) top).tgx101Shows(message)));
   }
 
   private static void vibrate () {
@@ -120,6 +122,8 @@ public final class Tgx101Island {
     BaseActivity context = UI.getUiContext();
     if (context == null) return;
     String title = tdlib.chatTitle(chatId);
+    String topic = Tgx101TopicsController.topicName(tdlib, chatId, message.topicId, null);
+    if (topic != null) title = title + " › " + topic;
     String text;
     try {
       ContentPreview preview = ContentPreview.getNotificationPreview(tdlib, chatId, message, true);
@@ -138,7 +142,7 @@ public final class Tgx101Island {
       context.addToRoot(view, true);
     }
     org.thunderdog.challegram.Tgx101Diag.mark("island: chat " + chatId);
-    view.present(tdlib, chatId, title, text);
+    view.present(tdlib, chatId, title, text, message);
   }
 
   private static @Nullable IslandView find (BaseActivity context) {
@@ -182,6 +186,7 @@ public final class Tgx101Island {
 
     private @Nullable Tdlib tdlib;
     private long chatId;
+    private @Nullable TdApi.Message message;
     private String title = "", text = "";
     private String line1 = "", line2 = "";
     private String shortTitle = "";
@@ -212,30 +217,31 @@ public final class Tgx101Island {
     // another chat while one is shown waits its turn; the same chat only refreshes its text
     private final java.util.ArrayDeque<Object[]> queue = new java.util.ArrayDeque<>();
 
-    void present (Tdlib tdlib, long chatId, String title, String text) {
+    void present (Tdlib tdlib, long chatId, String title, String text, TdApi.Message message) {
       boolean busy = shown > 0f && (showAnimator == null || !showAnimator.isRunning() || shownTarget > 0f);
       if (busy && !(this.tdlib == tdlib && this.chatId == chatId)) {
         for (java.util.Iterator<Object[]> it = queue.iterator(); it.hasNext(); ) {
           Object[] q = it.next();
           if (q[0] == tdlib && (Long) q[1] == chatId) it.remove(); // the newest text of that chat only
         }
-        queue.add(new Object[] {tdlib, chatId, title, text});
+        queue.add(new Object[] {tdlib, chatId, title, text, message});
         return;
       }
-      presentNow(tdlib, chatId, title, text);
+      presentNow(tdlib, chatId, title, text, message);
     }
 
     private void showNext () {
       Object[] q = queue.poll();
-      if (q != null) presentNow((Tdlib) q[0], (Long) q[1], (String) q[2], (String) q[3]);
+      if (q != null) presentNow((Tdlib) q[0], (Long) q[1], (String) q[2], (String) q[3], (TdApi.Message) q[4]);
     }
 
     private float shownTarget;
 
-    private void presentNow (Tdlib tdlib, long chatId, String title, String text) {
+    private void presentNow (Tdlib tdlib, long chatId, String title, String text, TdApi.Message message) {
       boolean same = this.tdlib == tdlib && this.chatId == chatId && shown > 0f;
       this.tdlib = tdlib;
       this.chatId = chatId;
+      this.message = message;
       this.title = title != null ? title : "";
       this.text = text != null ? text.replace('\n', ' ') : "";
       if (!same) {
@@ -457,7 +463,20 @@ public final class Tgx101Island {
         queue.clear(); // into a chat — the rest waits in the shade
         tgx101HideReason = "tapped — opens the chat";
         animateShown(false, null);
-        if (top != null) t.ui().openChat(top, id, null);
+        // a message of one topic: into that topic, where it was left off — not to the list of topics
+        org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters params = null;
+        TdApi.Message m = message;
+        if (m != null && m.topicId instanceof TdApi.MessageTopicForum && Tgx101TopicsController.shouldOpenTopics(t, t.chat(id))) {
+          long lastRead = t.listeners().tgx101TopicLastRead(id, ((TdApi.MessageTopicForum) m.topicId).forumTopicId);
+          params = new org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters();
+          params.messageTopicId = m.topicId;
+          if (lastRead != 0) {
+            params.highlightMessage(org.thunderdog.challegram.component.chat.MessagesManager.HIGHLIGHT_MODE_UNREAD, new tgx.td.MessageId(id, lastRead));
+          } else {
+            params.highlightMessage(new tgx.td.MessageId(id, m.id));
+          }
+        }
+        if (top != null) t.ui().openChat(top, id, params);
       }
     }
 

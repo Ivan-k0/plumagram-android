@@ -200,7 +200,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private static final int MODE_TELEGRAM_FILES = 8;
 
   public interface ShareProviderDelegate {
-    void generateFunctionsForChat (long chatId, TdApi.Chat chat, TdApi.MessageSendOptions sendOptions, ArrayList<TdApi.Function<?>> functions);
+    void generateFunctionsForChat (long chatId, @Nullable TdApi.MessageTopic topicId, TdApi.Chat chat, TdApi.MessageSendOptions sendOptions, ArrayList<TdApi.Function<?>> functions);
     CharSequence generateErrorMessageForChat (long chatId);
     /** TGx101: what is shared, for the line over the opened chat's field */
     default @Nullable String tgx101Preview () { return null; }
@@ -2599,6 +2599,21 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private final LongSparseArray<TGFoundChat> selectedChats = new LongSparseArray<>();
   private final LongList selectedChatIds = new LongList(10);
 
+  // the topic chosen in a group with topics, by the group
+  private final LongSparseArray<TdApi.ForumTopicInfo> tgx101Topics = new LongSparseArray<>();
+
+  private @Nullable TdApi.MessageTopic tgx101Topic (long chatId) {
+    TdApi.ForumTopicInfo info = tgx101Topics.get(chatId);
+    return info != null ? new TdApi.MessageTopicForum(info.forumTopicId) : null;
+  }
+
+  /** a ticked chat's name, with the topic it goes to */
+  private String tgx101TitleOf (TGFoundChat chat, boolean shortOne) {
+    String title = String.valueOf(shortOne ? chat.getSingleLineTitle() : chat.getFullTitle());
+    TdApi.ForumTopicInfo info = tgx101Topics.get(chat.getAnyId());
+    return info != null ? title + " › " + info.name : title;
+  }
+
   private boolean isChecked (long chatId) {
     return selectedChats.get(chatId) != null;
   }
@@ -2801,6 +2816,15 @@ public class ShareController extends TelegramViewController<ShareController.Args
       return true;
     }
     if (showErrorMessage(view, chatId, false)) return true; // can't go there: the reason is shown
+    if (tdlib.isForum(chatId) && tgx101Topics.get(chatId) == null) {
+      Tgx101TopicsController.pickTopic(this, chatId, info -> {
+        tgx101Topics.put(chatId, info);
+        tgx101GoToChat(null, chat, noName, noCaptions, comment);
+        tgx101Topics.remove(chatId);
+      });
+      return true;
+    }
+    final TdApi.MessageTopic topicId = tgx101Topic(chatId);
     final Args args = getArgumentsStrict();
     final TdApi.Message[] messages = mode == MODE_MESSAGES ? args.messages : null;
     final MessagesController.Tgx101PendingShare share = messages == null ? tgx101PendingShare(args) : null;
@@ -2818,7 +2842,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       if (messages != null) c.tgx101SetPendingForward(messages, noName, noCaptions, comment);
       else c.tgx101SetPendingShare(share, comment);
     };
-    if (top instanceof MessagesController && top.tdlib() == tdlib && ((MessagesController) top).compareChat(chatId, (TdApi.MessageTopic) null)) {
+    if (top instanceof MessagesController && top.tdlib() == tdlib && ((MessagesController) top).tgx101ShowsExactly(chatId, topicId)) {
       attach.runWithData((MessagesController) top); // the same chat: only the bar
       return true;
     }
@@ -2829,9 +2853,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
     tgx101WhenNavigationFree(activity, 0, () -> {
       org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters open = new org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters().keepStack();
       open.tgx101IgnoreTopics = true;
-      MessagesController.tgx101NoTopicsUnderChatId = chatId;
+      open.messageTopicId = topicId;
+      if (topicId == null) MessagesController.tgx101NoTopicsUnderChatId = chatId;
       tdlib.ui().openChat(top != null && top.tdlib() == tdlib ? top : this, chatId, open); // (shared as another account: its own chat)
-      tgx101Attach(navigation, tdlib, chatId, attach, 0);
+      tgx101Attach(navigation, tdlib, chatId, topicId, attach, 0);
     });
     return true;
   }
@@ -2845,12 +2870,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }, tries == 0 ? 120 : 25);
   }
 
-  private static void tgx101Attach (org.thunderdog.challegram.navigation.NavigationController navigation, Tdlib tdlib, long chatId, me.vkryl.core.lambda.RunnableData<MessagesController> attach, int tries) {
+  private static void tgx101Attach (org.thunderdog.challegram.navigation.NavigationController navigation, Tdlib tdlib, long chatId, @Nullable TdApi.MessageTopic topicId, me.vkryl.core.lambda.RunnableData<MessagesController> attach, int tries) {
     ViewController<?> c = navigation != null ? navigation.getCurrentStackItem() : null;
-    if (c instanceof MessagesController && c.tdlib() == tdlib && ((MessagesController) c).compareChat(chatId, (TdApi.MessageTopic) null)) {
+    if (c instanceof MessagesController && c.tdlib() == tdlib && ((MessagesController) c).tgx101ShowsExactly(chatId, topicId)) {
       attach.runWithData((MessagesController) c);
     } else if (tries < 40) {
-      UI.post(() -> tgx101Attach(navigation, tdlib, chatId, attach, tries + 1), 50);
+      UI.post(() -> tgx101Attach(navigation, tdlib, chatId, topicId, attach, tries + 1), 50);
     } else {
       org.thunderdog.challegram.Tgx101Diag.mark("share: the chat didn't open in 2 s, what was shared is dropped");
     }
@@ -2867,9 +2892,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
       @NonNull
       @Override
-      public ArrayList<TdApi.Function<?>> functions (long chatId, @Nullable TdApi.FormattedText comment, TdApi.MessageSendOptions options) {
+      public ArrayList<TdApi.Function<?>> functions (long chatId, @Nullable TdApi.MessageTopic topicId, @Nullable TdApi.FormattedText comment, TdApi.MessageSendOptions options) {
         ArrayList<TdApi.Function<?>> functions = new ArrayList<>();
-        if (!tgx101AddFunctions(args, chatId, tdlib.chat(chatId), comment, options, functions)) functions.clear();
+        if (!tgx101AddFunctions(args, chatId, topicId, tdlib.chat(chatId), comment, options, functions)) functions.clear();
         return functions;
       }
     };
@@ -3074,7 +3099,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         for (int i = 0; i < selectedChatIds.size(); i++) {
           TGFoundChat chat = selectedChats.get(selectedChatIds.get(i));
           if (chat == null) continue;
-          names.add(chat.isSelfChat() ? Lang.getString(R.string.SavedMessages) : chat.getSingleLineTitle().toString());
+          names.add(chat.isSelfChat() ? Lang.getString(R.string.SavedMessages) : tgx101TitleOf(chat, true));
         }
         return android.text.TextUtils.join(", ", names);
       }
@@ -3231,6 +3256,13 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
       if ((mode == MODE_MESSAGES && messageProperties == null) || showErrorMessage(view, chatId, false)) {
         result = false;
+      } else if (tdlib.isForum(chatId) && tgx101Topics.get(chatId) == null) {
+        Tgx101TopicsController.pickTopic(this, chatId, info -> {
+          if (isSent || tgx101Leaving) return;
+          tgx101Topics.put(chatId, info);
+          toggleCheckedImpl(view, chat, after, false);
+        });
+        return false;
       }
     }
 
@@ -3241,6 +3273,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     } else {
       selectedChats.remove(chatId);
       selectedChatIds.remove(chatId);
+      tgx101Topics.remove(chatId);
     }
     // (user 2026-12-18 «выбрал человека, нажал Готово, смахнул — не спросило»): each tick written, so the journal tells
     org.thunderdog.challegram.Tgx101Diag.mark("share tick: " + (result ? "ticked" : "unticked") + (tgx101BSearch ? " in the search" : "") + ", " + selectedChatIds.size() + " ticked now");
@@ -3269,7 +3302,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     if (selectedChats.size() == 0) {
       tgx101TypeSubtitle(Lang.lowercase(Lang.getString(tgx101ListMode() ? R.string.SelectChats : R.string.Tgx101ShareHoldHint)));
     } else if (selectedChats.size() == 1) {
-      tgx101TypeSubtitle(selectedChats.valueAt(0).getFullTitle());
+      tgx101TypeSubtitle(tgx101TitleOf(selectedChats.valueAt(0), false));
     } else {
       final int size = selectedChatIds.size();
       int count = 0;
@@ -3286,7 +3319,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         if (chat.isSelfChat()) {
           names.add(Lang.getString(R.string.SavedMessages));
         } else {
-          names.add(chat.getSingleLineTitle().toString());
+          names.add(tgx101TitleOf(chat, true));
         }
         count++;
       }
@@ -5398,7 +5431,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       final TGFoundChat chat = selectedChats.get(selectedChatIds.get(i));
       if (chat == null) continue;
       android.widget.TextView plate = new android.widget.TextView(context());
-      plate.setText(chat.getFullTitle() + "  ×");
+      plate.setText(tgx101TitleOf(chat, false) + "  ×");
       plate.setSingleLine(true);
       plate.setMaxWidth(Screen.dp(180f));
       plate.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
@@ -8662,7 +8695,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         tdlib.client().send(new TdApi.CreatePrivateChat(myUserId, true), tdlib.silentHandler());
       }
       TdApi.MessageSendOptions sendOptions = ChatId.isSecret(chatId) ? secretSendOptions : cloudSendOptions;
-      if (!tgx101AddFunctions(args, chatId, chat, hasComment ? comment : null, sendOptions, functions)) return;
+      if (!tgx101AddFunctions(args, chatId, tgx101Topic(chatId), chat, hasComment ? comment : null, sendOptions, functions)) return;
     }
 
     if (functions.size() == 1) {
@@ -8681,7 +8714,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       UI.showToast(R.string.DoneSave, Toast.LENGTH_SHORT);
     } else if ((args.needOpenChat || forceGoToChat) && selectedChats.size() == 1) {
       ViewController<?> c = context().navigation().getCurrentStackItem();
-      if (!(c instanceof MessagesController && ((MessagesController) c).compareChat(selectedChats.valueAt(0).getAnyId(), (TdApi.MessageTopic) null))) {
+      if (!(c instanceof MessagesController && ((MessagesController) c).tgx101ShowsExactly(selectedChats.valueAt(0).getAnyId(), tgx101Topic(selectedChats.valueAt(0).getAnyId())))) {
         context().tgx101ForgetInputRestore(); // the keyboard comes back only in the chat it was up in
         // TGx101 (user 2026-12-07 «делюсь файлом… открывается чат куда ушло сообщение… свайп назад или жест возвращает к
         // предыдущему месту где я был»): the chat opens over where the person was — before, the stack was replaced by
@@ -8690,7 +8723,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
         UI.post(() -> {
           org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters open = new org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters().keepStack();
           open.tgx101IgnoreTopics = true;
-          MessagesController.tgx101NoTopicsUnderChatId = selectedChats.valueAt(0).getAnyId();
+          open.messageTopicId = tgx101Topic(selectedChats.valueAt(0).getAnyId());
+          if (open.messageTopicId == null) MessagesController.tgx101NoTopicsUnderChatId = selectedChats.valueAt(0).getAnyId();
           // at the newest messages — the one just sent — not where the chat was last read (Xiaomi check 2026-12-07)
           open.highlightMessage(org.thunderdog.challegram.component.chat.MessagesManager.HIGHLIGHT_MODE_NONE, null);
           final long openedChatId = selectedChats.valueAt(0).getAnyId();
@@ -8713,11 +8747,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   /** what sends the shared to one chat (also later, from the opened chat's field) */
-  private boolean tgx101AddFunctions (Args args, long chatId, @Nullable TdApi.Chat chat, @Nullable TdApi.FormattedText comment, TdApi.MessageSendOptions sendOptions, ArrayList<TdApi.Function<?>> functions) {
+  private boolean tgx101AddFunctions (Args args, long chatId, @Nullable TdApi.MessageTopic topicId, @Nullable TdApi.Chat chat, @Nullable TdApi.FormattedText comment, TdApi.MessageSendOptions sendOptions, ArrayList<TdApi.Function<?>> functions) {
     final boolean hasComment = !Td.isEmpty(comment);
     boolean messageReplyIncluded = false;
     if (mode == MODE_TEXT && args.tgx101Quote) {
-      functions.addAll(TD.sendMessageText(chatId, null, null, sendOptions, new TdApi.InputMessageText(tgx101QuoteWithComment(args.text, hasComment ? comment : null), null, false), tdlib.maxMessageTextLength()));
+      functions.addAll(TD.sendMessageText(chatId, topicId, null, sendOptions, new TdApi.InputMessageText(tgx101QuoteWithComment(args.text, hasComment ? comment : null), null, false), tdlib.maxMessageTextLength()));
       return true;
     }
     if (hasComment && args.tgx101CommentSink != null) {
@@ -8757,20 +8791,20 @@ public class ShareController extends TelegramViewController<ShareController.Args
           replyTo = new TdApi.InputMessageReplyToMessage(contentfulMediaMessageId != 0 ? contentfulMediaMessageId : args.messages[0].id, null, 0, "");
         }
       }
-      functions.addAll(TD.sendMessageText(chatId, null, replyTo, sendOptions, new TdApi.InputMessageText(comment, null, false), tdlib.maxMessageTextLength()));
+      functions.addAll(TD.sendMessageText(chatId, topicId, replyTo, sendOptions, new TdApi.InputMessageText(comment, null, false), tdlib.maxMessageTextLength()));
     }
     switch (mode) {
       case MODE_TEXT: {
-        functions.addAll(TD.sendMessageText(chatId, null, null, sendOptions, new TdApi.InputMessageText(args.text, null, false), tdlib.maxMessageTextLength()));
+        functions.addAll(TD.sendMessageText(chatId, topicId, null, sendOptions, new TdApi.InputMessageText(args.text, null, false), tdlib.maxMessageTextLength()));
         break;
       }
       case MODE_MESSAGES: {
-        if (!messageReplyIncluded && !TD.forwardMessages(chatId, null, args.messages, needHideAuthor, needRemoveCaptions, sendOptions, functions))
+        if (!messageReplyIncluded && !TD.forwardMessages(chatId, topicId, args.messages, needHideAuthor, needRemoveCaptions, sendOptions, functions))
           return false;
         break;
       }
       case MODE_GAME: {
-        functions.add(new TdApi.SendMessage(chatId, null, null, sendOptions, null, new TdApi.InputMessageForwarded(args.botMessage.chatId, args.botMessage.id, args.withUserScore, false, 0, null)));
+        functions.add(new TdApi.SendMessage(chatId, topicId, null, sendOptions, null, new TdApi.InputMessageForwarded(args.botMessage.chatId, args.botMessage.id, args.withUserScore, false, 0, null)));
         break;
       }
       case MODE_FILES  : {
@@ -8781,27 +8815,27 @@ public class ShareController extends TelegramViewController<ShareController.Args
         }
         TdApi.Function<?> function;
         if (contents.size() == 1) {
-          function = new TdApi.SendMessage(chatId, null, null, sendOptions, null, contents.get(0));
+          function = new TdApi.SendMessage(chatId, topicId, null, sendOptions, null, contents.get(0));
         } else {
-          function = new TdApi.SendMessageAlbum(chatId, null, null, sendOptions, contents.toArray(new TdApi.InputMessageContent[0]));
+          function = new TdApi.SendMessageAlbum(chatId, topicId, null, sendOptions, contents.toArray(new TdApi.InputMessageContent[0]));
         }
         functions.add(function);
         break;
       }
       case MODE_CONTACT: {
-        functions.add(new TdApi.SendMessage(chatId, null, null, sendOptions, null, new TdApi.InputMessageContact(new TdApi.Contact(args.contactUser.phoneNumber, args.contactUser.firstName, args.contactUser.lastName, null, args.botUserId))));
+        functions.add(new TdApi.SendMessage(chatId, topicId, null, sendOptions, null, new TdApi.InputMessageContact(new TdApi.Contact(args.contactUser.phoneNumber, args.contactUser.firstName, args.contactUser.lastName, null, args.botUserId))));
         break;
       }
       case MODE_STICKER: {
-        functions.add(new TdApi.SendMessage(chatId, null, null, sendOptions, null, new TdApi.InputMessageSticker(new TdApi.InputSticker(new TdApi.InputFileId(args.sticker.sticker.id), null, 0, 0), null)));
+        functions.add(new TdApi.SendMessage(chatId, topicId, null, sendOptions, null, new TdApi.InputMessageSticker(new TdApi.InputSticker(new TdApi.InputFileId(args.sticker.sticker.id), null, 0, 0), null)));
         break;
       }
       case MODE_CUSTOM: {
-        args.customDelegate.generateFunctionsForChat(chatId, chat, sendOptions, functions);
+        args.customDelegate.generateFunctionsForChat(chatId, topicId, chat, sendOptions, functions);
         break;
       }
       case MODE_CUSTOM_CONTENT: {
-        functions.addAll(TD.sendMessageText(chatId, null, null, sendOptions, args.customContent, tdlib.maxMessageTextLength()));
+        functions.addAll(TD.sendMessageText(chatId, topicId, null, sendOptions, args.customContent, tdlib.maxMessageTextLength()));
         break;
       }
       case MODE_TELEGRAM_FILES: {
@@ -8809,14 +8843,14 @@ public class ShareController extends TelegramViewController<ShareController.Args
         TdApi.FormattedText messageCaption = formattedCaption != null && formattedCaption.text.codePointCount(0, formattedCaption.text.length()) <= tdlib.maxCaptionLength() ? formattedCaption : null;
         boolean showCaptionAboveMedia = false; // TODO?
         if (formattedCaption != null && messageCaption == null) {
-          functions.addAll(TD.sendMessageText(chatId, null, null, sendOptions, new TdApi.InputMessageText(formattedCaption, null, false), tdlib.maxMessageTextLength()));
+          functions.addAll(TD.sendMessageText(chatId, topicId, null, sendOptions, new TdApi.InputMessageText(formattedCaption, null, false), tdlib.maxMessageTextLength()));
         }
         for (MediaItem item : args.telegramFiles) {
           boolean last = item == args.telegramFiles[args.telegramFiles.length - 1];
           TdApi.InputMessageContent content = item.createShareContent(last ? messageCaption : null, last && showCaptionAboveMedia);
           if (content == null)
             return false;
-          functions.add(new TdApi.SendMessage(chatId, null, null, sendOptions, null, content));
+          functions.add(new TdApi.SendMessage(chatId, topicId, null, sendOptions, null, content));
         }
         break;
       }
@@ -8855,7 +8889,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     StringBuilder names = new StringBuilder();
     for (int i = 0; i < Math.min(2, chats.size()); i++) {
       if (i > 0) names.append(", ");
-      names.append(chats.get(i).getFullTitle());
+      names.append(tgx101TitleOf(chats.get(i), false));
     }
     if (chats.size() > 2) names.append(" ").append(Lang.getString(R.string.Tgx101ShareCloseMore, chats.size() - 2));
     org.thunderdog.challegram.Tgx101Diag.mark("share: asked before closing with " + chats.size() + " chat(s) ticked");
