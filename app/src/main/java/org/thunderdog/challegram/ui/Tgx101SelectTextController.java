@@ -114,7 +114,7 @@ public final class Tgx101SelectTextController extends ViewController<Tgx101Selec
     scroll.setFillViewport(true);
     TextView view;
     if (editable) {
-      android.widget.EditText edit = new android.widget.EditText(context);
+      android.widget.EditText edit = new org.thunderdog.challegram.widget.Tgx101Field(context);
       edit.setBackground(null);
       edit.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
       edit.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);

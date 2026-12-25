@@ -308,12 +308,12 @@ public final class Tgx101WebProxy {
     layout.setOrientation(LinearLayout.VERTICAL);
     int padding = Screen.dp(20f);
     layout.setPadding(padding, Screen.dp(8f), padding, 0);
-    EditText server = new EditText(context);
+    EditText server = new org.thunderdog.challegram.widget.Tgx101Field(context);
     server.setHint(Lang.getString(R.string.Tgx101WebProxyAddress));
     server.setSingleLine(true);
     server.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
     layout.addView(server, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    EditText secret = new EditText(context);
+    EditText secret = new org.thunderdog.challegram.widget.Tgx101Field(context);
     secret.setHint(Lang.getString(R.string.Tgx101WebProxySecret));
     secret.setSingleLine(true);
     secret.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);

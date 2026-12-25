@@ -761,6 +761,10 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     // override
   }
 
+  /** TGx101: what goes on beside the screen, to the edge of a phone lying on its side.
+   *  @param seam where the strip meets the screen */
+  public void tgx101DrawSide (android.graphics.Canvas c, boolean left, int seam) { }
+
   public @ColorId int getRootColorId () {
     return ColorId.filling;
   }
@@ -4197,6 +4201,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
   @CallSuper
   public void onFocus () {
     org.thunderdog.challegram.ui.Tgx101Bird.sync(this); // TGx101: the window's one bird — here or not on this screen
+    RootDrawable.tgx101SidesChanged(context);
     int flags = this.flags;
     flags |= FLAG_FOCUSED;
     flags &= ~FLAG_PREVENT_LEAVING_SEARCH_MODE;

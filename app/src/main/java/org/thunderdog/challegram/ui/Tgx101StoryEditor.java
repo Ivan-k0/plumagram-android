@@ -356,7 +356,7 @@ public final class Tgx101StoryEditor extends Dialog {
     LinearLayout bottom = new LinearLayout(context);
     bottom.setGravity(Gravity.CENTER_VERTICAL);
     bottom.setPadding(Screen.dp(8f), 0, Screen.dp(8f), Screen.dp(8f));
-    captionView = new EditText(context);
+    captionView = new org.thunderdog.challegram.widget.Tgx101Field(context);
     captionView.setHint(Lang.getString(R.string.Tgx101StoryCaptionHint));
     captionView.setHintTextColor(0xff9fb0c2);
     captionView.setTextColor(0xffffffff);
@@ -1631,7 +1631,7 @@ public final class Tgx101StoryEditor extends Dialog {
   /** A link sticker: Telegram lets only Premium users put link areas on stories */
   private void askLink () {
     if (!tdlib.hasPremium()) { UI.showToast(R.string.Tgx101StickerLinkPremium, Toast.LENGTH_LONG); return; }
-    EditText field = new EditText(getContext());
+    EditText field = new org.thunderdog.challegram.widget.Tgx101Field(getContext());
     field.setHint("https://");
     field.setHintTextColor(0xff8a9bb0);
     field.setTextColor(0xffffffff);
@@ -2516,7 +2516,7 @@ public final class Tgx101StoryEditor extends Dialog {
     panel.setBackgroundColor(0x99000000);
     panel.setClickable(true);
 
-    EditText field = new EditText(context);
+    EditText field = new org.thunderdog.challegram.widget.Tgx101Field(context);
     editField = field;
     field.setText(layer.text);
     field.setSelection(field.getText().length());
@@ -3372,7 +3372,7 @@ public final class Tgx101StoryEditor extends Dialog {
 
   private void renameProfile (int index) {
     Context context = getContext();
-    EditText field = new EditText(context);
+    EditText field = new org.thunderdog.challegram.widget.Tgx101Field(context);
     field.setText(profileNames[index]);
     field.setSelectAllOnFocus(true);
     field.setSingleLine(true);
@@ -3637,7 +3637,7 @@ public final class Tgx101StoryEditor extends Dialog {
       title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
       title.setPadding(Screen.dp(16f), 0, Screen.dp(16f), Screen.dp(8f));
       card.addView(title);
-      EditText search = new EditText(context);
+      EditText search = new org.thunderdog.challegram.widget.Tgx101Field(context);
       search.setHint(Lang.getString(R.string.Tgx101StorySearchPeople));
       search.setHintTextColor(0xff8a9bb0);
       search.setTextColor(0xffffffff);

@@ -128,7 +128,7 @@ public class Tgx101GazetaShelfController extends RecyclerViewController<Integer>
     cardBg.setCornerRadius(Screen.dp(14f));
     cardBg.setColor(Theme.getColor(ColorId.filling));
     card.setBackground(cardBg);
-    nameField = new EditText(context);
+    nameField = new org.thunderdog.challegram.widget.Tgx101Field(context);
     nameField.setBackground(null);
     nameField.setSingleLine(true);
     nameField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);

@@ -2838,8 +2838,16 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   private int tgx101TextGlideTo;
   private long tgx101TextChangedAt;
 
+  /** (user 2026-12-25, the phone turned with the keyboard up): squeezed for a moment while the screen was laid out, the field
+   *  scrolled its only line half away and stayed so until a letter was typed. All of the text fits — nothing to scroll */
+  private boolean tgx101AllFits () {
+    final android.text.Layout layout = getLayout();
+    return layout != null && getHeight() > 0 && layout.getHeight() <= getHeight() - getExtendedPaddingTop() - getExtendedPaddingBottom();
+  }
+
   @Override
   public void scrollTo (int x, int y) {
+    if (y != 0 && tgx101AllFits()) y = 0;
     if (tgx101TextGlide != null) {
       if (y == tgx101TextGlideTo && x == getScrollX()) {
         return; // already going there
@@ -2852,13 +2860,14 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     if (dy != 0 && x == getScrollX() && !tgx101InTouch && getHeight() > 0 && Math.abs(dy) < getHeight()
       && getLineCount() > getMaxLines() && android.os.SystemClock.uptimeMillis() - tgx101TextChangedAt < 150) {
       final int from = getScrollY();
+      final int glideTo = y;
       tgx101TextGlideTo = y;
       android.animation.ValueAnimator glide = android.animation.ValueAnimator.ofFloat(0f, 1f);
       glide.setDuration(TGX101_TEXT_GLIDE_MS);
       glide.setInterpolator(TGX101_TEXT_GLIDE_CURVE);
       glide.addUpdateListener(a -> {
         if (tgx101TextGlide != a) return;
-        super.scrollTo(getScrollX(), Math.round(from + (y - from) * (float) a.getAnimatedValue()));
+        super.scrollTo(getScrollX(), Math.round(from + (glideTo - from) * (float) a.getAnimatedValue()));
       });
       glide.addListener(new android.animation.AnimatorListenerAdapter() {
         @Override
@@ -2879,6 +2888,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   @Override
   protected void onLayout (boolean changed, int left, int top, int right, int bottom) {
     super.onLayout(changed, left, top, right, bottom);
+    if (getScrollY() != 0 && tgx101AllFits()) super.scrollTo(getScrollX(), 0);
     invalidateQuotes(false);
   }
 

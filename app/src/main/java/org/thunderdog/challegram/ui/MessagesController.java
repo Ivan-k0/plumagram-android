@@ -1587,7 +1587,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
     topBar.setId(R.id.msg_topBar);
     topBar.setLayoutParams(params);
     if (Settings.instance().useFloatingInput()) topBar.tgx101SetNoShadows(true); // capsules, no full-width shadow lines
-    topBar.setTotalHeightChangeListener(listView -> onMessagesFrameChanged());
+    topBar.setTotalHeightChangeListener(listView -> {
+      onMessagesFrameChanged();
+      if (isFocused()) org.thunderdog.challegram.navigation.RootDrawable.tgx101SidesChanged(context()); // the pinned bar goes on beside the chat
+    });
 
     int liveLocationHeight = Screen.dp(36f);
     liveLocationView = new View(context) {
@@ -2669,6 +2672,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
     contentView.addView(bottomShadowView);
 
     contentView.addView(topBar);
+    if (floatingInput) {
+      View.OnLayoutChangeListener room = (v, l, t, r, b, ol, ot, or, ob) -> {
+        if (t != ot || b != ob || r != or) tgx101CheckRoom();
+      };
+      contentView.addOnLayoutChangeListener(room);
+      bottomWrap.addOnLayoutChangeListener(room);
+    }
     tgx101AddTranslateButton(context);
     contentView.addView(bottomBar);
     contentView.addView(reactionsButtonWrap);
@@ -6127,6 +6137,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onFocus () {
     tgx101ResetMotion("focus");
+    tgx101CheckRoom();
+    UI.post(() -> org.thunderdog.challegram.navigation.RootDrawable.tgx101SidesChanged(context()), 400);
     if (attachedFiles != null && attachedFiles.getAlpha() < 1f) {
       attachedFiles.animate().cancel();
       attachedFiles.animate().alpha(1f).setDuration(150L).start();
@@ -6583,6 +6595,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onBlur () {
     tgx101Leaving = true;
+    tgx101UnfoldAtOnce();
     // (vivo video 2026-12-18 22:54 «после сбросить как-то долго окно было»): the files' strip lives on the window's root,
     // not in the chat — it stayed over the chat list ~10 frames after the chat had gone, then vanished at once. It fades
     // out as the chat starts to leave, and back in if the chat is focused again
@@ -11480,7 +11493,149 @@ public class MessagesController extends ViewController<MessagesController.Argume
     updateBottomBarStyle();
   }
 
+  // TGx101 (user 2026-12-25 «решил перевернуть телефон, и тут катастрофа»): on its side the keyboard leaves some 150 dp, the
+  // clock, the header and the pinned row take 130 of them, and the field went under those. The reference puts the field
+  // over all of it. Here the rows under the header go first; the field (with its reply, files) still has no room — the
+  // header folds up too, and the chat starts under the clock. All of it is back with the keyboard gone
+
+  private boolean tgx101NoRoomForBars, tgx101HeaderFolded, tgx101RoomPosted;
+  private float tgx101HeaderFold;
+  private @Nullable android.animation.ValueAnimator tgx101FoldAnimator;
+
+  private void tgx101CheckRoom () {
+    if (tgx101RoomPosted || contentView == null || !floatingInput) return;
+    tgx101RoomPosted = true;
+    contentView.post(() -> {
+      tgx101RoomPosted = false;
+      if (!isDestroyed()) tgx101CheckRoomNow();
+    });
+  }
+
+  private void tgx101CheckRoomNow () {
+    if (topBar == null || bottomWrap == null) return;
+    boolean covered = isFocused() && contentView.getHeight() > 0 && bottomWrap.getVisibility() == View.VISIBLE && !inSearchMode() && !inSelectMode() &&
+      (emojiShown || commandsShown || extraBottomInset > extraBottomInsetWithoutIme);
+    boolean bars = false, fold = false;
+    if (covered) {
+      int[] at = new int[2];
+      contentView.getLocationInWindow(at);
+      int headerBottom = HeaderView.getSize(true);
+      int fieldTop = at[1] + contentView.getHeight() - bottomWrap.getMeasuredHeight() - attachedFilesLastHeightIfShown();
+      if (replyBarView != null && replyBarVisible.getValue()) fieldTop -= replyBarView.getLayoutParams().height;
+      bars = fieldTop < headerBottom + topBar.tgx101FullHeight() + Screen.dp(4f);
+      fold = fieldTop < headerBottom + Screen.dp(2f);
+    }
+    if (tgx101NoRoomForBars != bars) {
+      tgx101NoRoomForBars = bars;
+      org.thunderdog.challegram.Tgx101Diag.mark("chat: no room for the rows under the header " + bars);
+      topBar.setGlobalVisibility(bars ? 0f : 1f - getSearchTransformFactor(), isFocused());
+    }
+    if (tgx101HeaderFolded != fold) {
+      tgx101HeaderFolded = fold;
+      org.thunderdog.challegram.Tgx101Diag.mark("chat: header folded " + fold);
+      tgx101AnimateFold(fold);
+    }
+  }
+
+  /** squeezed for a moment, the field had scrolled its only line half away and stayed so until a letter was typed */
+  private void tgx101ShowInputLine () {
+    if (inputView == null || inputView.getLayout() == null || inputView.getScrollY() == 0) return;
+    int room = inputView.getHeight() - inputView.getExtendedPaddingTop() - inputView.getExtendedPaddingBottom();
+    if (inputView.getLayout().getHeight() <= room) inputView.scrollTo(inputView.getScrollX(), 0);
+    else if (inputView.getSelectionEnd() >= 0) inputView.bringPointIntoView(inputView.getSelectionEnd());
+  }
+
+  private int attachedFilesLastHeightIfShown () {
+    return hasAttachedFiles() ? (int) attachedFilesLastHeight : 0;
+  }
+
+  private void tgx101SetHeaderFold (float fold) {
+    tgx101HeaderFold = fold;
+    if (headerView != null) headerView.tgx101SetFold(fold);
+    org.thunderdog.challegram.navigation.RootDrawable.tgx101SidesChanged(context());
+  }
+
+  /** the chat goes on under the folded header; no other time than its start and its end the chat is laid out anew */
+  private void tgx101SetFoldMargin (boolean folded) {
+    if (tgx101Veil) return; // runs under the header as it is
+    FrameLayoutFix.LayoutParams params = (FrameLayoutFix.LayoutParams) contentView.getLayoutParams();
+    int margin = folded ? -org.thunderdog.challegram.navigation.HeaderView.getSize(false) : 0;
+    if (params.topMargin != margin) {
+      params.topMargin = margin;
+      if (folded && contentView.getParent() instanceof ViewGroup) ((ViewGroup) contentView.getParent()).setClipToPadding(false); // drawn up in the header's place
+      contentView.setLayoutParams(params);
+    }
+  }
+
+  private void tgx101AnimateFold (boolean fold) {
+    if (tgx101FoldAnimator != null) {
+      tgx101FoldAnimator.removeAllListeners();
+      tgx101FoldAnimator.cancel();
+      tgx101FoldAnimator = null;
+    }
+    if (fold) tgx101SetFoldMargin(true);
+    if (!isFocused()) { // the header is another screen's already
+      tgx101SetHeaderFold(0f);
+      tgx101SetFoldMargin(false);
+      return;
+    }
+    android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(tgx101HeaderFold, fold ? 1f : 0f);
+    animator.setDuration(200);
+    animator.setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE);
+    animator.addUpdateListener(a -> tgx101SetHeaderFold((float) a.getAnimatedValue()));
+    animator.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        tgx101FoldAnimator = null;
+        if (!fold) tgx101SetFoldMargin(false);
+        tgx101ShowInputLine();
+      }
+    });
+    tgx101FoldAnimator = animator;
+    animator.start();
+  }
+
+  /** leaving: the header goes to the next screen as it should be */
+  private void tgx101UnfoldAtOnce () {
+    if (tgx101FoldAnimator != null) {
+      tgx101FoldAnimator.removeAllListeners();
+      tgx101FoldAnimator.cancel();
+      tgx101FoldAnimator = null;
+    }
+    if (tgx101HeaderFold != 0f || tgx101HeaderFolded) {
+      tgx101HeaderFolded = false;
+      tgx101SetHeaderFold(0f);
+      tgx101SetFoldMargin(false);
+    }
+    if (tgx101NoRoomForBars) {
+      tgx101NoRoomForBars = false;
+      topBar.setGlobalVisibility(1f - getSearchTransformFactor(), false);
+    }
+  }
+
+  @Override
+  public void tgx101DrawSide (Canvas c, boolean left, int seam) {
+    if (wallpaperView == null || wallpaperView.getWidth() == 0) return;
+    int[] at = new int[2], root = new int[2];
+    wallpaperView.getLocationInWindow(at);
+    context().getRootView().getLocationInWindow(root);
+    c.save();
+    c.translate(seam, at[1] - root[1]);
+    c.scale(-1f, 1f);
+    if (!left) c.translate(-wallpaperView.getWidth(), 0f);
+    c.clipRect(0, 0, wallpaperView.getWidth(), wallpaperView.getHeight());
+    wallpaperView.draw(c);
+    c.restore();
+    if (pinnedMessagesBar == null || pinnedMessagesBar.getVisibility() != View.VISIBLE || topBar == null) return;
+    final int color = pinnedMessagesBar.tgx101SideColor();
+    if (color == 0) return;
+    pinnedMessagesBar.getLocationInWindow(at);
+    final int y = at[1] - root[1];
+    c.drawRect(left ? 0 : seam, y, left ? seam : context().getRootView().getWidth(), y + pinnedMessagesBar.getHeight(), Paints.fillingPaint(color));
+  }
+
   private void updateReplyView () {
+    tgx101CheckRoom();
     float y = -getReplyOffset();
     float offset = -getAttachedFilesOffset();
     final float keyboardOffset = -getKeyboardOffset();
@@ -19959,7 +20114,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   protected void applySearchTransformFactor (float factor, boolean isOpening) {
     super.applySearchTransformFactor(factor, isOpening);
-    topBar.setGlobalVisibility(1f - factor, false);
+    topBar.setGlobalVisibility(tgx101NoRoomForBars ? 0f : 1f - factor, false);
+    tgx101CheckRoom();
     updateReplyView();
     setSearchControlsFactor(factor);
     // checkBottomOffsetFactor();

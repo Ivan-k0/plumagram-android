@@ -52,7 +52,7 @@ import tgx.td.Td;
  */
 public class Tgx101SupportController extends ViewController<Void> {
   private static final String CHANNEL = "plumagram";
-  private static final String FEATHER_FROM = "$5", BIRD_FROM = "$15";
+  private static final String FEATHER_FROM = "$5", BIRD_FROM = "$10";
 
   private LinearLayout root;
   private long starsChatId, starsMessageId; // the channel's newest post that takes paid reactions; 0 — none, no line

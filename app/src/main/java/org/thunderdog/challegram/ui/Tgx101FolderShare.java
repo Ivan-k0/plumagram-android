@@ -92,7 +92,7 @@ public final class Tgx101FolderShare {
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
     h[0] = Tgx101Sheet.show(c, null, body -> {
       body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101ShareFolder)));
-      EditText name = new EditText(context);
+      EditText name = new org.thunderdog.challegram.widget.Tgx101Field(context);
       nameField[0] = name;
       name.setText(f.name);
       name.setSingleLine(true);

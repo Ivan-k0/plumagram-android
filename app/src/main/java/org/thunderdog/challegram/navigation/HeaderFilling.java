@@ -415,6 +415,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   }
 
   public void setColor (int color) {
+    if (this.color != color) RootDrawable.tgx101SidesChanged(UI.getContext(headerView != null ? headerView.getContext() : null));
     this.color = color;
   }
 

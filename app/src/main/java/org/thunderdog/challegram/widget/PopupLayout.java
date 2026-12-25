@@ -357,6 +357,11 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     this.tgx101Movable = true;
   }
 
+  /** it stands over the keyboard now, not in the activity */
+  public boolean tgx101IsMovableOverKeyboard () {
+    return tgx101Movable && !needRootInsets;
+  }
+
   /** (user 2026-12-25, the languages over the keyboard): its field is to be typed in — a window that takes no focus can't
    *  have it, and a new focused one would take the keyboard away. In the activity's window the keyboard only changes fields */
   public void tgx101MoveIntoActivityForInput () {
@@ -1165,9 +1170,21 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
   }
 
-  private void tgx101ShowAgainAfterStep () {
+  /** The next step grows out of this window's card: it hides the card and brings it back itself, in its own frames */
+  public void tgx101HoldForGrowingStep () {
+    if (isHidden) return;
+    tgx101StepHolding = true;
+    tgx101StepByHand = true;
+  }
+
+  private boolean tgx101StepByHand;
+
+  private void tgx101ShowAgainAfterStep (boolean animated) {
     tgx101StepHolding = false;
     if (isHidden) return;
+    boolean byHand = tgx101StepByHand;
+    tgx101StepByHand = false;
+    if (byHand && animated) return;
     View content = getContentChild();
     if (content != null) {
       content.animate().cancel();
@@ -1249,7 +1266,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
         prev.tgx101StepDone = true; // the whole chain goes: the window under a step done doesn't come back either
         prev.hideWindow(animated);
       } else {
-        prev.tgx101ShowAgainAfterStep();
+        prev.tgx101ShowAgainAfterStep(animated);
       }
     }
     if (tgx101From != null) { // closed before it finished coming in: the menu goes with it
@@ -1560,12 +1577,29 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     return ColorUtils.color(Theme.isDark() ? 77 : 51, 0);
   }
 
+  /** the dim beside the window, up to the screen's edges */
+  void tgx101DrawSideDim (Canvas c, int left, int right, int width, int height) {
+    if (backgroundView == null || backgroundView.getVisibility() != View.VISIBLE || !tgx101KeepsDim()) return;
+    float alpha = backgroundView.getAlpha() * getAlpha();
+    if (alpha <= 0f) return;
+    int color = animationType == ANIMATION_TYPE_SIMPLE || tgx101StrongDim ? tgx101Dim() : ColorUtils.color((int) (255f * (Theme.getPopupOverlayAlpha())), 0);
+    android.graphics.Paint paint = Paints.fillingPaint(ColorUtils.alphaColor(alpha, color));
+    if (left > 0) c.drawRect(0, 0, left, height, paint);
+    if (right < width) c.drawRect(right, 0, width, height, paint);
+  }
+
   private class BackgroundView extends View {
     @Nullable org.thunderdog.challegram.ui.Tgx101MessageMenu.BlurDrawable tgx101Blur;
 
     public BackgroundView (Context context) {
       super(context);
       setAlpha(0f);
+    }
+
+    @Override
+    public void setAlpha (float alpha) {
+      super.setAlpha(alpha);
+      if (PopupLayout.this.getLeft() > 0 && PopupLayout.this.getParent() instanceof View) ((View) PopupLayout.this.getParent()).invalidate(); // tgx101DrawSideDim
     }
 
     @Override

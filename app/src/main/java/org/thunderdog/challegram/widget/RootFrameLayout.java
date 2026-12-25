@@ -500,6 +500,15 @@ public class RootFrameLayout extends FrameLayoutFix {
     child.dispatchApplyWindowInsets(newWindowInsets);
   }
 
+  /** TGx101 (the phone on its side): a window stands between the side insets, its dim ended there too */
+  @Override
+  protected boolean drawChild (android.graphics.Canvas c, View child, long drawingTime) {
+    if (child instanceof PopupLayout && (child.getLeft() > 0 || child.getRight() < getWidth())) {
+      ((PopupLayout) child).tgx101DrawSideDim(c, child.getLeft(), child.getRight(), getWidth(), getHeight());
+    }
+    return super.drawChild(c, child, drawingTime);
+  }
+
   private boolean ignoreHorizontal;
 
   public void setIgnoreHorizontal () {

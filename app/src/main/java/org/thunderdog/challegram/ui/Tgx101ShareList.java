@@ -374,7 +374,7 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
   }
 
   private EditText field (Context context, String hint) {
-    EditText e = new EditText(context);
+    EditText e = new org.thunderdog.challegram.widget.Tgx101Field(context);
     e.setBackground(null);
     e.setHint(hint);
     e.setSingleLine();

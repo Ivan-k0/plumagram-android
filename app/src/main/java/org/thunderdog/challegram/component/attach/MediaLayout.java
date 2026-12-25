@@ -855,7 +855,7 @@ public class MediaLayout extends FrameLayoutFix implements
   private float tgx101CaptionFactor;
 
   private void tgx101AddCaptionField () {
-    android.widget.EditText e = new android.widget.EditText(getContext());
+    android.widget.EditText e = new org.thunderdog.challegram.widget.Tgx101Field(getContext());
     android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
     bg.setColor(Theme.fillingColor());
     bg.setCornerRadius(Screen.dp(21f));

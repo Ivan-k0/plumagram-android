@@ -275,7 +275,7 @@ public class Tgx101StoryViewer extends Dialog {
     LinearLayout bottom = new LinearLayout(context);
     bottom.setOrientation(LinearLayout.HORIZONTAL);
     bottom.setGravity(Gravity.CENTER_VERTICAL);
-    replyView = new EditText(context) {
+    replyView = new org.thunderdog.challegram.widget.Tgx101Field(context) {
       // (group 2026-11-05 14:25 «поле слишком вплотную стоит, нужно пространство»): the window pans just enough to show
       // what has focus; asking for 14 dp more below, the field stands apart from the keyboard
       @Override

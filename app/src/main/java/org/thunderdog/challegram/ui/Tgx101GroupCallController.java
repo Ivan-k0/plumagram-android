@@ -589,7 +589,7 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
       bar.setGravity(Gravity.CENTER_VERTICAL);
       bar.setBackground(Tgx101SavedHomeController.bubble(true));
       bar.setPadding(Screen.dp(4f), 0, Screen.dp(4f), 0);
-      android.widget.EditText field = new android.widget.EditText(context);
+      android.widget.EditText field = new org.thunderdog.challegram.widget.Tgx101Field(context);
       field.setHint(Lang.getString(R.string.Tgx101VoiceChatMessageHint));
       field.setBackground(null);
       field.setTextColor(Theme.textAccentColor());

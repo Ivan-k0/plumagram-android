@@ -27,6 +27,7 @@ import org.thunderdog.challegram.telegram.TdlibCache;
 import org.thunderdog.challegram.theme.ThemeDelegate;
 import org.thunderdog.challegram.theme.ThemeListenerList;
 import org.thunderdog.challegram.tool.Screen;
+import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.tool.Views;
 import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.widget.PopupLayout;
@@ -318,18 +319,27 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
       if (viewWidth <= 0 || viewHeight <= 0 || parentWidth <= 0 || parentHeight <= 0)
         return;
 
-      int[] out = Views.getLocationInWindow(view);
+      int[] out = new int[2]; // on the screen: the menu may stand in a window of its own
+      view.getLocationOnScreen(out);
       int targetCenterX = out[0] + targetWidth / 2;
       int targetCenterY = out[1] + targetHeight / 2;
 
-      out = Views.getLocationInWindow(v);
+      v.getLocationOnScreen(out);
       out[0] -= v.getTranslationX();
       out[1] -= v.getTranslationY();
       int centerX = out[0] + viewWidth / 2;
       int centerY = out[1] + viewHeight / 2;
 
-      int resultCenterX = Math.max(viewWidth / 2, Math.min(parentWidth - viewWidth / 2, targetCenterX));
+      // between the side insets (the camera, the buttons of a phone on its side), under the clock
+      final int[] root = new int[2];
+      final org.thunderdog.challegram.widget.RootFrameLayout rootView = UI.getContext(view.getContext()).getRootView();
+      rootView.getLocationOnScreen(root);
+      final android.graphics.Rect insets = rootView.getSystemInsetsWithoutIme();
+      final int fromX = root[0] + insets.left, toX = root[0] + rootView.getWidth() - insets.right;
+
+      int resultCenterX = Math.max(fromX + viewWidth / 2, Math.min(toX - viewWidth / 2, targetCenterX));
       int resultCenterY = targetCenterY - targetHeight / 2 - (anchorMode == MenuMoreWrap.ANCHOR_MODE_CENTER ? Screen.dp(12) : viewHeight / 2);
+      if (anchorMode != MenuMoreWrap.ANCHOR_MODE_CENTER) resultCenterY = Math.max(root[1] + insets.top + viewHeight / 2, resultCenterY);
 
       v.setTranslationX(resultCenterX - centerX + (anchorMode == MenuMoreWrap.ANCHOR_MODE_CENTER ? Screen.dp(8) : 0));
       v.setTranslationY(resultCenterY - centerY);
@@ -367,7 +377,17 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
 
     hapticMenu = new PopupLayout(view.getContext());
     hapticMenu.init(false);
-    hapticMenu.setNeedRootInsets();
+    // (user 2026-12-25, the phone on its side with the keyboard: only «Send later» of the menu was seen, the rest above the
+    // screen): no room over the button — it goes down over the keyboard, in a window of its own
+    final int[] button = new int[2];
+    view.getLocationOnScreen(button);
+    moreWrap.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    if (anchorMode != MenuMoreWrap.ANCHOR_MODE_CENTER && UI.getContext(view.getContext()).isKeyboardVisible() &&
+      button[1] - org.thunderdog.challegram.navigation.HeaderView.getTopOffset() < moreWrap.getMeasuredHeight()) {
+      hapticMenu.tgx101MayMoveIntoActivity();
+    } else {
+      hapticMenu.setNeedRootInsets();
+    }
     hapticMenu.setOverlayStatusBar(true);
     hapticMenu.setDismissListener(popup -> {
       if (onHapticMenuListener != null) {

@@ -510,7 +510,7 @@ public final class Tgx101CardPayment {
   }
 
   private static EditText addField (ViewController<?> c, LinearLayout layout, int hintRes, int inputType, @Nullable String value) {
-    EditText field = new EditText(c.context());
+    EditText field = new org.thunderdog.challegram.widget.Tgx101Field(c.context());
     field.setHint(Lang.getString(hintRes));
     field.setInputType(inputType);
     field.setSingleLine(true);

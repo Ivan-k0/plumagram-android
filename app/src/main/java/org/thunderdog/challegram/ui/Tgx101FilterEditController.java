@@ -195,7 +195,7 @@ public class Tgx101FilterEditController extends ViewController<Integer> {
       }));
     }
     if (!rule.regex || words.isEmpty()) {
-      EditText input = new EditText(context);
+      EditText input = new org.thunderdog.challegram.widget.Tgx101Field(context);
       input.setHint(Lang.getString(R.string.Tgx101FilterAddWord));
       input.setHintTextColor(Theme.textDecentColor());
       input.setTextColor(Theme.textAccentColor());

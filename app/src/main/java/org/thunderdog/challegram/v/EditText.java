@@ -184,12 +184,19 @@ public class EditText extends android.widget.EditText {
     return false;
   }
 
+  /** (user 2026-12-25, the phone on its side): the keyboard covered the whole screen with a field of its own and «Done» —
+   *  the search showed nothing of what it had found. Text is typed where the field stands, in every field */
+  public static InputConnection tgx101InPlace (InputConnection connection, EditorInfo outAttrs) {
+    outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN;
+    return connection;
+  }
+
   @Override
   public InputConnection onCreateInputConnection (EditorInfo outAttrs) {
     if (backspaceListener == null) {
-      return super.onCreateInputConnection(outAttrs);
+      return tgx101InPlace(super.onCreateInputConnection(outAttrs), outAttrs);
     } else {
-      return new BackspaceConnectionWrapper(this, super.onCreateInputConnection(outAttrs), true);
+      return new BackspaceConnectionWrapper(this, tgx101InPlace(super.onCreateInputConnection(outAttrs), outAttrs), true);
     }
   }
 

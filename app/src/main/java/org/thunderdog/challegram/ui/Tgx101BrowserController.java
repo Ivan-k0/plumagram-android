@@ -307,7 +307,7 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     findBar.setBackgroundColor(Theme.getColor(ColorId.filling));
     findBar.setPadding(Screen.dp(12f), 0, Screen.dp(4f), 0);
     findBar.setVisibility(View.GONE);
-    findInput = new EditText(context);
+    findInput = new org.thunderdog.challegram.widget.Tgx101Field(context);
     findInput.setSingleLine(true);
     findInput.setInputType(InputType.TYPE_CLASS_TEXT);
     findInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);

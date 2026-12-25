@@ -231,6 +231,13 @@ public class CollapseListView extends FrameLayoutFix implements Destroyable {
 
   private int lastHeight;
 
+  /** as if nothing hid them all at once (setGlobalVisibility) */
+  public int tgx101FullHeight () {
+    float height = 0;
+    for (Entry entry : entries) height += entry.height * entry.isVisible.getFloatValue();
+    return Math.round(height);
+  }
+
   public int getTotalVisualHeight () {
     int height = 0;
     for (Entry entry : entries) {

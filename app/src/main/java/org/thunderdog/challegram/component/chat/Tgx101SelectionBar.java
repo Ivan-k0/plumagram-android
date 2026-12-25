@@ -641,7 +641,7 @@ public final class Tgx101SelectionBar {
     field.setPadding(pad, pad, pad, pad);
     field.setBackground(card(panelColor()));
     field.setClickable(true);
-    android.widget.EditText url = new android.widget.EditText(activity);
+    android.widget.EditText url = new org.thunderdog.challegram.widget.Tgx101Field(activity);
     url.setSingleLine(true);
     url.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
     url.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);

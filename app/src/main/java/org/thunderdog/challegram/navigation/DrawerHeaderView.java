@@ -424,7 +424,7 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
       if (TGX101_ROUND) avatarFactor = 0f; // the photo stays a round avatar, it never fills the header
       int contentLeft = contentLeft();
       final int startRadius = Screen.dp(TGX101_ROUND ? 36f : 32f);
-      final int startCx = rtl ? viewWidth - contentLeft - startRadius : contentLeft + startRadius;
+      final int startCx = rtl ? viewWidth - contentLeft - startRadius : view.getPaddingLeft() + contentLeft + startRadius; // on its side: beside the camera, over the name as before
       final int startCy = avatarTop() + startRadius;
 
       int targetCx = viewWidth / 2;

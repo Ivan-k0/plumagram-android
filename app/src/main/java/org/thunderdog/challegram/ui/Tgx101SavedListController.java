@@ -1215,7 +1215,7 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
     LinearLayout box = new LinearLayout(context);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(Screen.dp(12f), Screen.dp(10f), Screen.dp(12f), 0);
-    searchField = new EditText(context);
+    searchField = new org.thunderdog.challegram.widget.Tgx101Field(context);
     searchField.setHint(Lang.getString(R.string.Tgx101SavedSearchHint));
     searchField.setSingleLine(true);
     searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH);

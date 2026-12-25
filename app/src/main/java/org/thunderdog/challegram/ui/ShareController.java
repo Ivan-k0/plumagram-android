@@ -7574,7 +7574,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     pill.addView(icon, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
     // (user's vivo video 2026-12-20 «назад — свернуть клавиатуру, второй раз возвращает, отлично»): back hides the keyboard
     // first, as in the comment field; the next back closes the search
-    android.widget.EditText edit = new android.widget.EditText(context);
+    android.widget.EditText edit = new org.thunderdog.challegram.widget.Tgx101Field(context);
     edit.setBackground(null);
     edit.setSingleLine(true);
     edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);

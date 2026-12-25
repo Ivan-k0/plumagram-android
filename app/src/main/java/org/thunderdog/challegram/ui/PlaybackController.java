@@ -1125,7 +1125,7 @@ public class PlaybackController extends ViewController<Void> implements Menu, Mo
     final android.widget.EditText[] field = new android.widget.EditText[1];
     handle[0] = Tgx101Sheet.show(this, null, body -> {
       body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101PlayerSearch)));
-      android.widget.EditText e = new android.widget.EditText(context);
+      android.widget.EditText e = new org.thunderdog.challegram.widget.Tgx101Field(context);
       field[0] = e;
       e.setSingleLine(true);
       e.setHint(Lang.getString(R.string.Search));

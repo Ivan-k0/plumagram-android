@@ -1537,6 +1537,30 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     }
   }
 
+  // TGx101 (user 2026-12-25 «перевернул телефон… здесь всё не так»): on its side, with the keyboard up, the message field had
+  // no room and went under the header. The header folds up then: only its colour stays, behind the clock
+  private float tgx101Fold;
+
+  public void tgx101SetFold (float fold) {
+    if (this.tgx101Fold == fold) return;
+    this.tgx101Fold = fold;
+    setTranslationY(-Size.getHeaderPortraitSize() * fold);
+    invalidate();
+  }
+
+  @Override
+  protected void dispatchDraw (Canvas c) {
+    float alpha = Math.max(0f, 1f - tgx101Fold * 1.6f);
+    if (alpha == 0f) return;
+    if (alpha == 1f) {
+      super.dispatchDraw(c);
+      return;
+    }
+    int saved = c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255f * alpha), Canvas.ALL_SAVE_FLAG);
+    super.dispatchDraw(c);
+    c.restoreToCount(saved);
+  }
+
   // Internal stuff
 
   private static void updateTextMargins (View textTitle, ViewController<?> item, int menuWidth, int currentHeaderOffset) {

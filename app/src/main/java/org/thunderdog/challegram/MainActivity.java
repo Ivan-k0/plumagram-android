@@ -2153,7 +2153,9 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
     if (tgx101Call != null) tgx101Call.tgx101ReclaimMicrophone(); // the microphone type, now that we're on the screen
     // TGx101: the dark splash colour is the launch window background only; while the app runs the
     // window background follows the theme, so relayouts (keyboard) don't flash the splash colour.
-    getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(org.thunderdog.challegram.theme.Theme.backgroundColor()));
+    org.thunderdog.challegram.navigation.RootDrawable background = new org.thunderdog.challegram.navigation.RootDrawable(this).tgx101Plain(); // the theme's colour, and the strips beside the screen
+    getWindow().setBackgroundDrawable(background);
+    setRootDrawable(background);
     Log.i("MainActivity.onResume");
     Tgx101Diag.mark("MainActivity.onResume: screen shown"); // TGx101
     if (pendingAnswerIntent != null) {

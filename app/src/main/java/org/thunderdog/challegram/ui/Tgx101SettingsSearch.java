@@ -295,7 +295,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     LinearLayout column = new LinearLayout(context);
     column.setOrientation(LinearLayout.VERTICAL);
     column.setBackgroundColor(Theme.backgroundColor());
-    field = new EditText(context);
+    field = new org.thunderdog.challegram.widget.Tgx101Field(context);
     field.setHint(Lang.getString(R.string.Tgx101SettingsSearchHint));
     field.setSingleLine(true);
     field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);

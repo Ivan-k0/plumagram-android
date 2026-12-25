@@ -1328,7 +1328,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       ip.leftMargin = Screen.dp(16f);
       ip.rightMargin = Screen.dp(10f);
       nameRow.addView(icon, ip);
-      android.widget.EditText e = new android.widget.EditText(ctx);
+      android.widget.EditText e = new org.thunderdog.challegram.widget.Tgx101Field(ctx);
       field[0] = e;
       e.setSingleLine(true);
       e.setHint(Lang.getString(R.string.Tgx101TopicNameHint));

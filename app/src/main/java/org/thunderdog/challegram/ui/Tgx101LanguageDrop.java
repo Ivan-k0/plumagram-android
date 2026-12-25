@@ -65,7 +65,11 @@ import me.vkryl.core.lambda.RunnableData;
  * window, the keyboard doesn't leave.
  */
 final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
-  private static final long OPEN_MS = 300, CLOSE_MS = 230, MOVE_MS = 220;
+  private static final long OPEN_MS = 340, CLOSE_MS = 320, MOVE_MS = 220;
+  /** the card comes over the menu, then the menu's own shadow goes: no moment when either of them changes at once */
+  private static final long COVER_MS = 110, SHADOW_MS = 100;
+  private static final Interpolator GROW = androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .1f, 1f);
+  private static final Interpolator FOLD = androidx.core.view.animation.PathInterpolatorCompat.create(.35f, 0f, .1f, 1f);
   private static final float RADIUS = 18f; // the menu's
   /** the share of the keyboard's height from the screen's bottom to the top of the space bar's row */
   private static final float SPACE_ROW = .33f;
@@ -88,10 +92,14 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
   private final RunnableData<String> onPick;
 
   private final FrameLayout root;
+  private final Shade shade;
   private final Card card;
   private final EditText search;
   private final Adapter adapter;
   private final TextView cancel;
+  private final LinearLayout column;
+  private final RecyclerView list;
+  private boolean lowAndWide;
 
   private final boolean hadKeyboard;
   private boolean overKeyboard; // in a window of its own now
@@ -130,14 +138,15 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     openRect(target);
     card = new Card(context, picture(menu));
     card.setClickable(true); // a tap between its rows stays in it
+    root.addView(shade = new Shade(context), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     root.addView(card, new FrameLayout.LayoutParams(Math.round(target.width()), Math.round(target.height()), Gravity.TOP | Gravity.LEFT));
 
-    LinearLayout column = new LinearLayout(context);
+    column = new LinearLayout(context);
     column.setOrientation(LinearLayout.VERTICAL);
     card.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     card.content = column;
 
-    search = new EditText(context);
+    search = new org.thunderdog.challegram.widget.Tgx101Field(context);
     search.setSingleLine(true);
     search.setHint(Lang.getString(R.string.Tgx101TranslateSearch));
     search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -155,7 +164,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     column.addView(search, sp);
 
     final int cancelHeight = Settings.tgx101MenuRow(48f);
-    RecyclerView list = new RecyclerView(context);
+    list = new RecyclerView(context);
     list.setLayoutManager(new LinearLayoutManager(context, RecyclerView.VERTICAL, false));
     list.setItemAnimator(null);
     list.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -285,6 +294,31 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     float height = Math.min(Math.min(out.height(), Screen.dp(330f)), bottom - topRoom());
     out.top = bottom - height;
     out.bottom = bottom;
+    if (isLow(out)) {
+      Rect bars = c.context().getRootView().getSystemInsetsWithoutIme();
+      float width = out.width(), screen = c.context().getRootView().getWidth();
+      if (out.centerX() >= screen / 2f) out.left = Math.max((bars != null ? bars.left : 0) + Screen.dp(8f), out.right - width * 2f);
+      else out.right = Math.min(screen - (bars != null ? bars.right : 0) - Screen.dp(8f), out.left + width * 2f);
+    }
+  }
+
+  private static boolean isLow (RectF rect) {
+    return rect.height() < Settings.tgx101MenuRow(42f) + Settings.tgx101MenuRow(48f) + Settings.tgx101MenuRow(44f) * 1.5f;
+  }
+
+  /** (user 2026-12-25, the phone on its side) between the clock and the keyboard there is room for two rows: the field stands
+   *  beside what was found, not over it, and «Cancel» isn't shown — Back and a tap beside do the same */
+  private void setLowAndWide (boolean low) {
+    if (lowAndWide == low) return;
+    lowAndWide = low;
+    column.setOrientation(low ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(low ? 0 : ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(42f), low ? 1f : 0f);
+    sp.setMargins(Screen.dp(12f), Screen.dp(12f), Screen.dp(low ? 0f : 12f), Screen.dp(4f));
+    search.setLayoutParams(sp);
+    list.setLayoutParams(low ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f) : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    list.setPadding(0, 0, 0, low ? 0 : Settings.tgx101MenuRow(48f) + Screen.dp(4f));
+    card.foot.setVisibility(low ? View.GONE : View.VISIBLE);
+    adapter.notifyDataSetChanged();
   }
 
   /** the keyboard came, went or changed its height: the card goes where it should be now */
@@ -292,6 +326,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     if (closing || !shown || startingSearch) return;
     RectF want = new RectF();
     if (searching) searchRect(want); else openRect(want);
+    setLowAndWide(searching && keyboardCover() > 0 && isLow(want));
     if (Math.abs(want.top - target.top) < 2 && Math.abs(want.bottom - target.bottom) < 2 && Math.abs(want.left - target.left) < 2) return;
     moveTo(want, 0f, MOVE_MS, PopupLayout.TGX101_IN_CURVE, null);
   }
@@ -301,6 +336,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
   private void apply () {
     root.getLocationOnScreen(at);
     card.place(now.left - at[0], now.top - at[1], now.width(), now.height(), ghost);
+    shade.place(now.left - at[0], now.top - at[1], now.width(), now.height());
   }
 
   private long realTime (long ms) { // the user's phone runs at 0.5×: a motion shorter than a few frames is a jerk
@@ -309,7 +345,16 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     return scale > 0f && scale < 1f ? Math.round(ms / scale) : ms;
   }
 
+  private static float part (float value, float from, float to) {
+    return Math.max(0f, Math.min(1f, (value - from) / (to - from)));
+  }
+
   private void moveTo (RectF where, float toGhost, long ms, Interpolator curve, Runnable after) {
+    moveTo(where, toGhost, ms, curve, null, after);
+  }
+
+  /** @param along called on every frame with the part of the way, 0…1 by the clock */
+  private void moveTo (RectF where, float toGhost, long ms, Interpolator curve, me.vkryl.core.lambda.RunnableFloat along, Runnable after) {
     if (animator != null) {
       animator.removeAllListeners();
       animator.cancel();
@@ -320,16 +365,17 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     final float fromGhost = ghost;
     // never clipped by its own bounds on the way; on the place they are exact, so the list's end can be reached
     card.setHeight(Math.round(Math.max(card.getLayoutParams().height, Math.max(from.height(), to.height()))));
+    if (!closing) card.setWidth(Math.round(to.width())); // the rows stand as they will at the end, the edge uncovers them
     animator = ValueAnimator.ofFloat(0f, 1f);
     animator.setDuration(realTime(ms));
     animator.setInterpolator(null);
     animator.addUpdateListener(a -> {
       float t = a.getAnimatedFraction(), f = curve.getInterpolation(t);
       now.set(from.left + (to.left - from.left) * f, from.top + (to.top - from.top) * f, from.right + (to.right - from.right) * f, from.bottom + (to.bottom - from.bottom) * f);
-      // the menu's words melt into the languages in the first part of the way, and come back in its last part
-      float g = toGhost > fromGhost ? (t - .45f) / .5f : t / .45f;
-      ghost = fromGhost + (toGhost - fromGhost) * Math.max(0f, Math.min(1f, g));
+      // one set of words goes, then the other comes (Card.place): never two texts over each other
+      ghost = fromGhost + (toGhost - fromGhost) * (toGhost > fromGhost ? part(t, .05f, .7f) : part(t, .08f, .6f));
       apply();
+      if (along != null) along.runWithFloat(t);
     });
     animator.addListener(new AnimatorListenerAdapter() {
       @Override
@@ -351,8 +397,9 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
 
   @Override
   public void launchShowAnimation (PopupLayout popup) {
-    menuPopup.tgx101HideForNextStep(); // only now: the card with the menu's picture is there
+    menuPopup.tgx101HoldForGrowingStep();
     if (!Card.CAN_CLIP) {
+      menu.animate().alpha(0f).setDuration(150).start();
       now.set(target);
       ghost = 0f;
       apply();
@@ -361,7 +408,35 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
       onShown();
       return;
     }
-    moveTo(new RectF(target), 0f, OPEN_MS, PopupLayout.TGX101_IN_CURVE, this::onShown);
+    // (user 2026-12-25 «нажимаю на кнопочку, оно мигает, а потом уже только открывается»): the menu left before this window
+    // was on the screen, and the grey of the pressed row with the shadow changed in one frame. The menu stays until the
+    // card has come over it; the way starts when the window has drawn itself, not while it is being laid out
+    cover(0f);
+    root.postOnAnimation(() -> root.postOnAnimation(() -> {
+      if (closing) return;
+      final float cover = (float) COVER_MS / OPEN_MS, shadow = (float) (COVER_MS + SHADOW_MS) / OPEN_MS;
+      moveTo(new RectF(target), 0f, OPEN_MS, GROW, t -> {
+        cover(part(t, 0f, cover));
+        menu.setAlpha(1f - part(t, cover, shadow));
+      }, () -> {
+        cover(1f);
+        menu.setAlpha(0f);
+        for (int i = 0; menu instanceof ViewGroup && i < ((ViewGroup) menu).getChildCount(); i++) {
+          View row = ((ViewGroup) menu).getChildAt(i);
+          row.setPressed(false); // a hold opened it: the row must not come back grey
+          row.jumpDrawablesToCurrentState();
+        }
+        onShown();
+      });
+    }));
+  }
+
+  private float covered = 1f;
+
+  private void cover (float alpha) {
+    covered = alpha;
+    card.setAlpha(Math.max(alpha, .004f)); // drawn from the first frame: its rows are ready when they are to be seen
+    shade.setAlpha(alpha);
   }
 
   private void onShown () {
@@ -375,6 +450,10 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
   @Override
   public boolean launchHideAnimation (PopupLayout popup, me.vkryl.android.animator.FactorAnimator originalAnimator) {
     closing = true;
+    if (menuLost && !picked) {
+      picked = true; // the menu doesn't come back
+      UI.post(() -> menuPopup.hideWindow(false));
+    }
     boolean fold = !picked && Card.CAN_CLIP;
     final View chatInput = search.hasFocus() ? ((BaseActivity) context).tgx101InputToRestore() : null;
     if (search.hasFocus() && chatInput == null) {
@@ -384,18 +463,28 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     if (chatInput != null && !fold) Keyboard.show(chatInput); // straight back to the chat's field: the keyboard stays
     final boolean later = chatInput != null && fold; // changing fields costs a few frames: not in the middle of the motion
     Runnable done = () -> {
+      if (!picked) menu.setAlpha(1f);
       if (later) Keyboard.show(chatInput);
       popup.onCustomHideAnimationComplete();
     };
     if (fold) {
       RectF m = new RectF();
       menuRect(m);
-      moveTo(m, 1f, CLOSE_MS, PopupLayout.TGX101_OUT_CURVE, done);
+      final float fromCover = covered, fromMenu = menu.getAlpha();
+      // the menu comes back under the card, its shadow in place of the card's; at the end the two are the same picture
+      moveTo(m, 1f, CLOSE_MS, FOLD, t -> {
+        float back = part(t, .55f, 1f);
+        card.setAlpha(fromCover + (1f - fromCover) * part(t, 0f, .3f));
+        shade.setAlpha((fromCover + (1f - fromCover) * part(t, 0f, .3f)) * (1f - back));
+        menu.setAlpha(Math.max(fromMenu, back));
+      }, done);
     } else {
       if (animator != null) {
         animator.removeAllListeners();
         animator.cancel();
       }
+      if (!picked) menu.animate().alpha(1f).setDuration(realTime(160)).start();
+      shade.animate().alpha(0f).setDuration(realTime(160)).setInterpolator(PopupLayout.TGX101_OUT_CURVE).start();
       card.animate().alpha(0f).setDuration(realTime(160)).setInterpolator(PopupLayout.TGX101_OUT_CURVE).withEndAction(done).start();
     }
     return true;
@@ -404,6 +493,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
   // Search
 
   private boolean startingSearch;
+  private boolean menuLost; // it has no place without the keyboard's: cancelled, all goes at once
 
   private void startSearch () {
     if (searching || startingSearch || closing || !shown) return;
@@ -415,8 +505,13 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     startingSearch = true;
     RectF up = new RectF();
     searchRect(up);
+    setLowAndWide(isLow(up));
     moveTo(up, 0f, MOVE_MS, PopupLayout.TGX101_IN_CURVE, () -> {
       overKeyboard = false;
+      if (menuPopup.tgx101IsMovableOverKeyboard()) { // unseen, it would still take the touches meant for the card
+        menuPopup.tgx101MoveIntoActivityForInput();
+        menuLost = true;
+      }
       popup.tgx101MoveIntoActivityForInput();
       UI.post(() -> {
         startingSearch = false;
@@ -560,7 +655,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
       ours.setText(n[1]);
       ours.setVisibility(same ? GONE : VISIBLE);
       check.setVisibility(selected ? VISIBLE : GONE);
-      float room = target.width() - Screen.dp(36f) - (selected ? Screen.dp(28f) : 0) - Screen.dp(12f);
+      float room = (lowAndWide ? target.width() / 2f : target.width()) - Screen.dp(36f) - (selected ? Screen.dp(28f) : 0) - Screen.dp(12f);
       boolean one = same || own.getPaint().measureText(n[0]) + ours.getPaint().measureText(n[1]) <= room;
       words.removeAllViews();
       words.setOrientation(one ? HORIZONTAL : VERTICAL);
@@ -606,11 +701,49 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
       Bitmap b = Bitmap.createBitmap(menu.getWidth() - pad.left - pad.right, menu.getHeight() - pad.top - pad.bottom, Bitmap.Config.ARGB_8888);
       Canvas canvas = new Canvas(b);
       canvas.translate(-pad.left, -pad.top);
-      menu.draw(canvas);
+      // its rows only: its own edge would be seen inside the growing card
+      if (menu instanceof ViewGroup) {
+        ViewGroup group = (ViewGroup) menu;
+        for (int i = 0; i < group.getChildCount(); i++) {
+          View row = group.getChildAt(i);
+          if (row.getVisibility() != View.VISIBLE) continue;
+          canvas.save();
+          canvas.translate(row.getX(), row.getY());
+          row.draw(canvas);
+          canvas.restore();
+        }
+      }
       return b;
     } catch (Throwable t) {
       Tgx101Diag.mark("languages: no picture of the menu " + t);
       return null;
+    }
+  }
+
+  /** The menu's own soft shadow (MenuMoreWrap.tgx101RoundBackground), so that one can take the other's place */
+  private static final class Shade extends View {
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF place = new RectF(), rect = new RectF();
+
+    Shade (Context context) {
+      super(context);
+      paint.setColor(me.vkryl.core.ColorUtils.alphaColor(.035f, 0xff000000));
+    }
+
+    void place (float x, float y, float width, float height) {
+      if (place.left == x && place.top == y && place.width() == width && place.height() == height) return;
+      place.set(x, y, x + width, y + height);
+      invalidate();
+    }
+
+    @Override
+    protected void onDraw (Canvas canvas) {
+      float r = Screen.dp(RADIUS);
+      for (int i = 3; i >= 1; i--) {
+        float g = Screen.dp(i * 1.5f);
+        rect.set(place.left - g, place.top - g * .5f, place.right + g, place.bottom + g * 1.5f);
+        canvas.drawRoundRect(rect, r + g, r + g, paint);
+      }
     }
   }
 
@@ -633,7 +766,6 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
 
     @TargetApi(Build.VERSION_CODES.LOLLIPOP)
     private void outline () {
-      setElevation(Screen.dp(8f));
       setClipToOutline(true);
       setOutlineProvider(new ViewOutlineProvider() {
         @Override
@@ -641,6 +773,13 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
           outline.setRoundRect(0, 0, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), Screen.dp(RADIUS));
         }
       });
+    }
+
+    void setWidth (int width) {
+      if (getLayoutParams().width != width) {
+        getLayoutParams().width = width;
+        requestLayout();
+      }
     }
 
     void setHeight (int height) {
@@ -658,8 +797,9 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
       this.width = width;
       this.height = height;
       this.ghost = ghost;
-      if (content != null) content.setAlpha(1f - ghost);
-      if (foot != null) foot.setAlpha(1f - ghost);
+      float languages = Math.max(1f - ghost / .55f, .004f);
+      if (content != null) content.setAlpha(languages);
+      if (foot != null) foot.setAlpha(languages);
       if (CAN_CLIP) invalidateOutline();
       invalidate();
     }
@@ -676,7 +816,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     protected void dispatchDraw (Canvas canvas) {
       super.dispatchDraw(canvas);
       if (menu != null && ghost > 0f) {
-        picture.setAlpha(Math.round(255f * ghost));
+        picture.setAlpha(Math.round(255f * Math.max(0f, (ghost - .45f) / .55f)));
         canvas.drawBitmap(menu, width - menu.getWidth(), 0, picture);
       }
       float line = Math.max(1, Screen.dp(.5f));

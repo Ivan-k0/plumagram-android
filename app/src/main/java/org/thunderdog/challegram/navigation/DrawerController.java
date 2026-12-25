@@ -298,6 +298,18 @@ public class DrawerController extends ViewController<Void> implements
     recyclerView.setPadding(systemInsets.left, 0, 0, systemInsets.bottom);
     recyclerView.setClipToPadding(systemInsets.left == 0 && systemInsets.bottom == 0);
     headerView.setPadding(systemInsets.left, 0, 0, 0);
+    // turned on its side with the menu already made: it kept the width of the upright phone, a gap stood between it and the chats
+    final int width = currentWidth();
+    tgx101SetWidth(contentView, width);
+    tgx101SetWidth(headerView, width - shadowWidth);
+    tgx101SetWidth(recyclerView, width - shadowWidth);
+  }
+
+  private static void tgx101SetWidth (View view, int width) {
+    ViewGroup.LayoutParams params = view.getLayoutParams();
+    if (params == null || params.width == width) return;
+    params.width = width;
+    view.setLayoutParams(params);
   }
 
   private int currentWidth () {
@@ -1632,7 +1644,8 @@ public class DrawerController extends ViewController<Void> implements
   private void tgx101MoveChats (float factor) {
     View chats = context().navigation().getValue();
     if (chats == null) return;
-    chats.setTranslationX(Math.max(0f, currentWidth() * Math.min(1f, factor) - shadowWidth)); // edge to edge with the menu
+    final int left = systemInsets.left; // on its side the chats start beside the camera already
+    chats.setTranslationX(Math.max(0f, currentWidth() * Math.min(1f, factor) - shadowWidth - left)); // edge to edge with the menu
   }
 
   // the drawer's light top under the status bar: dark icons on a light theme while it is mostly open

@@ -294,7 +294,7 @@ public final class Tgx101TextEditor {
 
   private static void askLink (MessagesController controller, InputView input) {
     Context context = controller.context();
-    EditText url = new EditText(context);
+    EditText url = new org.thunderdog.challegram.widget.Tgx101Field(context);
     url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
     url.setHint(Lang.getString(R.string.URL));
     url.setSingleLine(true);

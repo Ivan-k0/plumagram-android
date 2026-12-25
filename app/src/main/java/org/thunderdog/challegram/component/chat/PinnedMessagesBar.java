@@ -335,6 +335,11 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
     recyclerView.setBackground(null);
   }
 
+  /** what it stands on, for the strip beside the chat on a phone on its side; 0 — a capsule, nothing to go on with */
+  public int tgx101SideColor () {
+    return tgx101HeaderFill ? Theme.headerColor() : !tgx101Transparent && getBackground() instanceof org.thunderdog.challegram.FillingDrawable ? Theme.fillingColor() : 0;
+  }
+
   // TGx101 (approved mockup «Шапка как одно целое», 1): a row of the header's veil — no background of its own, the header's
   // colours, a thin line under it
   private boolean tgx101OnHeader;

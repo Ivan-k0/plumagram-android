@@ -58,7 +58,7 @@ public final class Tgx101SavedActions {
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
     h[0] = Tgx101Sheet.show(c, null, body -> {
       body.addView(Tgx101Sheet.title(context, title));
-      EditText e = new EditText(context);
+      EditText e = new org.thunderdog.challegram.widget.Tgx101Field(context);
       field[0] = e;
       e.setText(initial);
       e.setSingleLine(true);
@@ -95,7 +95,7 @@ public final class Tgx101SavedActions {
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
     h[0] = Tgx101Sheet.show(c, null, body -> {
       body.addView(Tgx101Sheet.title(context, title));
-      EditText e = new EditText(context);
+      EditText e = new org.thunderdog.challegram.widget.Tgx101Field(context);
       field[0] = e;
       e.setText(initial);
       e.setSingleLine(true);
@@ -258,7 +258,7 @@ public final class Tgx101SavedActions {
       TextView hash = Tgx101SavedHomeController.text(context, 18f, Tgx101SavedHomeController.accent(), true);
       hash.setText("#");
       input.addView(hash);
-      EditText e = new EditText(context);
+      EditText e = new org.thunderdog.challegram.widget.Tgx101Field(context);
       field[0] = e;
       e.setSingleLine(true);
       e.setBackground(null);

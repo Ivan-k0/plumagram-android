@@ -444,7 +444,7 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
   }
 
   private void askAlbumName (@Nullable TdApi.StoryAlbum album, @Nullable int[] storyIds) {
-    EditText input = new EditText(context);
+    EditText input = new org.thunderdog.challegram.widget.Tgx101Field(context);
     input.setSingleLine(true);
     input.setHint(Lang.getString(R.string.Tgx101PostsAlbumName));
     if (album != null) input.setText(album.name);
