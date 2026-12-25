@@ -1200,6 +1200,12 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
         requestReactionFiles(((ChatView) view).getReactionsReceiver());
       }
     });
+    for (View view : currentViews) { // TGx101: the row on screen has the last word, not one kept aside (see TGMessage)
+      if (view instanceof ChatView && androidx.core.view.ViewCompat.isAttachedToWindow(view)) {
+        requestReactionFiles(((ChatView) view).getReactionsReceiver());
+        break;
+      }
+    }
     currentViews.invalidate();
   }
 

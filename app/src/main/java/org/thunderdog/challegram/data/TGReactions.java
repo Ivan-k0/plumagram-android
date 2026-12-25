@@ -743,7 +743,9 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     public void startAnimation () {
       if (animation != null) {
         inAnimation = true;
+        tgx101AnimationAt = android.os.SystemClock.uptimeMillis();
         animation.setLooped(false);
+        tgx101LookAgain(TGX101_ANIMATION_WAIT + 50);
         if (centerAnimationReceiver != null) {
           centerAnimationReceiver.requestFile(animation);
         }
@@ -978,7 +980,41 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     private boolean isHidden;
     private boolean inAnimation;
 
+    // TGx101 (user 2026-12-25 «только что поставил реакцию, почему она не появилась?» — the avatar in its bubble, no
+    // picture, for good): a put reaction is drawn from its animation only, and is hidden while it flies to its place.
+    // An animation that never came, or an end of the flight never told, left the bubble empty. After these waits the
+    // still picture stands in, and the hidden one shows
+    private static final long TGX101_ANIMATION_WAIT = 400, TGX101_HIDDEN_WAIT = 1500;
+    private long tgx101AnimationAt, tgx101HiddenAt;
+    private long tgx101ToldAt;
+
+    private void tgx101LookAgain (long delay) {
+      org.thunderdog.challegram.tool.UI.post(this::invalidate, delay);
+    }
+
+    private static boolean tgx101Empty (@Nullable Receiver receiver) {
+      return receiver == null || receiver.needPlaceholder();
+    }
+
+    private void tgx101Tell (String what) {
+      if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return;
+      long now = android.os.SystemClock.uptimeMillis();
+      if (tgx101ToldAt != 0 && now - tgx101ToldAt < 5000) return;
+      tgx101ToldAt = now;
+      org.thunderdog.challegram.Tgx101Diag.mark("reaction picture: " + what + " — " + reactionObj.key + (message != null ? ", message " + message.getId() : "")
+        + ", animation " + (inAnimation ? "since " + (now - tgx101AnimationAt) + " ms" : "none") + " " + tgx101State(centerAnimationReceiver) + ", still " + tgx101State(staticCenterAnimationReceiver));
+    }
+
+    private static String tgx101State (@Nullable Receiver receiver) {
+      return receiver == null ? "no receiver" : (receiver.isEmpty() ? "no file" : "file") + (receiver.needPlaceholder() ? ", no picture" : ", picture");
+    }
+
     private void drawReceiver (Canvas c, int l, int t, int r, int b, float alpha) {
+      boolean inAnimation = this.inAnimation;
+      if (inAnimation && tgx101Empty(centerAnimationReceiver) && android.os.SystemClock.uptimeMillis() - tgx101AnimationAt > TGX101_ANIMATION_WAIT) {
+        tgx101Tell("the animation isn't there, the still one stands in");
+        inAnimation = false;
+      }
       Receiver receiver = inAnimation ? centerAnimationReceiver : staticCenterAnimationReceiver;
       float scale = inAnimation ? animationScale : staticAnimationFile != null ? staticAnimationFileScale : staticImageFileScale;
       if (receiver != null) {
@@ -1095,6 +1131,10 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
         c.drawRoundRect(rect, radius, radius, Paints.fillingPaint( ColorUtils.alphaColor(alpha, backgroundColor)));
         avatars.draw(c, view.getReactionAvatarsReceiver(), avatarsX, getReactionBubbleHeight() / 2, Gravity.LEFT, alpha);
         counter.draw(c, textX, getReactionBubbleHeight() / 2f, Gravity.LEFT, alpha, view, ColorId.badgeFailedText);
+        if (isHidden && android.os.SystemClock.uptimeMillis() - tgx101HiddenAt > TGX101_HIDDEN_WAIT) {
+          tgx101Tell("left hidden, shown");
+          isHidden = false;
+        }
         if (!isHidden) {
           drawReceiver(c, Screen.dp(-1), imgY, Screen.dp(-1) + imageSize, imgY + imageSize, alpha);
         }
@@ -1132,6 +1172,10 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
 
     public void setHidden (boolean isHidden) {
       this.isHidden = isHidden;
+      if (isHidden) {
+        tgx101HiddenAt = android.os.SystemClock.uptimeMillis();
+        tgx101LookAgain(TGX101_HIDDEN_WAIT + 50);
+      }
       invalidate();
     }
 

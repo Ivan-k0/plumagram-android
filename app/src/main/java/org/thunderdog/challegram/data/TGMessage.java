@@ -3361,8 +3361,21 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   private void performWithViews (@NonNull RunnableData<MessageView> act) {
+    // TGx101 (user 2026-12-25 «только что поставил реакцию, почему она не появилась?» — the avatar in its bubble, no
+    // picture): a row kept aside after a scroll still counts as the message's own, and was asked last. Reactions, photos
+    // and albums remember the pictures of the row asked last — and drew from the empty ones of that row, for good. The row
+    // on screen has the last word
+    MessageView shown = tgx101ShownRow();
+    int aside = 0;
     for (View view : currentViews) {
-      act.runWithData((MessageView) view);
+      if (view != shown) {
+        act.runWithData((MessageView) view);
+        aside++;
+      }
+    }
+    if (shown != null) {
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && aside > 0) org.thunderdog.challegram.Tgx101Diag.mark("rows of a message: " + getId() + " has " + aside + " aside, the one on screen asked last");
+      act.runWithData(shown);
     }
   }
 
@@ -3418,6 +3431,23 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   public final void invalidateReactionFilesReceiver () {
     performWithViews(view -> requestReactions(view.getReactionsComplexReceiver()));
+  }
+
+  private @Nullable MessageView tgx101ShownRow () {
+    for (View view : currentViews) { // newest first
+      if (view instanceof MessageView && ((MessageView) view).isAttached() && androidx.core.view.ViewCompat.isAttachedToWindow(view)) {
+        return (MessageView) view;
+      }
+    }
+    return null;
+  }
+
+  /** TGx101: a row back on screen without being bound again — the reactions draw from its pictures */
+  public final void tgx101OnRowShown (MessageView view) {
+    if (currentComplexReceiver != null && currentComplexReceiver != view.getReactionsComplexReceiver()) {
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("reaction picture: message " + getId() + " is in another row now");
+      requestReactions(view.getReactionsComplexReceiver());
+    }
   }
 
   public final void invalidateTextMediaReceiver (@NonNull Text text, @Nullable TextMedia textMedia) {
