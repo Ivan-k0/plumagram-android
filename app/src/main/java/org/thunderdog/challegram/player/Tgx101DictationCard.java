@@ -769,7 +769,7 @@ public final class Tgx101DictationCard extends LinearLayout {
    * of the system toolbar (Cut / Copy / Paste / Select all, then the other apps' items), the bar fades while a handle is
    * dragged (the magnifier) and comes back once it is let go, and goes when the selection does
    */
-  private static final class SelectableField extends EditText {
+  private static final class SelectableField extends org.thunderdog.challegram.widget.Tgx101Field {
     private @Nullable org.thunderdog.challegram.component.chat.Tgx101SelectionBar bar;
     private @Nullable android.view.ActionMode selectionMode;
     private boolean inTouch;
