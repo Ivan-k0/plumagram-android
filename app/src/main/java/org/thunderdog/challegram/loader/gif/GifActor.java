@@ -401,9 +401,12 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     boolean error;
     if (isLottie) {
       String json = U.gzipFileToString(path);
-      if (StringUtils.isEmpty(json))
+      if (StringUtils.isEmpty(json)) {
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("lottie: file " + file.getFileId() + " read empty, no picture");
         return;
+      }
       nativePtr = N.createLottieDecoder(path, json, lottieMetadata, file.getFitzpatrickType());
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && nativePtr == 0) org.thunderdog.challegram.Tgx101Diag.mark("lottie: file " + file.getFileId() + " did not open, no picture");
       totalFrameCount = (long) lottieMetadata[0];
       file.setTotalFrameCount(totalFrameCount);
       frameRate = lottieMetadata[1];

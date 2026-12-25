@@ -723,6 +723,7 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
         return;
       }
 
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101Owner = complexReceiver;
       centerAnimationReceiver = complexReceiver.getGifReceiver(reactionObj.getId());
       long staticId = ((long) reactionObj.getId()) << 32;
       if (staticAnimationFile != null) {
@@ -743,9 +744,7 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     public void startAnimation () {
       if (animation != null) {
         inAnimation = true;
-        tgx101AnimationAt = android.os.SystemClock.uptimeMillis();
         animation.setLooped(false);
-        tgx101LookAgain(TGX101_ANIMATION_WAIT + 50);
         if (centerAnimationReceiver != null) {
           centerAnimationReceiver.requestFile(animation);
         }
@@ -980,41 +979,34 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     private boolean isHidden;
     private boolean inAnimation;
 
-    // TGx101 (user 2026-12-25 «только что поставил реакцию, почему она не появилась?» — the avatar in its bubble, no
-    // picture, for good): a put reaction is drawn from its animation only, and is hidden while it flies to its place.
-    // An animation that never came, or an end of the flight never told, left the bubble empty. After these waits the
-    // still picture stands in, and the hidden one shows
-    private static final long TGX101_ANIMATION_WAIT = 400, TGX101_HIDDEN_WAIT = 1500;
-    private long tgx101AnimationAt, tgx101HiddenAt;
-    private long tgx101ToldAt;
+    // TGx101 journal (user 2026-12-25: a reaction just put had its avatar and no picture): only tells, changes nothing —
+    // what state the bubble is in when it is still drawn without its picture a second later, and whose row the picture is in
+    private Object tgx101Owner;
+    private long tgx101EmptySince;
+    private boolean tgx101EmptyTold;
 
-    private void tgx101LookAgain (long delay) {
-      org.thunderdog.challegram.tool.UI.post(this::invalidate, delay);
-    }
-
-    private static boolean tgx101Empty (@Nullable Receiver receiver) {
-      return receiver == null || receiver.needPlaceholder();
-    }
-
-    private void tgx101Tell (String what) {
-      if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return;
+    private void tgx101CheckEmpty (MessageView view) {
+      Receiver receiver = inAnimation ? centerAnimationReceiver : staticCenterAnimationReceiver;
+      if (!isHidden && receiver != null && !receiver.needPlaceholder()) {
+        tgx101EmptySince = 0;
+        tgx101EmptyTold = false;
+        return;
+      }
       long now = android.os.SystemClock.uptimeMillis();
-      if (tgx101ToldAt != 0 && now - tgx101ToldAt < 5000) return;
-      tgx101ToldAt = now;
-      org.thunderdog.challegram.Tgx101Diag.mark("reaction picture: " + what + " — " + reactionObj.key + (message != null ? ", message " + message.getId() : "")
-        + ", animation " + (inAnimation ? "since " + (now - tgx101AnimationAt) + " ms" : "none") + " " + tgx101State(centerAnimationReceiver) + ", still " + tgx101State(staticCenterAnimationReceiver));
-    }
-
-    private static String tgx101State (@Nullable Receiver receiver) {
-      return receiver == null ? "no receiver" : (receiver.isEmpty() ? "no file" : "file") + (receiver.needPlaceholder() ? ", no picture" : ", picture");
+      if (tgx101EmptySince == 0) {
+        tgx101EmptySince = now;
+        org.thunderdog.challegram.tool.UI.post(this::invalidate, 1100);
+      } else if (!tgx101EmptyTold && now - tgx101EmptySince > 1000) {
+        tgx101EmptyTold = true;
+        int rows = 0;
+        if (message != null) for (android.view.View ignored : message.currentViews) rows++;
+        org.thunderdog.challegram.Tgx101Diag.mark("reaction empty: " + reactionObj.key + (message != null ? ", message " + message.getId() : "")
+          + (isHidden ? ", hidden" : "") + (inAnimation ? ", animation" : ", still") + (receiver == null ? ", no receiver" : receiver.isEmpty() ? ", no file" : ", file not shown")
+          + ", rows " + rows + (tgx101Owner == view.getReactionsComplexReceiver() ? ", picture in this row" : ", picture in ANOTHER row"));
+      }
     }
 
     private void drawReceiver (Canvas c, int l, int t, int r, int b, float alpha) {
-      boolean inAnimation = this.inAnimation;
-      if (inAnimation && tgx101Empty(centerAnimationReceiver) && android.os.SystemClock.uptimeMillis() - tgx101AnimationAt > TGX101_ANIMATION_WAIT) {
-        tgx101Tell("the animation isn't there, the still one stands in");
-        inAnimation = false;
-      }
       Receiver receiver = inAnimation ? centerAnimationReceiver : staticCenterAnimationReceiver;
       float scale = inAnimation ? animationScale : staticAnimationFile != null ? staticAnimationFileScale : staticImageFileScale;
       if (receiver != null) {
@@ -1106,6 +1098,7 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
       final boolean hasScale = visibility != 1f && (BitwiseUtils.hasFlag(appearTypeFlags, TYPE_APPEAR_SCALE_FLAG));
       final float alpha = BitwiseUtils.hasFlag(appearTypeFlags, TYPE_APPEAR_OPACITY_FLAG) ? visibility : 1f;
 
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101CheckEmpty(view);
       final int restoreToCount = Views.save(c);
       c.translate(x, y);
       if (hasScale) {
@@ -1131,10 +1124,6 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
         c.drawRoundRect(rect, radius, radius, Paints.fillingPaint( ColorUtils.alphaColor(alpha, backgroundColor)));
         avatars.draw(c, view.getReactionAvatarsReceiver(), avatarsX, getReactionBubbleHeight() / 2, Gravity.LEFT, alpha);
         counter.draw(c, textX, getReactionBubbleHeight() / 2f, Gravity.LEFT, alpha, view, ColorId.badgeFailedText);
-        if (isHidden && android.os.SystemClock.uptimeMillis() - tgx101HiddenAt > TGX101_HIDDEN_WAIT) {
-          tgx101Tell("left hidden, shown");
-          isHidden = false;
-        }
         if (!isHidden) {
           drawReceiver(c, Screen.dp(-1), imgY, Screen.dp(-1) + imageSize, imgY + imageSize, alpha);
         }
@@ -1172,10 +1161,6 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
 
     public void setHidden (boolean isHidden) {
       this.isHidden = isHidden;
-      if (isHidden) {
-        tgx101HiddenAt = android.os.SystemClock.uptimeMillis();
-        tgx101LookAgain(TGX101_HIDDEN_WAIT + 50);
-      }
       invalidate();
     }
 

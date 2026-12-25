@@ -553,7 +553,6 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
       reactionAvatarsReceiver.attach();
       gifReceiver.attach();
       reactionsComplexReceiver.attach();
-      getMessage().tgx101OnRowShown(this);
       textMediaReceiver.attach();
       emojiStatusReceiver.attach();
       replyReceiver.attach();
