@@ -1254,7 +1254,7 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
           float badgeLeft = baseIconLeft + (toBadgeLeft - baseIconLeft) * avatarExpandFactor + iconsAdded + Screen.dp(4f);
           Drawable drawable = getSparseDrawable(org.thunderdog.challegram.data.Tgx101Badges.icon(tgx101Badge), 0);
           float badgeTop = iconTop + trimmedTitle.getHeight() / 2f - drawable.getMinimumHeight() / 2f;
-          Drawables.draw(c, drawable, badgeLeft, badgeTop, Paints.getPorterDuffPaint(org.thunderdog.challegram.data.Tgx101Badges.color(tgx101Badge, titleColor)));
+          Drawables.draw(c, drawable, badgeLeft, badgeTop, org.thunderdog.challegram.data.Tgx101Badges.paint(tgx101Badge, titleColor, 1f));
           float left = baseTextLeft + badgeLeft * textScaleFactor, top = baseTitleTop + badgeTop * textScaleFactor;
           float size = drawable.getMinimumWidth() * textScaleFactor;
           tgx101BadgeClickRect.set(left - Screen.dp(3f), top - Screen.dp(12f), left + size + Screen.dp(12f), top + size + Screen.dp(12f));

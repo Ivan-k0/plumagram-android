@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGx101 (user 2026-12-25, mockup «подписка-жар-птица»): a subscriber's badge, from the 1st month: an egg in a nest. In its own colours -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="20dp" android:height="20dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#e9a13b" android:strokeColor="#e9a13b" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M12,1.8 L15.4,4.6 L17.6,9.4 L17.2,15 L12,16 Z"/>
+  <path android:fillColor="#ffc861" android:strokeColor="#ffc861" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M12,1.8 L8.6,4.6 L6.4,9.4 L6.8,15 L12,16 Z"/>
+  <path android:fillColor="#ffe0a1" android:strokeColor="#ffe0a1" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M12,1.8 L8.6,4.6 L9.6,9 L12,6.6 Z"/>
+  <path android:fillColor="#f7b54a" android:strokeColor="#f7b54a" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M12,6.6 L9.6,9 L12,12.4 L14.6,9 Z"/>
+  <path android:fillColor="#a86a3a" android:strokeColor="#a86a3a" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M1.6,12.6 L6.6,14.6 L12,15.4 L8.6,21.8 L4.6,19.2 Z"/>
+  <path android:fillColor="#7d4a26" android:strokeColor="#7d4a26" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M22.4,12.6 L17.4,14.6 L12,15.4 L15.4,21.8 L19.4,19.2 Z"/>
+  <path android:fillColor="#93592f" android:strokeColor="#93592f" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M12,15.4 L8.6,21.8 L15.4,21.8 Z"/>
+  <path android:fillColor="#c58653" android:strokeColor="#c58653" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M1.6,12.6 L6.6,14.6 L4.6,19.2 Z"/>
+</vector>

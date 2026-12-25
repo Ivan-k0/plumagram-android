@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGx101 (user 2026-12-25, mockup «подписка-жар-птица»): a subscriber's badge, from the 6th month: a chick. In its own colours -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="20dp" android:height="20dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#e88a1c" android:strokeColor="#e88a1c" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M1.8,10.4 L6.4,11.6 L6,16 Z"/>
+  <path android:fillColor="#f7a928" android:strokeColor="#f7a928" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M6.4,11.6 L11.2,9.4 L17,11.2 L17.8,15 L14.8,19 L9.4,19.8 L6,16 Z"/>
+  <path android:fillColor="#e88a1c" android:strokeColor="#e88a1c" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M6,16 L17.8,15 L14.8,19 L9.4,19.8 Z"/>
+  <path android:fillColor="#ffd166" android:strokeColor="#ffd166" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M7.6,12.4 L13.4,12.2 L11.4,16.8 L8.6,16 Z"/>
+  <path android:fillColor="#ffbe3d" android:strokeColor="#ffbe3d" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M11.2,9.4 L11,5.4 L13.4,2.8 L16.8,2.9 L19,5.6 L18.8,8.6 L17,11.2 Z"/>
+  <path android:fillColor="#ffdc85" android:strokeColor="#ffdc85" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M11,5.4 L13.4,2.8 L16.8,2.9 L14.2,6.2 Z"/>
+  <path android:fillColor="#e2492f" android:strokeColor="#e2492f" android:strokeWidth="0.12" android:strokeLineJoin="round" android:pathData="M18.9,5.8 L22.8,7.6 L18.8,8.8 Z"/>
+  <path android:fillColor="#3a2413" android:pathData="M15.65,6.2a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0Z"/>
+  <path android:strokeColor="#e2492f" android:strokeWidth="1.1" android:strokeLineCap="round" android:pathData="M10.8 19.7V22.4M13.6 19.3V22.4"/>
+</vector>

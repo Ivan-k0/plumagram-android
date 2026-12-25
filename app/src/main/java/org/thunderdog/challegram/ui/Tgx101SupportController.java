@@ -48,11 +48,13 @@ import tgx.td.Td;
 /**
  * TGx101 (user 2026-12-24, mockup «Поддержка PlumaGram»): what the money is for, the two badges, and the username to
  * put into the comment of a transfer — by it the badge is added. (user 2026-12-24 «сделаем кошелёк и звёзды»): the ways are
- * a USDT wallet and paid reactions in the channel; Boosty stays as a dimmed line, «in development».
+ * a USDT wallet, Boosty (user 2026-12-25: once, or $1 a month with a bird that grows) and paid reactions in the channel.
  */
 public class Tgx101SupportController extends ViewController<Void> {
   private static final String CHANNEL = "plumagram";
   private static final String FEATHER_FROM = "$5", BIRD_FROM = "$10";
+
+  private static final String BOOSTY = "https://boosty.to/tgx101", MONTHLY = "$1";
 
   private LinearLayout root;
   private long starsChatId, starsMessageId; // the channel's newest post that takes paid reactions; 0 — none, no line
@@ -153,13 +155,18 @@ public class Tgx101SupportController extends ViewController<Void> {
     final String ton = Tgx101Wallet.ton(), trc20 = Tgx101Wallet.trc20();
     if (ton != null) wallet("TON", ton);
     if (trc20 != null) wallet("TRC20 (TRON)", trc20);
+    LinearLayout boosty = card();
+    boosty.addView(lines("Boosty", Lang.getString(R.string.Tgx101SupportBoosty, MONTHLY)));
+    boosty.setOnClickListener(v -> UI.openUrl(BOOSTY));
+    Views.setClickable(boosty);
+
     final TdApi.User me = tdlib.myUser();
     final boolean hasUsername = me != null && Td.hasUsername(me);
+    LinearLayout copy = card();
+    copy.addView(lines(Lang.getString(hasUsername ? R.string.Tgx101SupportCopy : R.string.Tgx101SupportCopyId), Lang.getString(R.string.Tgx101SupportCopyHint)));
+    copy.setOnClickListener(v -> UI.copyText((hasUsername ? "@" + Td.primaryUsername(me) : "ID " + tdlib.myUserId()) + " " + Lang.getString(R.string.Tgx101SupportWord), R.string.CopiedText));
+    Views.setClickable(copy);
     if (ton != null || trc20 != null) {
-      LinearLayout copy = card();
-      copy.addView(lines(Lang.getString(hasUsername ? R.string.Tgx101SupportCopy : R.string.Tgx101SupportCopyId), Lang.getString(R.string.Tgx101SupportCopyHint)));
-      copy.setOnClickListener(v -> UI.copyText((hasUsername ? "@" + Td.primaryUsername(me) : "ID " + tdlib.myUserId()) + " " + Lang.getString(R.string.Tgx101SupportWord), R.string.CopiedText));
-      Views.setClickable(copy);
       if (!Tgx101Wallet.CONTACT.isEmpty()) {
         LinearLayout done = card();
         done.addView(lines(Lang.getString(R.string.Tgx101SupportDone), Lang.getString(R.string.Tgx101SupportDoneHint)));
@@ -185,14 +192,14 @@ public class Tgx101SupportController extends ViewController<Void> {
       Views.setClickable(stars);
     }
 
-    LinearLayout boosty = card();
-    boosty.addView(lines("Boosty", Lang.getString(R.string.Tgx101SupportSoon)));
-    boosty.setAlpha(.5f);
-    boosty.setEnabled(false);
-
     LinearLayout badges = card();
-    badges.addView(badge(Tgx101Badges.FEATHER, R.string.Tgx101SupportFeather, FEATHER_FROM));
-    badges.addView(badge(Tgx101Badges.BIRD, R.string.Tgx101SupportBird, BIRD_FROM));
+    badges.addView(badge(Tgx101Badges.FEATHER, R.string.Tgx101SupportFeather, Lang.getString(R.string.Tgx101SupportFrom, FEATHER_FROM)));
+    badges.addView(badge(Tgx101Badges.BIRD, R.string.Tgx101SupportBird, Lang.getString(R.string.Tgx101SupportFrom, BIRD_FROM)));
+
+    LinearLayout growing = card();
+    growing.addView(badge(Tgx101Badges.EGG, R.string.Tgx101SupportEgg, Lang.getString(R.string.Tgx101SupportEggFrom, MONTHLY)));
+    growing.addView(badge(Tgx101Badges.CHICK, R.string.Tgx101SupportChick, Lang.getString(R.string.Tgx101SupportChickFrom)));
+    growing.addView(badge(Tgx101Badges.FIREBIRD, R.string.Tgx101SupportFirebird, Lang.getString(R.string.Tgx101SupportFirebirdFrom)));
 
     LinearLayout show = card();
     show.setOrientation(LinearLayout.HORIZONTAL);
@@ -302,13 +309,15 @@ public class Tgx101SupportController extends ViewController<Void> {
     return l;
   }
 
-  private View badge (int badge, int title, String from) {
+  private View badge (int badge, int title, String hint) {
     LinearLayout row = new LinearLayout(context);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(Screen.dp(16f), 0, 0, 0);
-    row.addView(icon(badge, Tgx101Badges.color(badge, Theme.textAccentColor())), new LinearLayout.LayoutParams(Screen.dp(28f), Screen.dp(28f)));
-    row.addView(lines(Lang.getString(title), Lang.getString(R.string.Tgx101SupportFrom, from)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    ImageView icon = icon(badge, 0);
+    Tgx101Badges.setIcon(icon, badge, Theme.textAccentColor());
+    row.addView(icon, new LinearLayout.LayoutParams(Screen.dp(28f), Screen.dp(28f)));
+    row.addView(lines(Lang.getString(title), hint), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     return row;
   }
 }

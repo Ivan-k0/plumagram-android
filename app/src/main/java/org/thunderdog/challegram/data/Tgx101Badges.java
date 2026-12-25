@@ -40,7 +40,8 @@ import java.util.Map;
 public final class Tgx101Badges {
   private Tgx101Badges () { }
 
-  public static final int NONE = 0, FEATHER = 1, BIRD = 2;
+  public static final int NONE = 0, FEATHER = 1, BIRD = 2, EGG = 3, CHICK = 4, FIREBIRD = 5;
+  private static final int[] RANK = {0, 2, 4, 1, 3, 5}; // several at once — one is shown, by what was given: $1, $5, $6, $10, $12
 
   private static final String LIST_URL = "https://raw.githubusercontent.com/Ivan-k0/plumagram-android/tgx101/supporters.json";
   private static final String PREFS = "tgx101", KEY_LIST = "support_badges", KEY_NEXT_CHECK = "support_badges_next_check";
@@ -60,14 +61,70 @@ public final class Tgx101Badges {
     JSONObject o = new JSONObject(json);
     add(out, o.optJSONArray("feather"), FEATHER);
     add(out, o.optJSONArray("bird"), BIRD); // in both lists — the bird
+    JSONObject monthly = o.optJSONObject("monthly");
+    if (monthly != null) {
+      final long now = System.currentTimeMillis();
+      for (java.util.Iterator<String> it = monthly.keys(); it.hasNext();) {
+        String id = it.next();
+        JSONObject months = monthly.optJSONObject(id);
+        if (months == null) continue;
+        try {
+          put(out, Long.parseLong(id), monthlyBadge(months.optInt("paid"), months.isNull("since") ? "" : months.optString("since"), now));
+        } catch (NumberFormatException ignored) { }
+      }
+    }
     return out;
+  }
+
+  /**
+   * (user 2026-12-25, mockup «подписка-жар-птица») $1 a month. In the list: "monthly": {"account id": {"paid": 4, "since": "2026-12-25"}} —
+   * the months paid before the present run, and the day the run began; no "since" — a pause. The months add up over the pauses.
+   */
+  static int monthlyBadge (int paid, String since, long now) {
+    int over = Math.max(0, paid), months = over; // the months that are over; with the one that goes on
+    if (!since.isEmpty()) {
+      int passed = monthsSince(since, now);
+      if (passed >= 0) {
+        over += passed;
+        months = over + 1;
+      }
+    }
+    return over >= 12 ? FIREBIRD : months >= 6 ? CHICK : months >= 1 ? EGG : NONE;
+  }
+
+  /** @return whole months from that day; −1 — not a date, or it hasn't come */
+  private static int monthsSince (String day, long now) {
+    String[] p = day.split("-");
+    if (p.length != 3) return -1;
+    try {
+      java.util.Calendar from = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US);
+      from.clear();
+      from.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]));
+      // a day ahead: it may be tomorrow already where the list was written
+      if (from.getTimeInMillis() > now + 24L * 60 * 60 * 1000) return -1;
+      java.util.Calendar to = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US);
+      to.setTimeInMillis(now);
+      int months = (to.get(java.util.Calendar.YEAR) - from.get(java.util.Calendar.YEAR)) * 12 + to.get(java.util.Calendar.MONTH) - from.get(java.util.Calendar.MONTH);
+      // from the 31st: a month is over on the last day of a shorter one
+      int due = Math.min(from.get(java.util.Calendar.DAY_OF_MONTH), to.getActualMaximum(java.util.Calendar.DAY_OF_MONTH));
+      if (to.get(java.util.Calendar.DAY_OF_MONTH) < due) months--;
+      return Math.max(0, months);
+    } catch (NumberFormatException e) {
+      return -1;
+    }
+  }
+
+  private static void put (Map<Long, Integer> out, long id, int badge) {
+    if (id <= 0 || badge == NONE) return;
+    Integer was = out.get(id);
+    if (was == null || RANK[was] < RANK[badge]) out.put(id, badge);
   }
 
   private static void add (Map<Long, Integer> out, JSONArray ids, int badge) {
     if (ids == null) return;
     for (int i = 0; i < ids.length(); i++) {
       long id = ids.optLong(i);
-      if (id > 0) out.put(id, badge);
+      put(out, id, badge);
     }
   }
 
@@ -169,11 +226,36 @@ public final class Tgx101Badges {
   }
 
   public static @DrawableRes int icon (int badge) {
-    return badge == BIRD ? R.drawable.tgx101_badge_bird_20 : R.drawable.tgx101_badge_feather_20;
+    switch (badge) {
+      case BIRD: return R.drawable.tgx101_badge_bird_20;
+      case EGG: return R.drawable.tgx101_badge_egg_20;
+      case CHICK: return R.drawable.tgx101_badge_chick_20;
+      case FIREBIRD: return R.drawable.tgx101_badge_firebird_20;
+      default: return R.drawable.tgx101_badge_feather_20;
+    }
+  }
+
+  /** the subscribers' ones are drawn in their own colours, the others in one that fits the name */
+  private static boolean isColored (int badge) {
+    return badge == EGG || badge == CHICK || badge == FIREBIRD;
+  }
+
+  private static android.graphics.Paint coloredPaint; // UI thread
+
+  public static android.graphics.Paint paint (int badge, int textColor, float alpha) {
+    if (!isColored(badge)) return org.thunderdog.challegram.tool.Paints.getPorterDuffPaint(me.vkryl.core.ColorUtils.alphaColor(alpha, color(badge, textColor)));
+    if (coloredPaint == null) coloredPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+    coloredPaint.setAlpha(Math.round(255f * alpha));
+    return coloredPaint;
+  }
+
+  public static void setIcon (android.widget.ImageView view, int badge, int textColor) {
+    view.setImageResource(icon(badge));
+    if (isColored(badge)) view.clearColorFilter(); else view.setColorFilter(color(badge, textColor));
   }
 
   /** @param textColor of the name beside it: light on a dark or coloured header, dark on a white one */
-  public static int color (int badge, int textColor) {
+  private static int color (int badge, int textColor) {
     boolean light = Color.red(textColor) * 299 + Color.green(textColor) * 587 + Color.blue(textColor) * 114 > 128_000;
     return badge == BIRD ? (light ? 0xffffd76a : 0xffa87400) : (light ? 0xffcfeaff : 0xff2573b4);
   }

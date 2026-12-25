@@ -386,11 +386,10 @@ public class EmojiStatusHelper implements Destroyable {
       Drawable d = Drawables.get(Tgx101Badges.icon(tgx101Badge));
       if (d == null) return;
       float scale = (float) Screen.dp(18f) / d.getMinimumWidth();
-      int color = Tgx101Badges.color(tgx101Badge, Theme.isDark() ? 0xffffffff : 0xff000000);
       int save = Views.save(c);
       c.translate(x, startY + (Screen.dp(textSize + 2) - Screen.dp(18f)) / 2f + Screen.dp(2f)); // by the middle of the letters
       c.scale(scale, scale);
-      Drawables.draw(c, d, 0, 0, Paints.getPorterDuffPaint(ColorUtils.alphaColor(alpha, color)));
+      Drawables.draw(c, d, 0, 0, Tgx101Badges.paint(tgx101Badge, Theme.isDark() ? 0xffffffff : 0xff000000, alpha));
       Views.restore(c, save);
     }
 

@@ -47,8 +47,7 @@ final class Tgx101SupportBar extends LinearLayout {
     bg.setCornerRadius(Screen.dp(14f));
     setBackground(bg);
     ImageView icon = new ImageView(context);
-    icon.setImageResource(Tgx101Badges.icon(badge));
-    icon.setColorFilter(Tgx101Badges.color(badge, 0xffffffff));
+    Tgx101Badges.setIcon(icon, badge, 0xffffffff);
     TextView text = new TextView(context);
     text.setText(Lang.getString(R.string.Tgx101SupportBy, name));
     text.setTextColor(0xffffffff);

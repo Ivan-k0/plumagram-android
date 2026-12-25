@@ -11498,6 +11498,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // over all of it. Here the rows under the header go first; the field (with its reply, files) still has no room — the
   // header folds up too, and the chat starts under the clock. All of it is back with the keyboard gone
 
+  /** (a phone on its side, Yandex's tall keyboard) the last few dp short for a quote: it slides down over the empty edge of the field, else its name was cut by the status bar */
+  private int tgx101QuoteDrop;
   private boolean tgx101NoRoomForBars, tgx101HeaderFolded, tgx101RoomPosted;
   private float tgx101HeaderFold;
   private @Nullable android.animation.ValueAnimator tgx101FoldAnimator;
@@ -11516,6 +11518,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     boolean covered = isFocused() && contentView.getHeight() > 0 && bottomWrap.getVisibility() == View.VISIBLE && !inSearchMode() && !inSelectMode() &&
       (emojiShown || commandsShown || extraBottomInset > extraBottomInsetWithoutIme);
     boolean bars = false, fold = false;
+    int drop = 0;
     if (covered) {
       int[] at = new int[2];
       contentView.getLocationInWindow(at);
@@ -11524,6 +11527,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (replyBarView != null && replyBarVisible.getValue()) fieldTop -= replyBarView.getLayoutParams().height;
       bars = fieldTop < headerBottom + topBar.tgx101FullHeight() + Screen.dp(4f);
       fold = fieldTop < headerBottom + Screen.dp(2f);
+      if (fold && replyBarView != null && replyBarVisible.getValue() && !hasAttachedFiles()) {
+        drop = Math.max(0, Math.min(Screen.dp(5f), HeaderView.getTopOffset() - fieldTop));
+      }
+    }
+    if (tgx101QuoteDrop != drop) {
+      tgx101QuoteDrop = drop;
+      updateReplyView();
     }
     if (tgx101NoRoomForBars != bars) {
       tgx101NoRoomForBars = bars;
@@ -11643,7 +11653,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     messagesView.setTranslationY(tgx101ListBaseY + tgx101PaddingShift);
     bottomShadowView.setTranslationY(y + offset + keyboardOffset + tgx101FieldShift() + tgx101TopReveal);
     if (replyBarView != null) {
-      replyBarView.setTranslationY(y + keyboardOffset + tgx101FieldShift() + tgx101TopReveal);
+      replyBarView.setTranslationY(y + keyboardOffset + tgx101FieldShift() + tgx101TopReveal + tgx101QuoteDrop);
       if (!floatingLook && bottomWrap != null) bottomWrap.invalidate(); // the hairline under the quote follows the bar
       if (floatingLook) {
         // TGx101: hidden behind the see-through capsule while there's no reply (it would show through); the selection

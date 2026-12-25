@@ -2020,6 +2020,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   @Override
   protected void onDraw (Canvas c) {
+    if (getScrollY() != 0 && tgx101AllFits()) super.scrollTo(getScrollX(), 0); // (Yandex's keyboard, turned with an empty field) left from a squeezed moment
     final int x = getPaddingLeft() + Screen.dp(placeholderIcon != null ? 20 : 0) + org.thunderdog.challegram.widget.Tgx101CursorDrawable.hintRoom(); // the cursor stands before it
     // TGx101 (user 2026-11-15 «в поле пропало "Сообщение", когда пустое»; back after leaving the chat and coming in
     // again): the hint is switched by the text's changes only — a text emptied some way that tells no one left the
@@ -2842,7 +2843,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
    *  scrolled its only line half away and stayed so until a letter was typed. All of the text fits — nothing to scroll */
   private boolean tgx101AllFits () {
     final android.text.Layout layout = getLayout();
-    return layout != null && getHeight() > 0 && layout.getHeight() <= getHeight() - getExtendedPaddingTop() - getExtendedPaddingBottom();
+    return layout != null && getHeight() > 0 && (layout.getLineCount() <= 1 || layout.getHeight() <= getHeight() - getExtendedPaddingTop() - getExtendedPaddingBottom());
   }
 
   @Override
