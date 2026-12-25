@@ -3774,6 +3774,12 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
 
   private @Nullable java.lang.ref.WeakReference<View> tgx101RestoreInput;
 
+  /** TGx101: the chat's field whose keyboard was up when the windows over it opened; null — it wasn't */
+  public @Nullable View tgx101InputToRestore () {
+    final View input = tgx101RestoreInput != null ? tgx101RestoreInput.get() : null;
+    return input != null && androidx.core.view.ViewCompat.isAttachedToWindow(input) && input.isShown() ? input : null;
+  }
+
   /** TGx101: the action closes the screen under the windows («Send now» on the scheduled screen) — its keyboard is not
    *  given back when they close (0.3.449: the menu went at once and the keyboard rose in the chat it came back to) */
   public void tgx101ForgetInputRestore () {

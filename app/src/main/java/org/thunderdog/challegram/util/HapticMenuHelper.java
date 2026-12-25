@@ -346,6 +346,10 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
           hideMenu();
           return hold.onLongClick(v);
         });
+        moreWrap.tgx101AddEndButton(item.boundView, () -> {
+          hideMenu();
+          hold.onLongClick(view);
+        });
       }
       if (item.tutorialFlag != 0) {
         Settings.instance().markTutorialAsComplete(item.tutorialFlag);

@@ -231,11 +231,21 @@ public final class Tgx101Sheet {
     // TGx101 (user's video 2026-12-16 «закрывается рывком», frame by frame: the sheet was gone in ~50 ms and the blur under
     // it at once): the sheet goes down by itself, on the window's own out-curve, by exactly its way off the screen, while
     // the popup only fades what lies under it (its own move is 0 then). Back, a tap outside and a swipe all come here
+    final boolean hasInput = findInput(body) != null;
+    final boolean[] keepKeyboard = {false};
     final Runnable close = () -> {
       if (popup.isWindowHidden() || closing[0]) return;
       closing[0] = true;
       View field = findInput(body);
-      if (field != null && field.hasFocus()) org.thunderdog.challegram.tool.Keyboard.hide(field);
+      // (user 2026-12-25 «клавиатура почему-то спускается. Зачем?»): it was up in the chat before the sheet — it stays, from
+      // the sheet's field straight back to the chat's
+      final View chatInput = c.context().tgx101InputToRestore();
+      if (chatInput != null && hasInput) {
+        keepKeyboard[0] = true;
+        org.thunderdog.challegram.tool.Keyboard.show(chatInput);
+      } else if (field != null && field.hasFocus()) {
+        org.thunderdog.challegram.tool.Keyboard.hide(field);
+      }
       if (lift > 0) {
         // (user's video 2026-12-19 «анимация ухода меню — плохо»: the sheet flew over the bar and the field; then it faded in
         // place — 2026-12-24 «исчезает так плохо», frame by frame: a third of a second its words lay over the chat's words):
@@ -264,7 +274,10 @@ public final class Tgx101Sheet {
         return;
       } else {
         float way = wrap.getHeight() - sheet.getTop() - sheet.getTranslationY();
-        tgx101OnFrame(sheet.animate().translationY(Math.max(way, sheet.getHeight() + Screen.dp(8f))).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE), null).start();
+        // (user 2026-12-25 «окно с языком уходит плохо», frame by frame: gone in 4–5 frames): with the keyboard staying, the
+        // way ends behind its upper edge — down to the screen's bottom, half of it was never seen and the rest was a rush
+        final float ownWay = sheet.getHeight() + Screen.dp(8f);
+        tgx101OnFrame(sheet.animate().translationY(keepKeyboard[0] ? ownWay : Math.max(way, ownWay)).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE), null).start();
       }
       popup.hideWindow(true);
     };
@@ -289,7 +302,6 @@ public final class Tgx101Sheet {
     final android.animation.ValueAnimator[] imeAnimator = new android.animation.ValueAnimator[1];
     // a sheet with a text field: the screen under it doesn't pan up for the keyboard (that and the sheet's own rise made
     // a double jump); the sheet rises by itself. Put back when it closes, and its keyboard goes with it
-    final boolean hasInput = findInput(body) != null;
     final android.view.Window activityWindow = c.context().getWindow();
     final int previousSoftInput = activityWindow != null ? activityWindow.getAttributes().softInputMode : 0;
     if (hasInput && activityWindow != null) {
@@ -299,6 +311,8 @@ public final class Tgx101Sheet {
     final android.view.ViewTreeObserver.OnGlobalLayoutListener ime = () -> {
       if (wrap.getHeight() == 0 || imeFollowed[0]) return;
       int bottom = 0;
+      // (test 2026-12-25, Android 8.1: the languages' lower half lay under the chat's keyboard, which stays now)
+      final boolean overKeyboard = wrap.findFocus() instanceof android.widget.EditText || (c.context().isKeyboardVisible() && c.context().tgx101InputToRestore() != null);
       if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
         android.view.WindowInsets insets = wrap.getRootWindowInsets();
         if (insets != null) {
@@ -307,11 +321,11 @@ public final class Tgx101Sheet {
           int coverTop = wrap.getRootView().getHeight() - insets.getInsets(android.view.WindowInsets.Type.ime() | android.view.WindowInsets.Type.navigationBars()).bottom;
           bottom = Math.max(0, location[1] + wrap.getHeight() - coverTop);
         }
-      } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && wrap.getRootWindowInsets() != null && !(wrap.findFocus() instanceof android.widget.EditText)) {
+      } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && wrap.getRootWindowInsets() != null && !overKeyboard) {
         wrap.getLocationOnScreen(location);
         int coverTop = wrap.getRootView().getHeight() - wrap.getRootWindowInsets().getSystemWindowInsetBottom();
         bottom = Math.max(0, location[1] + wrap.getHeight() - coverTop);
-      } else if (wrap.findFocus() instanceof android.widget.EditText) {
+      } else if (overKeyboard) {
         wrap.getWindowVisibleDisplayFrame(frame);
         wrap.getLocationOnScreen(location);
         bottom = Math.max(0, location[1] + wrap.getHeight() - frame.bottom);
@@ -377,7 +391,9 @@ public final class Tgx101Sheet {
     });
 
     popup.setDismissListener(p -> {
-      if (hasInput) {
+      if (hasInput && keepKeyboard[0]) {
+        if (activityWindow != null) activityWindow.setSoftInputMode(previousSoftInput);
+      } else if (hasInput) {
         View field = findInput(body);
         if (field != null) org.thunderdog.challegram.tool.Keyboard.hide(field);
         // (user 2026-10-22 12:41 «закрываю действие — клавиатура остаётся»): swiped away, the field is already off its

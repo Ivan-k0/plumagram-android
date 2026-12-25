@@ -23,6 +23,7 @@ import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.Interpolator;
@@ -453,6 +454,64 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     menuItem.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
     menuItem.setTag(menuItem.getMeasuredWidth());
     return menuItem;
+  }
+
+  /** TGx101 (user 2026-12-25 «непонятно, что ее можно удержать»): what a hold on the row does, in sight — a hairline and an
+   *  arrow at its end, tapped by itself; the rest of the row stays the row */
+  public void tgx101AddEndButton (View row, Runnable onClick) {
+    if (!(row instanceof TextView)) return;
+    final TextView item = (TextView) row;
+    final int zone = Screen.dp(52f), size = Screen.dp(24f);
+    final Drawable arrow = Drawables.get(getResources(), R.drawable.baseline_keyboard_arrow_down_24).mutate();
+    arrow.setColorFilter(Paints.getColorFilter(tgx101IconColor(forcedTheme)));
+    final int lineColor = ColorUtils.alphaColor(.16f, forcedTheme != null ? forcedTheme.getColor(ColorId.text) : Theme.getColor(ColorId.text));
+    final Drawable end = new Drawable() {
+      private final android.graphics.Paint line = new android.graphics.Paint();
+
+      @Override
+      public void draw (Canvas c) {
+        android.graphics.Rect b = getBounds();
+        line.setColor(lineColor);
+        int half = Screen.dp(11f), w = Math.max(1, Screen.dp(.75f));
+        int x = Lang.rtl() ? b.right - w : b.left;
+        c.drawRect(x, b.centerY() - half, x + w, b.centerY() + half, line);
+        arrow.setBounds(b.centerX() - size / 2, b.centerY() - size / 2, b.centerX() + size / 2, b.centerY() + size / 2);
+        arrow.draw(c);
+      }
+
+      @Override public void setAlpha (int alpha) { arrow.setAlpha(alpha); }
+      @Override public void setColorFilter (@Nullable android.graphics.ColorFilter filter) { }
+      @Override public int getOpacity () { return android.graphics.PixelFormat.TRANSLUCENT; }
+    };
+    end.setBounds(0, 0, zone, size);
+    Drawable[] d = item.getCompoundDrawables();
+    if (Lang.rtl()) {
+      item.setCompoundDrawables(end, null, d[2], null);
+      item.setPadding(0, 0, item.getPaddingRight(), 0);
+    } else {
+      item.setCompoundDrawables(d[0], null, end, null);
+      item.setPadding(item.getPaddingLeft(), 0, 0, 0);
+    }
+    item.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+    item.setTag(item.getMeasuredWidth());
+    final boolean[] downOnEnd = {false};
+    item.setOnTouchListener((v, e) -> {
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+        downOnEnd[0] = Lang.rtl() ? e.getX() < zone : e.getX() >= v.getWidth() - zone;
+      } else if (e.getActionMasked() == MotionEvent.ACTION_UP && downOnEnd[0]) {
+        downOnEnd[0] = false;
+        // still a tap, not a hold (that one has opened the same already)
+        if (e.getEventTime() - e.getDownTime() < android.view.ViewConfiguration.getLongPressTimeout() && e.getX() >= 0 && e.getX() < v.getWidth() && e.getY() >= 0 && e.getY() < v.getHeight()) {
+          MotionEvent cancel = MotionEvent.obtain(e);
+          cancel.setAction(MotionEvent.ACTION_CANCEL);
+          v.onTouchEvent(cancel);
+          cancel.recycle();
+          onClick.run();
+          return true;
+        }
+      }
+      return false;
+    });
   }
 
   // TGx101 (user 2026-11-27 «значки мелковаты… вот размер у эталона»): the menu's icons 30 dp (they were the outlined

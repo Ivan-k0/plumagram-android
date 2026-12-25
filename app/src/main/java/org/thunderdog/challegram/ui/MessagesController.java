@@ -520,7 +520,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
             }
             any = true;
             list.addView(org.thunderdog.challegram.ui.Tgx101Sheet.row(context, 0, 0, own, own.equalsIgnoreCase(ours) ? null : ours, code.equals(current), v -> {
-              org.thunderdog.challegram.tool.Keyboard.hide(search);
               h[0].dismiss();
               Settings.instance().pmc().putString(KEY_TGX101_SEND_TRANSLATE, code);
               java.util.ArrayList<String> rec = Settings.instance().getTranslateLanguageRecents();
