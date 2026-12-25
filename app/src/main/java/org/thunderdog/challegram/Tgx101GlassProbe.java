@@ -81,6 +81,10 @@ public final class Tgx101GlassProbe {
     long now = SystemClock.uptimeMillis();
     if (line != null) note((now - lastDrawAt < 1000 ? "+" + (now - lastDrawAt) + " ms " : "after a pause ") + line);
     lastDrawAt = now;
+    if (view != glass && !testing) { // another piece of glass: its own test at once
+      lastTestAt = movingLogAt = 0;
+      changed = true;
+    }
     view = glass;
     activity = on;
     if (testing) return;

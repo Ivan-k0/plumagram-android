@@ -15948,7 +15948,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           this.node = node;
         }
         int layerH = bh;
-        if (org.thunderdog.challegram.Tgx101GlassProbe.ON && view == bottomWrap) { // the black box renews the layer's parts one by one
+        if (org.thunderdog.challegram.Tgx101GlassProbe.ON && view == tgx101ProbedGlass()) { // the black box renews the layer's parts one by one
           int step = org.thunderdog.challegram.Tgx101GlassProbe.takeStep();
           if (step == org.thunderdog.challegram.Tgx101GlassProbe.STEP_NODE) node = new android.graphics.RenderNode("tgx101InputBlur");
           if (step == org.thunderdog.challegram.Tgx101GlassProbe.STEP_NODE || step == org.thunderdog.challegram.Tgx101GlassProbe.STEP_FILTER) {
@@ -15992,12 +15992,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
       } else {
         c.drawRenderNode(node);
       }
-      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && view == bottomWrap) {
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && view == tgx101ProbedGlass()) {
         if (mode == 5) { // a try of the black box itself: dots that only a new node takes away
           if (testNode == null) testNode = node;
           if (testNode == node) for (int x = 16; x < bw - 4; x += 16) c.drawRect(x, bh * .64f, x + 2, bh * .64f + 2, Paints.fillingPaint(x % 32 == 0 ? 0xffff4000 : 0xff0040ff));
         }
-        String line = "at " + loc[1] + " view " + view.getHeight() + " rect " + (int) rect.width() + "x" + (int) rect.height() + " wall " + wallLoc[1] + "+" + wallpaperView.getHeight() + " cut " + (int) cutT + "–" + (int) cutB + " pic " + bw + "x" + bh
+        String line = (view == bottomWrap ? "field" : "VOICE BAR") + " at " + loc[1] + " view " + view.getHeight() + " rect " + (int) rect.width() + "x" + (int) rect.height() + " wall " + wallLoc[1] + "+" + wallpaperView.getHeight() + " cut " + (int) cutT + "–" + (int) cutB + " pic " + bw + "x" + bh
           + " list " + messagesView.getHeight() + "+" + (int) messagesView.getTranslationY() + (tgx101ImeMoving() ? " riding" : "") + (messagesView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE ? "" : messagesView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING ? " dragged" : " gliding") + (keep ? " kept" : "") + (mode != 0 ? " mode " + mode : "");
         boolean same = line.equals(testLine);
         testLine = line;
@@ -16231,7 +16231,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   /** {@code join} false: always rounded all around (the selection bar — the quote steps aside for it) */
+  private @Nullable View tgx101VoiceGlass;
+
+  /** the glass the black box watches: the voice's bar while it stands over the field (the box renewed the field's under it), else the field's */
+  private View tgx101ProbedGlass () {
+    return tgx101RecordedVoiceBar && tgx101VoiceGlass != null && tgx101VoiceGlass.isShown() ? tgx101VoiceGlass : bottomWrap;
+  }
+
   private android.graphics.drawable.Drawable tgx101RecordBarBackground (View view, boolean join) {
+    if (join) tgx101VoiceGlass = view;
     final FloatingBlur blur = new FloatingBlur();
     return new android.graphics.drawable.Drawable() {
       private final android.graphics.RectF rect = new android.graphics.RectF();
