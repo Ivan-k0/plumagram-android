@@ -102,6 +102,14 @@ public class TGInlineKeyboard {
     this.rounder = new RectF();
   }
 
+  // TGx101: buttons inside a post made of blocks — the accent colour, rounder, the author's own letter case
+  private boolean tgx101InPost;
+
+  public TGInlineKeyboard tgx101SetInPost () {
+    this.tgx101InPost = true;
+    return this;
+  }
+
   public void clear () {
     this.keyboard = null;
     this.messageId = 0;
@@ -457,12 +465,12 @@ public class TGInlineKeyboard {
 
     /** The style's fill (0 — the usual look) */
     private int tgx101StyleColor () {
-      if (tgx101Style == null) return 0;
+      if (tgx101Style == null) return context.tgx101InPost ? Theme.getColor(ColorId.fillingPositive) : 0;
       switch (tgx101Style.getConstructor()) {
         case TdApi.ButtonStylePrimary.CONSTRUCTOR: return Theme.getColor(ColorId.fillingPositive);
         case TdApi.ButtonStyleSuccess.CONSTRUCTOR: return Theme.getColor(ColorId.iconPositive);
         case TdApi.ButtonStyleDanger.CONSTRUCTOR: return Theme.getColor(ColorId.fillingNegative);
-        default: return 0;
+        default: return context.tgx101InPost ? Theme.getColor(ColorId.fillingPositive) : 0;
       }
     }
 
@@ -501,7 +509,7 @@ public class TGInlineKeyboard {
     }
 
     private String uppercase (String text) {
-      return useWhiteMode() ? text : text.toUpperCase(Locale.ROOT);
+      return useWhiteMode() || context.tgx101InPost ? text : text.toUpperCase(Locale.ROOT);
     }
 
     public void set (TdApi.InlineKeyboardButton button, int maxWidth) {
@@ -552,7 +560,7 @@ public class TGInlineKeyboard {
     public void draw (MessageView view, Canvas c, int cx, int cy, int buttonWidth, int buttonHeight, int strokePadding, RectF rounder, int row, int column) {
       final int right = cx + buttonWidth;
       final int bottom = cy + buttonHeight;
-      final int radius = Screen.dp(context.context.useBubbles() && isCustom ? Theme.getBubbleMergeRadius() : context.context.tgx101Journal() && !context.context.isOutgoing() ? 10f : 6f); // TGx101: «Journal» buttons rounder
+      final int radius = Screen.dp(context.tgx101InPost ? 12f : context.context.useBubbles() && isCustom ? Theme.getBubbleMergeRadius() : context.context.tgx101Journal() && !context.context.isOutgoing() ? 10f : 6f); // TGx101: «Journal» buttons rounder
 
       rounder.left = cx + strokePadding; rounder.right = right - strokePadding;
       rounder.top = cy + strokePadding; rounder.bottom = bottom - strokePadding;
@@ -665,7 +673,17 @@ public class TGInlineKeyboard {
         }
       }
       Paints.getBoldPaint14(needFakeBold, Theme.inlineTextColor(isOutBubble));
-      if (!tgx101IconOnly) wrapper.draw(c, textX, cy + Screen.dp(12f), textColor, true);
+      final boolean tgx101InlineArrow = context.tgx101InPost && !tgx101IconOnly && type != null &&
+        (type.getConstructor() == TdApi.InlineKeyboardButtonTypeUrl.CONSTRUCTOR || type.getConstructor() == TdApi.InlineKeyboardButtonTypeLoginUrl.CONSTRUCTOR);
+      if (tgx101InlineArrow) textX -= Screen.dp(7f); // the arrow stands right after the words, the two are centred together
+      if (!tgx101IconOnly) wrapper.draw(c, textX, cy + (context.tgx101InPost ? Math.round((buttonHeight - wrapper.tgx101LineHeight()) / 2f) : Screen.dp(12f)), textColor, true);
+      if (tgx101InlineArrow) {
+        float size = Screen.dp(7f), ax = textX + wrapper.getMaxWidth() / 2f + wrapper.getTextWidth() / 2f + Screen.dp(7f), ay = cy + buttonHeight / 2f - size / 2f;
+        Paint line = Paints.getProgressPaint(textColor, Screen.dp(1.6f));
+        c.drawLine(ax, ay + size, ax + size, ay, line);
+        c.drawLine(ax + size * .15f, ay, ax + size, ay, line);
+        c.drawLine(ax + size, ay, ax + size, ay + size * .85f, line);
+      }
 
       if (type != null) {
         int iconColor = Theme.inlineIconColor(isOutBubble);
@@ -716,6 +734,7 @@ public class TGInlineKeyboard {
             break;
           }
           case TdApi.InlineKeyboardButtonTypeUrl.CONSTRUCTOR: {
+            if (tgx101InlineArrow) break;
             Drawable icon = getSparseDrawable(R.drawable.deproko_baseline_link_arrow_20, ColorId.NONE);
             Icons.drawBitmap(
               c,
@@ -731,6 +750,10 @@ public class TGInlineKeyboard {
             break;
           }
           case TdApi.InlineKeyboardButtonTypeLoginUrl.CONSTRUCTOR: {
+            if (tgx101InlineArrow) {
+              drawProgress(c, useBubbleMode, textColorFactor);
+              break;
+            }
             Drawable icon = getSparseDrawable(R.drawable.deproko_baseline_link_arrow_20, ColorId.NONE);
             final int activeColor =
               ColorUtils.fromToArgb(iconColor, Theme.inlineTextActiveColor(), textColorFactor);

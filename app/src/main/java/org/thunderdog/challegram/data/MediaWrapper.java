@@ -450,6 +450,26 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
     fileProgress.setIgnoreLoaderClicks(spoilerOverlayVisible.getValue() || this.fileProgress.isVideoStreaming() || hideLoader);
   }
 
+  // TGx101 (posts made of blocks): a picture whose shape differs from its place is shown whole, its own blurred copy around it
+  private boolean tgx101Whole;
+
+  public void tgx101SetWhole (boolean whole) {
+    this.tgx101Whole = whole;
+  }
+
+  /** its spoiler isn't lifted yet */
+  public boolean tgx101HasSpoiler () {
+    return revealOnTap && spoilerOverlayVisible.getValue();
+  }
+
+  private RectF tgx101WholeRect (int left, int top, int right, int bottom) {
+    float scale = Math.min((float) (right - left) / contentWidth, (float) (bottom - top) / contentHeight);
+    float width = contentWidth * scale, height = contentHeight * scale, cx = (left + right) / 2f, cy = (top + bottom) / 2f;
+    RectF rect = new RectF();
+    rect.set(Math.round(cx - width / 2f), Math.round(cy - height / 2f), Math.round(cx + width / 2f), Math.round(cy + height / 2f));
+    return rect;
+  }
+
   public void setNoRoundedCorners () {
     this.path = null;
   }
@@ -1285,6 +1305,17 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
       int fitWidth = Math.min(cellRight - cellLeft, Math.round((float) (cellBottom - cellTop) * contentWidth / contentHeight));
       int fitLeft = cellLeft + ((cellRight - cellLeft) - fitWidth) / 2;
       DrawAlgorithms.drawReceiver(c, preview, receiver, false, false, fitLeft, cellTop, fitLeft + fitWidth, cellBottom);
+    } else if (tgx101Whole && contentWidth > 0 && contentHeight > 0) {
+      Receiver back = preview instanceof DoubleImageReceiver ? ((DoubleImageReceiver) preview).getPreview() : preview;
+      c.drawRect(cellLeft, cellTop, cellRight, cellBottom, Paints.fillingPaint(ColorUtils.alphaColor(alpha, Theme.getColor(ColorId.placeholder))));
+      if (back != null) {
+        back.setBounds(cellLeft, cellTop, cellRight, cellBottom);
+        back.setPaintAlpha(alpha * .9f);
+        back.draw(c);
+        back.restorePaintAlpha();
+      }
+      RectF whole = tgx101WholeRect(cellLeft, cellTop, cellRight, cellBottom);
+      DrawAlgorithms.drawReceiver(c, preview, receiver, false, false, (int) whole.left, (int) whole.top, (int) whole.right, (int) whole.bottom);
     } else {
       DrawAlgorithms.drawReceiver(c, preview, receiver, false, true, cellLeft, cellTop, cellRight, cellBottom);
     }
@@ -1550,6 +1581,9 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
       int fitLeft = lastLeft + (cellWidth - fitWidth) / 2;
       thumbLocation.setRoundings(0, 0, 0, 0);
       thumbLocation.set(fitLeft, lastTop + top, fitLeft + fitWidth, lastTop + cellHeight + top);
+    } else if (tgx101Whole && contentWidth > 0 && contentHeight > 0) {
+      RectF whole = tgx101WholeRect(lastLeft, lastTop, lastLeft + cellWidth, lastTop + cellHeight);
+      thumbLocation.set((int) whole.left, (int) whole.top + top, (int) whole.right, (int) whole.bottom + top);
     } else {
       thumbLocation.set(lastLeft, lastTop + top, lastLeft + cellWidth, lastTop + cellHeight + top);
     }

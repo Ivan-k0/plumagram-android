@@ -95,6 +95,30 @@ public class CollageContext {
     }
   }
 
+  /** TGx101: where an item stands in the collage */
+  public final int tgx101ItemX (int index) {
+    return items.get(index).x;
+  }
+
+  public final int tgx101ItemY (int index) {
+    return items.get(index).y;
+  }
+
+  /** TGx101: some layouts come out narrower than asked — grown evenly, the collage reaches both edges */
+  public final void tgx101FillWidth (int width) {
+    if (collageWidth <= 0 || collageWidth >= width) return;
+    float scale = (float) width / collageWidth;
+    for (CollageItem item : items) {
+      int left = Math.round(item.x * scale), top = Math.round(item.y * scale);
+      int right = Math.round((item.x + item.wrapper.getCellWidth()) * scale), bottom = Math.round((item.y + item.wrapper.getCellHeight()) * scale);
+      item.x = left;
+      item.y = top;
+      item.wrapper.buildContent(right - left, bottom - top);
+    }
+    collageWidth = width;
+    collageHeight = Math.round(collageHeight * scale);
+  }
+
   public final int getCachedHeight () {
     return collageHeight;
   }

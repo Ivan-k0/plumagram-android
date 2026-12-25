@@ -35,8 +35,8 @@ import java.util.List;
 
 /**
  * TGx101: rich messages (MessageRichMessage) — posts made of blocks, like Instant View pages.
- * The chat shows their text; the whole post (photos, buttons, formatting) opens in the built-in
- * Instant View viewer.
+ * The chat shows them block by block ({@link TGMessageRich}); this class turns blocks into plain formatted text
+ * (previews, copying, translation) and opens the whole post in the built-in Instant View viewer.
  */
 public final class Tgx101RichMessage {
   private Tgx101RichMessage () { }
@@ -45,23 +45,7 @@ public final class Tgx101RichMessage {
   public static final String OPEN_LINK_PREFIX = "tgx101rich://open?";
 
   public static TGMessage valueOf (MessagesManager context, TdApi.Message msg, TdApi.MessageRichMessage content) {
-    Builder b = new Builder();
-    b.blocks(content.message != null ? content.message.blocks : null);
-    TdApi.FormattedText text = b.build();
-    if (text.text.isEmpty()) {
-      String hint = Lang.getString(R.string.RichMessageOpenHint);
-      text = new TdApi.FormattedText(hint, new TdApi.TextEntity[] {new TdApi.TextEntity(0, hint.length(), new TdApi.TextEntityTypeItalic())});
-    }
-    if (b.hasHiddenContent || (content.message != null && !content.message.isFull)) {
-      // A link at the end opens the whole post: photos, tables and buttons as the author made them
-      String open = Lang.getString(R.string.RichMessageOpenFull);
-      String url = OPEN_LINK_PREFIX + "chat=" + msg.chatId + "&msg=" + msg.id;
-      List<TdApi.TextEntity> entities = new ArrayList<>(java.util.Arrays.asList(text.entities));
-      String full = text.text + "\n\n" + open;
-      entities.add(new TdApi.TextEntity(full.length() - open.length(), open.length(), new TdApi.TextEntityTypeTextUrl(url)));
-      text = new TdApi.FormattedText(full, entities.toArray(new TdApi.TextEntity[0]));
-    }
-    return new TGMessageText(context, msg, text);
+    return new TGMessageRich(context, msg, content);
   }
 
   public static boolean isRichMessage (@Nullable TdApi.Message message) {
@@ -120,7 +104,9 @@ public final class Tgx101RichMessage {
 
   // Text for the chat, with the author's formatting
 
-  private static final class Builder {
+  static final class Builder {
+    final List<TdApi.InlineButton> buttons = new ArrayList<>();
+    boolean linkButtons = true; // a button that opens a link stays in the text as a link
     final StringBuilder text = new StringBuilder();
     final List<TdApi.TextEntity> entities = new ArrayList<>();
     boolean hasHiddenContent;
@@ -231,7 +217,7 @@ public final class Tgx101RichMessage {
         case TdApi.RichTextAnchor.CONSTRUCTOR:
           return;
         case TdApi.RichTextButton.CONSTRUCTOR:
-          hasHiddenContent = true;
+          button(((TdApi.RichTextButton) rt).button);
           return;
         case TdApi.RichTextMathematicalExpression.CONSTRUCTOR:
           text.append(((TdApi.RichTextMathematicalExpression) rt).expression);
@@ -244,6 +230,17 @@ public final class Tgx101RichMessage {
       // Marked, sub/superscript, date, e-mail, phone and anything newer: plain text
       String plain = TD.getText(rt);
       if (plain != null) text.append(plain);
+    }
+
+    void button (@Nullable TdApi.InlineButton button) {
+      if (button == null) return;
+      if (linkButtons && button.type != null && button.type.getConstructor() == TdApi.InlineKeyboardButtonTypeUrl.CONSTRUCTOR) {
+        int start = text.length();
+        text.append(TD.getText(button.text));
+        entity(start, new TdApi.TextEntityTypeTextUrl(((TdApi.InlineKeyboardButtonTypeUrl) button.type).url));
+      } else {
+        buttons.add(button);
+      }
     }
 
     void paragraph (@Nullable TdApi.RichText rt, @Nullable TdApi.TextEntityType type) {
@@ -491,6 +488,7 @@ public final class Tgx101RichMessage {
         }
       }
       hasHiddenContent |= other.hasHiddenContent;
+      buttons.addAll(other.buttons);
     }
 
     TdApi.FormattedText build () {
@@ -513,6 +511,23 @@ public final class Tgx101RichMessage {
       java.util.Collections.sort(result, (a, b) -> a.offset != b.offset ? Integer.compare(a.offset, b.offset) : Integer.compare(b.length, a.length));
       return new TdApi.FormattedText(s, result.toArray(new TdApi.TextEntity[0]));
     }
+  }
+
+  /** the words of a block the viewer has no look for; null — it has none */
+  static @Nullable TdApi.RichText plainText (TdApi.PageBlock block) {
+    Builder b = new Builder();
+    if (block.getConstructor() == TdApi.PageBlockDocument.CONSTRUCTOR && ((TdApi.PageBlockDocument) block).document != null) {
+      b.text.append("📎 ").append(((TdApi.PageBlockDocument) block).document.fileName);
+    }
+    appendPlain(b, block, 0);
+    String text = b.text.toString().trim();
+    return text.isEmpty() ? null : new TdApi.RichTextPlain(text);
+  }
+
+  static TdApi.FormattedText toText (@Nullable TdApi.RichText richText) {
+    Builder b = new Builder();
+    b.rich(richText);
+    return b.build();
   }
 
   public static TdApi.FormattedText toText (@Nullable TdApi.RichMessage message) {

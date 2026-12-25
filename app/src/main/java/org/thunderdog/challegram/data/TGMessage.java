@@ -7639,6 +7639,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return (flags & FLAG_HEADER_ENABLED) != 0 && needName(true);
   }
 
+  /** TGx101: a name, a quote or a repost line stands above the content */
+  protected final boolean hasSpecialPaddingTop () {
+    return getBubbleSpecialPaddingTop() != 0;
+  }
+
   private int getBubbleSpecialPaddingTop () {
     /*if (disableBubble()) {
       return msg.replyToMessageId != 0 && !alignReplyHorizontally() ? Screen.dp(3f) : 0;
@@ -7659,7 +7664,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return padding;
   }
 
-  private int getBubblePaddingTop () {
+  protected final int getBubblePaddingTop () {
     int specialPadding = getBubbleSpecialPaddingTop();
     return specialPadding != 0 ? specialPadding : tgx101CompactText() ? Screen.dp(TGX101_COMPACT_PAD) : getBubbleContentPadding();
   }
@@ -7667,7 +7672,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   /** TGx101: compact bubbles (MagiX) — a plain text bubble's fields above and below as in Telegram */
   private static final float TGX101_COMPACT_PAD = 7f;
   private boolean tgx101CompactText () {
-    return this instanceof TGMessageText && useBubble() && !useForward() && !tgx101Feed() && Settings.instance().tgx101CompactBubbles();
+    return (this instanceof TGMessageText || this instanceof TGMessageRich) && useBubble() && !useForward() && !tgx101Feed() && Settings.instance().tgx101CompactBubbles();
   }
 
   protected final int getBubblePaddingRight () {
@@ -7677,7 +7682,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   private int getBubblePaddingBottom () {
     if (useForward()) {
       // compact bubbles: a forwarded text's time stands on its last line too (user 2026-11-08 «пересланные — по очереди»)
-      return this instanceof TGMessageText && !tgx101Feed() && Settings.instance().tgx101CompactBubbles() ? Screen.dp(TGX101_COMPACT_PAD) : xBubblePadding + xBubblePaddingSmall;
+      return (this instanceof TGMessageText || this instanceof TGMessageRich) && !tgx101Feed() && Settings.instance().tgx101CompactBubbles() ? Screen.dp(TGX101_COMPACT_PAD) : xBubblePadding + xBubblePaddingSmall;
     }
     if (drawBubbleTimeOverContent() && commentButton.isVisible() && commentButton.isInline()) {
       return Math.round(getBubbleContentPadding() * (1f - commentButton.getVisibility()));
@@ -12019,7 +12024,14 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return mTranslationsManager.getCurrentTranslatedLanguage() != null || translatedCounterForceShow;
   }
 
+  /** the text «Copy» and «as a quote» take: a post made of blocks keeps no text of its own, it is put together from them */
+  public final @Nullable TdApi.FormattedText tgx101TextToCopy (@Nullable TdApi.Message message) {
+    if (this instanceof TGMessageRich) return ((TGMessageRich) this).getText();
+    return message != null ? Td.textOrCaption(message.content) : null;
+  }
+
   public final boolean canCopyText () {
+    if (this instanceof TGMessageRich) return !Td.isEmpty(Td.trim(((TGMessageRich) this).getText()));
     if (this instanceof TGMessageMedia) {
       long messageId = ((TGMessageMedia) this).getCaptionMessageId();
       TdApi.Message message = messageId != 0 ? getMessage(messageId) : null;

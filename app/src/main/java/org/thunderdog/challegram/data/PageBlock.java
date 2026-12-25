@@ -724,6 +724,8 @@ public abstract class PageBlock {
           PageBlockMedia collage = new PageBlockMedia(parent, collageRaw, context.quoteLevel());
           context.process(collage, out);
           context.processCaption(parent, collageRaw, collageRaw.caption, openParameters, out);
+        } else {
+          parseEach(parent, out, context, collageRaw.blocks, collageRaw.caption, openParameters);
         }
         break;
       }
@@ -750,6 +752,8 @@ public abstract class PageBlock {
           PageBlockMedia slideshow = new PageBlockMedia(parent, slideshowRaw, context.quoteLevel());
           context.process(slideshow, out);
           context.processCaption(parent, slideshowRaw, slideshowRaw.caption, openParameters, out);
+        } else {
+          parseEach(parent, out, context, slideshowRaw.blocks, slideshowRaw.caption, openParameters);
         }
         break;
       }
@@ -817,9 +821,54 @@ public abstract class PageBlock {
         break;
       }
 
-      default: {
-        throw new UnsupportedOperationException(block.toString());
+      // TGx101 (post tgstat/497: «blocks the viewer doesn't support yet» instead of the post): blocks of rich posts
+      case TdApi.PageBlockSectionHeading.CONSTRUCTOR: {
+        TdApi.PageBlockSectionHeading heading = (TdApi.PageBlockSectionHeading) block;
+        parse(parent, out, context, heading.size <= 2 ? new TdApi.PageBlockHeader(heading.text) : new TdApi.PageBlockSubheader(heading.text), openParameters);
+        break;
       }
+      case TdApi.PageBlockThinking.CONSTRUCTOR: {
+        parse(parent, out, context, new TdApi.PageBlockParagraph(new TdApi.RichTextItalic(((TdApi.PageBlockThinking) block).text)), openParameters);
+        break;
+      }
+      case TdApi.PageBlockMathematicalExpression.CONSTRUCTOR: {
+        parse(parent, out, context, new TdApi.PageBlockPreformatted(new TdApi.RichTextPlain(((TdApi.PageBlockMathematicalExpression) block).expression), ""), openParameters);
+        break;
+      }
+      case TdApi.PageBlockExpandableBlockQuote.CONSTRUCTOR: {
+        TdApi.PageBlockExpandableBlockQuote quote = (TdApi.PageBlockExpandableBlockQuote) block;
+        parse(parent, out, context, new TdApi.PageBlockBlockQuote(quote.blocks, quote.credit), openParameters);
+        break;
+      }
+      case TdApi.PageBlockButtonRow.CONSTRUCTOR: {
+        for (TdApi.InlineButton button : ((TdApi.PageBlockButtonRow) block).buttons) {
+          TdApi.RichText text = button.text;
+          if (button.type != null && button.type.getConstructor() == TdApi.InlineKeyboardButtonTypeUrl.CONSTRUCTOR) {
+            text = new TdApi.RichTextUrl(text, ((TdApi.InlineKeyboardButtonTypeUrl) button.type).url, false);
+          }
+          parse(parent, out, context, new TdApi.PageBlockParagraph(text), openParameters);
+        }
+        break;
+      }
+
+      default: {
+        // a document, or a block newer than this version: its words, the rest of the post stays readable
+        TdApi.RichText plain = Tgx101RichMessage.plainText(block);
+        if (plain != null) {
+          parse(parent, out, context, new TdApi.PageBlockParagraph(plain), openParameters);
+        }
+        break;
+      }
+    }
+  }
+
+  /** TGx101: a set of media with something else among them — its blocks one after another */
+  private static void parseEach (ViewController<?> parent, List<PageBlock> out, ParseContext context, TdApi.PageBlock[] blocks, @Nullable TdApi.PageBlockCaption caption, @Nullable TdlibUi.UrlOpenParameters openParameters) throws UnsupportedPageBlockException {
+    for (TdApi.PageBlock block : blocks) {
+      parse(parent, out, context, block, openParameters);
+    }
+    if (caption != null && !Td.isEmpty(caption.text)) {
+      parse(parent, out, context, new TdApi.PageBlockParagraph(caption.text), openParameters);
     }
   }
 }

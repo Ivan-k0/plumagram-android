@@ -8453,7 +8453,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     if (selectedMessageIds.size() == 1) {
       MessageWithProperties message = getSingleSelectedMessage();
-      TdApi.FormattedText formattedText = message != null ? Td.textOrCaption(message.message.content) : null;
+      TdApi.FormattedText formattedText = message != null ? selectedMessageIds.valueAt(0).tgx101TextToCopy(message.message) : null;
       if (formattedText != null) {
         UI.copyText(TD.toCopyText(formattedText), R.string.CopiedText);
       }
@@ -8507,7 +8507,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         b.append(Lang.getString(R.string.ForwardedFromX, m.getSourceName()));
         b.append(" ]");
       }
-      TdApi.FormattedText text = Td.textOrCaption(msg.content);
+      TdApi.FormattedText text = m.tgx101TextToCopy(msg);
       if (msg.content.getConstructor() != TdApi.MessageText.CONSTRUCTOR && msg.content.getConstructor() != TdApi.MessageAnimatedEmoji.CONSTRUCTOR) {
         b.append("\n[");
         ContentPreview preview = ContentPreview.getChatListPreview(tdlib, msg.chatId, msg, true);
@@ -8534,7 +8534,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     if (selectedMessageIds.size() == 1) {
       MessageWithProperties m = getSingleSelectedMessage();
-      return m.message.canBeSaved && TD.canCopyText(m.message);
+      return m.message.canBeSaved && !Td.isEmpty(Td.trim(selectedMessageIds.valueAt(0).tgx101TextToCopy(m.message)));
     }
     // TGx101 (user 2026-12-08 «2 файла могу копировать, а 1 файл копировать не могу»): «Copy» takes the text — one photo
     // without a caption had none and was pale, two of them gave «name, [time] Photo» twice; now several need a text too
@@ -8544,7 +8544,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (message == null || !message.canBeSaved) {
         return false;
       }
-      if (TD.canCopyText(message)) anyText = true;
+      if (!Td.isEmpty(Td.trim(selectedMessageIds.valueAt(i).tgx101TextToCopy(message)))) anyText = true;
     }
     return anyText && !isSecretChat();
   }
@@ -9255,7 +9255,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         if (message == null) {
           message = selectedMessage.getNewestMessage();
         }
-        TdApi.FormattedText text = id == R.id.btn_copyTranslation ? selectedMessage.getTranslatedText() : Td.textOrCaption(message.content);
+        TdApi.FormattedText text = id == R.id.btn_copyTranslation ? selectedMessage.getTranslatedText() : selectedMessage.tgx101TextToCopy(message);
         if (text != null)
           UI.copyText(TD.toCopyText(text), R.string.CopiedText);
         return true;
@@ -9265,7 +9265,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           message = selectedMessage.getMessage(((TGMessageMedia) selectedMessage).getCaptionMessageId());
         }
         if (message == null) message = selectedMessage.getNewestMessage();
-        TdApi.FormattedText text = selectedMessage.isTranslated() ? selectedMessage.getTranslatedText() : Td.textOrCaption(message.content);
+        TdApi.FormattedText text = selectedMessage.isTranslated() ? selectedMessage.getTranslatedText() : selectedMessage.tgx101TextToCopy(message);
         ShareController.tgx101ShareAsQuote(this, text);
         return true;
       } else if (id == R.id.btn_messageTranscribe) {

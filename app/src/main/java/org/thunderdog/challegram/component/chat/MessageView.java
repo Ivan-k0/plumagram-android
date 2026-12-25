@@ -606,6 +606,11 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
     }
   }
 
+  /** TGx101: a tap that a block of the message took, waiting for a sideways drag, and doesn't need */
+  public void tgx101ClickAt (float x, float y) {
+    if (onMessageClick(x, y)) ViewUtils.onClick(this);
+  }
+
   private boolean onMessageClick (float x, float y) {
     if (msg == null /*|| msg instanceof TGMessageBotInfo*/) {
       return false;
@@ -1486,6 +1491,8 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
             text = Td.textOrCaption(msg.getMessage().content);
           } else if (msg instanceof TGMessageText) {
             text = ((TGMessageText) msg).getText();
+          } else if (msg instanceof org.thunderdog.challegram.data.TGMessageRich) {
+            text = ((org.thunderdog.challegram.data.TGMessageRich) msg).getText();
           } else {
             text = null;
           }
@@ -1520,7 +1527,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
         colors.append(ViewController.OptionColor.NORMAL);
       }
 
-      if (TD.canCopyText(msg.getMessage()) || (msg instanceof TGMessageText && ((TGMessageText) msg).getText().text.trim().length() > 0)) {
+      if (TD.canCopyText(msg.getMessage()) || (msg instanceof TGMessageText && ((TGMessageText) msg).getText().text.trim().length() > 0) || (msg instanceof org.thunderdog.challegram.data.TGMessageRich && ((org.thunderdog.challegram.data.TGMessageRich) msg).getText().text.trim().length() > 0)) {
         ids.append(R.id.btn_messageCopy);
         strings.append(R.string.Copy);
         icons.append(R.drawable.baseline_content_copy_24);

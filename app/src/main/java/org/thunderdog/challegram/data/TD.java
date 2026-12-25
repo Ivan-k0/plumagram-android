@@ -2835,6 +2835,89 @@ public class TD {
         b.append(((TdApi.RichTextPlain) richText).text);
         break;
       }
+      // TGx101 (post cbrstocks/85188: the line «#Банки #Отчетность» was missing): every kind of text shows its words
+      case TdApi.RichTextSpoiler.CONSTRUCTOR: {
+        getText(((TdApi.RichTextSpoiler) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextSubscript.CONSTRUCTOR: {
+        getText(((TdApi.RichTextSubscript) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextSuperscript.CONSTRUCTOR: {
+        getText(((TdApi.RichTextSuperscript) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextMarked.CONSTRUCTOR: {
+        getText(((TdApi.RichTextMarked) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextDateTime.CONSTRUCTOR: {
+        getText(((TdApi.RichTextDateTime) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextMention.CONSTRUCTOR: {
+        getText(((TdApi.RichTextMention) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextHashtag.CONSTRUCTOR: {
+        getText(((TdApi.RichTextHashtag) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextCashtag.CONSTRUCTOR: {
+        getText(((TdApi.RichTextCashtag) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextBankCardNumber.CONSTRUCTOR: {
+        getText(((TdApi.RichTextBankCardNumber) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextTonAddress.CONSTRUCTOR: {
+        getText(((TdApi.RichTextTonAddress) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextBotCommand.CONSTRUCTOR: {
+        getText(((TdApi.RichTextBotCommand) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextMentionName.CONSTRUCTOR: {
+        getText(((TdApi.RichTextMentionName) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextPhoneNumber.CONSTRUCTOR: {
+        getText(((TdApi.RichTextPhoneNumber) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextDiff.CONSTRUCTOR: {
+        getText(((TdApi.RichTextDiff) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextReference.CONSTRUCTOR: {
+        getText(((TdApi.RichTextReference) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextReferenceLink.CONSTRUCTOR: {
+        getText(((TdApi.RichTextReferenceLink) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextAnchorLink.CONSTRUCTOR: {
+        getText(((TdApi.RichTextAnchorLink) richText).text, b);
+        break;
+      }
+      case TdApi.RichTextButton.CONSTRUCTOR: {
+        TdApi.InlineButton button = ((TdApi.RichTextButton) richText).button;
+        if (button != null) getText(button.text, b);
+        break;
+      }
+      case TdApi.RichTextCustomEmoji.CONSTRUCTOR: {
+        String emoji = ((TdApi.RichTextCustomEmoji) richText).alternativeText;
+        if (emoji != null) b.append(emoji);
+        break;
+      }
+      case TdApi.RichTextMathematicalExpression.CONSTRUCTOR: {
+        b.append(((TdApi.RichTextMathematicalExpression) richText).expression);
+        break;
+      }
       case TdApi.RichTexts.CONSTRUCTOR: {
         TdApi.RichTexts richTexts = (TdApi.RichTexts) richText;
         for (TdApi.RichText text : richTexts.texts) {

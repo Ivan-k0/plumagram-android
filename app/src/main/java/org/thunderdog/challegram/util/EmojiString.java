@@ -145,6 +145,11 @@ public class EmojiString {
     return text;
   }
 
+  /** TGx101: the first line's height, to stand it in the middle of a button */
+  public int tgx101LineHeight () {
+    return layout.getLineBottom(0) - layout.getLineTop(0);
+  }
+
   public int getMaxWidth () {
     return maxWidth;
   }
