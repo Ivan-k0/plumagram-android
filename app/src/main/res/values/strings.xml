@@ -8071,6 +8071,8 @@
   <string name="Tgx101SavedVoiceCancelHint">‹ slide to cancel</string>
   <string name="Tgx101SavedVoiceFailed">Couldn’t record</string>
   <string name="Tgx101SavedNoteSaved">Note saved</string>
+  <string name="Tgx101EditAfterVoice">Send or delete the voice message first</string>
+  <string name="Tgx101DirectEmpty">Write to the channel\'s admins here</string>
   <string name="Tgx101SavedNothing">Nothing here yet.</string>
   <string name="Tgx101SavedOrderAZ">A → Z</string>
   <string name="Tgx101SavedOrderNewest">Newest first</string>

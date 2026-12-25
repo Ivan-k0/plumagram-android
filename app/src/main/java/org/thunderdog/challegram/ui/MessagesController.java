@@ -3136,6 +3136,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101UpdateArrow(open);
   }
 
+  private boolean tgx101RecordedVoiceBar;
+
+  /** a voice (going on or paused) has its bar in the field's place: the selection's buttons go up to the header and down again */
+  public void tgx101SetVoiceBar (boolean stands) {
+    if (tgx101RecordedVoiceBar == stands) return;
+    tgx101RecordedVoiceBar = stands;
+    if (inSelectMode()) {
+      tgx101ShowSelectBar(true);
+      updateSelectButtons();
+    }
+  }
+
   /** (user 2026-12-14 «когда открыто нижнее поле при выборе… стрелка должна исчезать»): away while the selection bar is up */
   private boolean tgx101SelectArrowAway;
 
@@ -8209,11 +8221,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private boolean tgx101UsesSelectBar () {
-    return floatingInput && !inPreviewMode && contentView != null && bottomWrap != null;
+    // while a voice is recorded its bar stands there: Delete, Reply, Copy and Forward are in the header, as without the bar
+    return floatingInput && !inPreviewMode && contentView != null && bottomWrap != null && !tgx101RecordedVoiceBar;
   }
 
   private void tgx101ShowSelectBar (boolean show) {
-    if (show && tgx101UsesSelectBar() && tgx101SelectBar == null) {
+    show = show && tgx101UsesSelectBar();
+    if (show && tgx101SelectBar == null) {
       tgx101SelectBar = new Tgx101SelectBar(context(), (id, cell) -> onMenuItemPressed(id, cell));
       RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(Tgx101SelectBar.HEIGHT));
       params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
@@ -10338,6 +10352,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     } else if (inSelectMode()) {
       finishSelectMode(-1);
     }
+    if (context().getRecordAudioVideoController().isOpen()) showKeyboard = false; // the voice being recorded is the answer
     collapsePinnedMessagesBar(true);
     // TODO show keyboard properly
     if (reply == null || reply.message.message.id != msg.message.id || reply.message.message.chatId != msg.message.chatId || !Td.equalsTo(reply.quote, quote) || reply.checklistTaskId != checklistTaskId || !StringUtils.equalsOrBothEmpty(reply.pollOptionId, pollOptionId)) {
@@ -11428,6 +11443,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }, AnimatorUtils.DECELERATE_INTERPOLATOR, 200L);
 
+  /** how much of the reply bar stands over the field now: the voice's card and its pause button stand above it */
+  public int tgx101ReplyBarShown () {
+    return Math.round(getReplyOffset());
+  }
+
   private float getReplyOffset () {
     if (replyBarView == null) {
       return 0;
@@ -12034,6 +12054,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private void editMessage (@NonNull MessageWithProperties m) {
+    if (context().getRecordAudioVideoController().isOpen()) { // the field is taken by the voice: the edited text went in under its bar
+      UI.showToast(R.string.Tgx101EditAfterVoice, android.widget.Toast.LENGTH_SHORT);
+      return;
+    }
     org.thunderdog.challegram.Tgx101Diag.mark("edit: start, message " + m.message.id);
     tgx101TraceMotion("edit start");
     if (TGX101_MOTION_TRACE) org.thunderdog.challegram.Tgx101FrameTrace.start(context(), "edit-start");
@@ -14393,7 +14417,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (Tgx101Bird.closeRing(context, commit)) {
       return true;
     }
-    if (context.getRecordAudioVideoController().tgx101Blocks()) {
+    if (context.getRecordAudioVideoController().tgx101Blocks() && !(inSelectMode() && context.getRecordAudioVideoController().tgx101VoiceGoesOn())) {
       if (commit) {
         context.getRecordAudioVideoController().finishRecording(true);
       }

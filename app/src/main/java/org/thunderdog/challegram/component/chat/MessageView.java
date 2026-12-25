@@ -1745,7 +1745,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
   }
 
   private boolean startSwipeIfNeeded (MotionEvent e, float diffX) {
-    if (msg == null || msg.isNotSent() || !msg.canSwipe() || msg.isSponsoredMessage() || UI.getContext(getContext()).getRecordAudioVideoController().isOpen()) {
+    if (msg == null || msg.isNotSent() || !msg.canSwipe() || msg.isSponsoredMessage() || UI.getContext(getContext()).getRecordAudioVideoController().tgx101HoldsChat()) {
       return false;
     }
     MessagesController m = msg.messagesController();
@@ -1809,7 +1809,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
     if (msg.messagesController().inPreviewMode() && !msg.manager().isEventLog() && !msg.manager().isSearchPreview()) {
       return false;
     }
-    if (UI.getContext(getContext()).getRecordAudioVideoController().isOpen()) {
+    if (UI.getContext(getContext()).getRecordAudioVideoController().tgx101HoldsChat()) {
       return false;
     }
     // TGx101 (user 2026-10-06 09:53): the touch that stops a fling only stops it — no link, photo, file, button or

@@ -269,6 +269,7 @@ public class RecordAudioVideoController implements
         if (inputOverlayView != null && Math.max(recordFactor, editFactor) > 0f && !tgx101Parked) {
           ViewController<?> c = UI.getCurrentStackItem(context);
           if (c instanceof MessagesController) {
+            tgx101LiftOverReply((MessagesController) c);
             View field = ((MessagesController) c).getBottomWrap();
             if (field != null && androidx.core.view.ViewCompat.isAttachedToWindow(field)) {
               int fy = Views.getLocationInWindow(field)[1], ry = Views.getLocationInWindow(rootLayout)[1];
@@ -1084,7 +1085,7 @@ public class RecordAudioVideoController implements
   private void updateLockY () {
     float cy = voiceVideoButtonView.getTop() + voiceVideoButtonView.getTranslationY() + voiceVideoButtonView.getMeasuredHeight() / 2;
     float y = cy - lockView.getMeasuredHeight() - Screen.dp(11f) - Screen.dp(41f) + Screen.dp(RecordLockView.BUTTON_EXPANDED) * releaseFactor + Screen.dp(24f) * (1f - MathUtils.clamp(recordFactor));
-    y -= Screen.dp(12) * editFactor;
+    y -= Screen.dp(12) * editFactor + tgx101ReplyLift * releaseFactor;
 
     lockView.setTranslationY(y);
     y -= Screen.dp(5) + Screen.dp(50) * (recordingVideo ? lockView.getAlpha() : 1f);
@@ -1119,6 +1120,7 @@ public class RecordAudioVideoController implements
       tgx101UpdateCard();
       if (isReleased && animated) org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK); // TGx101: locked hands-free
       releaseAnimator.setValue(isReleased, animated);
+      if (isInRecording(recordMode)) tgx101SyncStackLock();
     }
   }
 
@@ -1445,6 +1447,35 @@ public class RecordAudioVideoController implements
     return !tgx101Parked && recordMode == RECORD_MODE_AUDIO_EDIT && editFactor >= 1f && voiceRecord != null && targetChatId != 0;
   }
 
+  /**
+   * (user 2026-12-25 «во время записи голосового… не могу фото открыть… всё должно открываться», the official app filmed):
+   * the chat behind is held only while a finger is on the button, by a round video (it covers the screen) and by the
+   * raise-to-speak recording. A voice that goes on by itself and its preview leave the chat alive: photos, menus, voices,
+   * swipes to reply work, opening over the bar and the card
+   */
+  public boolean tgx101HoldsChat () {
+    if (!isOpen()) return false;
+    if (isVideoMode(recordMode) || (inRaiseMode && recordMode != RECORD_MODE_AUDIO_EDIT)) return true;
+    return recordMode == RECORD_MODE_AUDIO ? !isReleased : recordMode == RECORD_MODE_NONE && recordingVideo;
+  }
+
+  /** a voice is being recorded now: a video opened over it plays without sound */
+  public boolean tgx101VoiceGoesOn () {
+    return recordMode == RECORD_MODE_AUDIO;
+  }
+
+  /** another screen opens over the chat: the voice stops into its preview and stays with its chat as a draft (as the official app) */
+  public void tgx101PauseToLeave () {
+    if (recordMode == RECORD_MODE_AUDIO && !tgx101HoldsChat()) {
+      org.thunderdog.challegram.Tgx101Diag.mark("voice: another screen opens — paused");
+      finishRecording(true);
+    }
+  }
+
+  private void tgx101SyncStackLock () {
+    context.navigation().getStack().setIsLocked(isInRecording(recordMode) && tgx101HoldsChat());
+  }
+
   /** the recording keeps the user here (a live one, a round, a preview still opening) */
   public boolean tgx101Blocks () {
     return isOpen() && !tgx101CanLeave();
@@ -1479,6 +1510,7 @@ public class RecordAudioVideoController implements
     tgx101Parked = true;
     tgx101ParkedChatId = targetChatId;
     tgx101ParkedTopic = targetMessageTopicId;
+    if (targetController != null) targetController.tgx101SetVoiceBar(false);
     tgx101VoiceDraft(targetChatId, targetMessageTopicId, voiceRecord);
     if (audioPreviewView != null) audioPreviewView.stopPlayback();
     if (tgx101Card != null) tgx101Card.clearFocus();
@@ -1493,6 +1525,7 @@ public class RecordAudioVideoController implements
   private void tgx101Unpark (MessagesController c) {
     tgx101Parked = false;
     targetController = c;
+    c.tgx101SetVoiceBar(true);
     tgx101HideUnder(); // the chat may have been made anew
     tgx101VoiceDraft(targetChatId, targetMessageTopicId, null);
     // (user 2026-12-11 video: the second time back the bar stood at the screen's top, the card gone): the chat was still
@@ -1628,13 +1661,26 @@ public class RecordAudioVideoController implements
    * went in a fade after it): the paused voice is the chat's — it goes with the chat's screen, in and out
    */
   private void tgx101FollowChat () {
-    if (tgx101Parked) return;
+    if (tgx101Parked) return; // the clip of its slide is taken off when it comes back
     float x = 0f;
+    android.graphics.Rect seen = null;
     if (recordMode == RECORD_MODE_AUDIO_EDIT && targetController != null && !targetController.isDestroyed()) {
       View v = targetController.getWrapUnchecked();
       View parent = rootLayout.getParent() instanceof View ? (View) rootLayout.getParent() : null;
       if (v != null && androidx.core.view.ViewCompat.isAttachedToWindow(v) && parent != null) {
-        x = Views.getLocationInWindow(v)[0] - Views.getLocationInWindow(parent)[0];
+        int parentX = Views.getLocationInWindow(parent)[0];
+        x = Views.getLocationInWindow(v)[0] - parentX;
+        // the profile sliding over the chat covers the voice's bar as it covers the chat: only what is beside it is seen
+        ViewController<?> over = context.navigation().tgx101SlidingOver(targetController);
+        View cover = over != null ? over.getWrapUnchecked() : null;
+        if (cover != null && androidx.core.view.ViewCompat.isAttachedToWindow(cover)) {
+          int edge = Views.getLocationInWindow(cover)[0] - parentX - Math.round(x), width = rootLayout.getWidth();
+          if (org.thunderdog.challegram.core.Lang.rtl()) {
+            seen = new android.graphics.Rect(Math.max(0, Math.min(width, edge + cover.getWidth())), 0, width, rootLayout.getHeight());
+          } else {
+            seen = new android.graphics.Rect(0, 0, Math.max(0, Math.min(width, edge)), rootLayout.getHeight());
+          }
+        }
         if (tgx101OffChat) { // the chat's screen is in: the bar comes with it
           tgx101OffChat = false;
           rootLayout.setAlpha(1f);
@@ -1649,6 +1695,7 @@ public class RecordAudioVideoController implements
       }
     }
     if (rootLayout.getTranslationX() != x) rootLayout.setTranslationX(x);
+    androidx.core.view.ViewCompat.setClipBounds(rootLayout, seen);
   }
 
   /** a voice draft whose recording is no more (the app was closed): the chat's list line would promise what isn't there */
@@ -1689,7 +1736,13 @@ public class RecordAudioVideoController implements
       }
       return;
     }
+    // while screens change, the chat coming in or leaving still has its voice: the bar goes and comes with the chat's screen
     ViewController<?> c = UI.getCurrentStackItem(context);
+    for (int side = 0; side < 2; side++) {
+      ViewController<?> moving = context.navigation().tgx101TransitionSide(side == 1);
+      if (moving instanceof MessagesController && !moving.isDestroyed()
+        && (tgx101Parked ? ((MessagesController) moving).compareChat(tgx101ParkedChatId, tgx101ParkedTopic) : moving == targetController)) c = moving;
+    }
     if (!tgx101Parked) {
       if (c != targetController && tgx101CanLeave()) tgx101Park();
     } else if (c instanceof MessagesController && !c.isDestroyed()) {
@@ -1709,6 +1762,7 @@ public class RecordAudioVideoController implements
   }
 
   private void checkClosed () {
+    if (targetController != null && !targetController.isDestroyed()) targetController.tgx101SetVoiceBar(isOpen());
     if (!isOpen() && !actsOnceClosed.isEmpty()) {
       // Posted: with animations off, a round video resumed from its preview closes and opens again
       UI.post(() -> {
@@ -1759,7 +1813,7 @@ public class RecordAudioVideoController implements
   }
 
   private void notifyRecordStateChanged (boolean isRecording) {
-    context.navigation().getStack().setIsLocked(isRecording);
+    tgx101SyncStackLock();
 
     if (isRecording) {
       UI.forceVibrate(voiceVideoButtonView, true, true);
@@ -2967,10 +3021,22 @@ public class RecordAudioVideoController implements
   }
 
   /** right above the bar, wherever the bar stands (keyboard, a quote above, the floating bar) */
+  // a reply chosen while the voice goes on: its bar comes in over the field, the card and the pause button rise with it
+  private int tgx101ReplyLift;
+
+  private void tgx101LiftOverReply (MessagesController c) {
+    int lift = recordingVideo ? 0 : c.tgx101ReplyBarShown();
+    if (tgx101ReplyLift != lift) {
+      tgx101ReplyLift = lift;
+      updateLockY();
+      tgx101PlaceCard();
+    }
+  }
+
   private void tgx101PlaceCard () {
     if (tgx101Card == null || inputOverlayView == null || tgx101Card.getHeight() == 0) return;
     float barTop = inputOverlayView.getTop() + inputOverlayView.getTranslationY();
-    tgx101Card.setTranslationY(barTop - tgx101Card.getBottom() - Screen.dp(4f) + tgx101CardOffset);
+    tgx101Card.setTranslationY(barTop - tgx101Card.getBottom() - Screen.dp(4f) + tgx101CardOffset - tgx101ReplyLift);
 
   }
 

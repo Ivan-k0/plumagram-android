@@ -1674,6 +1674,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101SavedVoiceCancelHint, "‹ влево — отмена");
     RU.put(R.string.Tgx101SavedVoiceFailed, "Не получилось записать");
     RU.put(R.string.Tgx101SavedNoteSaved, "Заметка сохранена");
+    RU.put(R.string.Tgx101EditAfterVoice, "Сначала отправьте или удалите голосовое");
+    RU.put(R.string.Tgx101DirectEmpty, "Здесь можно написать админам канала");
     RU.put(R.string.Tgx101SavedNothing, "Здесь пока ничего нет.");
     RU.put(R.string.Tgx101SavedOrderAZ, "А → Я");
     RU.put(R.string.Tgx101SavedOrderNewest, "Сначала новые");

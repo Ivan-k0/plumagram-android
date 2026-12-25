@@ -1897,7 +1897,8 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   };
 
   private void checkMuted () {
-    boolean muted = isMuted || forcelyMuted || tgx101CastMuted || tgx101Silenced;
+    boolean muted = isMuted || forcelyMuted || tgx101CastMuted || tgx101Silenced
+      || UI.getContext(context).getRecordAudioVideoController().tgx101VoiceGoesOn(); // TGx101: nothing of the video gets into the voice
     if (player != null) {
       player.setVolume(muted ? 0f : 1f);
     }

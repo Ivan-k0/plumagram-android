@@ -252,6 +252,16 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     return isAnimating && translationMode != TRANSLATION_NONE;
   }
 
+  /** TGx101: the two screens of the running transition, null when none runs */
+  public @Nullable ViewController<?> tgx101TransitionSide (boolean right) {
+    return isAnimating ? right ? currentRight : currentLeft : null;
+  }
+
+  /** TGx101: the screen sliding over {@code c} now (coming in or going away), null when nothing covers it that way */
+  public @Nullable ViewController<?> tgx101SlidingOver (ViewController<?> c) {
+    return isAnimating && currentLeft == c && translationMode == TRANSLATION_HORIZONTAL ? currentRight : null;
+  }
+
   /** TGx101: a back slide (the finger's or the button's) with {@code c} leaving */
   public boolean tgx101IsLeaving (ViewController<?> c) {
     return isAnimating && !translatingForward && currentRight == c && translationMode == TRANSLATION_HORIZONTAL;
@@ -617,6 +627,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
 
   public void setControllerAnimated (ViewController<?> controller, boolean asForward, boolean saveFirst) {
     if (controller != null) {
+      tgx101PauseVoice();
       clearStackLock();
       if (getStack().isEmpty()) {
         initController(controller);
@@ -689,6 +700,12 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     }
   }
 
+  /** TGx101: a voice being recorded in the chat waits there as its draft */
+  private void tgx101PauseVoice () {
+    org.thunderdog.challegram.player.RecordAudioVideoController recorder = UI.getContext(context).getRecordAudioVideoController();
+    if (recorder != null) recorder.tgx101PauseToLeave();
+  }
+
   private void clearStackLock () {
     if (getStack().isLocked()) {
       getStack().setIsLocked(false);
@@ -749,6 +766,7 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     if (!isAnimating && getStackSize() > 0 && controller != null && !isCurrentControllerAnimating()) {
       isAnimating = true;
       UI.getContext(context).notifyBackPressAvailabilityChanged();
+      tgx101PauseVoice();
       clearStackLock();
       org.thunderdog.challegram.Tgx101Diag.watchMainFrames("open " + controller.getClass().getSimpleName(), 1500); // TGx101: late frames of an opening
       processor.navigateTo(controller);

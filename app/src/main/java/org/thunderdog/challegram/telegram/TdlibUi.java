@@ -5401,7 +5401,7 @@ public class TdlibUi extends Handler {
         if (tdlib.chatAvailable(chat)) {
           ids.append(R.id.btn_removeChatFromList);
           strings.append(tdlib.isChannel(chatId) ? R.string.LeaveChannel : R.string.LeaveMegaMenu);
-        } else if (TD.canReturnToChat(status)) {
+        } else if (TD.canReturnToChat(status) && !tdlib.isDirectMessagesChat(chatId)) { // a channel's direct messages: nothing to join, one just writes (400 «send a message instead»)
           if (status.getConstructor() == TdApi.ChatMemberStatusLeft.CONSTRUCTOR && (tdlib.isPublicChat(chatId) || tdlib.isTemporaryAccessible(chatId))) {
             if (forceJoin) {
               ids.append(R.id.btn_returnToChat);

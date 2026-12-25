@@ -4186,7 +4186,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       }
     }
     if (!isEventLog()) {
-      view.setText(Lang.getString(isLoaded ? R.string.NoMessages : R.string.LoadingMessages));
+      // TGx101 (user 2026-12-25 «пишет „здесь пока ничего нет“, не знаю, что это значит»): a channel's direct messages say what they are for
+      view.setText(Lang.getString(!isLoaded ? R.string.LoadingMessages : tdlib.isDirectMessagesChat(loader.getChatId()) ? R.string.Tgx101DirectEmpty : R.string.NoMessages));
       return;
     }
 

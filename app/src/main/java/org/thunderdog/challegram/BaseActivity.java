@@ -2213,7 +2213,9 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       }
       return BackPressMode.CUSTOM_ACTION_PERFORMED;
     }
-    if (recordAudioVideoController.tgx101Blocks()) { // TGx101: a paused voice stays behind as the chat's draft
+    ViewController<?> selecting = navigation.getCurrentStackItem();
+    // messages selected while a voice is recorded: Back takes the selection off first, the voice goes on
+    if (recordAudioVideoController.tgx101Blocks() && !(selecting != null && selecting.inSelectMode() && recordAudioVideoController.tgx101VoiceGoesOn())) { // TGx101: a paused voice stays behind as the chat's draft
       if (commit) {
         recordAudioVideoController.onBackPressed();
       }
@@ -4372,7 +4374,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   }
 
   public boolean isNavigationBusy () {
-    return recordAudioVideoController.tgx101Blocks() || hasAnimatingWindow() || navigation.isAnimating() || navigation.getHeaderView().isAnimating();
+    return recordAudioVideoController.tgx101HoldsChat() || hasAnimatingWindow() || navigation.isAnimating() || navigation.getHeaderView().isAnimating();
   }
 
   private boolean openCameraByPermissionRequest (ViewController.CameraOpenOptions options) {
