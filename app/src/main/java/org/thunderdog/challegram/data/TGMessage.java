@@ -953,7 +953,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     final int contentWidth = getContentWidth();
     int width = contentWidth;
     if (allowMessageHorizontalExtend()) {
-      if (replyData != null) {
+      if (replyData != null && !alignReplyHorizontally()) {
         width = Math.max(width, replyData.width(!useBubble()));
       }
       if (needName(true) && (flags & FLAG_HEADER_ENABLED) != 0) {
@@ -1432,7 +1432,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       }
       buildHeader();
       buildForward();
-      if (alignReplyHorizontally()) {
+      if (tgx101CanReplyAside() && useBubbles() && !useBubble()) { // the content's size decides where the reply stands
         buildContent(pContentMaxWidth);
         buildReply();
       } else {
@@ -2911,15 +2911,15 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
           startX = getActualRightContentEdge() - width;
           endX = getInternalBubbleEndX();
           if (alignReplyHorizontally()) {
-            startX -= getContentWidth();
-            top = topContentEdge + (bottomContentEdge - topContentEdge) / 2 - ReplyComponent.height() / 2;
+            startX = Math.min(startX - getContentWidth() - Screen.dp(TGX101_ASIDE_GAP), Screen.dp(12f)); // by the screen's other edge, as the reference
+            top += Screen.dp(-4f); // from the sticker's own top, as the reference has it
           }
         } else {
           startX = getInternalBubbleStartX();
           endX = getInternalBubbleEndX();
           if (alignReplyHorizontally()) {
-            startX += getContentWidth();
-            top = topContentEdge + (bottomContentEdge - topContentEdge) / 2 - ReplyComponent.height() / 2;
+            startX = getActualLeftContentEdge() + getContentWidth() + Screen.dp(TGX101_ASIDE_GAP);
+            top += Screen.dp(-4f);
           }
         }
       } else {
@@ -3705,9 +3705,23 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     this.pDateWidth = StringUtils.isEmpty(date) ? 0 : (int) U.measureText(date, paint);
   }
 
-  protected final boolean alignReplyHorizontally () {
+  // TGx101 (user 2026-12-25, a screenshot of the reference «ответ на сообщение… должно быть красиво»): what a sticker or a
+  // big emoji answers stands beside it, not as a slab above — while there is room for a few words and the sticker is as
+  // tall as the block may be
+  protected boolean tgx101CanReplyAside () {
     return false;
   }
+
+  public final boolean alignReplyHorizontally () {
+    return replyData != null && useBubbles() && !useBubble() && tgx101CanReplyAside()
+      && tgx101ReplyAsideWidth() >= Screen.dp(96f) && getContentHeight() >= replyData.tgx101MaxHeight();
+  }
+
+  private int tgx101ReplyAsideWidth () {
+    return Math.min(this.width - computeBubbleLeft() - getContentWidth() - Screen.dp(TGX101_ASIDE_GAP) - Screen.dp(8f), Screen.dp(240f));
+  }
+
+  private static final float TGX101_ASIDE_GAP = 6f;
 
   private void buildHeader () {
     int currentWidth = this.width;
@@ -4416,7 +4430,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     if (replyData != null) {
       int maxWidth = allowMessageHorizontalExtend() ? pRealContentMaxWidth : getContentWidth();
       if (alignReplyHorizontally()) {
-        maxWidth = this.width - getContentWidth() - Screen.dp(18f) - (Device.NEED_BIGGER_BUBBLE_OFFSETS ? xBubbleLeft2 : xBubbleLeft1) * 2;
+        maxWidth = tgx101ReplyAsideWidth();
       }
       replyData.layout(maxWidth);
     }

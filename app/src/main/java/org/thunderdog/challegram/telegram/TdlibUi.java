@@ -8072,7 +8072,7 @@ public class TdlibUi extends Handler {
         if (userId != 0) {
           items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendOnceOnline, Lang.getString(R.string.SendOnceOnline), R.drawable.baseline_visibility_24).bindToLastSeenAvailability(tdlib, userId));
         }
-        items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled, Lang.getString(R.string.SendSchedule), R.drawable.baseline_date_range_24).bindTutorialFlag(isForward ? Settings.TUTORIAL_FORWARD_SCHEDULE : Settings.TUTORIAL_SCHEDULE));
+        items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled, Lang.tgx101SendLater(), R.drawable.baseline_date_range_24).bindTutorialFlag(isForward ? Settings.TUTORIAL_FORWARD_SCHEDULE : Settings.TUTORIAL_SCHEDULE));
       }
     }
     if (!isEdit && canSendWithoutSound) {
@@ -8262,7 +8262,7 @@ public class TdlibUi extends Handler {
           futureRes = R.string.SendDateAt;
         }
         final int fTitle = titleRes, fToday = todayRes, fTomorrow = tomorrowRes, fFuture = futureRes;
-        tgx101Step(menu[0], () -> context.showDateTimePicker(tdlib, Lang.getString(fTitle), fToday, fTomorrow, fFuture, millis -> { }, (millis, repeatPeriod, silent) -> {
+        tgx101Step(menu[0], () -> context.showDateTimePicker(tdlib, isSelfChat ? Lang.getString(fTitle) : Lang.tgx101SendLater(), fToday, fTomorrow, fFuture, millis -> { }, (millis, repeatPeriod, silent) -> {
           int sendDate = (int) TimeUnit.MILLISECONDS.toSeconds(millis);
           // TGx101 (user 2026-11-27): the repeat the server does by itself (Premium) and «without sound»
           TdApi.MessageSendOptions options = Td.newSendOptions(defaultSendOptions, new TdApi.MessageSchedulingStateSendAtDate(sendDate, repeatPeriod));

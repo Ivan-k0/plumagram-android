@@ -114,6 +114,26 @@ public final class Tgx101Sheet {
     return insets.getStableInsetBottom();
   }
 
+  /** the keyboard or the navigation bar, whichever covers more of the window's bottom */
+  static int tgx101KeyboardCover (ViewController<?> c) {
+    final int bar = tgx101NavigationInset(c);
+    android.view.Window window = c.context().getWindow();
+    View decor = window != null ? window.getDecorView() : null;
+    if (decor == null) return bar;
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+      android.view.WindowInsets insets = decor.getRootWindowInsets();
+      return insets != null ? Math.max(bar, insets.getInsets(android.view.WindowInsets.Type.ime()).bottom) : bar;
+    }
+    android.graphics.Rect frame = new android.graphics.Rect();
+    decor.getWindowVisibleDisplayFrame(frame);
+    return Math.max(bar, decor.getHeight() - frame.bottom);
+  }
+
+  private static boolean tgx101OverChatKeyboard (ViewController<?> c) {
+    return c.context().tgx101InputToRestore() != null
+      || (c.context().isKeyboardVisible() && c.context().getCurrentFocus() instanceof org.thunderdog.challegram.component.chat.InputView);
+  }
+
   /** A sheet with a drag handle; {@code fill} adds content to its column before it is shown */
   public static Handle show (ViewController<?> c, @Nullable Runnable onDismiss, me.vkryl.core.lambda.RunnableData<LinearLayout> fill) {
     return show(c, onDismiss, fill, false);
@@ -224,7 +244,10 @@ public final class Tgx101Sheet {
     // TGx101 (a user's screenshot 2026-11-10, three-button navigation: the bottom button of «Sync contacts» lay under the
     // buttons): the sheet sits in the activity's own window, drawn to the very bottom of the screen — it stands above the
     // system's navigation bar, whatever its kind and height, from the first frame
-    wrap.setPadding(0, topRoom, 0, tgx101NavigationInset(c));
+    // (test 2026-12-25, «Папка и метки» in Saved Messages with the keyboard open: only its title was seen): a sheet without a
+    // field opened over the chat's keyboard stands above it, as one with a field does
+    final boolean aboveChatKeyboard = lift == 0 && findInput(body) == null && tgx101OverChatKeyboard(c);
+    wrap.setPadding(0, topRoom, 0, aboveChatKeyboard ? tgx101KeyboardCover(c) : tgx101NavigationInset(c));
     wrap.setClipToPadding(false); // going down, the sheet was cut above the system's bar: a strip of the chat showed under it
     wrap.setClickable(true);
     // (user 2026-11-05 «закрывалось тоже нормально»): the keyboard goes down together with the sheet, not after it is gone
@@ -277,7 +300,7 @@ public final class Tgx101Sheet {
         // (user 2026-12-25 «окно с языком уходит плохо», frame by frame: gone in 4–5 frames): with the keyboard staying, the
         // way ends behind its upper edge — down to the screen's bottom, half of it was never seen and the rest was a rush
         final float ownWay = sheet.getHeight() + Screen.dp(8f);
-        tgx101OnFrame(sheet.animate().translationY(keepKeyboard[0] ? ownWay : Math.max(way, ownWay)).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE), null).start();
+        tgx101OnFrame(sheet.animate().translationY(keepKeyboard[0] || (aboveChatKeyboard && c.context().isKeyboardVisible()) ? ownWay : Math.max(way, ownWay)).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE), null).start();
       }
       popup.hideWindow(true);
     };
@@ -307,7 +330,7 @@ public final class Tgx101Sheet {
     // (test 2026-12-25, Android 8.1): below 11 «adjust nothing» also hides where the keyboard is — over the chat's keyboard,
     // up already, there is nothing to pan or jump: the mode stays, and the sheet knows its bottom
     final boolean knowsKeyboard = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
-      || (c.context().tgx101InputToRestore() == null && !(c.context().isKeyboardVisible() && c.context().getCurrentFocus() instanceof org.thunderdog.challegram.component.chat.InputView));
+      || !tgx101OverChatKeyboard(c);
     if (hasInput && knowsKeyboard && activityWindow != null) {
       activityWindow.setSoftInputMode((previousSoftInput & ~android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
     }
@@ -383,6 +406,21 @@ public final class Tgx101Sheet {
     // above its place in one frame and then slid back down for 250 ms. A sheet without a text field has its navigation
     // bar room from the first frame and needs no keyboard: it only slides
     if (hasInput) wrap.getViewTreeObserver().addOnGlobalLayoutListener(ime);
+    // the keyboard put away while the sheet is open: it comes down after it
+    final android.view.ViewTreeObserver.OnGlobalLayoutListener follow = () -> {
+      if (closing[0]) return;
+      int bottom = tgx101KeyboardCover(c);
+      if (imeTarget[0] == bottom) return;
+      imeTarget[0] = bottom;
+      if (imeAnimator[0] != null) imeAnimator[0].cancel();
+      android.animation.ValueAnimator a = android.animation.ValueAnimator.ofInt(wrap.getPaddingBottom(), bottom);
+      a.setDuration(200);
+      a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+      a.addUpdateListener(v -> wrap.setPadding(0, topRoom, 0, (int) v.getAnimatedValue()));
+      imeAnimator[0] = a;
+      a.start();
+    };
+    if (aboveChatKeyboard) wrap.getViewTreeObserver().addOnGlobalLayoutListener(follow);
     wrap.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
       @Override
       public void onViewAttachedToWindow (View v) { }
@@ -390,6 +428,7 @@ public final class Tgx101Sheet {
       @Override
       public void onViewDetachedFromWindow (View v) {
         v.getViewTreeObserver().removeGlobalOnLayoutListener(ime);
+        v.getViewTreeObserver().removeGlobalOnLayoutListener(follow);
         v.removeOnAttachStateChangeListener(this);
       }
     });

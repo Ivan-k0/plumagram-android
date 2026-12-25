@@ -128,8 +128,10 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
   }
 
   public void layout (int maxWidth) {
-    if (this.maxWidth != maxWidth && maxWidth > 0) {
+    final int lines = tgx101Lines();
+    if ((this.maxWidth != maxWidth || tgx101BuiltLines != lines) && maxWidth > 0) {
       this.maxWidth = maxWidth;
+      tgx101BuiltLines = lines;
       buildLayout();
     }
   }
@@ -195,7 +197,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     if (hasPreview()) {
       contentWidth += lineWidth + (isMessageComponent() ? mHeight : height);
     }
-    if (isWhite) {
+    if (isWhite && !isMessageComponent()) {
       contentWidth += Screen.dp(3f);
     }
     return contentWidth;
@@ -279,7 +281,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
 
     //noinspection UnsafeOptInUsageError
     Text trimmedContent = new Text.Builder(content != null ? content.buildText(true) : Lang.getString(R.string.LoadingMessage), width, isMessageComponent() ? getQuoteTextStyleProvider() : getTextStyleProvider(), tgx101MediaLine() ? getTitleColorSet() : getContentColorSet())
-      .singleLine()
+      .maxLineCount(tgx101Lines())
       .textFlags(Text.FLAG_CUSTOM_LONG_PRESS)
       .ignoreNewLines().ignoreContinuousNewLines()
       .entities(
@@ -315,6 +317,25 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     if (trimmedContent.hasMedia()) {
       invalidate(true);
     }
+  }
+
+  /** beside a sticker a quote has up to three lines, the rest — one */
+  private int tgx101Lines () {
+    return isMessageComponent() && !Td.isEmpty(quote) && parent.alignReplyHorizontally() ? TGX101_ASIDE_LINES : 1;
+  }
+
+  private int tgx101BuiltLines = 1;
+  private static final int TGX101_ASIDE_LINES = 3;
+
+  /** the tallest the block may be beside its sticker */
+  public int tgx101MaxHeight () {
+    tgx101Refresh();
+    return Td.isEmpty(quote) ? mHeight : mHeight + Math.round(getQuoteTextStyleProvider().getTextSizeInPixels() * 1.3f * (TGX101_ASIDE_LINES - 1));
+  }
+
+  private int tgx101Height () {
+    final Text text = trimmedContent;
+    return text != null && text.getLineCount() > 1 ? Math.max(mHeight, tgx101ContentY + text.getHeight() + Screen.dp(5f)) : mHeight;
   }
 
   public void requestTextContent (ComplexReceiver textMediaReceiver) {
@@ -365,7 +386,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     // TGx101 (user 2026-10-22 «переход — только по нажатию на саму цитату, не по тексту и не по пустому рядом»): the
     // quote's own drawn box, with a little slop
     int slop = Screen.dp(4f);
-    return x >= lastX - slop && x <= lastX + lastWidth + slop && y >= lastY - slop && y <= lastY + mHeight + slop;
+    return x >= lastX - slop && x <= lastX + lastWidth + slop && y >= lastY - slop && y <= lastY + tgx101Height() + slop;
   }
 
   private int lastWidth;
@@ -480,15 +501,24 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     cornerPositionY = startY;
 
     RectF rectF = Paints.getRectF();
+    final int boxHeight = isMessageComponent() ? tgx101Height() : mHeight;
     if (isWhite) {
-      int padding = Screen.dp(8f);
-      int paddingHorizontal = Screen.dp(12f);
-      rectF.top = startY - padding;
-      rectF.bottom = startY + mHeight + padding;
-      rectF.left = startX - paddingHorizontal;
-      rectF.right = startX + width;
-      float mergeRadius = Theme.getBubbleMergeRadius();
-      c.drawRoundRect(rectF, mergeRadius, mergeRadius, Paints.fillingPaint(parent.getBubbleMediaReplyBackgroundColor()));
+      // TGx101 (user 2026-12-25, the reference): the same shape as inside a bubble — square at the line, round on the far
+      // side — over the wallpaper in its tone; the author's pattern in it. It was a grey slab wider than its words
+      rectF.set(startX, startY, startX + width, startY + boxHeight);
+      float far = Screen.dp(8f), near = Screen.dp(2f);
+      for (int i = 0; i < 4; i++) {
+        boolean atLine = rtl ? i == 1 || i == 2 : i == 0 || i == 3;
+        tgx101Radii[i * 2] = tgx101Radii[i * 2 + 1] = atLine ? near : far;
+      }
+      tgx101WashPath.reset();
+      tgx101WashPath.addRoundRect(rectF, tgx101Radii, android.graphics.Path.Direction.CW);
+      c.drawPath(tgx101WashPath, Paints.fillingPaint(parent.getBubbleMediaReplyBackgroundColor()));
+      tgx101DrawPattern(c, tgx101WashPath, startX, startY, startX + width, startY + boxHeight, rtl, me.vkryl.core.ColorUtils.alphaColor(.6f, lineColor), textMediaReceiver);
+      if (cornerDrawable != null) {
+        cornerPositionX -= Screen.dp(4f);
+        cornerPositionY += Screen.dp(2f);
+      }
     }
 
     // TGx101 (approved mockup «Ответы — подложка», А3 + Ф2, user 2026-10-24): the replied-to message lies on a wash of its
@@ -588,12 +618,12 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       }
 
       // (user 2026-10-25, mockup «Ц»): a 1.5 dp line on the wash's edge, running 3 dp past its top and bottom
-      final float drawnLine = Screen.dp(1.5f);
+      final float drawnLine = Screen.dp(isWhite ? 2.5f : 1.5f);
       final int over = tgx101Washed ? Screen.dp(3f) : 0;
       if (rtl) {
-        rectF.set(endX - drawnLine, startY - over, endX, startY + mHeight + over);
+        rectF.set(endX - drawnLine, startY - over, endX, startY + boxHeight + over);
       } else {
-        rectF.set(startX, startY - over, startX + drawnLine, startY + mHeight + over);
+        rectF.set(startX, startY - over, startX + drawnLine, startY + boxHeight + over);
       }
       int[] stripes = tgx101Washed ? tgx101LineStripes() : null;
       if (stripes == null) {

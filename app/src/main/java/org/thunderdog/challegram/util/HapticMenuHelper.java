@@ -64,6 +64,8 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
     /** TGx101 (user 2026-12-20 «галочка без имени не очень выглядит… иконка перечёркнутая или не перечёркнутая»): a checkbox
      *  row drawn as its own icon, crossed out while on, instead of the tick */
     public boolean tgx101CrossOut;
+    /** TGx101: a small grey line under a plain row's words */
+    public @Nullable CharSequence tgx101Under;
     public BoolAnimator isCheckboxSelectedAnimated;
 
     private Tdlib tdlib;
@@ -134,8 +136,12 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
       return this;
     }
 
-    /** TGx101: a hold on the row (the menu closes first) */
-    public View.OnLongClickListener tgx101OnLongClick;
+    /** TGx101: a hold on the row or a tap on the arrow at its end: more of the same grows out of the menu, which stays */
+    public interface Tgx101Expander {
+      void expand (PopupLayout menuPopup, View menu);
+    }
+
+    public @Nullable Tgx101Expander tgx101OnExpand;
 
     public MenuItem setOnClickListener (OnItemClickListener onClickListener) {
       this.onClickListener = onClickListener;
@@ -340,16 +346,16 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
     for (MenuItem item : items) {
       item.boundView = moreWrap.addItem(item.tdlib, item, itemView -> onMenuItemClick(item, itemView, view));
       item.boundView.setVisibility(item.isVisible() ? View.VISIBLE : View.GONE);
-      if (item.tgx101OnLongClick != null) {
-        final View.OnLongClickListener hold = item.tgx101OnLongClick;
+      if (item.tgx101Under != null) moreWrap.tgx101SetUnder(item.boundView, item.tgx101Under);
+      if (item.tgx101OnExpand != null) {
+        final Runnable expand = () -> {
+          if (hapticMenu != null && !hapticMenu.isWindowHidden()) item.tgx101OnExpand.expand(hapticMenu, moreWrap);
+        };
         item.boundView.setOnLongClickListener(v -> {
-          hideMenu();
-          return hold.onLongClick(v);
+          expand.run();
+          return true;
         });
-        moreWrap.tgx101AddEndButton(item.boundView, () -> {
-          hideMenu();
-          hold.onLongClick(view);
-        });
+        moreWrap.tgx101AddEndButton(item.boundView, expand);
       }
       if (item.tutorialFlag != 0) {
         Settings.instance().markTutorialAsComplete(item.tutorialFlag);

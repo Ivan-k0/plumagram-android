@@ -1297,6 +1297,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101VoiceMicHint, "Авто — микрофон выбирает телефон. Если машина принимает запись голосового за звонок, выберите «Телефон».");
     RU.put(R.string.Tgx101VoiceMicAsk, "Чтобы отличать машину от наушников, PlumaGram нужно разрешение «Устройства поблизости». Оно нужно только чтобы понять, что подключено: в машине голосовое пишется с микрофона телефона (машина не примет его за звонок), в наушниках — с их микрофона. Без разрешения по блютузу всегда будет микрофон телефона.");
     RU.put(R.string.Tgx101VoiceMicAllow, "Разрешить");
+    RU.put(R.string.Tgx101SendLater, "Отправить позже");
     RU.put(R.string.Tgx101TranslateToTitle, "Перевести на");
     RU.put(R.string.Tgx101TranslateSearch, "Поиск языка");
     RU.put(R.string.Tgx101TranslateRecent, "НЕДАВНИЕ");

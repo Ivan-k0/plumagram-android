@@ -350,6 +350,32 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
   }
 
+  private boolean tgx101Movable;
+
+  /** TGx101: a window of its own over the keyboard that may go on in the activity, see {@link #tgx101MoveIntoActivityForInput} */
+  public void tgx101MayMoveIntoActivity () {
+    this.tgx101Movable = true;
+  }
+
+  /** (user 2026-12-25, the languages over the keyboard): its field is to be typed in — a window that takes no focus can't
+   *  have it, and a new focused one would take the keyboard away. In the activity's window the keyboard only changes fields */
+  public void tgx101MoveIntoActivityForInput () {
+    if (!tgx101Movable || needRootInsets || window == null || isHidden || isDismissed) return;
+    final PopupWindow old = window;
+    window = null;
+    needRootInsets = true;
+    if (isTemporarilyHidden) return;
+    final View oldRoot = getRootView();
+    oldRoot.getViewTreeObserver().addOnPreDrawListener(() -> false); // stands with its last picture until the activity has drawn it
+    if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
+    UI.getContext(getContext()).addToRoot(this, shouldOverlayStatusBar());
+    UI.post(() -> {
+      try {
+        old.dismiss();
+      } catch (Throwable ignored) { }
+    }, 70);
+  }
+
   private static final long TGX101_KEYBOARD_AWAY_MS = 280;
 
   @Override
@@ -508,6 +534,12 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       // viewer moved into the activity would go with it (tgx101MoveIntoActivity)
       if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
       android.widget.FrameLayout holder = tgx101CoversNavigation && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? (tgx101Edges = new EdgeHolder(context, tgx101EdgeShade)) : new android.widget.FrameLayout(context);
+      holder.addView(this, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      content = holder;
+    }
+    if (tgx101Movable && !tgx101OverKeyboard) { // the same frame around it, for the same reason
+      if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
+      android.widget.FrameLayout holder = new android.widget.FrameLayout(context);
       holder.addView(this, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
       content = holder;
     }

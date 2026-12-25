@@ -456,7 +456,25 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     return menuItem;
   }
 
-  /** TGx101 (user 2026-12-25 «непонятно, что ее можно удержать»): what a hold on the row does, in sight — a hairline and an
+  /** TGx101 (user 2026-12-25, the reference «Перевести на / Английский»): a small grey line under the row's words */
+  public void tgx101SetUnder (View row, CharSequence under) {
+    if (!(row instanceof TextView)) return;
+    final TextView item = (TextView) row;
+    android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(item.getText()).append('\n');
+    int start = b.length();
+    b.append(under);
+    b.setSpan(new android.text.style.RelativeSizeSpan(.8f), start, b.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    b.setSpan(new android.text.style.ForegroundColorSpan(forcedTheme != null ? forcedTheme.getColor(ColorId.textLight) : Theme.textDecentColor()), start, b.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    item.setSingleLine(false);
+    item.setMaxLines(2);
+    item.setEllipsize(TextUtils.TruncateAt.END);
+    item.setText(b);
+    item.getLayoutParams().height = Math.round(tgx101RowHeight() * 1.2f);
+    item.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+    item.setTag(item.getMeasuredWidth());
+  }
+
+  /** TGx101 (user 2026-12-25 «непонятно, что ее можно удержать»): what a hold on the row does, in sight — an
    *  arrow at its end, tapped by itself; the rest of the row stays the row */
   public void tgx101AddEndButton (View row, Runnable onClick) {
     if (!(row instanceof TextView)) return;
@@ -464,25 +482,8 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     final int zone = Screen.dp(52f), size = Screen.dp(24f);
     final Drawable arrow = Drawables.get(getResources(), R.drawable.baseline_keyboard_arrow_down_24).mutate();
     arrow.setColorFilter(Paints.getColorFilter(tgx101IconColor(forcedTheme)));
-    final int lineColor = ColorUtils.alphaColor(.16f, forcedTheme != null ? forcedTheme.getColor(ColorId.text) : Theme.getColor(ColorId.text));
-    final Drawable end = new Drawable() {
-      private final android.graphics.Paint line = new android.graphics.Paint();
-
-      @Override
-      public void draw (Canvas c) {
-        android.graphics.Rect b = getBounds();
-        line.setColor(lineColor);
-        int half = Screen.dp(11f), w = Math.max(1, Screen.dp(.75f));
-        int x = Lang.rtl() ? b.right - w : b.left;
-        c.drawRect(x, b.centerY() - half, x + w, b.centerY() + half, line);
-        arrow.setBounds(b.centerX() - size / 2, b.centerY() - size / 2, b.centerX() + size / 2, b.centerY() + size / 2);
-        arrow.draw(c);
-      }
-
-      @Override public void setAlpha (int alpha) { arrow.setAlpha(alpha); }
-      @Override public void setColorFilter (@Nullable android.graphics.ColorFilter filter) { }
-      @Override public int getOpacity () { return android.graphics.PixelFormat.TRANSLUCENT; }
-    };
+    // (user 2026-12-25 «разделение это не нужно, оно лишнее»): the arrow alone
+    final Drawable end = new android.graphics.drawable.InsetDrawable(arrow, (zone - size) / 2, 0, (zone - size) / 2, 0);
     end.setBounds(0, 0, zone, size);
     Drawable[] d = item.getCompoundDrawables();
     if (Lang.rtl()) {

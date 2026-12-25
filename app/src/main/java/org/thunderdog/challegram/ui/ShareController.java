@@ -1612,7 +1612,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         }
         if (!hasSecretChats) {
           items = new ArrayList<>(2);
-          items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled, Lang.getString(R.string.SendSchedule), R.drawable.baseline_date_range_24));
+          items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled, Lang.tgx101SendLater(), R.drawable.baseline_date_range_24));
           if (!forceSendWithoutSound) {
             items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendNoSound, Lang.getString(R.string.SendNoSound), R.drawable.baseline_notifications_off_24));
           }
@@ -3168,7 +3168,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
             if (selectedChats.valueAt(i).isSecret()) hasSecret = true;
           }
           if (canSilent) items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendNoSound, Lang.getString(R.string.SendNoSound), R.drawable.baseline_notifications_off_24));
-          if (!hasSecret) items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled, Lang.getString(R.string.SendSchedule), R.drawable.baseline_date_range_24));
+          if (!hasSecret) items.add(new HapticMenuHelper.MenuItem(R.id.btn_sendScheduled, Lang.tgx101SendLater(), R.drawable.baseline_date_range_24));
           if (selectedChats.size() == 1) {
             long chatId = selectedChats.valueAt(0).getChatId();
             long userId = ChatId.isUserChat(chatId) && !tdlib.isSelfChat(chatId) ? tdlib.chatUserId(chatId) : 0;
@@ -7422,7 +7422,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       } else if (id == R.id.btn_sendScheduledCustom) {
         long chatId = selectedChats.size() == 1 ? selectedChats.valueAt(0).getChatId() : 0;
         boolean self = chatId != 0 && tdlib.isSelfChat(chatId);
-        showDateTimePicker(Lang.getString(self ? R.string.SendReminder : R.string.SendSchedule),
+        showDateTimePicker(self ? Lang.getString(R.string.SendReminder) : Lang.tgx101SendLater(),
           self ? R.string.RemindTodayAt : R.string.SendTodayAt, self ? R.string.RemindTomorrowAt : R.string.SendTomorrowAt, self ? R.string.RemindDateAt : R.string.SendDateAt,
           millis -> performSend(false, Td.newSendOptions(defaults, new TdApi.MessageSchedulingStateSendAtDate((int) java.util.concurrent.TimeUnit.MILLISECONDS.toSeconds(millis), 0)), false), null);
       }

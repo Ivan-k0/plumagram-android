@@ -4293,6 +4293,36 @@ public class Lang {
     return null;
   }
 
+  /** TGx101 (user 2026-12-25 «запланировать отправку — сильно длинное… давай „отправить позже“»); a language we have no
+   *  words for keeps Telegram's own translation */
+  public static String tgx101SendLater () {
+    String ui = locale().getLanguage();
+    boolean ours = "ru".equals(ui) || "uk".equals(ui) || "es".equals(ui) || "en".equals(ui);
+    return getString(ours ? R.string.Tgx101SendLater : R.string.SendSchedule);
+  }
+
+  /** TGx101: a language's name in the app's language, «Английский» — the list Telegram gives knows only the English names */
+  public static String tgx101LanguageName (String code) {
+    String script = tgx101ChineseScript(code);
+    if (script != null) return tgx101LanguageName("zh") + " (" + script + ")"; // «Traditional Chinese (Taiwan)» in any interface
+    try {
+      java.util.Locale ui = new java.util.Locale(locale().getLanguage());
+      String name = new java.util.Locale(code).getDisplayLanguage(ui);
+      if (!StringUtils.isEmpty(name) && !name.equalsIgnoreCase(code)) return name.substring(0, 1).toUpperCase(ui) + name.substring(1);
+    } catch (Throwable ignored) { }
+    return getLanguageName(code, code);
+  }
+
+  /** «简体» or «繁體» for the two written Chineses, null — another language */
+  public static @Nullable String tgx101ChineseScript (String code) {
+    if (code == null) return null;
+    switch (code.toLowerCase(java.util.Locale.ROOT)) {
+      case "zh-cn": case "zh-hans": return "简体";
+      case "zh-tw": case "zh-hant": return "繁體";
+      default: return null;
+    }
+  }
+
   public static String getLanguageName (String code, String defaultName) {
     if (code == null) {
       return defaultName;

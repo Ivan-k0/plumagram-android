@@ -614,6 +614,11 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
   }
 
   @Override
+  protected boolean tgx101CanReplyAside () {
+    return true;
+  }
+
+  @Override
   protected boolean disableBubble () {
     return true;
   }

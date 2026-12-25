@@ -435,13 +435,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
         items.add(0, new HapticMenuHelper.MenuItem(R.id.btn_tgx101SendUntranslate, Lang.getString(R.string.Tgx101SendUntranslate), R.drawable.baseline_undo_24));
       } else {
         String lang = tgx101SendTranslateLanguage();
-        // the hold menu shows no second line: the language goes into the title (user 2026-11-25 «нет языка»)
+        // (user 2026-12-25, the reference: «Перевести на» and the language under it — short, and it's seen there is more)
         HapticMenuHelper.MenuItem tr = new HapticMenuHelper.MenuItem(R.id.btn_tgx101SendTranslate,
-          Lang.getString(R.string.Tgx101SendTranslate) + " " + Lang.getString(R.string.Tgx101SendTranslateTo, Lang.getLanguageName(lang, lang)), R.drawable.baseline_translate_24);
-        tr.tgx101OnLongClick = v -> {
-          UI.post(this::tgx101PickSendTranslateLanguage, 150);
-          return true;
-        };
+          Lang.getString(R.string.Tgx101TranslateToTitle), R.drawable.baseline_translate_24);
+        tr.tgx101Under = Lang.tgx101LanguageName(lang);
+        tr.tgx101OnExpand = (menuPopup, menu) -> tgx101PickSendTranslateLanguage(menuPopup, menu, lang);
         items.add(0, tr);
       }
     }
@@ -466,7 +464,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   /** the language's own name, «Deutsch», with a capital */
-  private static String tgx101NativeName (String code) {
+  static String tgx101NativeName (String code) {
+    String script = Lang.tgx101ChineseScript(code);
+    if (script != null) return script + "中文";
     try {
       java.util.Locale l = new java.util.Locale(code); // forLanguageTag is Android 5+ (lint, Android 4)
       String n = l.getDisplayName(l);
@@ -475,76 +475,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return Lang.getLanguageName(code, code);
   }
 
-  // TGx101 (user 2026-11-25 «меню выбора странное и не в нашем стиле, нет поиска», mockup «Язык перевода и загрузка» 1):
-  // a sheet from below — «Translate to», a search, the recent languages, then all; each by its own name with ours under it
-  private void tgx101PickSendTranslateLanguage () {
-    final String current = tgx101SendTranslateLanguage();
-    final String[] all = Lang.getSupportedLanguagesForTranslate();
-    final org.thunderdog.challegram.ui.Tgx101Sheet.Handle[] h = new org.thunderdog.challegram.ui.Tgx101Sheet.Handle[1];
-    h[0] = org.thunderdog.challegram.ui.Tgx101Sheet.show(this, null, body -> {
-      body.addView(org.thunderdog.challegram.ui.Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101TranslateToTitle)));
-      android.widget.EditText search = new android.widget.EditText(context);
-      search.setSingleLine(true);
-      search.setHint(Lang.getString(R.string.Tgx101TranslateSearch));
-      search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-      org.thunderdog.challegram.ui.Tgx101SavedHomeController.styleField(search, true);
-      LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(44f));
-      sp.setMargins(Screen.dp(16f), 0, Screen.dp(16f), Screen.dp(6f));
-      body.addView(search, sp);
-      final LinearLayout list = new LinearLayout(context);
-      list.setOrientation(LinearLayout.VERTICAL);
-      body.addView(list);
-      final Runnable[] fill = new Runnable[1];
-      fill[0] = () -> {
-        list.removeAllViews();
-        String q = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
-        java.util.LinkedHashSet<String> recent = new java.util.LinkedHashSet<>();
-        recent.add(current);
-        recent.addAll(Settings.instance().getTranslateLanguageRecents());
-        boolean any = false;
-        for (int pass = 0; pass < 2; pass++) {
-          boolean header = false;
-          for (String code : pass == 0 ? recent.toArray(new String[0]) : all) {
-            if (pass == 1 && q.isEmpty() && recent.contains(code)) continue;
-            if (pass == 0 && !q.isEmpty()) continue; // a search shows one list
-            String own = tgx101NativeName(code), ours = Lang.getLanguageName(code, code);
-            if (!q.isEmpty() && !own.toLowerCase().contains(q) && !ours.toLowerCase().contains(q) && !code.toLowerCase(java.util.Locale.ROOT).startsWith(q)) continue;
-            if (!header) {
-              header = true;
-              if (q.isEmpty()) {
-                android.widget.TextView t = org.thunderdog.challegram.ui.Tgx101SavedHomeController.text(context, 12.5f, Theme.textDecentColor(), true);
-                t.setText(Lang.getString(pass == 0 ? R.string.Tgx101TranslateRecent : R.string.Tgx101TranslateAll));
-                t.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(20f), Screen.dp(2f));
-                list.addView(t);
-              }
-            }
-            any = true;
-            list.addView(org.thunderdog.challegram.ui.Tgx101Sheet.row(context, 0, 0, own, own.equalsIgnoreCase(ours) ? null : ours, code.equals(current), v -> {
-              h[0].dismiss();
-              Settings.instance().pmc().putString(KEY_TGX101_SEND_TRANSLATE, code);
-              java.util.ArrayList<String> rec = Settings.instance().getTranslateLanguageRecents();
-              rec.remove(code);
-              rec.add(0, code);
-              while (rec.size() > 5) rec.remove(rec.size() - 1);
-              Settings.instance().setTranslateLanguageRecents(rec);
-              org.thunderdog.challegram.Tgx101Diag.mark("send translate: language " + code);
-              UI.post(() -> tgx101TranslateInput(code), 200);
-            }));
-          }
-        }
-        if (!any) {
-          android.widget.TextView t = org.thunderdog.challegram.ui.Tgx101SavedHomeController.text(context, 14f, Theme.textDecentColor(), false);
-          t.setText(Lang.getString(R.string.Tgx101TranslateNothing));
-          t.setPadding(Screen.dp(20f), Screen.dp(12f), Screen.dp(20f), Screen.dp(12f));
-          list.addView(t);
-        }
-      };
-      search.addTextChangedListener(new android.text.TextWatcher() {
-        @Override public void beforeTextChanged (CharSequence s, int st, int c, int a) { }
-        @Override public void onTextChanged (CharSequence s, int st, int b, int c) { }
-        @Override public void afterTextChanged (android.text.Editable e) { fill[0].run(); }
-      });
-      fill[0].run();
+  // TGx101 (user 2026-11-25 «меню выбора странное, нет поиска»; 2026-12-25 «начинает расти окно вниз с языками»): a search,
+  // the recent languages, then all — each by its own name with ours beside it; see Tgx101LanguageDrop
+  private void tgx101PickSendTranslateLanguage (PopupLayout menuPopup, View menu, String current) {
+    Tgx101LanguageDrop.open(this, menuPopup, menu, current, Lang.getSupportedLanguagesForTranslate(), Settings.instance().getTranslateLanguageRecents(), code -> {
+      Settings.instance().pmc().putString(KEY_TGX101_SEND_TRANSLATE, code);
+      java.util.ArrayList<String> rec = Settings.instance().getTranslateLanguageRecents();
+      rec.remove(code);
+      rec.add(0, code);
+      while (rec.size() > 5) rec.remove(rec.size() - 1);
+      Settings.instance().setTranslateLanguageRecents(rec);
+      org.thunderdog.challegram.Tgx101Diag.mark("send translate: language " + code);
+      UI.post(() -> tgx101TranslateInput(code), 200);
     });
   }
 
@@ -585,7 +527,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         inputView.setInput(TD.toCharSequence(result), true, true);
         tgx101SendTranslated = inputView.getText().toString();
         field.animate().alpha(1f).setDuration(out * 2).start();
-        UI.showToast(Lang.getString(R.string.Tgx101SendTranslated, Lang.getLanguageName(language, language)), android.widget.Toast.LENGTH_SHORT);
+        UI.showToast(Lang.getString(R.string.Tgx101SendTranslated, Lang.tgx101LanguageName(language)), android.widget.Toast.LENGTH_SHORT);
       }).start();
     }));
   }
