@@ -86,6 +86,11 @@ public final class Tgx101Diag {
     }
     if (Build.VERSION.SDK_INT >= 29) {
       resolver = context.getContentResolver();
+    }
+    if (BuildConfig.TGX101_TEST) {
+      dropOldJournals(context);
+    }
+    if (Build.VERSION.SDK_INT >= 29) {
       uri = pickDownloadsUri(resolver, FILE_NAME);
     }
     if (uri == null) {
@@ -1408,6 +1413,39 @@ public final class Tgx101Diag {
       }
     }
     return null;
+  }
+
+  /**
+   * (user 2026-12-25 «нужно чтобы новая Т версия их удаляла сама»): journals of earlier «Т» builds could hold dictated
+   * text — the first launch of this build removes them, once
+   */
+  private static void dropOldJournals (Context context) {
+    try {
+      File done = new File(context.getFilesDir(), "tgx101_journal_cleaned");
+      if (done.exists()) {
+        return;
+      }
+      File[] dirs = {Environment.getExternalStorageDirectory(), context.getExternalFilesDir(null), context.getFilesDir()};
+      boolean left = false;
+      for (String name : new String[] {FILE_NAME, OLD_FILE_NAME}) {
+        if (resolver != null) {
+          Uri old = findDownload(resolver, name);
+          if (old != null) {
+            resolver.delete(old, null, null);
+            left |= findDownload(resolver, name) != null;
+          }
+        }
+        for (File dir : dirs) {
+          File old = dir != null ? new File(dir, name) : null;
+          if (old != null && old.exists()) {
+            left |= !old.delete();
+          }
+        }
+      }
+      if (!left) {
+        new FileOutputStream(done).close();
+      }
+    } catch (Throwable ignored) { }
   }
 
   private static File pickFile (Context context) {

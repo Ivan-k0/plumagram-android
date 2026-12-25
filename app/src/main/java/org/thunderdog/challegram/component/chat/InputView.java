@@ -326,7 +326,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     Views.clearCursorDrawable(this);
     org.thunderdog.challegram.widget.Tgx101CursorDrawable.apply(this); // the app's one cursor on Android 10+ (user 2026-10-23)
     setMaxCodePointCount(0);
-    setEditableFactory(CodeBlockEditable.FACTORY);
+    setEditableFactory(CodeBlockEditable.newFactory(this::resetFontMetricsCache)); // a new text size and back drops the layout
     // TGx101 (user 2026-12-18 «удаляю цифру в жирном или моно и ставлю другую — должна ставиться с тем же оформлением»)
     addTextChangedListener(new TextWatcher() {
       @Override

@@ -33,18 +33,24 @@ import java.util.ArrayList;
 
 /** Layouts and views don't hear of moves of code block spans, each would redo the whole block */
 public final class CodeBlockEditable extends SpannableStringBuilder {
-  public static final Editable.Factory FACTORY = new Editable.Factory() {
-    @Override
-    public Editable newEditable (CharSequence source) {
-      return new CodeBlockEditable(source);
-    }
-  };
+  /** @param onStaleMark Runs when a spelling mark past the text's end is dropped: the field must let go of its layout */
+  public static Editable.Factory newFactory (Runnable onStaleMark) {
+    return new Editable.Factory() {
+      @Override
+      public Editable newEditable (CharSequence source) {
+        return new CodeBlockEditable(source, onStaleMark);
+      }
+    };
+  }
+
+  private final Runnable onStaleMark;
 
   private @Nullable ArrayList<Watcher> watchers;
   private boolean isMovingSpans;
 
-  private CodeBlockEditable (CharSequence text) {
+  private CodeBlockEditable (CharSequence text, Runnable onStaleMark) {
     super(text);
+    this.onStaleMark = onStaleMark;
     setSpan(new EditEnd(), 0, length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
   }
 
@@ -96,6 +102,11 @@ public final class CodeBlockEditable extends SpannableStringBuilder {
     // SpellChecker.createMisspelledSuggestionSpan): a sentence's spelling result came back after the text was cut short —
     // Android adds its offsets to the old start without checking; a stale mark is dropped, as the checker redoes the text
     if (what instanceof SuggestionSpan && (start < 0 || end > length() || start > end)) {
+      // The same phone again, 2026-12-24 («measureLimit (26) is out of start (0) and limit (18) bounds»): right after this
+      // call Android redraws the range by the same stale offsets. Without a layout it redraws the whole field instead
+      if (onStaleMark != null) { // null inside super(text), which copies the spans
+        onStaleMark.run();
+      }
       return;
     }
     if (isSpellCheckMark(what) && isInCodeBlock(start, end)) {
