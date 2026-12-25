@@ -304,14 +304,18 @@ public final class Tgx101Sheet {
     // a double jump); the sheet rises by itself. Put back when it closes, and its keyboard goes with it
     final android.view.Window activityWindow = c.context().getWindow();
     final int previousSoftInput = activityWindow != null ? activityWindow.getAttributes().softInputMode : 0;
-    if (hasInput && activityWindow != null) {
+    // (test 2026-12-25, Android 8.1): below 11 «adjust nothing» also hides where the keyboard is — over the chat's keyboard,
+    // up already, there is nothing to pan or jump: the mode stays, and the sheet knows its bottom
+    final boolean knowsKeyboard = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+      || (c.context().tgx101InputToRestore() == null && !(c.context().isKeyboardVisible() && c.context().getCurrentFocus() instanceof org.thunderdog.challegram.component.chat.InputView));
+    if (hasInput && knowsKeyboard && activityWindow != null) {
       activityWindow.setSoftInputMode((previousSoftInput & ~android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
     }
     final boolean[] imeFollowed = {false};
     final android.view.ViewTreeObserver.OnGlobalLayoutListener ime = () -> {
       if (wrap.getHeight() == 0 || imeFollowed[0]) return;
       int bottom = 0;
-      // (test 2026-12-25, Android 8.1: the languages' lower half lay under the chat's keyboard, which stays now)
+      // (test 2026-12-25, Android 8.1: the languages' lower half lay under the chat's keyboard, which stays)
       final boolean overKeyboard = wrap.findFocus() instanceof android.widget.EditText || (c.context().isKeyboardVisible() && c.context().tgx101InputToRestore() != null);
       if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
         android.view.WindowInsets insets = wrap.getRootWindowInsets();
