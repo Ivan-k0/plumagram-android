@@ -2085,6 +2085,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       camera.onConfigurationChanged(newConfig);
     }
     setGestureNavigationEnabled(Screen.isGesturalNavigationEnabled(getResources()));
+    if (currentOrientation != newConfig.orientation) tgx101CloseMenusOnTurn();
     currentOrientation = newConfig.orientation;
     Lang.checkLanguageCode();
     TdlibManager.instance().dateManager().checkDateAndTimeFormat();
@@ -3714,6 +3715,15 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   /** see {@link PopupLayout#tgx101MoveIntoActivity} */
   public void tgx101SettleOverKeyboard (PopupLayout except) {
     for (PopupLayout window : new java.util.ArrayList<>(windows)) if (window != except) window.tgx101MoveIntoActivity();
+  }
+
+  /** (emulator 2026-12-25, Yandex's keyboard: the phone turned with the languages open) the system takes the keyboard away from
+   *  under such a menu, its room stood empty and white below it. The menu closes, the keyboard comes back to the field */
+  private void tgx101CloseMenusOnTurn () {
+    java.util.List<PopupLayout> open = new java.util.ArrayList<>(windows);
+    for (int i = open.size() - 1; i >= 0; i--) { // the topmost first: the languages, then the menu under them
+      if (open.get(i).tgx101CloseOnTurn) open.get(i).tgx101HideOnTurn();
+    }
   }
 
   public boolean hasMoreWindow () {

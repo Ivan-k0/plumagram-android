@@ -377,6 +377,7 @@ public class HapticMenuHelper implements View.OnTouchListener, View.OnLongClickL
 
     hapticMenu = new PopupLayout(view.getContext());
     hapticMenu.init(false);
+    hapticMenu.tgx101CloseOnTurn = true;
     // (user 2026-12-25, the phone on its side with the keyboard: only «Send later» of the menu was seen, the rest above the
     // screen): no room over the button — it goes down over the keyboard, in a window of its own
     final int[] button = new int[2];

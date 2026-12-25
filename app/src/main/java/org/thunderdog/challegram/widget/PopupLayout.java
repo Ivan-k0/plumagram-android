@@ -350,6 +350,15 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
   }
 
+  /** TGx101: a menu at a button, the phone turned — the button is elsewhere and the keyboard was taken away: it closes */
+  public boolean tgx101CloseOnTurn;
+
+  /** with the menu it was opened from: that one doesn't come back */
+  public void tgx101HideOnTurn () {
+    tgx101StepDone = true;
+    hideWindow(false);
+  }
+
   private boolean tgx101Movable;
 
   /** TGx101: a window of its own over the keyboard that may go on in the activity, see {@link #tgx101MoveIntoActivityForInput} */

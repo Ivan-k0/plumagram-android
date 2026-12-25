@@ -125,6 +125,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
     popup = new PopupLayout(context);
     popup.init(true);
     overKeyboard = hadKeyboard;
+    popup.tgx101CloseOnTurn = true;
     if (overKeyboard) popup.tgx101MayMoveIntoActivity();
     else popup.setNeedRootInsets();
     popup.setOverlayStatusBar(true);
