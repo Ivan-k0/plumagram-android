@@ -68,6 +68,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101LookShortComments, "Комментарии");
     RU.put(R.string.Tgx101LookShortMute, "Без звука");
     RU.put(R.string.Tgx101LookShortJoin, "Подписаться");
+    RU.put(R.string.Tgx101LookShortDirect, "Чат");
+    RU.put(R.string.Tgx101LookDirect, "Кнопка «Сообщения каналу»");
     RU.put(R.string.Tgx101LookTabCall, "Звонок");
     RU.put(R.string.Tgx101LookShow, "Показать");
     RU.put(R.string.Tgx101LookHide, "Скрыть");

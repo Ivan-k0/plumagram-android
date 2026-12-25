@@ -114,6 +114,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     {R.id.btn_separateChannelPosts, R.string.SeparateChannelPosts},
     {R.id.btn_tgx101HideCompose, R.string.Tgx101HideCompose},
     {R.id.btn_tgx101HideJoin, R.string.Tgx101HideJoin},
+    {R.id.btn_tgx101HideDirect, R.string.Tgx101LookDirect},
     {R.id.btn_tgx101HideSponsored, R.string.Tgx101HideSponsored},
     {R.id.btn_tgx101FloatingInput, R.string.Tgx101InputSection},
     {R.id.btn_tgx101HideInputCamera, R.string.Tgx101InputSection},

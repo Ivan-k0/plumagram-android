@@ -4075,6 +4075,11 @@ public class Settings {
   // TGx101 (user 2026-10-12): holding the search button in the chat list opens the proxy options
   public boolean tgx101SearchHoldProxy () { return pmc.getBoolean("tgx101_search_hold_proxy", false); }
   public void setTgx101SearchHoldProxy (boolean v) { pmc.putBoolean("tgx101_search_hold_proxy", v); }
+  // (user 2026-12-25 «её можно смело прятать по желанию»): the round chat button of a channel that takes direct messages; the
+  // profile's button and both ⋮ menus lead there without it
+  private static final String KEY_TGX101_HIDE_DIRECT = "tgx101_hide_direct";
+  public boolean tgx101HideDirectButton () { return pmc.getBoolean(KEY_TGX101_HIDE_DIRECT, false); }
+  public void setTgx101HideDirectButton (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_DIRECT, v); }
   public void setTgx101HideJoinButton (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_JOIN, v); }
 
   public boolean tgx101HideAllReactions () { return pmc.getBoolean(KEY_TGX101_HIDE_ALL_REACTIONS, false); }

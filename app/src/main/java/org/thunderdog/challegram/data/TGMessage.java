@@ -1638,7 +1638,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     // full-size shots 23:28: 1 dp gave 8 px less than theirs)
     // the newest message's 7 dp were made for the docked panel; with the floating field (which keeps 4 dp of its own) 3 dp; chats without the field add the 4 dp to their air
     final int tgx101Extra = messagesController() != null && messagesController().tgx101FloatingInput() ? Screen.dp(3f) : Screen.dp(7f);
-    return (flags & FLAG_EXTRA_PADDING) != 0 ? tgx101Extra + (messagesController().needExtraBigPadding() ? Screen.dp(48f) : 0) : 0;
+    return (flags & FLAG_EXTRA_PADDING) != 0 ? tgx101Extra + (messagesController().needExtraBigPadding() ? messagesController().tgx101BigPadding() : 0) : 0;
   }
 
   public int computeHeight () {

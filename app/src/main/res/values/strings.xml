@@ -8768,6 +8768,8 @@
   <string name="Tgx101LookShortComments">Comments</string>
   <string name="Tgx101LookShortMute">Mute</string>
   <string name="Tgx101LookShortJoin">Join</string>
+  <string name="Tgx101LookShortDirect">Chat</string>
+  <string name="Tgx101LookDirect">«Message the channel» button</string>
   <string name="Tgx101LookTabCall">Call</string>
   <string name="Tgx101LookShow">Show</string>
   <string name="Tgx101LookHide">Hide</string>

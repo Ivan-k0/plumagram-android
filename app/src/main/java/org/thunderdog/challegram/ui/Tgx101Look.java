@@ -117,6 +117,7 @@ public final class Tgx101Look {
     new Item(R.id.btn_tgx101HideSponsored, R.string.Tgx101LookAds, SCENE_CHANNEL, OFF_ON, SHOW_HIDE, 0, 270, 300, 380, false),
     new Item(R.id.btn_showChannelMuteButton, R.string.ShowChannelMuteButton, SCENE_CHANNEL, SHOWN_VALUES, SHOW_HIDE, 0, 330, 340, 430, false),
     new Item(R.id.btn_tgx101HideJoin, R.string.Tgx101LookJoin, SCENE_CHANNEL, OFF_ON, SHOW_HIDE, 0, 330, 340, 430, false),
+    new Item(R.id.btn_tgx101HideDirect, R.string.Tgx101LookDirect, SCENE_CHANNEL, OFF_ON, SHOW_HIDE, 0, 330, 340, 430, false),
 
     new Item(R.id.btn_tgx101CallPattern, R.string.Tgx101CallPattern, SCENE_CALL, new int[] {Settings.CALL_PATTERN_FEATHERS, Settings.CALL_PATTERN_NONE}, SHOW_HIDE, 20, 90, 320, 420, false),
     new Item(R.id.btn_tgx101CallTheme, R.string.Tgx101CallTheme, SCENE_CALL, new int[] {Settings.CALL_THEME_AUTO, Settings.CALL_THEME_DARK, Settings.CALL_THEME_LIGHT}, new int[] {R.string.Tgx101CallThemeAuto, R.string.Tgx101CallThemeDark, R.string.Tgx101CallThemeLight}, 20, 90, 320, 420, false),
@@ -168,7 +169,7 @@ public final class Tgx101Look {
       out.add(new Region(scene, 4, 52, 336, 222, new int[] {R.id.btn_tgx101HideChannelReactions, R.id.btn_showCommentsButton}, NONE));
       out.add(new Region(scene, 4, 226, 336, 290, new int[] {R.id.btn_separateChannelPosts}, NONE));
       out.add(new Region(scene, 4, 294, 336, 368, new int[] {R.id.btn_tgx101HideSponsored}, NONE));
-      out.add(new Region(scene, 4, 372, 336, 410, new int[] {R.id.btn_showChannelMuteButton, R.id.btn_tgx101HideJoin}, NONE));
+      out.add(new Region(scene, 4, 372, 336, 410, new int[] {R.id.btn_showChannelMuteButton, R.id.btn_tgx101HideJoin, R.id.btn_tgx101HideDirect}, NONE));
     } else if (scene == SCENE_CALL) {
       out.add(new Region(scene, 4, 6, 336, 78, new int[] {R.id.btn_tgx101CallCard}, NONE));
       // (user 2026-12-23): the photo has a part of its own, the ground around it — the feathers, the theme and the colour. A photo
@@ -235,6 +236,7 @@ public final class Tgx101Look {
     if (id == R.id.btn_tgx101HideSponsored) return s.tgx101HideSponsored() ? 1 : 0;
     if (id == R.id.btn_showChannelMuteButton) return s.showChannelMuteButton() ? 1 : 0;
     if (id == R.id.btn_tgx101HideJoin) return s.tgx101HideJoinButton() ? 1 : 0;
+    if (id == R.id.btn_tgx101HideDirect) return s.tgx101HideDirectButton() ? 1 : 0;
     if (id == R.id.btn_tgx101CallPattern) return s.getCallPattern();
     if (id == R.id.btn_tgx101CallTheme) return s.tgx101CallTheme();
     if (id == R.id.btn_tgx101CallNameColor) return s.tgx101CallNameColor() ? 1 : 0;
@@ -286,6 +288,7 @@ public final class Tgx101Look {
     else if (id == R.id.btn_tgx101HideSponsored) s.setTgx101HideSponsored(on);
     else if (id == R.id.btn_showChannelMuteButton) s.setShowChannelMuteButton(on);
     else if (id == R.id.btn_tgx101HideJoin) s.setTgx101HideJoinButton(on);
+    else if (id == R.id.btn_tgx101HideDirect) s.setTgx101HideDirectButton(on);
     else if (id == R.id.btn_tgx101CallPhoto) s.setCallPhotoMode(v);
     else if (id == R.id.btn_tgx101CallCard) s.setCallCardMode(v);
   }
@@ -770,17 +773,23 @@ public final class Tgx101Look {
         if (noAds) c.restore();
       }
       boolean mute = s.get(R.id.btn_showChannelMuteButton) != 0, join = s.get(R.id.btn_tgx101HideJoin) == 0;
+      boolean direct = s.get(R.id.btn_tgx101HideDirect) == 0;
       int neutral = Theme.getColor(ColorId.textNeutral);
       if (mute || join) {
         box(c, 0, 372, W, 410, 0, Theme.fillingColor());
         if (mute && join) {
           // one who reads sees one of the two: «Join» before joining, the notifications after
-          writeCenter(c, Lang.getString(R.string.Tgx101PreviewJoin), W * .25f, 395, W / 2f - 14, 12, true, neutral);
-          writeCenter(c, Lang.getString(R.string.Tgx101PreviewMute), W * .75f, 395, W / 2f - 14, 12, true, neutral);
-          box(c, W / 2f - .4f, 380, W / 2f + .4f, 402, 0, Theme.separatorColor());
+          float bar = direct ? W - 40 : W; // the chat button has the right end
+          writeCenter(c, Lang.getString(R.string.Tgx101PreviewJoin), bar * .25f, 395, bar / 2f - 14, 12, true, neutral);
+          writeCenter(c, Lang.getString(R.string.Tgx101PreviewMute), bar * .75f, 395, bar / 2f - 14, 12, true, neutral);
+          box(c, bar / 2f - .4f, 380, bar / 2f + .4f, 402, 0, Theme.separatorColor());
         } else {
-          writeCenter(c, Lang.getString(mute ? R.string.Tgx101PreviewMute : R.string.Tgx101PreviewJoin), W / 2f, 395, W - 20, 12.5f, true, neutral);
+          writeCenter(c, Lang.getString(mute ? R.string.Tgx101PreviewMute : R.string.Tgx101PreviewJoin), W / 2f, 395, W - (direct ? 80 : 20), 12.5f, true, neutral);
         }
+      }
+      if (direct) { // in the bar's end, or a round button of its own without a bar
+        if (!mute && !join) box(c, W - 46, 372, W - 10, 408, 18, Theme.getColor(ColorId.circleButtonChat));
+        icon(c, R.drawable.baseline_chat_bubble_24, W - 28, 391, 18, Theme.getColor(ColorId.circleButtonChatIcon));
       }
       systemBar(c, s, 0);
     }
@@ -1197,6 +1206,7 @@ public final class Tgx101Look {
     {R.id.btn_showCommentsButton, R.string.Tgx101LookShortComments},
     {R.id.btn_showChannelMuteButton, R.string.Tgx101LookShortMute},
     {R.id.btn_tgx101HideJoin, R.string.Tgx101LookShortJoin},
+    {R.id.btn_tgx101HideDirect, R.string.Tgx101LookShortDirect},
     {R.id.btn_tgx101HideChannelReactions, R.string.Tgx101LookShortReactionsAll},
   };
 

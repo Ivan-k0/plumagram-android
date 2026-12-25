@@ -696,6 +696,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
         strings.append(R.string.Share);
       }
     }
+    if (mode == Mode.CHANNEL && tdlib.hasDirectMessagesChat(getChatId())) { // as in the channel's own ⋮
+      ids.append(R.id.btn_openDirectMessages);
+      strings.append(R.string.DirectMessages);
+    }
 
     if (!tdlib.isDirectMessagesChat(getChatId()) && (mode == Mode.SUPERGROUP || mode == Mode.GROUP)) {
       if (!canManageChat()) {
@@ -848,6 +852,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     }
     if (id == R.id.more_btn_tgx101Shortcut) {
       tgx101CreateShortcut(); // any chat: a group, a channel or a person
+      return;
+    }
+    if (id == R.id.btn_openDirectMessages) {
+      tgx101OpenDirectMessages();
       return;
     }
     if (id == R.id.more_btn_tgx101Cache) {
@@ -1127,8 +1135,18 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     return isEditing() ? 0 : R.drawable.baseline_chat_bubble_24;
   }
 
+  private void tgx101OpenDirectMessages () {
+    if (supergroup != null) tdlib.ui().openLinkedChat(this, supergroup.id, true, new TdlibUi.ChatOpenParameters().keepStack().removeDuplicates());
+  }
+
   @Override
   protected void onFloatingButtonPressed () {
+    // (user 2026-12-25 «кнопка чата из профиля должна открывать это»): a channel that takes direct messages — the chat with
+    // its admins, before the discussion group
+    if (mode == Mode.CHANNEL && supergroup != null && tdlib.hasDirectMessagesChat(chat.id)) {
+      tgx101OpenDirectMessages();
+      return;
+    }
     if (mode == Mode.CHANNEL && FeatureToggles.CHANNEL_PROFILE_FLOATING_BUTTON_OPENS_DISCUSSION_GROUP) {
       if (supergroup != null && supergroup.isChannel && supergroup.hasLinkedChat) {
         long linkedChatId = supergroupFull != null ? supergroupFull.linkedChatId : 0;

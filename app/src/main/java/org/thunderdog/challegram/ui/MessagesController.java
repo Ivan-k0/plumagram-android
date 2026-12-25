@@ -390,6 +390,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private CircleCounterBadgeView goToNextFoundMessageButtonBadge, goToPrevFoundMessageButtonBadge;
   private FrameLayoutFix scrollToBottomButtonWrap, mentionButtonWrap, reactionsButtonWrap;
+  private @Nullable FrameLayoutFix tgx101DirectWrap;
+  private CircleButton tgx101DirectButton;
+  private View tgx101DirectInBar;
   private CircleButton scrollToBottomButton, mentionButton, reactionsButton;
   private CounterBadgeView unreadCountView, mentionCountView, reactionsCountView;
 
@@ -1470,6 +1473,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
             // it stayed with the picture of the chat as it was, then jumped to the new one when something else redrew it
             if (attachedFiles != null && attachedFiles.getParent() != null && attachedFiles.getVisibleFactor() > 0f) attachedFiles.getRecyclerView().invalidate();
             if (scrollToBottomButtonWrap != null && scrollToBottomButtonWrap.getAlpha() > 0f && scrollToBottomButton != null) scrollToBottomButton.invalidate(); // and the arrow's
+            if (tgx101DirectWrap != null && tgx101DirectWrap.getVisibility() == View.VISIBLE) tgx101DirectButton.invalidate();
           }
         });
       }
@@ -1883,6 +1887,44 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101MissedPill.setLayoutParams(pillParams);
     tgx101MissedPill.setVisibility(View.GONE);
     scrollToBottomButtonWrap.addView(tgx101MissedPill);
+
+    // (user 2026-12-25, mock-up «Кнопка-чата-в-канале», variant «А»): the chat with a channel's admins, a round button in the corner
+    params = new RelativeLayout.LayoutParams(Screen.dp(24f) * 2 + padding * 2, Screen.dp(24f) * 2 + padding * 2);
+    params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+    params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+    params.rightMargin = params.bottomMargin = Screen.dp(16f) - padding;
+    tgx101DirectWrap = new FrameLayoutFix(context);
+    tgx101DirectWrap.setLayoutParams(params);
+    tgx101DirectWrap.setVisibility(View.GONE);
+
+    tgx101DirectButton = new CircleButton(context);
+    tgx101DirectButton.setOnClickListener(v -> openLinkedChat(true));
+    tgx101DirectButton.setContentDescription(Lang.getString(R.string.DirectMessages));
+    addThemeInvalidateListener(tgx101DirectButton);
+    tgx101DirectButton.init(R.drawable.baseline_chat_bubble_24, 48f, 4f, ColorId.circleButtonChat, ColorId.circleButtonChatIcon);
+    if (floatingLook) {
+      applyFloatingCircleShape(tgx101DirectButton, 48f);
+    }
+    tgx101DirectButton.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    tgx101DirectWrap.addView(tgx101DirectButton);
+
+    // the same icon without its circle: the button's look while it stands in the «Mute» / «Discuss» / «Follow» bar
+    tgx101DirectInBar = new View(context) {
+      private final android.graphics.drawable.Drawable icon = org.thunderdog.challegram.tool.Drawables.get(R.drawable.baseline_chat_bubble_24);
+
+      @Override
+      protected void onDraw (@NonNull Canvas c) {
+        org.thunderdog.challegram.tool.Drawables.drawCentered(c, icon, getMeasuredWidth() / 2f, getMeasuredHeight() / 2f, org.thunderdog.challegram.tool.PorterDuffPaint.get(ColorId.circleButtonChatIcon));
+      }
+    };
+    tgx101DirectInBar.setOnClickListener(v -> openLinkedChat(true));
+    tgx101DirectInBar.setContentDescription(Lang.getString(R.string.DirectMessages));
+    addThemeInvalidateListener(tgx101DirectInBar);
+    tgx101DirectInBar.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    tgx101DirectWrap.addView(tgx101DirectInBar);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      tgx101DirectWrap.setTranslationZ(Screen.dp(8f)); // over the bar, which has a height of its own
+    }
 
     // Reaction button
 
@@ -2684,6 +2726,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     contentView.addView(reactionsButtonWrap);
     contentView.addView(mentionButtonWrap);
     contentView.addView(scrollToBottomButtonWrap);
+    contentView.addView(tgx101DirectWrap);
     contentView.addView(goToNextFoundMessageButtonBadge);
     contentView.addView(goToPrevFoundMessageButtonBadge);
     // TGx101 (user video 2026-12-06 14:15): a scroll that starts on a round button goes on in the list
@@ -2691,6 +2734,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     org.thunderdog.challegram.widget.Tgx101DragThrough.install(goToPrevFoundMessageButtonBadge.getCircleButton(), messagesView);
     org.thunderdog.challegram.widget.Tgx101DragThrough.install(scrollToBottomButton, messagesView);
     org.thunderdog.challegram.widget.Tgx101DragThrough.install(mentionButton, messagesView);
+    org.thunderdog.challegram.widget.Tgx101DragThrough.install(tgx101DirectButton, messagesView);
     org.thunderdog.challegram.widget.Tgx101DragThrough.install(reactionsButton, messagesView);
 
     if (previewMode == PREVIEW_MODE_NONE) {
@@ -3113,6 +3157,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void tgx101ApplyArrowAlpha () {
     if (scrollToBottomButtonWrap == null) return;
     scrollToBottomButtonWrap.setAlpha(MathUtils.clamp(scrollToBottomVisible.getFloatValue()) * (1f - tgx101ArrowAway));
+    tgx101UpdateDirectButton();
   }
 
   private boolean tgx101CameraPick;
@@ -5104,6 +5149,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (isUpdate) {
       updateInputHint();
     }
+    tgx101CheckDirectButton(isUpdate);
     if (isInForceTouchMode()) {
       setInputVisible(false, false);
       return;
@@ -5143,7 +5189,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
       TdApi.SecretChat secretChat = tdlib.chatToSecretChat(chat.id);
       TdApi.Supergroup supergroup = tdlib.chatToSupergroup(chat.id);
-      boolean joinSupergroupToSendMessages = messageThread == null || supergroup != null && supergroup.joinToSendMessages;
+      // (user 2026-12-25 «здесь можно написать админам, но ничего не происходит»): a channel's direct messages have nothing to
+      // join — one is never a member there and just writes; the «Join» bar stood in place of the field (or nothing, when hidden)
+      boolean directMessages = supergroup != null && supergroup.isDirectMessagesGroup;
+      boolean joinSupergroupToSendMessages = !directMessages && (messageThread == null || supergroup != null && supergroup.joinToSendMessages);
       if (canSendMessageToUser != null && canSendMessageToUser.getConstructor() != TdApi.CanSendMessageToUserResultOk.CONSTRUCTOR) {
         switch (canSendMessageToUser.getConstructor()) {
           case TdApi.CanSendMessageToUserResultOk.CONSTRUCTOR:
@@ -5164,6 +5213,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
             Td.assertCanSendMessageToUserResult_15fb1d0f();
             throw Td.unsupported(canSendMessageToUser);
         }
+      } else if (directMessages && !supergroup.isAdministeredDirectMessagesGroup && supergroup.paidMessageStarCount > 0) {
+        // the channel takes Stars for a message; paying isn't here yet, so the price stands in place of the field, as with people
+        showActionButton(Lang.getMarkdownPlural(this, R.string.UserMessagesPaid, supergroup.paidMessageStarCount, Lang.boldCreator(), tdlib.chatTitleShort(chat.id)), ACTION_EMPTY, false);
       } else if (secretChat != null && !TD.isSecretChatReady(secretChat)) {
         showSecretChatAction(secretChat);
       } else if (tdlib.chatFullyBlocked(chat.id) && tdlib.isUserChat(chat)) {
@@ -9430,11 +9482,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private boolean needBigPadding;
 
   private void checkExtraPadding () {
-    boolean needBigPadding = bottomBarVisible.getValue(); //  && !scrollToBottomVisible;
-    if (this.needBigPadding != needBigPadding) {
+    boolean needBigPadding = bottomBarVisible.getValue() || tgx101DirectVisible.getValue(); //  && !scrollToBottomVisible;
+    // the round chat button alone in the corner stands higher than the bar: the last message's time has to clear it
+    float size = bottomBarVisible.getValue() ? 48f : 60f;
+    if (this.needBigPadding != needBigPadding || (needBigPadding && tgx101BigPadding != size)) {
       this.needBigPadding = needBigPadding;
+      this.tgx101BigPadding = size;
       manager.rebuildLastItem();
     }
+  }
+
+  private float tgx101BigPadding = 48f;
+
+  public int tgx101BigPadding () {
+    return Screen.dp(tgx101BigPadding);
   }
 
   public boolean needExtraBigPadding () {
@@ -9484,9 +9545,52 @@ public class MessagesController extends ViewController<MessagesController.Argume
     checkExtraPadding();
   }
 
+  // (user 2026-12-25 «внизу есть кнопка чата… она нужна», variant «А»): a channel that takes direct messages has a round chat
+  // button in the corner, whatever bars are switched off; the «down» arrow stands over it. With a bar at the bottom it stands
+  // in the bar's right end, and in the corner once the bar folds into its bell
+  private static final int ANIMATOR_DIRECT_BUTTON = 10125;
+  private final BoolAnimator tgx101DirectVisible = new BoolAnimator(ANIMATOR_DIRECT_BUTTON, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 180l);
+
+  private void tgx101CheckDirectButton (boolean animated) {
+    if (tgx101DirectWrap == null || chat == null) return;
+    TdApi.ChatMemberStatus status = tdlib.chatStatus(chat.id);
+    boolean visible = !isInForceTouchMode() && !inPreviewMode() && !areScheduledOnly() && messageThread == null &&
+      tdlib.isChannel(chat.id) && status != null && !TD.isAdmin(status) && tdlib.hasDirectMessagesChat(chat.id) && !Settings.instance().tgx101HideDirectButton();
+    if (tgx101DirectVisible.getValue() == visible) return;
+    tgx101DirectVisible.setValue(visible, animated);
+    checkExtraPadding();
+    checkScrollButtonOffsets();
+  }
+
+  /** 1: the bar lies at the bottom, the chat button is in it; 0: no bar, or it is folded into the bell */
+  private float tgx101DirectInBarFactor () {
+    float folded = tgx101MuteBarPinned() ? 0f : MathUtils.clamp(scrollToBottomVisible.getFloatValue());
+    return MathUtils.clamp(bottomBarVisible.getFloatValue()) * (1f - folded);
+  }
+
+  /** how much of the button is there: the search in the chat has its own row at the bottom */
+  private float tgx101DirectShown () {
+    return tgx101DirectVisible.getFloatValue() * (1f - MathUtils.clamp(searchControlsFactor));
+  }
+
+  private void tgx101UpdateDirectButton () {
+    if (tgx101DirectWrap == null) return;
+    float shown = tgx101DirectShown() * (1f - tgx101ArrowAway);
+    int visibility = shown > 0f ? View.VISIBLE : View.GONE;
+    if (tgx101DirectWrap.getVisibility() != visibility) tgx101DirectWrap.setVisibility(visibility);
+    if (shown == 0f) return;
+    float inBar = tgx101DirectInBarFactor();
+    tgx101DirectWrap.setAlpha(shown);
+    tgx101DirectWrap.setTranslationY(Screen.dp(16f) * inBar - extraBottomInsetWithoutIme);
+    tgx101DirectButton.setAlpha(1f - inBar);
+    tgx101DirectInBar.setAlpha(inBar);
+    tgx101DirectInBar.setVisibility(inBar >= .5f ? View.VISIBLE : View.GONE); // takes the taps while the circle is out
+  }
+
   private void updateBottomBarStyle () {
     if (bottomBar == null)
       return;
+    tgx101UpdateDirectButton();
     float bottomButtonFactor = bottomBarVisible.getFloatValue();
     // TGx101: with «Bell while scrolling» off the «Mute» bar stays a bar at the bottom
     float detachFactor = tgx101MuteBarPinned() ? 0f : scrollToBottomVisible.getFloatValue();
@@ -11461,7 +11565,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private float getButtonsOffset () {
     return getReplyOffset() + getAttachedFilesOffset() + getSearchControlsOffset() + getKeyboardOffset() + (bottomWrap.getVisibility() == View.VISIBLE ? 0 : extraBottomInsetWithoutIme)
-      + (tgx101MuteBarPinned() ? Screen.dp(48f) * bottomBarVisible.getFloatValue() : 0); // the «down» button stands over the pinned bar
+      + (tgx101MuteBarPinned() ? Screen.dp(48f) * bottomBarVisible.getFloatValue() : 0) // the «down» button stands over the pinned bar
+      + Screen.dp(74f - 16f) * tgx101DirectShown() * (1f - tgx101DirectInBarFactor()); // and over the round chat button
   }
 
   /** The «Mute» bar of a channel stays at the bottom instead of turning into a bell (4PDA 2026-10-31 #358) */
@@ -14125,9 +14230,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
         setSearchInProgress(factor);
         break;
       }
+      case ANIMATOR_DIRECT_BUTTON: {
+        checkScrollButtonOffsets();
+        break;
+      }
       case ANIMATOR_BOTTOM_BUTTON: {
         updateBottomBarStyle();
-        if (tgx101MuteBarPinned()) checkScrollButtonOffsets(); // the «down» button rides over the pinned bar
+        if (tgx101MuteBarPinned() || tgx101DirectVisible.getFloatValue() > 0f) checkScrollButtonOffsets(); // the «down» button rides over the pinned bar
         break;
       }
       case ANIMATOR_REACTION_BUTTON: {
@@ -15666,6 +15775,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (replyBarView != null && replyBarView.getAlpha() > 0f) replyBarView.invalidate();
     if (attachedFiles != null && attachedFiles.getParent() != null && attachedFiles.getVisibleFactor() > 0f) attachedFiles.getRecyclerView().invalidate();
     if (scrollToBottomButtonWrap != null && scrollToBottomButtonWrap.getAlpha() > 0f && scrollToBottomButton != null) scrollToBottomButton.invalidate();
+    if (tgx101DirectWrap != null && tgx101DirectWrap.getVisibility() == View.VISIBLE) tgx101DirectButton.invalidate();
     for (View v : new java.util.ArrayList<>(tgx101BlurViews)) {
       if (androidx.core.view.ViewCompat.isAttachedToWindow(v) && v.isShown()) v.invalidate();
     }
