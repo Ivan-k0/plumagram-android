@@ -4297,7 +4297,7 @@ public class Lang {
    *  words for keeps Telegram's own translation */
   public static String tgx101SendLater () {
     String ui = locale().getLanguage();
-    boolean ours = "ru".equals(ui) || "uk".equals(ui) || "es".equals(ui) || "en".equals(ui);
+    boolean ours = "ru".equals(ui) || "uk".equals(ui) || "es".equals(ui) || "zh".equals(ui) || "en".equals(ui);
     return getString(ours ? R.string.Tgx101SendLater : R.string.SendSchedule);
   }
 
