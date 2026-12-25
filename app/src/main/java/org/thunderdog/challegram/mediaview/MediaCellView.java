@@ -1036,7 +1036,12 @@ public class MediaCellView extends ViewGroup implements
     dst.set(Math.round(receiver.centerX() - frameW / 2f), Math.round(receiver.centerY() - frameH / 2f), Math.round(receiver.centerX() + frameW / 2f), Math.round(receiver.centerY() + frameH / 2f));
     android.graphics.Paint paint = Paints.getBitmapPaint();
     int was = paint.getAlpha();
-    paint.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, receiver.getAlpha() * receiver.getPaintAlpha() * alpha))));
+    // (user 2026-12-25 «первый раз при сворачивании подскакивает первый кадр»): the frame took the cover's own alpha, and
+    // that is 0 while the cover isn't loaded — a video opened for the first time flew back unseen, its preview showing
+    // instead. Only a device's gallery fades the picture itself on closing (setRevealFactor)
+    boolean fades = disappearing && media != null && MediaItem.isGalleryType(media.getType());
+    float pictureAlpha = fades ? receiver.getAlpha() * receiver.getPaintAlpha() : 1f;
+    paint.setAlpha(Math.round(255 * MathUtils.clamp(pictureAlpha * alpha)));
     c.drawBitmap(frame, null, dst, paint);
     paint.setAlpha(was);
   }
