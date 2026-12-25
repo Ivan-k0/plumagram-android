@@ -1111,12 +1111,14 @@ public class MosaicWrapper implements FactorAnimator.Target, ComplexReceiver.Key
   private static android.graphics.Paint tgx101GlowPaint;
 
   /** the jump's highlight inside the pictures: {@code messageId} 0 — every item (a single photo is its only one) */
-  public void tgx101DrawItemOutline (android.graphics.Canvas c, long messageId, android.graphics.Paint paint) {
+  // (user 2026-12-25 «он не идёт по периметру, особенно на углах это хорошо видно»): the frame had one radius of its own, and
+  // the pictures' corners differ — nearly straight under a name, over a caption or inside an album, small on the side of
+  // a group's messages, round elsewhere. The frame follows the picture's visible edge itself: its cell with the
+  // corners it is drawn with, cut by {@code bubble} — the path the bubble cuts its content with (null — not cut)
+  public void tgx101DrawItemOutline (android.graphics.Canvas c, long messageId, android.graphics.Paint paint, @androidx.annotation.Nullable android.graphics.Path bubble) {
     if (mosaicItems == null) return;
-    boolean single = mosaicItems.length == 1;
-    float r = org.thunderdog.challegram.tool.Screen.dp(single ? Math.max(6f, org.thunderdog.challegram.theme.Theme.getBubbleDefaultRadius() - 3f) : 6f);
     int color = paint.getColor();
-    float alpha = android.graphics.Color.alpha(color) / 255f;
+    float alpha = android.graphics.Color.alpha(color) / 255f, width = paint.getStrokeWidth();
     if (tgx101GlowPaint == null) {
       tgx101GlowPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     }
@@ -1125,23 +1127,26 @@ public class MosaicWrapper implements FactorAnimator.Target, ComplexReceiver.Key
       int left = lastStartX + info.x, top = lastStartY + info.y;
       int right = left + info.target.getCellWidth(), bottom = top + info.target.getCellHeight();
       android.graphics.RectF rect = org.thunderdog.challegram.tool.Paints.getRectF();
-      int save = c.save();
-      android.graphics.Path clip = new android.graphics.Path();
       rect.set(left, top, right, bottom);
-      clip.addRoundRect(rect, r, r, android.graphics.Path.Direction.CW);
-      c.clipPath(clip);
+      android.graphics.Path shape = new android.graphics.Path();
+      shape.addRoundRect(rect, info.target.tgx101CornerRadii(), android.graphics.Path.Direction.CW);
+      if (bubble != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT) {
+        android.graphics.Path cut = new android.graphics.Path(shape);
+        if (cut.op(bubble, android.graphics.Path.Op.INTERSECT) && !cut.isEmpty()) shape = cut;
+      }
       // (user 2026-11-25 «подсветка не подходит — пусть всё фото внутри рамки подсвечивается, чтобы на тёмном и светлом
       // фото выглядело нормально»): the whole picture under one even wash — a little white lifts a dark photo, the accent
       // tints a light one — and the frame round it
       tgx101GlowPaint.setStyle(android.graphics.Paint.Style.FILL);
-      rect.set(left, top, right, bottom);
-      tgx101GlowPaint.setColor(me.vkryl.core.ColorUtils.alphaColor(alpha * .14f, 0xffffffff));
-      c.drawRect(rect, tgx101GlowPaint);
-      tgx101GlowPaint.setColor(me.vkryl.core.ColorUtils.alphaColor(alpha * .30f, color));
-      c.drawRect(rect, tgx101GlowPaint);
-      float inset = paint.getStrokeWidth() / 2f;
-      rect.set(left + inset, top + inset, right - inset, bottom - inset);
-      c.drawRoundRect(rect, Math.max(0f, r - inset), Math.max(0f, r - inset), paint);
+      tgx101GlowPaint.setColor(me.vkryl.core.ColorUtils.alphaColor(alpha * (messageId != 0 ? .14f : .06f), 0xffffffff)); // the whole message is lit already
+      c.drawPath(shape, tgx101GlowPaint);
+      tgx101GlowPaint.setColor(me.vkryl.core.ColorUtils.alphaColor(alpha * (messageId != 0 ? .30f : .14f), color));
+      c.drawPath(shape, tgx101GlowPaint);
+      int save = c.save();
+      c.clipPath(shape); // half of the line falls outside: twice the width, the inner half is the frame
+      paint.setStrokeWidth(width * 2f);
+      c.drawPath(shape, paint);
+      paint.setStrokeWidth(width);
       c.restoreToCount(save);
     }
   }

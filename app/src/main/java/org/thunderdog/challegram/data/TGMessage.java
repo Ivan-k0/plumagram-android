@@ -2432,7 +2432,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
           tgx101QuoteSeen = true;
           org.thunderdog.challegram.Tgx101Diag.mark("jump: the quoted words are drawn in the message");
         }
-        if (quoteElapsed < 1400) view.postInvalidateOnAnimation();
+        if (quoteElapsed < TGX101_JUMP_HOLD + TGX101_JUMP_FOLD + TGX101_JUMP_RING) view.postInvalidateOnAnimation();
       } else {
         org.thunderdog.challegram.Tgx101Diag.mark("jump: the quote is not found in the message's text — the whole message flashes");
         tgx101QuoteText = null; // the usual flash + wave
@@ -2957,6 +2957,12 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       }
     } else if (dismissFactor != 0f && !needViewGroup()) {
       drawTranslate(view, c);
+    }
+
+    if (useBubbles && highlightFactor != 0f && tgx101HighlightedChildId == 0) {
+      float wash = tgx101JumpWash();
+      if (wash > 0f) c.drawRect(0, findTopEdge(), view.getMeasuredWidth(), findBottomEdge(), Paints.fillingPaint(getSelectionColor(wash)));
+      if (tgx101JumpWashMoving()) view.postInvalidateOnAnimation();
     }
 
     // TGx101 (user 2026-11-18 «когда выделено сообщение, то подсветка должна ложиться на сам пузырь или медиа тоже»):
@@ -8267,7 +8273,40 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   private final java.util.ArrayList<android.graphics.RectF> tgx101QuoteRects = new java.util.ArrayList<>();
 
-  /** the quoted words of {@code text} (the message's text or a caption): a soft tint and a wave once over them */
+  // The jump (user 2026-12-25, variant 1 «их и наше»: «подсвечивается весь пузырь вместе с фоном, и потом весь этот фон
+  // аккуратно сводится к цитате»): the row and the bubble light up as in the reference; with a quote the bubble's light
+  // then folds into the quoted words while the row's goes out, and our thin frame stays round them till the end
+  private static final long TGX101_JUMP_IN = 100L, TGX101_JUMP_HOLD = 420L, TGX101_JUMP_FOLD = 420L, TGX101_JUMP_RING = 220L;
+
+  private long tgx101JumpElapsed () {
+    if (tgx101WaveStart == 0) return 0; // not by a jump
+    long now = android.os.SystemClock.uptimeMillis();
+    if (tgx101WaveStart < 0) tgx101WaveStart = now; // counted from the first draw: the message may have been loaded off screen
+    return now - tgx101WaveStart;
+  }
+
+  private static float tgx101JumpFold (long elapsed) {
+    float t = MathUtils.clamp((elapsed - TGX101_JUMP_HOLD) / (float) TGX101_JUMP_FOLD);
+    float r = 1f - t;
+    return 1f - r * r * r;
+  }
+
+  /** the strength of the light over the whole row */
+  private float tgx101JumpWash () {
+    long elapsed = tgx101JumpElapsed();
+    float wash = Math.min(1f, elapsed / (float) TGX101_JUMP_IN) * highlightFactor;
+    return tgx101QuoteText != null ? wash * (1f - tgx101JumpFold(elapsed)) : wash;
+  }
+
+  private boolean tgx101JumpWashMoving () {
+    long elapsed = tgx101JumpElapsed();
+    return elapsed < TGX101_JUMP_IN || (tgx101QuoteText != null && elapsed < TGX101_JUMP_HOLD + TGX101_JUMP_FOLD);
+  }
+
+  private static Path tgx101JumpPath, tgx101JumpLine;
+  private static Paint tgx101JumpPaint;
+
+  /** the quoted words of {@code text} (the message's text or a caption): the bubble's light folds into them, a frame stays */
   protected final boolean tgx101DrawQuoteIn (Canvas c, @Nullable org.thunderdog.challegram.util.text.Text text, float factor, long elapsed) {
     String quote = tgx101QuoteText;
     String all = text != null ? text.getText() : null;
@@ -8276,36 +8315,55 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     if (from < 0) return false;
     tgx101QuoteRects.clear();
     text.tgx101RangeRects(from, from + quote.length(), tgx101QuoteRects);
-    if (tgx101QuoteRects.isEmpty()) return false;
-    boolean dark = Theme.isDark();
-    int base = dark ? 0xff6fbcff : 0xff2f8ae0;
-    float pad = Screen.dp(2f), r = Screen.dp(5f);
-    // the words: a soft tint while the highlight lasts
-    for (android.graphics.RectF rect : tgx101QuoteRects) {
-      android.graphics.RectF rr = Paints.getRectF();
-      rr.set(rect.left - pad, rect.top, rect.right + pad, rect.bottom);
-      c.drawRoundRect(rr, r, r, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(factor * (dark ? .30f : .22f), base)));
-    }
-    // the wave: a brighter band runs once over the quoted words, line by line (~0.9 s)
-    float total = 0f;
-    for (android.graphics.RectF rect : tgx101QuoteRects) total += rect.width();
-    float t = Math.min(1f, elapsed / 900f);
-    if (t < 1f && total > 0f) {
-      float pos = total * (t * (2f - t)), band = Screen.dp(28f), passed = 0f;
-      for (android.graphics.RectF rect : tgx101QuoteRects) {
-        float x = rect.left + (pos - passed);
-        float left = Math.max(rect.left - pad, x - band), right = Math.min(rect.right + pad, x);
-        if (right > left) {
-          android.graphics.RectF rr = Paints.getRectF();
-          rr.set(left, rect.top, right, rect.bottom);
-          c.drawRoundRect(rr, r, r, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(.35f * (1f - t), base)));
-        }
-        passed += rect.width();
+    for (int i = tgx101QuoteRects.size() - 1; i > 0; i--) { // the pieces of one line (bold, links…) make one block
+      RectF a = tgx101QuoteRects.get(i - 1), b = tgx101QuoteRects.get(i);
+      if (Math.abs(a.top - b.top) < 2f) {
+        a.union(b);
+        tgx101QuoteRects.remove(i);
       }
+    }
+    if (tgx101QuoteRects.isEmpty()) return false;
+
+    final boolean dark = Theme.isDark(), bubble = useBubbles() && useBubble();
+    final float fold = tgx101JumpFold(elapsed), pad = Screen.dp(3f);
+    final float left = bubble ? bubblePathRect.left : 0, right = bubble ? bubblePathRect.right : width;
+    final float top = bubble ? bubblePathRect.top : findTopEdge(), bottom = bubble ? bubblePathRect.bottom : findBottomEdge();
+    if (tgx101JumpPath == null) {
+      tgx101JumpPath = new Path();
+      tgx101JumpLine = new Path();
+      tgx101JumpPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    }
+    // each line goes from the bubble's full width, the first from its top and the last from its bottom: they never overlap
+    boolean whole = true;
+    tgx101JumpPath.reset();
+    for (int i = 0, last = tgx101QuoteRects.size() - 1; i <= last; i++) {
+      RectF to = tgx101QuoteRects.get(i);
+      float lineTop = i == 0 ? MathUtils.fromTo(top, to.top - Screen.dp(1f), fold) : tgx101QuoteRects.get(i - 1).bottom;
+      float lineBottom = i == last ? MathUtils.fromTo(bottom, to.bottom + Screen.dp(1f), fold) : to.bottom;
+      tgx101JumpLine.reset();
+      tgx101JumpLine.addRect(MathUtils.fromTo(left, to.left - pad, fold), lineTop, MathUtils.fromTo(right, to.right + pad, fold), lineBottom, Path.Direction.CW);
+      if (i == 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT) {
+        tgx101JumpPath.addPath(tgx101JumpLine);
+        whole = i == 0;
+      } else {
+        tgx101JumpPath.op(tgx101JumpLine, Path.Op.UNION);
+      }
+    }
+    tgx101JumpPaint.setPathEffect(new android.graphics.CornerPathEffect(MathUtils.fromTo(bubble ? Math.max(topLeftRadius, topRightRadius) : 0f, Screen.dp(5f), fold)));
+    float in = Math.min(1f, elapsed / (float) TGX101_JUMP_IN) * factor;
+    tgx101JumpPaint.setStyle(Paint.Style.FILL);
+    tgx101JumpPaint.setColor(ColorUtils.alphaColor(in * (dark ? MathUtils.fromTo(.08f, .26f, fold) : MathUtils.fromTo(.03f, .18f, fold)), dark ? 0xff6fbcff : 0xff2f8ae0));
+    c.drawPath(tgx101JumpPath, tgx101JumpPaint);
+    float ring = MathUtils.clamp((elapsed - TGX101_JUMP_HOLD - TGX101_JUMP_FOLD * .6f) / (float) TGX101_JUMP_RING) * factor;
+    if (ring > 0f && whole) {
+      int accent = Theme.getColor(ColorId.textLink);
+      tgx101JumpPaint.setStyle(Paint.Style.STROKE);
+      tgx101JumpPaint.setStrokeWidth(Screen.dp(1.5f));
+      tgx101JumpPaint.setColor(ColorUtils.alphaColor(ring, dark ? ColorUtils.fromToArgb(accent, 0xffffffff, .2f) : accent));
+      c.drawPath(tgx101JumpPath, tgx101JumpPaint);
     }
     return true;
   }
-
 
   protected final long tgx101HighlightedChildId () {
     return highlightFactor > 0f ? tgx101HighlightedChildId : 0;
@@ -8362,8 +8420,15 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   public void drawHighlight (View view, Canvas c) {
     if (highlightFactor == 0f || tgx101WaveStart == 0) return;
-    if (tgx101QuoteText != null) return; // the quoted words only: lit in draw(), over the bubble
-    if (useBubbles() && useBubble()) return; // a bubble (or an album item) gets the outline drawn over it in draw()
+    if (tgx101HighlightedChildId == 0) { // the row's light: with bubbles it lies over everything, in draw()
+      if (!useBubbles()) {
+        float wash = tgx101JumpWash();
+        if (wash > 0f) c.drawRect(0, findTopEdge(), view.getMeasuredWidth(), findBottomEdge(), Paints.fillingPaint(getSelectionColor(wash)));
+        if (tgx101JumpWashMoving()) view.postInvalidateOnAnimation();
+      }
+      return;
+    }
+    if (useBubbles() && useBubble()) return; // an album item gets the outline drawn over it in draw()
     if (tgx101WaveStart < 0) {
       // the wave starts when the message is actually drawn — a message loaded off screen (a reply to a photo far
       // above, user 2026-10-05) had its wave over before it scrolled in, only the flash was left
@@ -8529,6 +8594,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     } else {
       revokeAnimator.forceFactor(0f);
     }
+    // the quoted words' frame shows only after the fold: with the phone's animations sped up it went out at once
+    float speed = tgx101QuoteText != null ? U.getAnimationScale(manager.controller().context()) : 1f;
+    revokeAnimator.setStartDelay(speed > 0f && speed < 1f ? (long) (2500L / speed) : 2500L);
     revokeAnimator.animateTo(1f);
   }
 

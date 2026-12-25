@@ -823,7 +823,7 @@ public class TGMessageMedia extends TGMessage {
       // TGx101 (user 2026-11-25 «подсветка должна быть внутри фотографии, внутри контура пусть ещё подсвечивает», mockup
       // «Подсветка фото по цитате» А): a thin accent frame along the picture's own edge and a soft light inwards from it —
       // in an album only that item, a single photo or video its whole picture; the bubble itself gets no frame
-      mosaicWrapper.tgx101DrawItemOutline(c, tgx101HighlightedChildId(), tgx101OutlinePaint());
+      mosaicWrapper.tgx101DrawItemOutline(c, tgx101HighlightedChildId(), tgx101OutlinePaint(), clipped ? getBubbleClipPath() : null);
       if (tgx101OutlineAppearing()) view.postInvalidateOnAnimation();
     }
     // (user video 2026-10-22 «как скрывается и появляется кнопка ⋮ — нужно плавнее»): it vanished at once on the tap and

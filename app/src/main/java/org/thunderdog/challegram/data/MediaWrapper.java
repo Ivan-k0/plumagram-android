@@ -964,6 +964,15 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
     }
   }
 
+  /** the corners the picture is cut with, for a frame along its edge */
+  public float[] tgx101CornerRadii () {
+    boolean cut = path != null && (!(source != null && source.useFullWidth()) || tgx101JournalMedia());
+    float r = cut ? getRadius() : 0f;
+    float tl = (roundings & ROUND_TOP_LEFT) != 0 ? r : 0f, tr = (roundings & ROUND_TOP_RIGHT) != 0 ? r : 0f;
+    float br = (roundings & ROUND_BOTTOM_RIGHT) != 0 ? r : 0f, bl = (roundings & ROUND_BOTTOM_LEFT) != 0 ? r : 0f;
+    return new float[] {tl, tl, tr, tr, br, br, bl, bl};
+  }
+
   private int getRadius () {
     if (tgx101JournalMedia()) return Screen.dp(TGX101_JOURNAL_RADIUS);
     return Screen.dp(useBubbles() ? Theme.getBubbleMergeRadius() : Theme.getImageRadius());
