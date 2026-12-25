@@ -44,11 +44,14 @@ public final class Tgx101Badges {
   private static final int[] RANK = {0, 2, 4, 1, 3, 5}; // several at once — one is shown, by what was given: $1, $5, $6, $10, $12
 
   private static final String LIST_URL = "https://raw.githubusercontent.com/Ivan-k0/plumagram-android/tgx101/supporters.json";
-  private static final String PREFS = "tgx101", KEY_LIST = "support_badges", KEY_NEXT_CHECK = "support_badges_next_check";
+  private static final String PREFS = "tgx101", KEY_LIST = "support_badges", KEY_NEXT_CHECK = "support_badges_next_check", KEY_CHOICE = "support_badge_choice_";
+  private static final String[] NAMES = {"", "feather", "bird", "egg", "chick", "firebird"};
   private static final long PERIOD_MS = 6L * 60 * 60 * 1000, RETRY_MS = 30L * 60 * 1000;
   private static final int MAX_SIZE = 1024 * 1024;
 
+  // account id → who has what: a bit for each badge, above them (<< 8) the one the list says to show
   private static volatile Map<Long, Integer> badges;
+  private static volatile Map<Long, Integer> choices; // own accounts, on this phone
   private static volatile Boolean shown;
   private static boolean loading; // UI thread
 
@@ -70,6 +73,18 @@ public final class Tgx101Badges {
         if (months == null) continue;
         try {
           put(out, Long.parseLong(id), monthlyBadge(months.optInt("paid"), months.isNull("since") ? "" : months.optString("since"), now));
+        } catch (NumberFormatException ignored) { }
+      }
+    }
+    // "show": {"account id": "feather"} — which of several badges everyone sees; none — the highest
+    JSONObject show = o.optJSONObject("show");
+    if (show != null) {
+      for (java.util.Iterator<String> it = show.keys(); it.hasNext();) {
+        String id = it.next();
+        int badge = java.util.Arrays.asList(NAMES).indexOf(show.optString(id));
+        try {
+          Integer has = badge > NONE ? out.get(Long.parseLong(id)) : null;
+          if (has != null && (has & (1 << badge)) != 0) out.put(Long.parseLong(id), (has & 0xff) | (badge << 8));
         } catch (NumberFormatException ignored) { }
       }
     }
@@ -116,8 +131,11 @@ public final class Tgx101Badges {
 
   private static void put (Map<Long, Integer> out, long id, int badge) {
     if (id <= 0 || badge == NONE) return;
+    int has = 1 << badge;
+    if (badge == FIREBIRD) has |= 1 << CHICK | 1 << EGG; // the steps passed stay
+    else if (badge == CHICK) has |= 1 << EGG;
     Integer was = out.get(id);
-    if (was == null || RANK[was] < RANK[badge]) out.put(id, badge);
+    out.put(id, was != null ? was | has : has);
   }
 
   private static void add (Map<Long, Integer> out, JSONArray ids, int badge) {
@@ -149,11 +167,75 @@ public final class Tgx101Badges {
       } catch (Throwable t) {
         map = new HashMap<>();
       }
+      addLocal(map);
       badges = map;
     }
     if (!isShown()) return NONE;
+    Integer has = map.get(userId);
+    return has != null ? shownOf(userId, has) : NONE;
+  }
+
+  private static int shownOf (long userId, int has) {
+    int choice = choice(userId);
+    if (choice != NONE && (has & (1 << choice)) != 0) return choice;
+    if (has >> 8 != 0) return has >> 8;
+    int best = NONE;
+    for (int badge = FEATHER; badge <= FIREBIRD; badge++) {
+      if ((has & (1 << badge)) != 0 && RANK[badge] > RANK[best]) best = badge;
+    }
+    return best;
+  }
+
+  private static int choice (long userId) {
+    Map<Long, Integer> map = choices;
+    if (map == null) {
+      map = new java.util.concurrent.ConcurrentHashMap<>();
+      for (Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
+        if (e.getKey().startsWith(KEY_CHOICE) && e.getValue() instanceof Integer) map.put(Long.parseLong(e.getKey().substring(KEY_CHOICE.length())), (Integer) e.getValue());
+      }
+      choices = map;
+    }
     Integer badge = map.get(userId);
     return badge != null ? badge : NONE;
+  }
+
+  /** (user 2026-12-25 «чтобы я мог их менять уже у себя») own account: which of its badges this phone shows */
+  public static void choose (long userId, int badge) {
+    if (choice(userId) == badge) return;
+    choices.put(userId, badge);
+    prefs().edit().putInt(KEY_CHOICE + userId, badge).apply();
+    notifyChanged(null, java.util.Collections.singletonMap(userId, badge));
+  }
+
+  /** @return all the badges of the account, the highest first */
+  public static java.util.List<Integer> all (long userId) {
+    of(0); // the list is read
+    java.util.List<Integer> out = new java.util.ArrayList<>();
+    Integer has = badges.get(userId);
+    if (has != null) {
+      for (int rank = FIREBIRD; rank > 0; rank--) {
+        for (int badge = FEATHER; badge <= FIREBIRD; badge++) {
+          if (RANK[badge] == rank && (has & (1 << badge)) != 0) out.add(badge);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** a trial build only: a list put on this phone by hand, before anything is published */
+  private static void addLocal (Map<Long, Integer> out) {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_TRIAL) return;
+    try {
+      java.io.File file = new java.io.File(org.thunderdog.challegram.unsorted.AppContext.get().getExternalFilesDir(null), "supporters-test.json");
+      if (!file.exists() || file.length() > MAX_SIZE) return;
+      byte[] data = new byte[(int) file.length()];
+      try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(file))) {
+        in.readFully(data);
+      }
+      out.putAll(parse(new String(data, "UTF-8")));
+    } catch (Throwable t) {
+      Tgx101Diag.mark("badges: the test list didn't load (" + t.getClass().getSimpleName() + ")");
+    }
   }
 
   /** @param onChanged on the UI thread, only when a newer list has come */
@@ -168,6 +250,7 @@ public final class Tgx101Badges {
       try {
         list = download();
         map = parse(list);
+        addLocal(map);
       } catch (Throwable t) {
         Tgx101Diag.mark("badges: the list didn't load (" + t.getClass().getSimpleName() + ")");
       }

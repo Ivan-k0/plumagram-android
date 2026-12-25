@@ -7265,6 +7265,8 @@
   <string name="Tgx101SupportNote">All features stay free for everyone.\n\nThe list of account numbers with badges is public: the app takes it from GitHub. If you don\'t want to be in it, just don\'t write your username.</string>
   <string name="Tgx101SupportBy">%1$s supports PlumaGram</string>
   <string name="Tgx101SupportMore">More</string>
+  <string name="Tgx101SupportMine">My badge</string>
+  <string name="Tgx101SupportMineHint">Changes on this phone. Everyone else sees the highest one</string>
   <string name="Tgx101SupportShow">Show badges</string>
   <string name="Tgx101SupportShowHint">If you turn this off, only you stop seeing the feathers and birds by the names</string>
   <string name="Tgx101ProxyStatus">Status</string>

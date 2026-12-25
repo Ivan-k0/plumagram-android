@@ -2148,6 +2148,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101SupportNote, "Все функции остаются бесплатными для всех.\n\nСписок номеров аккаунтов со значками открытый: приложение берёт его с GitHub. Не хотите в него попадать — просто не пишите своё имя.");
     RU.put(R.string.Tgx101SupportBy, "%1$s поддерживает PlumaGram");
     RU.put(R.string.Tgx101SupportMore, "Подробнее");
+    RU.put(R.string.Tgx101SupportMine, "Мой значок");
+    RU.put(R.string.Tgx101SupportMineHint, "Меняется на этом телефоне. Остальные видят старший");
     RU.put(R.string.Tgx101SupportShow, "Показывать значки");
     RU.put(R.string.Tgx101SupportShowHint, "Если выключить, перья и птички у имён пропадут только у вас");
     RU.put(R.string.Tgx101ProxyStatus, "Статус");

@@ -201,6 +201,9 @@ public class Tgx101SupportController extends ViewController<Void> {
     growing.addView(badge(Tgx101Badges.CHICK, R.string.Tgx101SupportChick, Lang.getString(R.string.Tgx101SupportChickFrom)));
     growing.addView(badge(Tgx101Badges.FIREBIRD, R.string.Tgx101SupportFirebird, Lang.getString(R.string.Tgx101SupportFirebirdFrom)));
 
+    final java.util.List<Integer> mine = Tgx101Badges.all(tdlib.myUserId());
+    if (mine.size() > 1) addChoice(mine);
+
     LinearLayout show = card();
     show.setOrientation(LinearLayout.HORIZONTAL);
     show.setGravity(Gravity.CENTER_VERTICAL);
@@ -307,6 +310,46 @@ public class Tgx101SupportController extends ViewController<Void> {
     b.setTextColor(Theme.textDecentColor());
     l.addView(b);
     return l;
+  }
+
+  /** several badges: which one stands by one's own name */
+  private void addChoice (java.util.List<Integer> mine) {
+    LinearLayout choice = card();
+    choice.addView(lines(Lang.getString(R.string.Tgx101SupportMine), Lang.getString(R.string.Tgx101SupportMineHint)));
+    LinearLayout row = new LinearLayout(context);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(Screen.dp(10f), 0, Screen.dp(10f), Screen.dp(12f));
+    final long userId = tdlib.myUserId();
+    final int[] titles = {0, R.string.Tgx101SupportFeather, R.string.Tgx101SupportBird, R.string.Tgx101SupportEgg, R.string.Tgx101SupportChick, R.string.Tgx101SupportFirebird};
+    final int[] chosen = {Tgx101Badges.of(userId)};
+    if (chosen[0] == Tgx101Badges.NONE) chosen[0] = mine.get(0); // the badges are switched off
+    final android.graphics.Paint ring = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    for (final int badge : mine) {
+      ImageView v = new ImageView(context) {
+        @Override
+        protected void onDraw (android.graphics.Canvas c) {
+          if (chosen[0] == badge) {
+            float r = Math.min(getWidth(), getHeight()) / 2f - Screen.dp(2f);
+            ring.setStyle(android.graphics.Paint.Style.STROKE);
+            ring.setStrokeWidth(Screen.dp(2f));
+            ring.setColor(Theme.getColor(org.thunderdog.challegram.theme.ColorId.controlActive));
+            c.drawCircle(getWidth() / 2f, getHeight() / 2f, r, ring);
+          }
+          super.onDraw(c);
+        }
+      };
+      Tgx101Badges.setIcon(v, badge, Theme.textAccentColor());
+      v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      v.setPadding(Screen.dp(11f), Screen.dp(11f), Screen.dp(11f), Screen.dp(11f));
+      v.setContentDescription(Lang.getString(titles[badge]));
+      v.setOnClickListener(x -> {
+        chosen[0] = badge;
+        Tgx101Badges.choose(userId, badge);
+        for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).invalidate();
+      });
+      row.addView(v, new LinearLayout.LayoutParams(0, Screen.dp(50f), 1f));
+    }
+    choice.addView(row);
   }
 
   private View badge (int badge, int title, String hint) {
