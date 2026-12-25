@@ -3093,11 +3093,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
     }
     tgx101SyncBirdBottom();
-    if (mentionButtonWrap != null) mentionButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay ? View.INVISIBLE : View.VISIBLE);
-    if (reactionsButtonWrap != null) reactionsButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay ? View.INVISIBLE : View.VISIBLE);
+    if (mentionButtonWrap != null) mentionButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay || tgx101RecordedVoiceBar ? View.INVISIBLE : View.VISIBLE);
+    if (reactionsButtonWrap != null) reactionsButtonWrap.setVisibility(isRecording || tgx101CameraPick || tgx101RecordOverlay || tgx101RecordedVoiceBar ? View.INVISIBLE : View.VISIBLE);
     if (scrollToBottomButtonWrap != null) {
       if (tgx101ArrowAwayAnim != null) tgx101ArrowAwayAnim.cancel();
-      tgx101ArrowAway = isRecording || tgx101CameraPick || tgx101RecordOverlay || tgx101SelectArrowAway ? 1f : 0f;
+      tgx101ArrowAway = isRecording || tgx101CameraPick || tgx101RecordOverlay || tgx101RecordedVoiceBar || tgx101SelectArrowAway ? 1f : 0f;
       tgx101ApplyArrowAlpha();
     }
   }
@@ -3142,6 +3142,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public void tgx101SetVoiceBar (boolean stands) {
     if (tgx101RecordedVoiceBar == stands) return;
     tgx101RecordedVoiceBar = stands;
+    // (user 2026-12-25 «во время записи стрелка появляться не должна, она за стрелкой play»): on pause the record overlay ends
+    // and the arrow came back under ▶ — it is away as long as the voice's bar stands, and back with the field
+    if (scrollToBottomButton != null) scrollToBottomButton.setClickable(!stands && !tgx101SelectArrowAway);
+    tgx101UpdateArrow(stands);
     if (inSelectMode()) {
       tgx101ShowSelectBar(true);
       updateSelectButtons();
@@ -3155,7 +3159,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101SelectArrowAway == away) return;
     tgx101SelectArrowAway = away;
     if (scrollToBottomButtonWrap != null) {
-      if (scrollToBottomButton != null) scrollToBottomButton.setClickable(!away); // not pressed through while hidden
+      if (scrollToBottomButton != null) scrollToBottomButton.setClickable(!away && !tgx101RecordedVoiceBar); // not pressed through while hidden
       tgx101UpdateArrow(away);
     }
   }
@@ -3164,10 +3168,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (scrollToBottomButtonWrap == null) return;
     // (user 2026-11-26 video: still a dark circle by ▶): with the arrow gone the mentions / reactions buttons slide down
     // into its place — away too while the camera choice or the recording screen is up
-    boolean blocked = tgx101CameraPick || tgx101Recording || tgx101RecordOverlay;
+    boolean blocked = tgx101CameraPick || tgx101Recording || tgx101RecordOverlay || tgx101RecordedVoiceBar;
     if (mentionButtonWrap != null) mentionButtonWrap.setVisibility(blocked ? View.INVISIBLE : View.VISIBLE);
     if (reactionsButtonWrap != null) reactionsButtonWrap.setVisibility(blocked ? View.INVISIBLE : View.VISIBLE);
-    float to = tgx101CameraPick || tgx101Recording || tgx101RecordOverlay || tgx101SelectArrowAway ? 1f : 0f;
+    float to = tgx101CameraPick || tgx101Recording || tgx101RecordOverlay || tgx101RecordedVoiceBar || tgx101SelectArrowAway ? 1f : 0f;
     boolean picking = hiding;
     scrollToBottomButtonWrap.animate().cancel();
     if (tgx101ArrowAwayAnim != null) tgx101ArrowAwayAnim.cancel();
