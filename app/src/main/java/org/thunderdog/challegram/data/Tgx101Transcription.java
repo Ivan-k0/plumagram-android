@@ -152,7 +152,7 @@ public final class Tgx101Transcription {
       case STATE_PENDING:
         // (user 2026-11-10 «да, вместо надписи»): no «Recognizing speech…» — a blank of the hopping dots' width, the dots
         // are drawn over it (Tgx101HopDots); the line keeps its height, so the text coming in moves nothing
-        text = result.text.isEmpty() ? PENDING_BLANK : result.text + "…";
+        text = result.text.isEmpty() ? PENDING_BLANK : result.text; // no «…» after it: it threw the last word to the next line and back
         break;
       case STATE_DONE:
         text = result.text.isEmpty() ? Lang.getString(R.string.TranscriptionEmpty) : result.text;
@@ -372,7 +372,15 @@ public final class Tgx101Transcription {
     }
 
     void progress (@Nullable String partialText) {
-      set(key, chatId, messageId, new Result(STATE_PENDING, partialText, false));
+      // (user 2026-12-25 «буквы начали перестраиваться, последние строчки прыгали»): the text on its way came each second with
+      // its last word cut, wrapped anew and faded in whole. Only whole words are shown, and only when they go on the shown ones
+      Result shown = results.get(key);
+      boolean pending = shown != null && shown.state == STATE_PENDING;
+      String words = partialText != null ? partialText.trim() : "";
+      int lastSpace = words.lastIndexOf(' ');
+      words = lastSpace > 0 ? words.substring(0, lastSpace) : "";
+      if (pending && (words.length() <= shown.text.length() || !words.startsWith(shown.text))) return;
+      set(key, chatId, messageId, new Result(STATE_PENDING, words, false));
     }
 
     void finish (String text) {

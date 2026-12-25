@@ -2915,7 +2915,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
             top += Screen.dp(-4f); // from the sticker's own top, as the reference has it
           }
         } else {
-          startX = getInternalBubbleStartX();
+          startX = useBubble() ? getInternalBubbleStartX() : getActualLeftContentEdge(); // TGx101: with no bubble, in line with the emoji under it
           endX = getInternalBubbleEndX();
           if (alignReplyHorizontally()) {
             startX = getActualLeftContentEdge() + getContentWidth() + Screen.dp(TGX101_ASIDE_GAP);
@@ -4456,6 +4456,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return /*msg.forwardInfo != null ||*/ !useBubbles() || allowBubbleHorizontalExtend();
   }
 
+  /** TGx101: the content is on its way to a new height, frame by frame */
+  protected boolean tgx101ContentMoving () {
+    return false;
+  }
+
   protected boolean allowBubbleHorizontalExtend () {
     return true;
   }
@@ -4578,8 +4583,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
             // (user 2026-11-04 14:33 «А опять смещена»): a voice keeps its own width — the time that doesn't fit after the last
             // line of the transcription took the bubble wider, the «A» stayed at the own width. It takes its own line instead
             if (!allowHorizontalExtend && extendedWidth != -1 && extendedWidth + bubbleTimePartWidth > bubbleWidth) {
-              timeAddedHeight = expandedBubbleHeight - bubbleHeight;
-              bubbleHeight = expandedBubbleHeight;
+              // (user 2026-12-25 «едет и перестраивается»): while the text opens, the row for the time grows with it — it was
+              // added whole in one frame near the end, the chat jumped up a line
+              int rowHeight = tgx101ContentMoving() ? MathUtils.fromTo(bubbleHeight, expandedBubbleHeight, getIntermediateBubbleExpandFactor()) : expandedBubbleHeight;
+              timeAddedHeight = rowHeight - bubbleHeight;
+              bubbleHeight = rowHeight;
               needAnimateTimeExpand = false;
               break;
             }
@@ -9936,9 +9944,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         return ChatEventUtil.newMessage(context, msg, (TdApiExt.MessageChatEvent) content);
       }
 
-      // TGx101 (user 2026-10-07 20:51 / 23:56, official screenshot): a reply made of emoji only lost its bubble — big emoji
-      // and the quote as a loose blue box. With a reply it stays a normal message, like official Telegram
-      final boolean allowNonBubbleEmoji = Settings.instance().useBigEmoji() && msg.replyTo == null;
+      // TGx101 (user 2026-12-25): a reply of emoji only is big too, as in the reference: one emoji has what it answers beside
+      // it, as a sticker does; several have it above (since 2026-10-07 such a reply was a small emoji in a bubble)
+      final boolean allowNonBubbleEmoji = Settings.instance().useBigEmoji();
       // TGx101: with Big Emoji off an emoji message stays plain text, even if it has an animated version
       final boolean allowAnimatedEmoji = allowNonBubbleEmoji && !Settings.instance().getNewSetting(Settings.SETTING_FLAG_NO_ANIMATED_EMOJI);
       final MessageEditMediaPending pendingMedia = tdlib.getPendingMessageMedia(msg.chatId, msg.id);

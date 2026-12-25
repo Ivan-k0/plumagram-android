@@ -2022,6 +2022,12 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     return end > start;
   }
 
+  // TGx101 (user 2026-12-25 «перенос на „й“… переносы должны быть правильные в пузырях всегда»): a word wider than the whole
+  // line was cut at any letter. Plain words are cut at a syllable's end with a hyphen; links, names and code stay as written
+  private static boolean tgx101MayHyphenate (@Nullable TextEntity entity) {
+    return entity == null || !(entity.isClickable() || entity.isMonospace() || entity.isCodeBlock());
+  }
+
   private int processPart (final String in, final int start, int end, ArrayList<TextPart> out, @Nullable TextEntity entity, boolean isChild, float[] childWidth) {
     /*if (!allowNewLine()) {
       return;
@@ -2089,6 +2095,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
       return -1;
     }
 
+    boolean hyphenated = false; // TGx101: this part ends with a hyphen, the rest of its word goes to the next line
     if (width > maxWidth - wrapStartX) {
       int currentEnd;
 
@@ -2162,6 +2169,20 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
         currentEnd += charCount;
         availWidth -= charWidth;
         totalWidth += charWidth;
+      }
+
+      if (!done && currentEnd < end && maxLineCount == -1 && tgx101MayHyphenate(entity)) {
+        // the word's cut moves back to a syllable's end, with room for the hyphen drawn after it
+        final float hyphenRoom = maxWidth - Math.max(currentX, lineStartX) - U.measureText("-", paint);
+        for (int cut = Tgx101Hyphens.cutBefore(in, start, currentEnd); cut > start; cut = Tgx101Hyphens.cutBefore(in, start, cut - 1)) {
+          final float cutWidth = measureTextRun(bidiEntity, in, start, cut, paint);
+          if (cutWidth <= hyphenRoom) {
+            currentEnd = cut;
+            totalWidth = cutWidth;
+            hyphenated = true;
+            break;
+          }
+        }
       }
 
       if (done) {
@@ -2252,6 +2273,13 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     }
 
     currentX += fullWidth;
+
+    if (hyphenated) {
+      lastPart.tgx101Hyphen = true;
+      currentX += U.measureText("-", paint);
+      isCodeLineWrapped = true;
+      newLineOrEllipsis(out, in, end, futureEnd, entity);
+    }
 
     if (futureEnd != -1) {
       if (isChild) {

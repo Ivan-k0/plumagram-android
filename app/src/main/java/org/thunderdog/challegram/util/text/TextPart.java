@@ -286,7 +286,7 @@ public class TextPart {
   }
 
   public boolean wouldMergeWithNextPart (TextPart part) {
-    return part != null && part != this && emojiInfo == null && part.emojiInfo == null && media == null && part.media == null && this.y == part.y && line == part.line && end == part.start && isSameEntity(part.entity) && bidiEntity == part.bidiEntity && requiresTopLayer() == part.requiresTopLayer();
+    return part != null && part != this && emojiInfo == null && part.emojiInfo == null && media == null && part.media == null && this.y == part.y && line == part.line && end == part.start && isSameEntity(part.entity) && !part.tgx101Hyphen && bidiEntity == part.bidiEntity && requiresTopLayer() == part.requiresTopLayer();
   }
 
   @NonNull
@@ -450,8 +450,12 @@ public class TextPart {
       } else {
         drawText(c, end, x, textY, textPaint);
       }
+      if (tgx101Hyphen) c.drawText("-", x + width, textY, textPaint);
     }
   }
+
+  /** TGx101: a word wider than the line goes on in the next one; the hyphen is only drawn, a copy doesn't have it */
+  boolean tgx101Hyphen;
 
   private static final boolean DEBUG = false;
 

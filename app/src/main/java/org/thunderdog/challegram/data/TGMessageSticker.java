@@ -615,7 +615,7 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
 
   @Override
   protected boolean tgx101CanReplyAside () {
-    return true;
+    return multiEmojiLayout == null || representation == null || representation.size() <= 1; // several emoji: above them, as the reference
   }
 
   @Override

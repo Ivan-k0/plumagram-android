@@ -92,6 +92,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     private long captionMediaKeyOffset;
     private final VariableFloat lastLineWidth = new VariableFloat(0);
     private final VariableFloat needBottomLineExpand = new VariableFloat(1f);
+    private float tgx101MoveFactor = 1f; // TGx101: below 1 — its height is on the way to a new one
 
     public float getCheckFactor () {
       return checkAnimator != null ? checkAnimator.getFactor() * MathUtils.clamp(files.getMetadata().getSize() - 1f) : 0f;
@@ -145,6 +146,8 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
         caption = Td.isEmpty(caption) ? transcription : Td.concat(transcription, new TdApi.FormattedText("\n\n", null), caption);
       }
       if (!Td.equalsTo(this.effectiveCaption, caption) || force) {
+        // TGx101: a transcription that only goes on keeps its shown lines — no fade of the whole text, the new lines open below
+        boolean goesOn = transcription != null && !Td.isEmpty(this.effectiveCaption) && !Tgx101Transcription.PENDING_BLANK.equals(this.effectiveCaption.text) && caption.text.startsWith(this.effectiveCaption.text);
         this.effectiveCaption = Td.isEmpty(caption) ? null : caption;
         if (this.captionWrapper != null) {
           this.captionMediaKeyOffset += this.captionWrapper.getMaxMediaCount();
@@ -166,7 +169,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
         } else {
           wrapper = null;
         }
-        this.caption.replace(this.captionWrapper = wrapper, animated);
+        this.caption.replace(this.captionWrapper = wrapper, animated && !goesOn);
         return true;
       }
       return false;
@@ -229,7 +232,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
 
     private boolean needExpandHeight () {
       if (useBubbles()) {
-        int maxLineWidth = getRealContentMaxWidth();
+        int maxLineWidth = tgx101CaptionWidth(getRealContentMaxWidth()); // a voice keeps its own width: the time that doesn't fit in it takes its own row
         int lastLineWidth = calculateLastLineWidth();
         int bubbleTimePartWidth = computeBubbleTimePartWidth(/* includePadding */ true);
         boolean expand = needExpandBubble(lastLineWidth, bubbleTimePartWidth, maxLineWidth);
@@ -244,7 +247,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     private int calculateVisualLastLineWidth () {
       int lastLineWidth = calculateLastLineWidth();
       if (useBubbles()) {
-        int maxLineWidth = getRealContentMaxWidth();
+        int maxLineWidth = tgx101CaptionWidth(getRealContentMaxWidth()); // a voice keeps its own width: the time that doesn't fit in it takes its own row
         int bubbleTimePartWidth = computeBubbleTimePartWidth(/* includePadding */ true);
         if (needExpandBubble(lastLineWidth, bubbleTimePartWidth, maxLineWidth)) {
           return getWidth() - bubbleTimePartWidth;
@@ -255,12 +258,14 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
 
     @Override
     public void finishAnimation (boolean applyFutureState) {
+      tgx101MoveFactor = 1f;
       lastLineWidth.finishAnimation(applyFutureState);
       needBottomLineExpand.finishAnimation(applyFutureState);
     }
 
     @Override
     public boolean applyAnimation (float factor) {
+      tgx101MoveFactor = factor;
       boolean changed = lastLineWidth.applyAnimation(factor);
       changed = needBottomLineExpand.applyAnimation(factor) || changed;
       return changed;
@@ -274,12 +279,14 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
 
     @Override
     public void prepareChanges () {
+      tgx101MoveFactor = 0f;
       this.lastLineWidth.setTo(calculateVisualLastLineWidth());
       this.needBottomLineExpand.setTo(needExpandHeight() ? 1f : 0f);
     }
 
     @Override
     public void applyChanges () {
+      tgx101MoveFactor = 1f;
       this.lastLineWidth.set(calculateVisualLastLineWidth());
       this.needBottomLineExpand.set(needExpandHeight() ? 1f : 0f);
     }
@@ -843,6 +850,11 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
   }
 
   // TGx101: a voice message keeps its own width — a long reply or name is cut, not stretching the bubble (user 2026-10-30: «все в едином размере, кнопки на одном месте»)
+  @Override
+  protected boolean tgx101ContentMoving () {
+    return filesList != null && !filesList.isEmpty() && filesList.get(filesList.size() - 1).tgx101MoveFactor < 1f;
+  }
+
   @Override
   protected boolean allowBubbleHorizontalExtend () {
     return filesList == null || !(filesList.size() == 1 && filesList.get(0).component.isVoice());
