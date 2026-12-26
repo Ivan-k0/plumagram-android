@@ -107,6 +107,12 @@ public class Tgx101GazetaLookController extends ViewController<Void> implements 
   private View previewLine;
   private LinearLayout segment;
 
+  /** TGx101: goes down under the player's bar (user 2026-12-25: a playing track covered the search field of the settings) */
+  @Override
+  protected boolean tgx101PadUnderPlayer () {
+    return true;
+  }
+
   @Override
   protected View onCreateView (Context context) {
     page = new LinearLayout(context);

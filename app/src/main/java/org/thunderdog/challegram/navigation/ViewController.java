@@ -1362,7 +1362,30 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     return true;
   }
 
+  /**
+   * TGx101 (user 2026-12-25: a playing track covered the search field of the settings): a screen without a list to move down
+   * gets room for the player's bar at its top. Not a translation: the navigation sets the root's own back to 0 after a move
+   */
+  protected boolean tgx101PadUnderPlayer () {
+    return false;
+  }
+
+  private int tgx101PlayerPad, tgx101PlayerPadApplied;
+
+  private void tgx101ApplyPlayerPad () {
+    if (contentView == null || tgx101PlayerPadApplied == tgx101PlayerPad) return;
+    contentView.setPadding(contentView.getPaddingLeft(), contentView.getPaddingTop() - tgx101PlayerPadApplied + tgx101PlayerPad, contentView.getPaddingRight(), contentView.getPaddingBottom());
+    tgx101PlayerPadApplied = tgx101PlayerPad;
+  }
+
   protected boolean applyPlayerOffset (float factor, float top) {
+    if (tgx101PadUnderPlayer()) {
+      tgx101PlayerPad = (int) top;
+      tgx101ApplyPlayerPad();
+      boolean changed = lastPlayerFactor != factor;
+      lastPlayerFactor = factor;
+      return changed;
+    }
     if (lastPlayerFactor == factor) {
       return false;
     }
@@ -3870,6 +3893,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     if (contentView == null) {
       contentView = onCreateView(context());
       contentView.setTag(this);
+      tgx101ApplyPlayerPad();
       if (tdlib != null) {
         tdlib.incrementUiReferenceCount();
       }

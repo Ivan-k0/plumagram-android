@@ -1790,6 +1790,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   public void onResume () {
     tgx101CheckHideNavigation(); // TGx101: never come back stuck without the status bar
+    ThemeManager.instance().tgx101CheckWallpaperColors(); // TGx101: «Monet» follows the wallpaper
     org.thunderdog.challegram.ui.Tgx101SystemPip.onResume(this); // TGx101: back from the video window (or it never opened)
     if (!tgx101RedrawWatchOn) { tgx101RedrawWatchOn = true; Tgx101RedrawWatch.install(getWindow().getDecorView()); } // TGx101: diag — who keeps redrawing
     org.thunderdog.challegram.ui.Tgx101Proxies.onAppResumed(); // TGx101: back to the direct connection when it works

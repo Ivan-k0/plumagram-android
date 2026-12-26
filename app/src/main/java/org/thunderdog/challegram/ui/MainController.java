@@ -4735,6 +4735,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       bottomBarOffsetByPlayer = factor < 1f ? -top : 0;
       invalidateBottomBarOffset();
     }
+    if (tgx101StoriesPanel != null) tgx101StoriesPanel.setTranslationY(top); // the stories drop from under the player's bar, not behind it (user 2026-12-25)
     return result;
   }
 

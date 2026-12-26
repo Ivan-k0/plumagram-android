@@ -199,7 +199,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   private int tgx101ScreenFill () {
     ViewController<?> screen = tgx101Screen();
     int custom = screen != null ? screen.tgx101HeaderColor() : 0;
-    if (custom == 0 && tgx101VoiceOnHeader()) return Theme.headerColor();
+    if (custom == 0 && tgx101PlayerOnHeader()) return Theme.headerColor();
     return custom;
   }
 
@@ -207,22 +207,17 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     ViewController<?> screen = tgx101Screen();
     int custom = screen != null ? screen.tgx101HeaderColor() : 0;
     if (custom != 0) return screen.tgx101HeaderTextColor();
-    return tgx101VoiceOnHeader() ? Theme.headerTextColor() : 0;
+    return tgx101PlayerOnHeader() ? Theme.headerTextColor() : 0;
   }
 
   /**
-   * TGx101 (user 2026-11-27 «голосовые и кружки тоже нужно красить в цвет, если опция включена»): with «Закреп в цвет шапки»
-   * the bar of a playing voice message or round is a row of the header too; music keeps its cover's colours
+   * TGx101 (user 2026-11-27 «голосовые и кружки тоже нужно красить в цвет, если опция включена»; 2026-12-26 «плеер тоже
+   * должен краситься в этот цвет, только выделяться полосочками»): with «Закреп в цвет шапки» the bar of whatever plays,
+   * music too, is a row of the header, parted from it by a thin line. While the bar slides away it keeps that
    */
-  private boolean tgx101VoiceOnHeader () {
-    // (user 2026-11-27 «голосовое закончилось и исчезает с синей подложкой»): while the bar slides away the message is
-    // already gone — it keeps what it was
-    if (playingMessage != null) tgx101LastWasVoice = playingMessage.content.getConstructor() != TdApi.MessageAudio.CONSTRUCTOR;
-    return (playingMessage != null ? tgx101LastWasVoice : tgx101LastWasVoice && showFactor > 0f)
-      && org.thunderdog.challegram.unsorted.Settings.instance().tgx101PinnedHeader();
+  private boolean tgx101PlayerOnHeader () {
+    return (playingMessage != null || showFactor > 0f) && org.thunderdog.challegram.unsorted.Settings.instance().tgx101PinnedHeader();
   }
-
-  private boolean tgx101LastWasVoice;
 
   private int tgx101BarFill () {
     int custom = tgx101ScreenFill();
@@ -894,6 +889,10 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     final int shownBottom = tgx101BarCollapse > 0f ? (int) (playerBottom + (collapsedBottom - playerBottom) * tgx101BarCollapse) : playerBottom;
 
     c.drawRect(0, playerTop, rectWidth, shownBottom, Paints.fillingPaint(playerFillingColor));
+    if (tgx101BarCollapse == 0f && tgx101PlayerOnHeader()) { // the same line as over the pinned bar; gone before the bar has slid away
+      float edge = Math.max(0f, 1f - hideFactor / .4f) * MathUtils.clamp((showFactor - .6f) / .4f);
+      c.drawRect(0, playerTop, rectWidth, playerTop + Math.max(1, Screen.dp(.5f)), Paints.fillingPaint(ColorUtils.alphaColor(.16f * edge * dropShadowAlpha, customText != 0 ? customText : Theme.headerTextColor())));
+    }
     if (seekFactor != 0f) {
       float shownSeek = tgx101ShownSeek();
       // TGx101 (user 2026-11-27 23:52, video: «голосовое всё равно уходит с белой подложкой»): a voice played to the end

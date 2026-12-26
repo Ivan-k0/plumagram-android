@@ -272,6 +272,12 @@ public class Tgx101SavedListController extends ViewController<Void> implements o
     if (place != null) lm.onRestoreInstanceState(place);
   }
 
+  /** TGx101: goes down under the player's bar (user 2026-12-25: a playing track covered the search field of the settings) */
+  @Override
+  protected boolean tgx101PadUnderPlayer () {
+    return true;
+  }
+
   @Override
   protected View onCreateView (Context context) {
     loadPrefs();

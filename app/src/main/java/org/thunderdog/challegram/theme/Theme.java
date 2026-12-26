@@ -262,6 +262,10 @@ public class Theme {
         return ColorId.themeTwilight;
       case ThemeId.TWILIGHT_LIGHT:
         return ColorId.themeTwilightLight;
+      case ThemeId.MONET:
+        return ColorId.themeMonet;
+      case ThemeId.MONET_LIGHT:
+        return ColorId.themeMonetLight;
       case ThemeId.ORANGE:
         return ColorId.themeOrange;
       case ThemeId.PINK:

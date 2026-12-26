@@ -5516,9 +5516,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       final TGMessage parsedMessage = TGMessage.valueOf(this, message, chat, messageThread, chatAdmins);
       showMessage(chat.id, parsedMessage);
       if (!message.isOutgoing) tdlib.ui().post(controller::tgx101OnIncomingMessage); // the translation offer counts it too
-    } else if (isFocused() && TD.isScheduled(message) && messageThread == null) {
-      controller.viewScheduledMessages(true);
     }
+    // TGx101 (user's crash 2026-12-26 08:49, 0.3.886): a message scheduled in the open chat threw into «Scheduled messages»
+    // from here, on TDLib's thread. It stays in the chat, as after scheduling by the date sheet (2026-10-04)
   }
 
   private void showMessage (final long chatId, final TGMessage message) {

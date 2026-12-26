@@ -133,7 +133,7 @@ public final class Tgx101OwnTime {
       }
       c.set(Calendar.HOUR_OF_DAY, minutesOfDay / 60);
       c.set(Calendar.MINUTE, minutesOfDay % 60);
-      return Math.max(60, TimeUnit.MILLISECONDS.toSeconds(c.getTimeInMillis() - now));
+      return Math.max(60, TimeUnit.MILLISECONDS.toSeconds(c.getTimeInMillis() - now + 999));
     }
     for (int i = 0; i < 400; i++) {
       boolean fits;
@@ -150,7 +150,7 @@ public final class Tgx101OwnTime {
       if (fits) {
         c.set(Calendar.HOUR_OF_DAY, minutesOfDay / 60);
         c.set(Calendar.MINUTE, minutesOfDay % 60);
-        if (c.getTimeInMillis() > now + 60_000) return TimeUnit.MILLISECONDS.toSeconds(c.getTimeInMillis() - now);
+        if (c.getTimeInMillis() > now + 60_000) return TimeUnit.MILLISECONDS.toSeconds(c.getTimeInMillis() - now + 999);
       }
       c.add(Calendar.DAY_OF_MONTH, 1);
       c.set(Calendar.HOUR_OF_DAY, 0);

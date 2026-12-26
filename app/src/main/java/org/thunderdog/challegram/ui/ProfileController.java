@@ -1497,6 +1497,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
   @Override
   protected int tgx101HeaderTextColor () {
+    // TGx101 (user 2026-12-26 «зашёл в публикации, вернулся — шапка прозрачная, имени не видно»): the name's colour as drawn.
+    // The header scrolled to white was told as «white text», and the way back from any screen painted the name white on white
+    float white = inSelectMode() || inSearchMode() ? 0f : distanceFactor(getTransformFactor());
+    if (white > 0f) return ColorUtils.fromToArgb(tgx101OnHeader(Theme.headerTextColor()), Theme.textAccentColor(), Math.min(1f, white));
     return isTransformed() || tgx101ProfileColor() == 0 ? 0 : Color.WHITE;
   }
 
@@ -6144,7 +6148,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     StringBuilder b = new StringBuilder();
     java.util.Set<Integer> seen = new java.util.HashSet<>();
     for (SharedBaseController<?> c : controllers) {
-      TdApi.SearchMessagesFilter f = c.provideSearchFilter();
+      TdApi.SearchMessagesFilter f = c instanceof Tgx101ProfileMusicController ? null : c.provideSearchFilter(); // not the chat's «Audio»
       if (f != null && seen.add(f.getConstructor())) {
         if (b.length() > 0) b.append(',');
         b.append(f.getConstructor());
@@ -6890,11 +6894,19 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     updateMediaSubtitle();
   }
 
+  /**
+   * TGx101 (user 2026-12-26: a person with songs on the profile had no tab with the chat's own tracks): the «Profile music»
+   * tab has the filter of the «Audio» one but isn't it — taken for it, the chat's tab was never added
+   */
+  private static boolean tgx101IsChatMedia (SharedBaseController<?> c) {
+    return SharedBaseController.isMediaController(c) && !(c instanceof Tgx101ProfileMusicController);
+  }
+
   private void addMediaTab (TdApi.SearchMessagesFilter filter) {
     TdApi.SearchMessagesFilter[] filters = getFiltersOrder();
     int visualIndex = 0;
     int count = controllers.size();
-    while (visualIndex < count && !SharedBaseController.isMediaController(controllers.get(visualIndex))) {
+    while (visualIndex < count && !tgx101IsChatMedia(controllers.get(visualIndex))) {
       visualIndex++;
     }
     if (visualIndex < count) {
@@ -6916,7 +6928,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       topCellView.getTopView().addItem(newItem(c));
     } else {
       SharedBaseController<?> c = controllers.get(visualIndex);
-      if (SharedBaseController.isMediaController(c) && c.provideSearchFilter().getConstructor() == filter.getConstructor()) {
+      if (tgx101IsChatMedia(c) && c.provideSearchFilter().getConstructor() == filter.getConstructor()) {
         return;
       }
       c = SharedBaseController.valueOf(context, tdlib, filter);
@@ -6937,7 +6949,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     int count = controllers.size();
     for (int i = indexGuess; i < count; i++) {
       SharedBaseController<?> c = controllers.get(i);
-      if (SharedBaseController.isMediaController(c)) {
+      if (tgx101IsChatMedia(c)) {
         TdApi.SearchMessagesFilter currentFilter = c.provideSearchFilter();
         if (filter.getConstructor() == currentFilter.getConstructor()) {
           return true;
@@ -7228,6 +7240,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
           }
         } else if (c instanceof SharedRestrictionController) {
           return Lang.getString(R.string.MediaRestricted);
+        } else if (c instanceof Tgx101ProfileMusicController) {
+          return Lang.pluralBold(R.string.xAudios, tgx101ProfileMusicCount);
         } else if (c instanceof SharedCommonController || c instanceof SharedMediaController) {
           TdApi.SearchMessagesFilter filter = ((SharedBaseController<?>) c).provideSearchFilter();
           if (filter != null) {

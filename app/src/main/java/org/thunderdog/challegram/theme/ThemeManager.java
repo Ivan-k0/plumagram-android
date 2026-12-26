@@ -114,6 +114,10 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
         return R.string.Tgx101ThemeTwilight;
       case ThemeId.TWILIGHT_LIGHT:
         return R.string.Tgx101ThemeTwilightLight;
+      case ThemeId.MONET:
+        return R.string.Tgx101ThemeMonet;
+      case ThemeId.MONET_LIGHT:
+        return R.string.Tgx101ThemeMonetLight;
       case ThemeId.BLACK_WHITE:
         return R.string.ThemeBlackWhite;
       case ThemeId.CUSTOM:
@@ -195,7 +199,11 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       ThemeId.NIGHT_BLUE,
       ThemeId.NIGHT_BLACK
     };
-    List<ThemeInfo> themes = new ArrayList<>(builtInThemeIds.length);
+    List<ThemeInfo> themes = new ArrayList<>(builtInThemeIds.length + 2);
+    if (Tgx101MonetTheme.isSupported()) {
+      themes.add(new ThemeInfo(ThemeId.MONET_LIGHT));
+      themes.add(new ThemeInfo(ThemeId.MONET));
+    }
     for (int themeId : builtInThemeIds) {
       themes.add(new ThemeInfo(themeId));
     }
@@ -417,6 +425,14 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
     return true;
   }
 
+  /** TGx101: back in the app — another wallpaper gives the «Monet» themes other colours */
+  public void tgx101CheckWallpaperColors () {
+    if (Tgx101MonetTheme.checkPalette()) {
+      int themeId = currentThemeId();
+      if (themeId == ThemeId.MONET || themeId == ThemeId.MONET_LIGHT) notifyThemeColorsChanged(false, null);
+    }
+  }
+
   public void setInNightMode (boolean inNightMode, boolean force) {
     if (_currentTheme == null || _tdlib == null)
       return;
@@ -546,6 +562,8 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       case ThemeId.MOSS_LIGHT:
       case ThemeId.TWILIGHT:
       case ThemeId.TWILIGHT_LIGHT:
+      case ThemeId.MONET:
+      case ThemeId.MONET_LIGHT:
       case ThemeId.BLUE:
       case ThemeId.CYAN:
       case ThemeId.GREEN:
@@ -683,6 +701,8 @@ public class ThemeManager implements FactorAnimator.Target, GlobalAccountListene
       case ThemeId.MOSS_LIGHT:
       case ThemeId.TWILIGHT:
       case ThemeId.TWILIGHT_LIGHT:
+      case ThemeId.MONET:
+      case ThemeId.MONET_LIGHT:
       case ThemeId.BLACK_WHITE:
       case ThemeId.WHITE_BLACK:
       case ThemeId.RED:

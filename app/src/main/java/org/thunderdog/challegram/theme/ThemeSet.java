@@ -29,6 +29,8 @@ import org.thunderdog.challegram.theme.builtin.ThemeLavender;
 import org.thunderdog.challegram.theme.builtin.ThemeNightViolet;
 import org.thunderdog.challegram.theme.builtin.ThemeGraphite;
 import org.thunderdog.challegram.theme.builtin.ThemeGraphiteLight;
+import org.thunderdog.challegram.theme.builtin.ThemeMonet;
+import org.thunderdog.challegram.theme.builtin.ThemeMonetLight;
 import org.thunderdog.challegram.theme.builtin.ThemeMoss;
 import org.thunderdog.challegram.theme.builtin.ThemeMossLight;
 import org.thunderdog.challegram.theme.builtin.ThemeTwilight;
@@ -134,6 +136,10 @@ public class ThemeSet {
         return new ThemeTwilight();
       case ThemeId.TWILIGHT_LIGHT:
         return new ThemeTwilightLight();
+      case ThemeId.MONET: // TGx101 (asked for in the group, 2026-12-26): the colours of the phone's wallpaper, Android 12+
+        return new Tgx101MonetTheme(new ThemeMonet());
+      case ThemeId.MONET_LIGHT:
+        return new Tgx101MonetTheme(new ThemeMonetLight());
       case ThemeId.NIGHT_BLACK:
         return new ThemeNightBlack();
       case ThemeId.BLACK_WHITE:

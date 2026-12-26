@@ -618,5 +618,7 @@
     <item name="themeMossLight" />
     <item name="themeTwilight" />
     <item name="themeTwilightLight" />
+    <item name="themeMonet" />
+    <item name="themeMonetLight" />
   </colors>
 </xml>

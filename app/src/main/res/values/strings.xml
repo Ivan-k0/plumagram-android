@@ -6578,7 +6578,7 @@
   <string name="Tgx101BirdResumeVideo">Finish watching · %1$s</string>
   <string name="Tgx101CallRemoteMuted">Their microphone is off</string>
   <string name="Tgx101CallReconnecting">Reconnecting…</string>
-  <string name="Tgx101PinnedHeader">Pinned bar in the header colour</string>
+  <string name="Tgx101PinnedHeader">Pinned bar and player in the header colour</string>
   <string name="Tgx101PdfPageOf">Page %1$d of %2$d</string>
   <string name="Tgx101PdfCantOpen">Can\'t open it here — opening in another app</string>
   <string name="Tgx101PdfNoText">No text here — it\'s a picture</string>
@@ -7177,6 +7177,8 @@
   <string name="Tgx101ThemeMossLight">Moss Light</string>
   <string name="Tgx101ThemeTwilight">Twilight</string>
   <string name="Tgx101ThemeTwilightLight">Twilight Light</string>
+  <string name="Tgx101ThemeMonet">Monet (wallpaper colors)</string>
+  <string name="Tgx101ThemeMonetLight">Monet Light (wallpaper colors)</string>
   <string name="Tgx101ChatsFlat">Chat list without lines, a pin on the right</string>
   <string name="Tgx101ChatsTags">Folder tags in the chat list</string>
   <string name="Tgx101DeleteMine">Delete my messages</string>
@@ -8535,6 +8537,7 @@
   <string name="Tgx101CleanHint">Checked when the app opens, at most once an hour, quietly. Everything deleted stays in the Telegram cloud and downloads again when opened.</string>
   <string name="Tgx101ChatCache">Cache</string>
   <string name="Tgx101ChatCacheTitle">Cache of this chat: %1$s. Other chats are not touched.</string>
+  <string name="Tgx101ChatCacheCounting">Counting this chat\'s cache…</string>
   <string name="Tgx101ChatCacheEmpty">Nothing of this chat is in the cache.</string>
   <string name="Tgx101CleanKeep">Never clean this chat automatically</string>
   <string name="Tgx101ChatCacheSave">Save</string>

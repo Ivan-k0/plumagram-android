@@ -197,7 +197,8 @@ public class Tgx101CrashScreen extends Activity {
             + "\nCrashed: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date(exit.getTimestamp()))
             + "\nExit: reason " + exit.getReason() + " status " + exit.getStatus()
             + "\n" + exit.getDescription()
-            + nativeTrace(exit);
+            + nativeTrace(exit)
+            + org.thunderdog.challegram.service.Tgx101CrashReport.crashLog(exit);
           File file = new File(reportDir(activity), "last-native.txt");
           try (OutputStream out = new FileOutputStream(file)) {
             out.write(report.getBytes(Charset.forName("UTF-8")));

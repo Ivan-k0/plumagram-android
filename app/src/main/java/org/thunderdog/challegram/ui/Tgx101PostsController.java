@@ -193,6 +193,12 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
     return getArgumentsStrict().archive || albumId == 0 || albums.isEmpty() || x <= Screen.dp(16f);
   }
 
+  /** TGx101: goes down under the player's bar (user 2026-12-25: a playing track covered the search field of the settings) */
+  @Override
+  protected boolean tgx101PadUnderPlayer () {
+    return true;
+  }
+
   @Override
   protected View onCreateView (Context context) {
     FrameLayout root = new FrameLayout(context);

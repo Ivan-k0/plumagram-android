@@ -254,6 +254,8 @@ public class TGBackground {
       case ThemeId.MOSS_LIGHT:
       case ThemeId.TWILIGHT:
       case ThemeId.TWILIGHT_LIGHT:
+      case ThemeId.MONET:
+      case ThemeId.MONET_LIGHT:
         return 0; // Disabled by default (TGx101: our themes — a plain background of the theme's colour)
 
       case ThemeId.BLUE:

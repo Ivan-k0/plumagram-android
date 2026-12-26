@@ -12,22 +12,31 @@
  */
 package org.thunderdog.challegram.ui;
 
+import android.os.Build;
 import android.util.SparseIntArray;
+import android.view.ViewGroup;
 import android.widget.Toast;
+
+import androidx.annotation.RequiresApi;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.Tgx101Diag;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.Tgx101AutoClean;
 import org.thunderdog.challegram.loader.ImageLoader;
+import org.thunderdog.challegram.navigation.SettingsWrap;
 import org.thunderdog.challegram.navigation.SettingsWrapBuilder;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.theme.ColorId;
+import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Strings;
 import org.thunderdog.challegram.tool.UI;
 
 import java.util.ArrayList;
+
+import me.vkryl.android.AnimatorUtils;
 
 /**
  * TGx101 (approved mockup «Кэш» 3, user 2026-10-30): a chat's own cache, from its profile's ⋮ → «Cache» — what of this
@@ -72,7 +81,12 @@ public final class Tgx101ChatCache {
     return g;
   }
 
+  /** how long the count may take before the window opens without it: a repeated count comes at once, the first one after a start takes seconds */
+  private static final long WAIT = 150;
+
   public static void show (ViewController<?> c, long chatId) {
+    final Sheet sheet = new Sheet(c, chatId);
+    UI.post(sheet::open, WAIT);
     c.tdlib().send(new TdApi.GetStorageStatistics(100000), (stats, error) -> {
       ArrayList<Group> groups = new ArrayList<>();
       long total = 0;
@@ -90,42 +104,110 @@ public final class Tgx101ChatCache {
           }
         }
       }
-      final long totalSize = total;
-      c.runOnUiThreadOptional(() -> showSheet(c, chatId, groups, totalSize));
+      java.util.Collections.sort(groups, (x, y) -> x.byDefault != y.byDefault ? (x.byDefault ? -1 : 1) : Long.compare(y.size, x.size));
+      final CharSequence header = error != null ? TD.toErrorString(error) : total > 0 ? Lang.getString(R.string.Tgx101ChatCacheTitle, Strings.buildSize(total)) : Lang.getString(R.string.Tgx101ChatCacheEmpty);
+      UI.post(() -> sheet.counted(groups, header));
     });
   }
 
-  private static void showSheet (ViewController<?> c, long chatId, ArrayList<Group> groups, long total) {
-    java.util.Collections.sort(groups, (a, b) -> a.byDefault != b.byDefault ? (a.byDefault ? -1 : 1) : Long.compare(b.size, a.size));
-    ArrayList<ListItem> items = new ArrayList<>();
-    long selected = 0;
-    for (Group g : groups) {
-      String name = g.pluralRes != 0 ? Lang.plural(g.pluralRes, g.count) : Lang.getString(R.string.Other);
-      ListItem item = new ListItem(ListItem.TYPE_CHECKBOX_OPTION_DOUBLE_LINE, g.id, 0, name, g.byDefault);
-      item.setStringValue(Strings.buildSize(g.size));
-      items.add(item);
-      if (g.byDefault) selected += g.size;
+  /**
+   * (user 2026-12-25 «исправь кэш»: after a start nothing happened for seconds — the window waited for the count of the whole
+   * cache). The window opens at once and says it is counting; the types and sizes come into it
+   */
+  private static final class Sheet {
+    private final ViewController<?> c;
+    private final long chatId;
+    private final ArrayList<Group> groups = new ArrayList<>();
+    private CharSequence header = Lang.getString(R.string.Tgx101ChatCacheCounting);
+    private boolean opened, counted;
+    private boolean touched; // the «never clean» tick was changed during the count
+    private SettingsWrap wrap;
+
+    Sheet (ViewController<?> c, long chatId) {
+      this.c = c;
+      this.chatId = chatId;
     }
-    items.add(new ListItem(ListItem.TYPE_CHECKBOX_OPTION, R.id.btn_tgx101CleanKeep, 0, R.string.Tgx101CleanKeep, Tgx101AutoClean.isKept(chatId)));
-    String header = total > 0 ? Lang.getString(R.string.Tgx101ChatCacheTitle, Strings.buildSize(total)) : Lang.getString(R.string.Tgx101ChatCacheEmpty);
-    c.showSettings(new SettingsWrapBuilder(R.id.more_btn_tgx101Cache)
-      .addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, header, false))
-      .setRawItems(items)
-      .setOnSettingItemClick((view, settingsId, item, doneButton, settingsAdapter, window) -> doneButton.setText(Lang.uppercase(saveText(groups, settingsAdapter.getCheckIntResults()))))
-      .setIntDelegate((id, result) -> apply(c, chatId, groups, result))
-      .setSaveStr(selected > 0 ? Lang.getString(R.string.Clear) : Lang.getString(R.string.Tgx101ChatCacheSave)) // the size didn't fit the button; each row shows its own
-      .setSaveColorId(selected > 0 ? ColorId.textNegative : ColorId.textNeutral)
-      .setAllowResize(items.size() >= 6));
+
+    private ArrayList<ListItem> rows (boolean keep) {
+      ArrayList<ListItem> items = new ArrayList<>();
+      for (Group g : groups) {
+        String name = g.pluralRes != 0 ? Lang.plural(g.pluralRes, g.count) : Lang.getString(R.string.Other);
+        // the button under the finger must not turn from «Save» into «Clear»: with the tick changed nothing is chosen beforehand
+        ListItem item = new ListItem(ListItem.TYPE_CHECKBOX_OPTION_DOUBLE_LINE, g.id, 0, name, g.byDefault && !touched);
+        item.setStringValue(Strings.buildSize(g.size));
+        items.add(item);
+      }
+      items.add(new ListItem(ListItem.TYPE_CHECKBOX_OPTION, R.id.btn_tgx101CleanKeep, 0, R.string.Tgx101CleanKeep, keep));
+      return items;
+    }
+
+    void open () {
+      if (opened || c.isDestroyed()) return;
+      opened = true;
+      ArrayList<ListItem> items = rows(Tgx101AutoClean.isKept(chatId));
+      wrap = c.showSettings(new SettingsWrapBuilder(R.id.more_btn_tgx101Cache)
+        .addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, header, false))
+        .setRawItems(items)
+        .setOnSettingItemClick((view, settingsId, item, doneButton, settingsAdapter, window) -> {
+          if (!counted) touched = true;
+          updateButton();
+        })
+        .setIntDelegate((id, result) -> apply(c, chatId, groups, result))
+        .setSaveStr(Lang.getString(R.string.Clear))
+        .setSaveColorId(ColorId.textNegative)
+        .setAllowResize(items.size() >= 6));
+      updateButton();
+    }
+
+    void counted (ArrayList<Group> found, CharSequence header) {
+      counted = true;
+      groups.addAll(found);
+      this.header = header;
+      if (!opened) {
+        open();
+        return;
+      }
+      if (wrap == null || wrap.window.isWindowHidden()) return;
+      ArrayList<ListItem> items = new ArrayList<>();
+      items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+      items.add(new ListItem(ListItem.TYPE_INFO, 0, 0, header, false));
+      for (ListItem item : rows(checked(wrap.adapter.getCheckIntResults(), R.id.btn_tgx101CleanKeep))) {
+        items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
+        items.add(item);
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) grow();
+      wrap.adapter.setItems(items, true);
+      updateButton();
+    }
+
+    /** the card grows to its new rows instead of jumping */
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+    private void grow () {
+      ViewGroup card = (ViewGroup) wrap.recyclerView.getParent();
+      if (card == null || !(card.getParent() instanceof ViewGroup) || !card.isLaidOut()) return;
+      android.transition.ChangeBounds bounds = new android.transition.ChangeBounds();
+      bounds.addTarget(card);
+      for (int i = 0; i < card.getChildCount(); i++) bounds.addTarget(card.getChildAt(i));
+      bounds.setDuration(220);
+      bounds.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+      android.transition.TransitionManager.beginDelayedTransition((ViewGroup) card.getParent(), bounds);
+    }
+
+    private void updateButton () {
+      if (wrap == null || wrap.doneButton == null) return;
+      SparseIntArray result = wrap.adapter.getCheckIntResults();
+      boolean clears = false;
+      for (Group g : groups) if (checked(result, g.id)) clears = true;
+      boolean waits = !counted && !touched; // nothing to clear or to save yet
+      wrap.doneButton.setText(Lang.getString(clears || waits ? R.string.Clear : R.string.Tgx101ChatCacheSave));
+      wrap.doneButton.setTextColor(Theme.getColor(clears || waits ? ColorId.textNegative : ColorId.textNeutral));
+      wrap.doneButton.setEnabled(!waits);
+      wrap.doneButton.setAlpha(waits ? .4f : 1f);
+    }
   }
 
   private static boolean checked (SparseIntArray result, int id) {
     return result.get(id) != 0;
-  }
-
-  private static String saveText (ArrayList<Group> groups, SparseIntArray result) {
-    long size = 0;
-    for (Group g : groups) if (checked(result, g.id)) size += g.size;
-    return size > 0 ? Lang.getString(R.string.Clear) : Lang.getString(R.string.Tgx101ChatCacheSave);
   }
 
   private static void apply (ViewController<?> c, long chatId, ArrayList<Group> groups, SparseIntArray result) {

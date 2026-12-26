@@ -78,7 +78,7 @@ public final class Tgx101CrashReport {
             if (exit.getTimestamp() <= seen) break;
             if (exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE || exit.getReason() == ApplicationExitInfo.REASON_CRASH || exit.getReason() == ApplicationExitInfo.REASON_ANR) {
               report = header() + "\nExit: reason " + exit.getReason() + " status " + exit.getStatus() + " at " + exit.getTimestamp()
-                + "\n" + exit.getDescription() + trace(exit);
+                + "\n" + exit.getDescription() + trace(exit) + crashLog(exit);
               when = exit.getTimestamp();
               break;
             }
@@ -150,6 +150,51 @@ public final class Tgx101CrashReport {
   private static String read (File f, boolean withHeader) throws Exception {
     try (InputStream in = new FileInputStream(f)) {
       return (withHeader ? header() + "\n\n" : "") + readAll(in);
+    }
+  }
+
+  /**
+   * TGx101 (2026-12-26, a Redmi Note 8 Pro, Android 11: «reason 5 status 6» and nothing else): before Android 12 the system
+   * gives no trace of a native crash. Its stack still lies in the system's crash log, where an app may read its own lines
+   * @return that stack, without the registers; empty on Android 12+, where the trace has it
+   */
+  public static String crashLog (ApplicationExitInfo exit) {
+    if (Build.VERSION.SDK_INT != 30 || exit.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE) return "";
+    Process process = null;
+    try {
+      process = new ProcessBuilder("logcat", "-d", "-b", "crash", "-v", "threadtime", "-t", "400").redirectErrorStream(true).start();
+      StringBuilder b = new StringBuilder();
+      String pid = "pid: " + exit.getPid() + ",";
+      boolean ours = false;
+      int kept = 0;
+      try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+        String line;
+        while ((line = in.readLine()) != null) {
+          int at = line.indexOf(" DEBUG");
+          int from = at != -1 ? line.indexOf(": ", at) : -1;
+          if (from == -1) continue;
+          String text = line.substring(from + 2);
+          if (text.startsWith("*** ***")) { // the next crash
+            ours = false;
+          } else if (text.startsWith("pid: ")) {
+            ours = text.startsWith(pid);
+            if (ours) { // the newest of the same number
+              b.setLength(0);
+              kept = 0;
+            }
+          }
+          String t = text.trim();
+          if (ours && kept < 80 && (t.startsWith("pid: ") || t.startsWith("signal ") || t.startsWith("Abort message") || t.startsWith("Cause") || t.startsWith("#"))) {
+            b.append(t).append('\n');
+            kept++;
+          }
+        }
+      }
+      return b.length() > 0 ? "\n\n" + b : "";
+    } catch (Throwable ignored) {
+      return "";
+    } finally {
+      if (process != null) process.destroy();
     }
   }
 

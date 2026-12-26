@@ -196,6 +196,8 @@ themeMoss: #81BA90
 themeMossLight: #4E7A5A
 themeTwilight: #6CA5CF
 themeTwilightLight: #3F78AD
+themeMonet: #A08FD6
+themeMonetLight: #6750A4
 themeRed: #E52929
 themeWhiteBlack: #B0BEC5
 togglerActiveBackground, togglerPositiveBackground: #A1D5F7

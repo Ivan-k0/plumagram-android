@@ -877,7 +877,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101BirdResumeVideo, "Досмотреть · %1$s");
     RU.put(R.string.Tgx101CallRemoteMuted, "Микрофон собеседника выключен");
     RU.put(R.string.Tgx101CallReconnecting, "Переподключение…");
-    RU.put(R.string.Tgx101PinnedHeader, "Закреп в цвет шапки");
+    RU.put(R.string.Tgx101PinnedHeader, "Закреп и плеер в цвет шапки");
     RU.put(R.string.Tgx101PdfPageOf, "Стр. %1$d из %2$d");
     RU.put(R.string.Tgx101PdfCantOpen, "Здесь не открывается — открываю в другом приложении");
     RU.put(R.string.Tgx101PdfNoText, "Здесь нет текста — это картинка");
@@ -2025,6 +2025,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ThemeMossLight, "Мох светлая");
     RU.put(R.string.Tgx101ThemeTwilight, "Сумерки");
     RU.put(R.string.Tgx101ThemeTwilightLight, "Сумерки светлая");
+    RU.put(R.string.Tgx101ThemeMonet, "Monet (цвета обоев)");
+    RU.put(R.string.Tgx101ThemeMonetLight, "Monet светлая (цвета обоев)");
     RU.put(R.string.Tgx101ChatsFlat, "Список чатов без полосок, закреп — значком справа");
     RU.put(R.string.Tgx101ChatsTags, "Плашки папок у чатов");
     RU.put(R.string.Tgx101DeleteMine, "Удалить мои сообщения");
@@ -2720,6 +2722,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ChatCacheCleared, "Очищено: %1$s");
     RU.put(R.string.Tgx101ChatCache, "Кэш");
     RU.put(R.string.Tgx101ChatCacheTitle, "Кэш этого чата: %1$s. Другие чаты не затрагиваются.");
+    RU.put(R.string.Tgx101ChatCacheCounting, "Считаю кэш этого чата…");
     RU.put(R.string.Tgx101ChatCacheEmpty, "В кэше ничего из этого чата.");
     RU.put(R.string.Tgx101CleanKeep, "Не чистить этот чат автоматически");
     RU.put(R.string.Tgx101ChatCacheSave, "Сохранить");

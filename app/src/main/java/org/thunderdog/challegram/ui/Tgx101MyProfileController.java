@@ -72,6 +72,12 @@ public class Tgx101MyProfileController extends ViewController<Void> implements T
     return Lang.getString(R.string.Tgx101MyProfile);
   }
 
+  /** TGx101: goes down under the player's bar (user 2026-12-25: a playing track covered the search field of the settings) */
+  @Override
+  protected boolean tgx101PadUnderPlayer () {
+    return true;
+  }
+
   @Override
   protected View onCreateView (Context context) {
     ScrollView scroll = new ScrollView(context);

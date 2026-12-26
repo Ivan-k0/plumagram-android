@@ -97,6 +97,7 @@ public class Tgx101ProfileMusicController extends SharedCommonController {
       TdApi.Message message = new TdApi.Message();
       message.id = -(i + 1);
       message.chatId = 0;
+      message.canBeSaved = true; // (2026-12-26) without it the songs counted as protected: no screenshots while the tab was open
       message.content = new TdApi.MessageAudio(audios[i], new TdApi.FormattedText("", new TdApi.TextEntity[0]));
       list.add(message);
     }

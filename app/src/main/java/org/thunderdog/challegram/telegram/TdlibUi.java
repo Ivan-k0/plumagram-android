@@ -8142,7 +8142,7 @@ public class TdlibUi extends Handler {
     c.set(Calendar.SECOND, 0);
     c.set(Calendar.MILLISECOND, 0);
     if (tomorrow || c.getTimeInMillis() <= now + 60_000) c.add(Calendar.DAY_OF_MONTH, 1);
-    return Math.max(60, TimeUnit.MILLISECONDS.toSeconds(c.getTimeInMillis() - now));
+    return Math.max(60, TimeUnit.MILLISECONDS.toSeconds(c.getTimeInMillis() - now + 999)); // rounded up: 8:30 came out as 8:29:59 (2026-12-26)
   }
 
   /** TGx101 (user 2026-11-27 «каждый шаг — окно сзади меняет затемнение; нужно одно и не мигало»): the next window

@@ -500,6 +500,10 @@ public final class Tgx101Diag {
    */
   public static void watchMainFrames (String label, long durationMs) {
     if (!BuildConfig.TGX101_DIAG || writer == null) return;
+    if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { // the journal must not crash the app (2026-12-26)
+      mark(label + " NOT on the main thread: " + android.util.Log.getStackTraceString(new Throwable()));
+      return;
+    }
     new MainFrames(label, durationMs).start();
   }
 
