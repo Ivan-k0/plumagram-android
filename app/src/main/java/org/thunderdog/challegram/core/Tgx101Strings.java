@@ -988,6 +988,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ColorPink, "Розовый");
     RU.put(R.string.Tgx101LocalPin, "Закрепить на этом телефоне");
     RU.put(R.string.Tgx101LocalUnpin, "Открепить (на телефоне)");
+    RU.put(R.string.Tgx101ChatArchived, "Чат убран в архив");
+    RU.put(R.string.Tgx101ChatUnarchived, "Чат возвращён из архива");
     RU.put(R.string.Tgx101LocalPinned, "Закреплено на этом телефоне: лимит закреплённых чатов Telegram исчерпан, на других устройствах чат не будет закреплён");
     RU.put(R.string.Tgx101SavedByChats, "Избранное по чатам");
     RU.put(R.string.Tgx101JumpToDate, "Перейти к дате");

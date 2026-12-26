@@ -2644,8 +2644,8 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
       int botCount = 0;
       if (id == R.id.more_btn_archive || id == R.id.more_btn_unarchive) {
         boolean isUnarchive = id == R.id.more_btn_unarchive;
-        completeStr = isUnarchive ? R.string.UnarchivedXChats : R.string.ArchivedXChats;
         count = getSelectedChatCount();
+        completeStr = count == 1 ? 0 : isUnarchive ? R.string.UnarchivedXChats : R.string.ArchivedXChats; // one chat: showArchiveHint tells
       } else if (id == R.id.more_btn_markAsRead) {
         completeStr = R.string.ReadAllChatsDone;
         count = getSelectedChatCount();
@@ -3994,18 +3994,6 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
       @Override
       public void onRequestDisallowInterceptTouchEvent (boolean disallow) { }
     });
-    chatsView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
-      @Override
-      public boolean onInterceptTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
-        tgx101ListFinger(e);
-        return false;
-      }
-
-      @Override
-      public void onTouchEvent (@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
-        tgx101ListFinger(e);
-      }
-    });
     chatsView.addOnScrollListener(new RecyclerView.OnScrollListener() {
       @Override
       public void onScrollStateChanged (@NonNull RecyclerView recyclerView, int newState) {
@@ -4014,7 +4002,9 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     });
   }
 
-  private void tgx101ListFinger (android.view.MotionEvent e) {
+  /** every touch of the list, told by the list's own dispatch: a held row takes the rest of its touch for itself, so item
+   *  listeners never saw that finger go up, and a chat archived from the hold menu stayed for up to 6 s (user 2026-12-26) */
+  public void tgx101ListFinger (android.view.MotionEvent e) {
     int action = e.getActionMasked();
     if (action == android.view.MotionEvent.ACTION_DOWN) {
       tgx101ListFinger = true;

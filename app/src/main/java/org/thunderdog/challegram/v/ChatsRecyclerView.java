@@ -119,6 +119,7 @@ public class ChatsRecyclerView extends CustomRecyclerView implements ClickHelper
 
   @Override
   public boolean dispatchTouchEvent (MotionEvent e) {
+    if (controller != null) controller.tgx101ListFinger(e);
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN: {
         pullToSearchTracking = controller != null && controller.canOpenSearchByPull() && getScrollState() == SCROLL_STATE_IDLE && !canScrollVertically(-1);

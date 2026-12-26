@@ -145,6 +145,9 @@ public class TdlibListeners {
       if (globalListener instanceof ChatListener) {
         chatListeners.add((ChatListener) globalListener);
       }
+      if (globalListener instanceof StoryListener) {
+        storyListeners.add((StoryListener) globalListener);
+      }
       if (globalListener instanceof NotificationSettingsListener) {
         settingsListeners.add((NotificationSettingsListener) globalListener);
       }
@@ -192,6 +195,9 @@ public class TdlibListeners {
       }
       if (globalListener instanceof ChatListener) {
         chatListeners.remove((ChatListener) globalListener);
+      }
+      if (globalListener instanceof StoryListener) {
+        storyListeners.remove((StoryListener) globalListener);
       }
       if (globalListener instanceof NotificationSettingsListener) {
         settingsListeners.remove((NotificationSettingsListener) globalListener);

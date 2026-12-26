@@ -6687,6 +6687,8 @@
   <string name="Tgx101ColorPink">Pink</string>
   <string name="Tgx101LocalPin">Pin on this phone</string>
   <string name="Tgx101LocalUnpin">Unpin (this phone)</string>
+  <string name="Tgx101ChatArchived">Chat archived</string>
+  <string name="Tgx101ChatUnarchived">Chat unarchived</string>
   <string name="Tgx101LocalPinned">Pinned on this phone: Telegram\'s pinned-chat limit is reached, other devices won\'t show it</string>
   <string name="Tgx101SavedByChats">Saved by chats</string>
   <string name="Tgx101JumpToDate">Go to date</string>

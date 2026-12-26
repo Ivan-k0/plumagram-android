@@ -6463,9 +6463,9 @@ public class TdlibUi extends Handler {
     });
   }
 
-  public void showArchiveHint (TdApi.ChatList chatList, int chatsCount, boolean isUnarchive) {
-    if (chatList.getConstructor() != TdApi.ChatListFolder.CONSTRUCTOR) return;
-    UI.showToast(Lang.pluralBold(isUnarchive ? R.string.UnarchivedXChats : R.string.ArchivedXChats, chatsCount), Toast.LENGTH_SHORT);
+  // TGx101 (user 2026-12-26 «когда из архива возвращаю чат - то нет уведомления»): told in every list, not in folders only
+  public void showArchiveHint (boolean isUnarchive) {
+    UI.showToast(isUnarchive ? R.string.Tgx101ChatUnarchived : R.string.Tgx101ChatArchived, Toast.LENGTH_SHORT);
   }
 
   public void checkNeedArchiveInFolderHint (TdApi.ChatList chatList, boolean isUnarchive, RunnableBool after) {
@@ -6516,7 +6516,7 @@ public class TdlibUi extends Handler {
       boolean isUnarchive = actionId == R.id.btn_unarchiveChat;
       TdApi.ChatList targetChatList = isUnarchive ? ChatPosition.CHAT_LIST_MAIN : ChatPosition.CHAT_LIST_ARCHIVE;
       tdlib.send(new TdApi.AddChatToList(chatId, targetChatList), tdlib.typedOkHandler(() -> {
-        showArchiveHint(chatList, 1, isUnarchive);
+        showArchiveHint(isUnarchive);
         if (after != null) {
           after.run();
         }

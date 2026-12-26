@@ -2448,6 +2448,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   public void destroy () {
     super.destroy();
     unsubscribeFromUpdates();
+    if (tgx101PostsListener != null) tdlib.listeners().unsubscribeFromGlobalUpdates(tgx101PostsListener);
     // TGx101 (user 2026-11-29): «Media» remembers its place for the arrow
     ViewController<?> currentTab = findCurrentCachedController();
     for (SharedBaseController<?> c : controllers) {
@@ -3354,10 +3355,34 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   // profile, «Posts archive»; rows under the details, opening a grid
   private int tgx101PostsCount = -1;
 
+  // (user 2026-12-26, seen on the phone: 141 stayed after two new ones) the row counted once, when the profile opened
+  private org.thunderdog.challegram.telegram.StoryListener tgx101PostsListener;
+
+  private void tgx101ListenPosts () {
+    if (tgx101PostsListener != null) return;
+    tgx101PostsListener = new org.thunderdog.challegram.telegram.StoryListener() {
+      @Override
+      public void onStoryUpdated (@NonNull TdApi.Story story) { }
+
+      @Override
+      public void onStoryDeleted (long storySenderChatId, int storyId) { }
+
+      @Override
+      public void onStorySendSucceeded (@NonNull TdApi.Story story, int oldStoryId) {
+        runOnUiThreadOptional(() -> {
+          if (story.posterChatId == getChatId()) tgx101CheckPosts();
+        });
+      }
+    };
+    tdlib.listeners().subscribeForGlobalUpdates(tgx101PostsListener);
+  }
+
   private void tgx101CheckPosts () {
     if (isEditing() || user == null || TD.isBot(user) || getChatId() == 0) return;
     boolean self = tdlib.isSelfUserId(user.id);
+    if (self) tgx101ListenPosts();
     tdlib.send(new TdApi.GetChatPostedToChatPageStories(getChatId(), 0, 1), (stories, error) -> runOnUiThreadOptional(() -> {
+      if (stories == null && tgx101PostsCount != -1) return; // no answer: the number known stays
       tgx101PostsCount = stories != null ? stories.totalCount : 0;
       boolean show = self || tgx101PostsCount > 0;
       int at = baseAdapter.indexOfViewById(R.id.btn_tgx101Posts);
@@ -5562,7 +5587,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       }
     } else if (viewId == R.id.btn_tgx101Posts || viewId == R.id.btn_tgx101PostsArchive) {
       Tgx101PostsController c = new Tgx101PostsController(context, tdlib);
-      c.setArguments(new Tgx101PostsController.Args(getChatId(), viewId == R.id.btn_tgx101PostsArchive));
+      c.setArguments(new Tgx101PostsController.Args(getChatId(), viewId == R.id.btn_tgx101PostsArchive, this::tgx101CheckPosts));
       navigateTo(c);
       return;
     } else if (viewId == R.id.btn_tgx101ProfileMusic) {

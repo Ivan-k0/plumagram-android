@@ -23,7 +23,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -60,14 +59,16 @@ import me.vkryl.core.ColorUtils;
  * length and views; on one's own a long press adds to / removes from an album or (un)pins, and «Add» posts a new story
  * (into the album that is open). The own archive is the same grid without albums.
  */
-public class Tgx101PostsController extends ViewController<Tgx101PostsController.Args> {
+public class Tgx101PostsController extends ViewController<Tgx101PostsController.Args> implements org.thunderdog.challegram.telegram.StoryListener {
   public static class Args {
     final long chatId;
     boolean archive;
+    final @Nullable Runnable onChanged; // the profile under this screen: its number of posts may be another now
 
-    public Args (long chatId, boolean archive) {
+    public Args (long chatId, boolean archive, @Nullable Runnable onChanged) {
       this.chatId = chatId;
       this.archive = archive;
+      this.onChanged = onChanged;
     }
   }
 
@@ -75,18 +76,167 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
     super(context, tdlib);
   }
 
-  private final List<TdApi.Story> stories = new ArrayList<>();
-  private final Set<Integer> pinned = new HashSet<>();
+  private static final int ARCHIVE = -1;
+
+  /** One grid: all stories (0), an album (its id) or the archive. Each keeps its own rows and its own place in the list, so
+   *  going between them is two real grids moving side by side (user 2026-12-26 «переключение в публикациях между папками
+   *  можешь сделать красивой?», «из архива в публикацию тоже делай плавно»): it was one grid emptied half-way, and the new
+   *  tiles jumped in when the answer came */
+  private final class Page {
+    final int key;
+    final List<TdApi.Story> stories = new ArrayList<>();
+    final Set<Integer> pinned = new HashSet<>();
+    final FrameLayout view;
+    final RecyclerView list;
+    final TextView empty;
+    final RecyclerView.Adapter<RecyclerView.ViewHolder> adapter;
+    boolean loading, ended, loaded, fresh;
+    int generation;
+    @Nullable Runnable onLoaded;
+
+    Page (int key) {
+      this.key = key;
+      view = new FrameLayout(context);
+      list = new org.thunderdog.challegram.v.CustomRecyclerView(context);
+      list.setLayoutManager(new GridLayoutManager(context, 3));
+      int gap = Screen.dp(1.5f);
+      list.addItemDecoration(new RecyclerView.ItemDecoration() {
+        @Override
+        public void getItemOffsets (@NonNull android.graphics.Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
+          outRect.set(gap, gap, gap, gap);
+        }
+      });
+      adapter = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        @NonNull
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder (@NonNull ViewGroup parent, int viewType) {
+          Tile tile = new Tile(parent.getContext());
+          tile.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+          return new RecyclerView.ViewHolder(tile) { };
+        }
+
+        @Override
+        public void onBindViewHolder (@NonNull RecyclerView.ViewHolder holder, int position) {
+          Tile tile = (Tile) holder.itemView;
+          TdApi.Story story = stories.get(position);
+          tile.bind(story, pinned.contains(story.id));
+          loadThumb(tile, story);
+          tile.setOnClickListener(v -> open(Page.this, holder.getBindingAdapterPosition()));
+          tile.setOnLongClickListener(v -> {
+            storyOptions(Page.this, holder.getBindingAdapterPosition());
+            return true;
+          });
+          if (position > stories.size() - 7) loadMore();
+        }
+
+        @Override
+        public int getItemCount () {
+          return stories.size();
+        }
+      };
+      list.setAdapter(adapter);
+      list.setPadding(0, 0, 0, Screen.dp(72f) + MainController.tgx101CapsuleSpace());
+      list.setClipToPadding(false);
+      view.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      empty = new TextView(context);
+      empty.setTextColor(Theme.textDecentColor());
+      empty.setTextSize(15f);
+      empty.setGravity(Gravity.CENTER);
+      empty.setPadding(Screen.dp(24f), 0, Screen.dp(24f), 0);
+      empty.setVisibility(View.GONE);
+      view.addView(empty, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    boolean isArchive () {
+      return key == ARCHIVE;
+    }
+
+    /** asks for the first stories again; what is shown stays until the answer comes, and stays for good if nothing changed */
+    void reload () {
+      generation++;
+      loading = false;
+      fresh = true;
+      load();
+    }
+
+    void loadMore () {
+      if (!ended && !fresh) load();
+    }
+
+    private void load () {
+      if (loading) return;
+      loading = true;
+      final int gen = generation;
+      final boolean first = fresh || stories.isEmpty();
+      long chatId = getArgumentsStrict().chatId;
+      int from = first ? 0 : stories.get(stories.size() - 1).id;
+      TdApi.Function<TdApi.Stories> f = isArchive() ? new TdApi.GetChatArchivedStories(chatId, from, 30)
+        : key != 0 ? new TdApi.GetStoryAlbumStories(chatId, key, first ? 0 : stories.size(), 30)
+        : new TdApi.GetChatPostedToChatPageStories(chatId, from, 30);
+      tdlib.send(f, (result, error) -> runOnUiThreadOptional(() -> {
+        if (gen != generation) return;
+        loading = fresh = false;
+        TdApi.Story[] got = error != null || result == null ? new TdApi.Story[0] : result.stories;
+        Set<Integer> pins = new HashSet<>();
+        if (result != null && result.pinnedStoryIds != null) for (int id : result.pinnedStoryIds) pins.add(id);
+        if (first) {
+          if (!loaded || !startsWith(got) || !pins.equals(pinned)) {
+            stories.clear();
+            pinned.clear();
+            java.util.Collections.addAll(stories, got);
+            pinned.addAll(pins);
+            ended = got.length == 0 || stories.size() >= result.totalCount;
+            adapter.notifyDataSetChanged();
+          } else {
+            // the end may have come on screen meanwhile, and no row asks again
+            int last = ((GridLayoutManager) list.getLayoutManager()).findLastVisibleItemPosition();
+            if (last > stories.size() - 7) list.post(this::loadMore);
+          }
+        } else if (got.length == 0) {
+          ended = true;
+        } else {
+          int start = stories.size();
+          java.util.Collections.addAll(stories, got);
+          pinned.addAll(pins);
+          adapter.notifyItemRangeInserted(start, got.length);
+          if (stories.size() >= result.totalCount) ended = true;
+        }
+        loaded = true;
+        checkEmpty();
+        Runnable after = onLoaded;
+        onLoaded = null;
+        if (after != null) after.run();
+        if (this == current) prepareNeighbours();
+      }));
+    }
+
+    private boolean startsWith (TdApi.Story[] got) {
+      if (got.length > stories.size() || (got.length == 0) != stories.isEmpty()) return false;
+      for (int i = 0; i < got.length; i++) if (got[i].id != stories.get(i).id) return false;
+      return true;
+    }
+
+    void checkEmpty () {
+      if (stories.isEmpty()) empty.setText(Lang.getString(isArchive() ? R.string.Tgx101PostsArchiveEmpty : R.string.Tgx101PostsEmpty));
+      empty.setVisibility(stories.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+  }
+
   private final List<TdApi.StoryAlbum> albums = new ArrayList<>();
-  private int albumId; // 0 — all stories
-  private RecyclerView.Adapter<RecyclerView.ViewHolder> adapter;
-  private @Nullable RecyclerView listView;
+  private int albumId; // 0 — all stories; in the archive — the album one comes back to
+  private final android.util.SparseArray<Page> pages = new android.util.SparseArray<>();
+  private Page current;
+  private @Nullable Page beside; // the grid that moves next to the current one, under the finger or by itself
+  private FrameLayout pagesWrap;
   private LinearLayout chips;
-  private TextView empty;
-  private boolean loading, ended;
-  private int generation;
-  private View chipScroll, addButton;
+  private HorizontalScrollView chipScroll;
+  private View addButton;
   private TextView tabPosts, tabArchive;
+  private float tabFactor; // 0 — «Posts», 1 — «Archive»
+  private @Nullable android.animation.ValueAnimator slide;
+  private @Nullable Page waited; // the grid whose first answer the slide waits for
+  private int slideWait;
+  private int chipsTop; // the chips' height, 0 — there are none
 
   private boolean isOwn () {
     return getArgumentsStrict().chatId == tdlib.selfChatId();
@@ -110,7 +260,41 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
   public View getCustomHeaderCell () {
     if (!isOwn()) return null;
     if (headerSwitch == null) {
-      headerSwitch = new LinearLayout(context);
+      headerSwitch = new LinearLayout(context) {
+        private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final android.graphics.Path clip = new android.graphics.Path();
+
+        // the white pill goes from one word to the other together with the grids, the letters change colour right at its edge
+        @Override
+        protected void dispatchDraw (@NonNull Canvas c) {
+          super.dispatchDraw(c);
+          r.set(tabPosts.getLeft() + (tabArchive.getLeft() - tabPosts.getLeft()) * tabFactor, tabPosts.getTop(),
+            tabPosts.getRight() + (tabArchive.getRight() - tabPosts.getRight()) * tabFactor, tabPosts.getBottom());
+          pill.setColor(0xffffffff);
+          c.drawRoundRect(r, Screen.dp(15f), Screen.dp(15f), pill);
+          c.save();
+          if (android.os.Build.VERSION.SDK_INT >= 18) {
+            clip.rewind();
+            clip.addRoundRect(r, Screen.dp(15f), Screen.dp(15f), android.graphics.Path.Direction.CW);
+            c.clipPath(clip);
+          } else {
+            c.clipRect(r); // Android 4.1–4.2 throw on a path clip when the view is drawn by the GPU
+          }
+          for (TextView t : new TextView[] {tabPosts, tabArchive}) {
+            android.text.Layout layout = t.getLayout();
+            if (layout == null) continue;
+            int color = layout.getPaint().getColor();
+            layout.getPaint().setColor(Theme.headerColor());
+            c.save();
+            c.translate(t.getLeft() + t.getTotalPaddingLeft(), t.getTop() + t.getTotalPaddingTop());
+            layout.draw(c);
+            c.restore();
+            layout.getPaint().setColor(color);
+          }
+          c.restore();
+        }
+      };
       headerSwitch.setOrientation(LinearLayout.HORIZONTAL);
       headerSwitch.setGravity(Gravity.CENTER_VERTICAL);
       GradientDrawable bg = new GradientDrawable();
@@ -126,7 +310,7 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
       wrap.addView(headerSwitch, lp);
       // (crash 2026-10-26 21:52): the header sets a top margin on its custom cell — the params must take margins
       wrap.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, org.thunderdog.challegram.navigation.HeaderView.getSize(false)));
-      paintHeaderTabs();
+      paintHeaderTabs(getArgumentsStrict().archive ? 1f : 0f);
       return wrap;
     }
     return (View) headerSwitch.getParent();
@@ -137,6 +321,7 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
     t.setText(Lang.getString(text));
     t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
     t.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoMedium());
+    t.setTextColor(0xccffffff);
     t.setGravity(Gravity.CENTER);
     t.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
     t.setOnClickListener(v -> setArchive(archive));
@@ -144,30 +329,17 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
     return t;
   }
 
-  private void paintHeaderTabs () {
+  private void paintHeaderTabs (float factor) {
+    tabFactor = factor;
     if (tabPosts == null) return;
-    boolean archive = getArgumentsStrict().archive;
-    int headerColor = Theme.headerColor();
-    for (TextView t : new TextView[] {tabPosts, tabArchive}) {
-      boolean on = (t == tabArchive) == archive;
-      GradientDrawable bg = new GradientDrawable();
-      bg.setColor(on ? 0xffffffff : 0);
-      bg.setCornerRadius(Screen.dp(15f));
-      t.setBackground(bg);
-      t.setTextColor(on ? headerColor : 0xccffffff);
-    }
+    headerSwitch.invalidate();
   }
 
   private void setArchive (boolean archive) {
     Args args = getArgumentsStrict();
     if (args.archive == archive) return;
     args.archive = archive;
-    paintHeaderTabs();
-    if (chipScroll != null) chipScroll.setVisibility(archive || (albums.isEmpty() && !isOwn()) ? View.GONE : View.VISIBLE);
-    if (addButton != null) addButton.setVisibility(archive ? View.GONE : View.VISIBLE);
-    albumId = 0;
-    if (!archive) buildChips();
-    reload();
+    slideTo(archive ? ARCHIVE : albumId, archive ? 1 : -1);
   }
 
   // (user 2026-10-26 «свайп в публикациях должен переключать папки; назад — только на первой»)
@@ -203,10 +375,6 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
   protected View onCreateView (Context context) {
     FrameLayout root = new FrameLayout(context);
     org.thunderdog.challegram.support.ViewSupport.setThemedBackground(root, ColorId.background, this);
-    LinearLayout column = new LinearLayout(context);
-    column.setOrientation(LinearLayout.VERTICAL);
-    root.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
     HorizontalScrollView chipScroll = new HorizontalScrollView(context);
     this.chipScroll = chipScroll;
     chipScroll.setHorizontalScrollBarEnabled(false);
@@ -215,52 +383,10 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
     chips.setPadding(Screen.dp(8f), Screen.dp(8f), Screen.dp(8f), Screen.dp(8f));
     chipScroll.addView(chips);
     chipScroll.setVisibility(View.GONE);
-    column.addView(chipScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-    RecyclerView list = new org.thunderdog.challegram.v.CustomRecyclerView(context);
-    listView = list;
-    list.setLayoutManager(new GridLayoutManager(context, 3));
-    int gap = Screen.dp(1.5f);
-    list.addItemDecoration(new RecyclerView.ItemDecoration() {
-      @Override
-      public void getItemOffsets (@NonNull android.graphics.Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-        outRect.set(gap, gap, gap, gap);
-      }
-    });
-    adapter = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-      @NonNull
-      @Override
-      public RecyclerView.ViewHolder onCreateViewHolder (@NonNull ViewGroup parent, int viewType) {
-        Tile tile = new Tile(parent.getContext());
-        tile.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return new RecyclerView.ViewHolder(tile) { };
-      }
-
-      @Override
-      public void onBindViewHolder (@NonNull RecyclerView.ViewHolder holder, int position) {
-        Tile tile = (Tile) holder.itemView;
-        TdApi.Story story = stories.get(position);
-        tile.bind(story, pinned.contains(story.id));
-        loadThumb(tile, story);
-        tile.setOnClickListener(v -> open(holder.getBindingAdapterPosition()));
-        tile.setOnLongClickListener(v -> {
-          storyOptions(holder.getBindingAdapterPosition());
-          return true;
-        });
-        if (position > stories.size() - 7) loadMore();
-      }
-
-      @Override
-      public int getItemCount () {
-        return stories.size();
-      }
-    };
-    list.setAdapter(adapter);
-    list.setPadding(0, 0, 0, Screen.dp(72f) + MainController.tgx101CapsuleSpace());
-    list.setClipToPadding(false);
     // (user 2026-10-26 «свайп в публикациях работает плохо, а где пусто — не работает вовсе»): the whole area under the
     // chips takes the sideways swipe, the grid follows the finger and goes on to the next album or springs back
-    FrameLayout listWrap = new FrameLayout(context) {
+    pagesWrap = new FrameLayout(context) {
       private float downX, downY;
       private boolean decided, dragging;
       private @Nullable android.view.VelocityTracker velocity;
@@ -272,7 +398,8 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
           case android.view.MotionEvent.ACTION_DOWN:
             downX = e.getX();
             downY = e.getY();
-            decided = dragging = false;
+            dragging = false;
+            decided = !current.isArchive() && downY < chipsHeight(); // the chips scroll by themselves
             if (velocity != null) velocity.recycle();
             velocity = android.view.VelocityTracker.obtain();
             velocity.addMovement(e);
@@ -286,7 +413,7 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
               if (Math.abs(dx) > Math.abs(dy) * 1.2f && canSwipeAlbums(dx < 0 ? 1 : -1)) {
                 dragging = true;
                 downX = e.getX();
-                list.animate().cancel();
+                endSlide();
                 android.view.MotionEvent cancel = android.view.MotionEvent.obtain(e);
                 cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
                 super.dispatchTouchEvent(cancel);
@@ -297,10 +424,11 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
             if (dragging) {
               float t = e.getX() - downX;
               int dir = t < 0 ? 1 : -1;
-              if (!hasAlbum(dir)) t /= 3f; // the end: it only gives a little
+              boolean has = t != 0 && hasAlbum(dir);
+              setBeside(has ? page(albumAt(albumPosition() + dir)) : null);
+              if (!has) t /= 3f; // the end: it only gives a little
               if (dir == -1 && albumId == 0) t = 0;
-              list.setTranslationX(t);
-              list.setAlpha(1f - Math.min(1f, Math.abs(t) / getWidth()) * .6f);
+              place(t, dir);
               return true;
             }
             break;
@@ -309,7 +437,7 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
           case android.view.MotionEvent.ACTION_CANCEL: {
             if (dragging) {
               dragging = false;
-              float t = list.getTranslationX();
+              float t = current.view.getTranslationX();
               float vx = 0;
               if (velocity != null) {
                 velocity.addMovement(e);
@@ -317,13 +445,11 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
                 vx = velocity.getXVelocity();
               }
               int dir = t < 0 ? 1 : -1;
-              boolean go = e.getActionMasked() == android.view.MotionEvent.ACTION_UP && hasAlbum(dir)
-                && (Math.abs(t) > getWidth() * .2f || (Math.abs(vx) > Screen.dp(500f) && Math.signum(vx) == Math.signum(t)));
-              if (go) {
-                switchAlbumAnimated(albumAt(albumPosition() + dir), dir);
-              } else {
-                list.animate().translationX(0f).alpha(1f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(null);
-              }
+              boolean along = Math.signum(vx) == Math.signum(t);
+              boolean go = e.getActionMasked() == android.view.MotionEvent.ACTION_UP && beside != null
+                && (Math.abs(vx) > Screen.dp(500f) ? along : Math.abs(t) > getWidth() * .25f);
+              if (go) albumId = beside.key;
+              slide(t, dir, go, vx);
               return true;
             }
             break;
@@ -332,15 +458,10 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
         return super.dispatchTouchEvent(e);
       }
     };
-    listWrap.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    empty = new TextView(context);
-    empty.setTextColor(Theme.textDecentColor());
-    empty.setTextSize(15f);
-    empty.setGravity(Gravity.CENTER);
-    empty.setPadding(Screen.dp(24f), 0, Screen.dp(24f), 0);
-    empty.setVisibility(View.GONE);
-    listWrap.addView(empty, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    column.addView(listWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    root.addView(pagesWrap, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    current = page(getArgumentsStrict().archive ? ARCHIVE : albumId);
+    current.view.setVisibility(View.VISIBLE);
+    pagesWrap.addView(chipScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
     if (isOwn()) {
       TextView add = new TextView(context);
@@ -372,43 +493,267 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
       root.addView(add, lp);
     }
 
-    loadAlbums(chipScroll);
-    reload();
+    loadAlbums();
+    tdlib.listeners().subscribeForGlobalUpdates(this);
     return root;
+  }
+
+  /** a story posted from here comes up in the grids once it is uploaded (the grid stayed empty until it was opened again) */
+  @Override
+  public void onStorySendSucceeded (@NonNull TdApi.Story story, int oldStoryId) {
+    runOnUiThreadOptional(() -> {
+      if (story.posterChatId != getArgumentsStrict().chatId) return;
+      for (int i = 0; i < pages.size(); i++) pages.valueAt(i).reload();
+    });
+  }
+
+  @Override
+  public void onStoryUpdated (@NonNull TdApi.Story story) { }
+
+  @Override
+  public void onStoryDeleted (long storySenderChatId, int storyId) { }
+
+  @Override
+  public void destroy () {
+    super.destroy();
+    tdlib.listeners().unsubscribeFromGlobalUpdates(this);
+    if (slide != null) slide.cancel();
+  }
+
+  // Grids
+
+  private Page page (int key) {
+    Page page = pages.get(key);
+    if (page == null) {
+      page = new Page(key);
+      pages.put(key, page);
+      page.view.setVisibility(View.INVISIBLE);
+      FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+      lp.topMargin = page.isArchive() ? 0 : chipsHeight();
+      pagesWrap.addView(page.view, 0, lp);
+      page.reload();
+    }
+    return page;
+  }
+
+  private void removePage (Page page) {
+    page.generation++; // its answer is of no use any more
+    pages.remove(page.key);
+    pagesWrap.removeView(page.view);
+  }
+
+  /** the grids a swipe or two, or a tap in the header, away are ready before they are asked for; far ones are let go */
+  private void prepareNeighbours () {
+    if (slide != null || beside != null) return; // once the grids stand still
+    Set<Integer> near = new HashSet<>();
+    near.add(current.key);
+    near.add(albumId);
+    if (!current.isArchive()) {
+      // two on each side: quick swipes one after another ran ahead of the answers into empty grids
+      for (int d = -2; d <= 2; d++) if (hasAlbum(d)) near.add(albumAt(albumPosition() + d));
+    }
+    if (isOwn()) near.add(ARCHIVE);
+    for (int key : near) page(key);
+    for (int i = pages.size() - 1; i >= 0 && pages.size() > 8; i--) {
+      Page page = pages.valueAt(i);
+      if (!near.contains(page.key)) removePage(page);
+    }
+  }
+
+  private void setBeside (@Nullable Page page) {
+    if (beside == page) return;
+    if (beside != null) beside.view.setVisibility(View.INVISIBLE);
+    beside = page;
+    if (page != null) page.view.setVisibility(View.VISIBLE);
+  }
+
+  /** the current grid moved by t, the one beside it follows edge to edge; chips, header and button go along */
+  private void place (float t, int dir) {
+    float width = Math.max(1, pagesWrap.getWidth());
+    current.view.setTranslationX(t);
+    if (beside == null) return;
+    beside.view.setTranslationX(t + dir * width);
+    float p = Math.min(1f, Math.abs(t) / width);
+    if (current.isArchive() || beside.isArchive()) {
+      float archive = current.isArchive() ? 1f - p : p;
+      paintHeaderTabs(archive);
+      chipScroll.setVisibility(chipsTop == 0 ? View.GONE : View.VISIBLE);
+      chipScroll.setTranslationX((current.isArchive() ? beside : current).view.getTranslationX());
+      if (addButton != null) {
+        addButton.setVisibility(archive < 1f ? View.VISIBLE : View.GONE);
+        addButton.setAlpha(1f - archive);
+        addButton.setTranslationY(Screen.dp(24f) * archive);
+      }
+    } else {
+      paintChips(current.key, beside.key, p);
+    }
+  }
+
+  private void slideTo (int key, int dir) {
+    endSlide();
+    if (current.key == key) return;
+    Page next = page(key);
+    if (next.loaded) next.reload(); // what is there is shown at once, news replace it
+    Runnable start = () -> {
+      waited = null;
+      slideWait++;
+      setBeside(next);
+      slide(0f, dir, true, 0f);
+    };
+    if (next.loaded || pagesWrap.getWidth() == 0) {
+      start.run();
+      return;
+    }
+    // first time here: the grid comes with its tiles; a slow answer is not waited for longer than a moment
+    waited = next;
+    int wait = ++slideWait;
+    next.onLoaded = () -> pagesWrap.post(() -> {
+      if (wait == slideWait && waited == next) start.run();
+    });
+    pagesWrap.postDelayed(() -> {
+      if (wait == slideWait && waited == next) start.run();
+    }, 250);
+  }
+
+  private void slide (float from, int dir, boolean go, float velocity) {
+    float width = pagesWrap.getWidth(), to = go ? -dir * width : 0f;
+    if (width == 0 || from == to) {
+      finishSlide(go);
+      return;
+    }
+    long duration = velocity == 0f ? 300 : 280;
+    if (Math.abs(velocity) > Screen.dp(500f)) duration = Math.max(150, Math.min(280, Math.round(2500f * Math.abs(to - from) / Math.abs(velocity))));
+    android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(from, to);
+    slide = a;
+    a.setDuration(duration);
+    a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+    a.addUpdateListener(x -> place((float) x.getAnimatedValue(), dir));
+    a.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (slide == a) {
+          slide = null;
+          if (!isDestroyed()) finishSlide(go);
+        }
+      }
+    });
+    if (go) showChip(beside.key);
+    a.start();
+  }
+
+  private void finishSlide (boolean go) {
+    if (go && beside != null) {
+      current.view.setVisibility(View.INVISIBLE);
+      current = beside;
+      beside = null;
+    } else {
+      setBeside(null);
+    }
+    current.view.setVisibility(View.VISIBLE);
+    current.view.setTranslationX(0f);
+    settle();
+    prepareNeighbours();
+  }
+
+  /** a new touch or tap: the grids take their places at once */
+  private void endSlide () {
+    if (slide != null) {
+      slide.end();
+    } else if (waited != null) {
+      Page next = waited;
+      waited = null;
+      slideWait++;
+      setBeside(next);
+      finishSlide(true);
+    }
+  }
+
+  private int chipsHeight () {
+    if (chips == null || chips.getChildCount() == 0 || (albums.isEmpty() && !isOwn())) return 0;
+    chips.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    return chips.getMeasuredHeight();
+  }
+
+  /** everything around the grids as it is with the current one at rest */
+  private void settle () {
+    boolean archive = current.isArchive();
+    paintHeaderTabs(archive ? 1f : 0f);
+    paintChips(albumId, albumId, 1f);
+    int top = chipsTop = chipsHeight();
+    chipScroll.setTranslationX(archive ? -pagesWrap.getWidth() : 0f);
+    chipScroll.setVisibility(top == 0 || (archive && pagesWrap.getWidth() == 0) ? View.GONE : View.VISIBLE);
+    for (int i = 0; i < pages.size(); i++) {
+      Page page = pages.valueAt(i);
+      FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) page.view.getLayoutParams();
+      int margin = page.isArchive() ? 0 : top;
+      if (lp.topMargin != margin) {
+        lp.topMargin = margin;
+        page.view.setLayoutParams(lp);
+      }
+    }
+    if (addButton != null) {
+      addButton.setVisibility(archive ? View.GONE : View.VISIBLE);
+      addButton.setAlpha(1f);
+      addButton.setTranslationY(0f);
+    }
   }
 
   // Albums
 
-  private void loadAlbums (View chipScroll) {
+  private void loadAlbums () {
     tdlib.send(new TdApi.GetChatStoryAlbums(getArgumentsStrict().chatId), (result, error) -> runOnUiThreadOptional(() -> {
+      endSlide();
       albums.clear();
       if (result != null) java.util.Collections.addAll(albums, result.albums);
-      chipScroll.setVisibility(getArgumentsStrict().archive || (albums.isEmpty() && !isOwn()) ? View.GONE : View.VISIBLE);
       buildChips();
+      settle();
+      chipScroll.post(() -> showChip(albumId)); // the row may have become shorter
+      if (current.loaded) prepareNeighbours();
     }));
   }
 
   private void buildChips () {
     chips.removeAllViews();
-    addChip(Lang.getString(R.string.Tgx101PostsAll), albumId == 0, v -> selectAlbum(0));
+    addChip(Lang.getString(R.string.Tgx101PostsAll), 0, v -> selectAlbum(0));
     for (TdApi.StoryAlbum album : albums) {
-      addChip(album.name, albumId == album.id, v -> selectAlbum(album.id)).setOnLongClickListener(v -> {
+      addChip(album.name, album.id, v -> selectAlbum(album.id)).setOnLongClickListener(v -> {
         if (isOwn()) albumOptions(album);
         return isOwn();
       });
     }
-    if (isOwn()) addChip("+ " + Lang.getString(R.string.Tgx101PostsAddAlbum), false, v -> askAlbumName(null, null));
+    if (isOwn()) addChip("+ " + Lang.getString(R.string.Tgx101PostsAddAlbum), null, v -> askAlbumName(null, null));
   }
 
-  private TextView addChip (String text, boolean selected, View.OnClickListener onClick) {
+  /** the mark goes from one chip to the other as the grids move */
+  private void paintChips (int from, int to, float p) {
+    for (int i = 0; i < chips.getChildCount(); i++) {
+      TextView chip = (TextView) chips.getChildAt(i);
+      Object key = chip.getTag();
+      float on = key == null ? 0f : (int) key == to ? p : (int) key == from ? 1f - p : 0f;
+      chip.setTextColor(ColorUtils.fromToArgb(Theme.textDecentColor(), Theme.textAccentColor(), on));
+      ((GradientDrawable) chip.getBackground()).setColor(ColorUtils.alphaColor(.12f * on, Theme.textAccentColor()));
+    }
+  }
+
+  private void showChip (int key) {
+    for (int i = 0; i < chips.getChildCount(); i++) {
+      View chip = chips.getChildAt(i);
+      if (chip.getTag() != null && (int) chip.getTag() == key) {
+        chipScroll.smoothScrollTo(chip.getLeft() + chip.getWidth() / 2 - chipScroll.getWidth() / 2, 0);
+      }
+    }
+  }
+
+  private TextView addChip (String text, @Nullable Integer key, View.OnClickListener onClick) {
     TextView chip = new TextView(context);
     chip.setText(text);
     chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
     chip.setSingleLine(true);
     chip.setPadding(Screen.dp(14f), Screen.dp(7f), Screen.dp(14f), Screen.dp(7f));
-    chip.setTextColor(selected ? Theme.textAccentColor() : Theme.textDecentColor());
+    chip.setTag(key);
+    chip.setTextColor(Theme.textDecentColor());
     GradientDrawable bg = new GradientDrawable();
-    bg.setColor(selected ? ColorUtils.alphaColor(.12f, Theme.textAccentColor()) : 0);
+    bg.setColor(0);
     bg.setCornerRadius(Screen.dp(18f));
     chip.setBackground(bg);
     chip.setOnClickListener(onClick);
@@ -424,63 +769,54 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
   }
 
   private void selectAlbum (int id) {
+    endSlide();
     if (albumId == id) return;
-    // (user 2026-10-26 «анимации влево при переключении папок нет»): the grid slides out to the side and the next one in
-    switchAlbumAnimated(id, albumIndex(id) > albumIndex(albumId) ? 1 : -1);
-  }
-
-  private void switchAlbumAnimated (int id, int dir) {
+    int dir = albumIndex(id) > albumIndex(albumId) ? 1 : -1;
     albumId = id;
-    buildChips();
-    RecyclerView list = listView;
-    if (list == null || list.getWidth() == 0) {
-      reload();
-      return;
-    }
-    float shift = list.getWidth() * .3f;
-    list.animate().cancel();
-    float from = list.getTranslationX();
-    long outMs = Math.max(60, Math.round(130 * (1f - Math.min(1f, Math.abs(from) / shift))));
-    float out = Math.max(shift, Math.abs(from) + list.getWidth() * .1f); // a dragged grid goes on, never back
-    list.animate().translationX(-dir * out).alpha(0f).setDuration(outMs).setInterpolator(new android.view.animation.AccelerateInterpolator()).withEndAction(() -> {
-      reload();
-      list.setTranslationX(dir * shift);
-      list.animate().translationX(0f).alpha(1f).setDuration(200).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(null);
-    });
+    slideTo(id, dir);
   }
 
   private void askAlbumName (@Nullable TdApi.StoryAlbum album, @Nullable int[] storyIds) {
-    EditText input = new org.thunderdog.challegram.widget.Tgx101Field(context);
-    input.setSingleLine(true);
-    input.setHint(Lang.getString(R.string.Tgx101PostsAlbumName));
-    if (album != null) input.setText(album.name);
-    FrameLayout box = new FrameLayout(context);
-    box.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(20f), 0);
-    box.addView(input);
-    new android.app.AlertDialog.Builder(context)
-      .setTitle(album != null ? R.string.Tgx101PostsRenameAlbum : R.string.Tgx101PostsAddAlbum)
-      .setView(box)
-      .setPositiveButton(R.string.Done, (d, w) -> {
-        String name = input.getText().toString().trim();
-        if (name.isEmpty()) return;
+    // the app's own window (it was the system's old-looking one, in the phone's language)
+    openInputAlert(Lang.getString(album != null ? R.string.Tgx101PostsRenameAlbum : R.string.Tgx101PostsAddAlbum), Lang.getString(R.string.Tgx101PostsAlbumName),
+      R.string.Done, R.string.Cancel, album != null ? album.name : null, (view, result) -> {
+        String name = result.trim();
+        if (name.isEmpty()) return false;
         long chatId = getArgumentsStrict().chatId;
         if (album != null) {
           tdlib.send(new TdApi.SetStoryAlbumName(chatId, album.id, name), (r, e) -> afterAlbumChange(e));
         } else {
           tdlib.send(new TdApi.CreateStoryAlbum(chatId, name, storyIds != null ? storyIds : new int[0]), (r, e) -> afterAlbumChange(e));
         }
-      })
-      .setNegativeButton(R.string.Cancel, null)
-      .show();
+        return true;
+      }, true).getEditText().setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
   }
 
   private void afterAlbumChange (@Nullable TdApi.Error error) {
     runOnUiThreadOptional(() -> {
       if (error != null) UI.showError(error);
-      View scroll = (View) chips.getParent();
-      loadAlbums(scroll);
-      reload();
+      endSlide();
+      Page now = page(getArgumentsStrict().archive ? ARCHIVE : albumId);
+      if (now != current) { // the open album was deleted: over to all stories
+        setBeside(now);
+        finishSlide(true);
+      } else {
+        now.reload();
+      }
+      dropOthers();
+      loadAlbums();
+      tellChanged();
     });
+  }
+
+  private void tellChanged () {
+    Runnable onChanged = getArgumentsStrict().onChanged;
+    if (onChanged != null) onChanged.run();
+  }
+
+  /** stories moved between the grids: the ones not on screen are asked for again */
+  private void dropOthers () {
+    for (int i = pages.size() - 1; i >= 0; i--) if (pages.valueAt(i) != current) removePage(pages.valueAt(i));
   }
 
   private void albumOptions (TdApi.StoryAlbum album) {
@@ -498,46 +834,8 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
 
   // Stories
 
-  private void reload () {
-    generation++;
-    stories.clear();
-    pinned.clear();
-    ended = false;
-    loading = false;
-    if (adapter != null) adapter.notifyDataSetChanged();
-    if (empty != null) empty.setVisibility(View.GONE);
-    loadMore();
-  }
-
-  private void loadMore () {
-    if (loading || ended) return;
-    loading = true;
-    final int gen = generation;
-    Args args = getArgumentsStrict();
-    int from = stories.isEmpty() ? 0 : stories.get(stories.size() - 1).id;
-    TdApi.Function<TdApi.Stories> f = args.archive ? new TdApi.GetChatArchivedStories(args.chatId, from, 30)
-      : albumId != 0 ? new TdApi.GetStoryAlbumStories(args.chatId, albumId, stories.size(), 30)
-      : new TdApi.GetChatPostedToChatPageStories(args.chatId, from, 30);
-    tdlib.send(f, (result, error) -> runOnUiThreadOptional(() -> {
-      if (gen != generation) return;
-      loading = false;
-      if (error != null || result == null || result.stories.length == 0) {
-        ended = true;
-        if (stories.isEmpty()) {
-          empty.setText(Lang.getString(args.archive ? R.string.Tgx101PostsArchiveEmpty : R.string.Tgx101PostsEmpty));
-          empty.setVisibility(View.VISIBLE);
-        }
-        return;
-      }
-      if (result.pinnedStoryIds != null) for (int id : result.pinnedStoryIds) pinned.add(id);
-      int start = stories.size();
-      for (TdApi.Story s : result.stories) stories.add(s);
-      adapter.notifyItemRangeInserted(start, result.stories.length);
-      if (stories.size() >= result.totalCount) ended = true;
-    }));
-  }
-
-  private void open (int position) {
+  private void open (Page page, int position) {
+    List<TdApi.Story> stories = page.stories;
     if (position < 0 || position >= stories.size()) return;
     List<TdApi.StoryInfo> infos = new ArrayList<>();
     for (int i = position; i < stories.size(); i++) {
@@ -550,11 +848,13 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
     new Tgx101StoryViewer(context, tdlib, people, 0, true).show();
   }
 
-  private void storyOptions (int position) {
+  private void storyOptions (Page page, int position) {
+    List<TdApi.Story> stories = page.stories;
+    Set<Integer> pinned = page.pinned;
     // TGx101 (user 2026-12-04 «нет возможности удалять истории, публикации… зажимаешь, а там нет такого пункта; в архиве по
     // зажатию вообще ничего»): the archive has its menu too, and both can delete and move between the profile and the archive
     if (!isOwn() || position < 0 || position >= stories.size()) return;
-    final boolean inArchive = getArgumentsStrict().archive;
+    final boolean inArchive = page.isArchive();
     TdApi.Story story = stories.get(position);
     long chatId = getArgumentsStrict().chatId;
     List<Integer> ids = new ArrayList<>();
@@ -567,7 +867,7 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
       if (story.canBeAddedToAlbum) {
         ids.add(R.id.btn_addToFolder); names.add(Lang.getString(R.string.Tgx101PostsToAlbum)); icons.add(R.drawable.baseline_folder_24); colors.add(OptionColor.NORMAL);
       }
-      if (albumId != 0) {
+      if (page.key != 0) {
         ids.add(R.id.btn_removeFromFolder); names.add(Lang.getString(R.string.Tgx101PostsFromAlbum)); icons.add(R.drawable.baseline_remove_circle_24); colors.add(OptionColor.NORMAL);
       }
     }
@@ -582,14 +882,14 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
     for (int i = 0; i < idArr.length; i++) { idArr[i] = ids.get(i); iconArr[i] = icons.get(i); colorArr[i] = colors.get(i); }
     showOptions(null, idArr, names.toArray(new String[0]), colorArr, iconArr, (v, id) -> {
       if (id == R.id.btn_archive) {
-        tdlib.send(new TdApi.ToggleStoryIsPostedToChatPage(chatId, story.id, inArchive), (r, e) -> afterStoryGone(story.id, e));
+        tdlib.send(new TdApi.ToggleStoryIsPostedToChatPage(chatId, story.id, inArchive), (r, e) -> afterStoryGone(page, story.id, e));
         return true;
       }
       if (id == R.id.btn_delete) {
         showOptions(Lang.getString(R.string.Tgx101PostsDeleteConfirm), new int[] {R.id.btn_delete, R.id.btn_cancel}, new String[] {Lang.getString(R.string.Delete), Lang.getString(R.string.Cancel)},
           new int[] {OptionColor.RED, OptionColor.NORMAL}, new int[] {R.drawable.baseline_delete_24, R.drawable.baseline_cancel_24}, (v2, id2) -> {
             if (id2 == R.id.btn_delete) {
-              tdlib.send(new TdApi.DeleteStory(chatId, story.id), (r, e) -> afterStoryGone(story.id, e));
+              tdlib.send(new TdApi.DeleteStory(chatId, story.id), (r, e) -> afterStoryGone(page, story.id, e));
             }
             return true;
           });
@@ -604,31 +904,32 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
       } else if (id == R.id.btn_addToFolder) {
         chooseAlbum(story);
       } else if (id == R.id.btn_removeFromFolder) {
-        tdlib.send(new TdApi.RemoveStoryAlbumStories(chatId, albumId, new int[] {story.id}), (r, e) -> afterAlbumChange(e));
+        tdlib.send(new TdApi.RemoveStoryAlbumStories(chatId, page.key, new int[] {story.id}), (r, e) -> afterAlbumChange(e));
       }
       return true;
     });
   }
 
   /** The story left this grid (deleted, or moved between the profile and the archive) */
-  private void afterStoryGone (int storyId, @Nullable TdApi.Error error) {
+  private void afterStoryGone (Page page, int storyId, @Nullable TdApi.Error error) {
     runOnUiThreadOptional(() -> {
       if (error != null) {
         UI.showError(error);
         return;
       }
-      for (int i = 0; i < stories.size(); i++) {
-        if (stories.get(i).id == storyId) {
-          stories.remove(i);
-          pinned.remove(storyId);
-          if (adapter != null) adapter.notifyItemRemoved(i);
+      for (int i = 0; i < page.stories.size(); i++) {
+        if (page.stories.get(i).id == storyId) {
+          page.stories.remove(i);
+          page.pinned.remove(storyId);
+          page.adapter.notifyItemRemoved(i);
           break;
         }
       }
-      if (stories.isEmpty() && empty != null) {
-        empty.setText(Lang.getString(getArgumentsStrict().archive ? R.string.Tgx101PostsArchiveEmpty : R.string.Tgx101PostsEmpty));
-        empty.setVisibility(View.VISIBLE);
-      }
+      page.checkEmpty();
+      endSlide();
+      dropOthers();
+      tellChanged();
+      prepareNeighbours();
     });
   }
 
@@ -651,7 +952,12 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
         TdApi.StoryAlbum album = albums.get(id - 1);
         tdlib.send(new TdApi.AddStoryAlbumStories(getArgumentsStrict().chatId, album.id, new int[] {story.id}), (r, e) -> runOnUiThreadOptional(() -> {
           if (e != null) UI.showError(e);
-          else UI.showToast(Lang.getString(R.string.Tgx101PostsAdded, album.name), android.widget.Toast.LENGTH_SHORT);
+          else {
+            UI.showToast(Lang.getString(R.string.Tgx101PostsAdded, album.name), android.widget.Toast.LENGTH_SHORT);
+            Page there = pages.get(album.id);
+            if (there != null) there.reload();
+            tellChanged(); // one from the archive is on the profile now
+          }
         }));
       }
       return true;
