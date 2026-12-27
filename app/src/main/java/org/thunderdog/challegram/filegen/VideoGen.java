@@ -426,18 +426,23 @@ public class VideoGen {
     if (retriever == null)
       throw new NullPointerException();
 
-    int inputVideoWidth = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
-    int inputVideoHeight = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+    final int inputVideoWidth, inputVideoHeight;
     int inputVideoRotation;
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-      inputVideoRotation = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
-    } else {
-      inputVideoRotation = 0;
+    final long inputVideoBitrate, inputDurationMs;
+    try {
+      inputVideoWidth = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+      inputVideoHeight = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+        inputVideoRotation = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+      } else {
+        inputVideoRotation = 0;
+      }
+      entry.inputVideoRotation = inputVideoRotation;
+      inputVideoBitrate = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
+      inputDurationMs = StringUtils.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+    } finally {
+      U.closeRetriever(retriever);
     }
-    entry.inputVideoRotation = inputVideoRotation;
-    long inputVideoBitrate = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
-    long inputDurationMs = StringUtils.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-    U.closeRetriever(retriever);
 
     Settings.VideoLimit videoLimit = info.getVideoLimit();
     if (videoLimit == null)
@@ -800,9 +805,13 @@ public class VideoGen {
       return false;
     }
     VideoData videoData = new VideoData(sourcePath);
-    return info.needTrim() ?
+    try {
+      return info.needTrim() ?
         videoData.editMovie(destinationPath, info.needMute(), info.getRotate(), (double) info.getStartTimeUs() / 1_000_000.0, info.getEndTimeUs() == -1 ? -1 : (double) info.getEndTimeUs() / 1_000_000.0, onProgress, isCancelled) :
         videoData.editMovie(destinationPath, info.needMute(), info.getRotate(), onProgress, isCancelled);
+    } finally {
+      videoData.release(); // TGx101: the source stayed open after every video
+    }
   }
 
   public static void appendTwoVideos(String firstVideoPath, String secondVideoPath, String output, boolean needTrimFirstVideo, double startTime, double endTime) throws IOException {

@@ -2031,6 +2031,7 @@ public class TdlibUi extends Handler {
     public TdApi.ChatInviteLinkInfo inviteLinkInfo;
     public ThreadInfo threadInfo;
     public TdApi.MessageTopic messageTopicId;
+    public boolean tgx101Fade; // TGx101: the new screen shows in the old one's place, not coming in from the side
     public boolean tgx101IgnoreTopics; // TGx101: open a forum as one feed instead of its topics
     public TdApi.SearchMessagesFilter filter;
     public TdApi.InternalLinkTypeVideoChat videoChatOrLiveStreamInvitation;
@@ -2467,10 +2468,11 @@ public class TdlibUi extends Handler {
       return;
     }
 
-    // TGx101: a message in a forum (from a notification or a link) opens inside its topic
+    // TGx101: a message in a forum (from a notification or a link) opens inside its topic; with the topics as tabs — also
+    // when the group was last left as one feed (the choice of the feed stays for good there, its tab is one of the tabs)
     if (messageThread == null && messageTopicId == null && params != null && !params.tgx101IgnoreTopics && params.highlightSet && params.highlightMessageId != null &&
       (params.highlightMode == MessagesManager.HIGHLIGHT_MODE_NORMAL || params.highlightMode == MessagesManager.HIGHLIGHT_MODE_NORMAL_NEXT) &&
-      org.thunderdog.challegram.ui.Tgx101TopicsController.shouldOpenTopics(tdlib, chat)) {
+      (org.thunderdog.challegram.ui.Tgx101TopicsController.shouldOpenTopics(tdlib, chat) || (Settings.instance().tgx101TopicTabs() && tdlib.isForum(chat.id)))) {
       params.tgx101IgnoreTopics = true;
       tdlib.send(new TdApi.GetMessage(chat.id, params.highlightMessageId.getMessageId()), (message, error) -> {
         if (message != null && message.topicId instanceof TdApi.MessageTopicForum) {
@@ -2513,7 +2515,7 @@ public class TdlibUi extends Handler {
     final boolean isSelfChat = tdlib.isSelfChat(chat.id);
 
     boolean doneOpen = false;
-    if (context instanceof MessagesController && !((MessagesController) context).inPreviewMode() && ((MessagesController) context).compareChat(chat.id, messageThread, onlyScheduled)) {
+    if (context instanceof MessagesController && !((MessagesController) context).inPreviewMode() && ((MessagesController) context).compareChat(chat.id, messageThread, onlyScheduled) && ((MessagesController) context).tgx101CanShowTopic(messageTopicId)) {
       boolean doneSomething = false;
       if (highlightMode == MessagesManager.HIGHLIGHT_MODE_NORMAL && highlightMessageId != null) {
         ((MessagesController) context).highlightMessage(highlightMessageId, urlOpenParameters);
@@ -2545,7 +2547,7 @@ public class TdlibUi extends Handler {
     }
     if (!doneOpen && highlightMode == MessagesManager.HIGHLIGHT_MODE_NORMAL && highlightMessageId != null) {
       ViewController<?> c = context.context().navigation().getCurrentStackItem();
-      if (c != null && c != context && c.tdlib() == context.tdlib() && c instanceof MessagesController && !((MessagesController) c).inPreviewMode() && ((MessagesController) c).compareChat(chat.id, messageThread, onlyScheduled)) {
+      if (c != null && c != context && c.tdlib() == context.tdlib() && c instanceof MessagesController && !((MessagesController) c).inPreviewMode() && ((MessagesController) c).compareChat(chat.id, messageThread, onlyScheduled) && ((MessagesController) c).tgx101CanShowTopic(messageTopicId)) {
         ((MessagesController) c).highlightMessage(highlightMessageId, urlOpenParameters);
         doneOpen = true;
       }
@@ -2638,6 +2640,7 @@ public class TdlibUi extends Handler {
       ((ViewGroup) view.getParent()).removeView(controller.getValue());
     }
 
+    if (params != null && params.tgx101Fade) controller.forceFastAnimationOnce();
     if (navigation.isEmpty()) {
       navigation.initController(controller);
       MainController c = new MainController(context.context(), context.tdlib());

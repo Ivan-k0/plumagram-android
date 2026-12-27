@@ -2452,7 +2452,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   private void tgx101AttachStickToEnd (final RecyclerView list) {
     if (tgx101StickAttached) return;
     tgx101StickAttached = true;
-    list.getViewTreeObserver().addOnPreDrawListener(() -> {
+    org.thunderdog.challegram.U.tgx101BeforeEachFrame(list, () -> {
       if (adapter == null || manager == null) return true;
       int count = adapter.getMessageCount();
       TGMessage newest = count > 0 ? adapter.getMessage(0) : null;
@@ -2700,7 +2700,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         int oldBottomTop = oldBottomView != null ? oldBottomView.getTop() : 0;
         int oldBottomEdge = oldBottomView != null ? manager.getDecoratedBottom(oldBottomView) : 0;
         RecyclerView tgx101ListNow = controller.getMessagesView();
-        float oldListShift = tgx101ListNow != null ? tgx101ListNow.getTranslationY() : 0f;
+        // a glide already going (a comment, and the forwarded message a frame later) isn't over yet: read here, before the
+        // scroll below ends it
+        float oldListShift = tgx101ListNow != null ? tgx101ListNow.getTranslationY() + (tgx101ListNow instanceof org.thunderdog.challegram.v.MessagesRecyclerView ? ((org.thunderdog.challegram.v.MessagesRecyclerView) tgx101ListNow).tgx101SendLift() : 0f) : 0f;
         // TGx101 (user 2026-10-14 13:55 / 20:2x, on the phone: sent while scrolled up — the chat jumped to the end in one
         // frame): it goes down to the new message the way the arrow does — a glide, from 1.5 screens away if it's far
         RecyclerView tgx101List = controller.getMessagesView();
@@ -2885,11 +2887,24 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     return tgx101EndGlide != null && tgx101EndGlide.isRunning();
   }
 
+  // (vivo 2026-12-27, frame by frame): emptied by sending, the field shrank some 4 ms ahead of the chat's own glide and took
+  // the chat 5–28 px down in the first frames. The chat's step is made by the field's own animation, just before its room
+  private @Nullable me.vkryl.core.lambda.RunnableFloat tgx101FieldStep;
+
+  /** The field starts another move of its own (a new line at once): the glide goes on by itself */
+  public void tgx101OnFieldMovesAnew () {
+    tgx101FieldStep = null;
+  }
+
+  public void tgx101OnFieldStep (float fraction) {
+    if (tgx101FieldStep != null) tgx101FieldStep.runWithFloat(fraction);
+  }
+
   /** Glides the list to its very end; {@code from} — the way left now (used until the newest message is laid out) */
-  private void tgx101GlideToEnd (int from, int lift, android.view.animation.Interpolator curve, int duration, long playTime, @Nullable Runnable onEnd) {
+  private void tgx101GlideToEnd (int from, int lift, android.view.animation.Interpolator curve, int duration, long playTime, boolean withField, @Nullable Runnable onEnd) {
     final RecyclerView list = controller.getMessagesView();
     if (list == null) return;
-    final org.thunderdog.challegram.v.MessagesRecyclerView lifted = lift > 0 && list instanceof org.thunderdog.challegram.v.MessagesRecyclerView ? (org.thunderdog.challegram.v.MessagesRecyclerView) list : null;
+    final org.thunderdog.challegram.v.MessagesRecyclerView lifted = lift != 0 && list instanceof org.thunderdog.challegram.v.MessagesRecyclerView ? (org.thunderdog.challegram.v.MessagesRecyclerView) list : null;
     if (tgx101EndGlide != null) tgx101EndGlide.cancel();
     final int start;
     int measured = tgx101HiddenBelowEnd(list);
@@ -2900,21 +2915,28 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       return;
     }
     final int[] want = {start};
+    final float[] gone = {0f};
     final android.animation.ValueAnimator glide = android.animation.ValueAnimator.ofFloat(0f, 1f);
     glide.setDuration(duration);
     glide.setInterpolator(curve);
+    final me.vkryl.core.lambda.RunnableFloat step = to -> {
+      final float f = gone[0] = Math.max(gone[0], to);
+      if (lifted != null) lifted.tgx101SetSendLift(lift * (1f - f));
+      int hidden = tgx101HiddenBelowEnd(list);
+      if (hidden == Integer.MIN_VALUE) hidden = want[0]; // not in sight yet: where the curve put it last frame
+      int next = Math.round(Math.max(0, start) * (1f - f));
+      if (hidden != next) list.scrollBy(0, hidden - next); // a scroll by dy raises the messages by dy
+      want[0] = next;
+    };
     glide.addUpdateListener(a -> {
       if (list.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING) { // the finger took over
         a.cancel();
         return;
       }
-      if (lifted != null) lifted.tgx101SetSendLift(lift * (1f - (float) a.getAnimatedValue()));
-      int hidden = tgx101HiddenBelowEnd(list);
-      if (hidden == Integer.MIN_VALUE) hidden = want[0]; // not in sight yet: where the curve put it last frame
-      int next = Math.round(Math.max(0, start) * (1f - (float) a.getAnimatedValue()));
-      if (hidden != next) list.scrollBy(0, hidden - next); // a scroll by dy raises the messages by dy
-      want[0] = next;
+      if (tgx101FieldStep == step && controller.tgx101IsFieldRevealing()) return; // the field makes the steps, see tgx101FieldStep
+      step.runWithFloat((float) a.getAnimatedValue());
     });
+    if (withField) tgx101FieldStep = step;
     glide.addListener(new android.animation.AnimatorListenerAdapter() {
       private boolean cancelled;
 
@@ -2927,6 +2949,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       public void onAnimationEnd (android.animation.Animator animation) {
         if (lifted != null) lifted.tgx101SetSendLift(0f);
         if (tgx101EndGlide == glide) tgx101EndGlide = null;
+        if (tgx101FieldStep == step) tgx101FieldStep = null;
         if (!cancelled) {
           int hidden = tgx101HiddenBelowEnd(list);
           if (hidden > 0) list.scrollBy(0, hidden); // a frame's rounding, or the end moved on the very last frame
@@ -2997,15 +3020,24 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
    * was and glides up by the same distance (250 ms, soft start and stop — as the official app). Skipped while the keyboard rides
    * or a saved position is being held; nothing changes on old Android except the curve.
    */
+  private long tgx101GlideAskedAt; // a glide waits for the coming frame (0 — none)
+
   private void tgx101GlideToNewMessage (long anchorId, int anchorTop, int anchorEdge, float anchorShift) {
+    // (journal 2026-12-27 00:28:14: a comment and a forwarded photo sent at once) the second message came before the list
+    // laid the first one out: its «old bottom» was the first new message with the old one's place, and its own glide threw
+    // the chat 326 px up in a frame. The glide already waiting measures the whole way of that frame, both messages in it
+    long now = android.os.SystemClock.uptimeMillis();
+    if (tgx101GlideAskedAt != 0 && now - tgx101GlideAskedAt < 500) return;
     final RecyclerView list = controller.getMessagesView();
     if (list == null || !androidx.core.view.ViewCompat.isAttachedToWindow(list) || tgx101IsRestoringPosition() || controller.tgx101IsKeyboardRiding()) {
       return;
     }
+    tgx101GlideAskedAt = now;
     list.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
       @Override
       public boolean onPreDraw () {
         list.getViewTreeObserver().removeOnPreDrawListener(this);
+        tgx101GlideAskedAt = 0;
         // TGx101 (user video 2026-10-26 10:21 «при отправке файлом чат подпрыгивает»): the attachment / reply bar over the
         // field slid away on its own fast-start curve and dropped the chat ~180 px while the new message raised it — down,
         // then up. The bar goes at once here and its height is part of this one glide
@@ -3032,11 +3064,14 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         int hiddenAfter = tgx101HiddenBelowEnd(list);
         // in a chat whose messages don't fill the list the scroll stops at the end (an empty chat, 22:33: 717 asked, 130
         // done) — the rest is made up by drawing the list lower, and that goes away on the glide's own curve
-        int shortfall = view != null && hiddenBefore != Integer.MIN_VALUE && hiddenAfter != Integer.MIN_VALUE ? Math.max(0, delta - (hiddenAfter - hiddenBefore)) : 0;
+        // (2026-12-27) less than zero: a short message under a bar taller than it — the chat goes down, and did so in one
+        // frame (34 px); it's drawn higher then and comes down on the same curve
+        int shortfall = view != null && hiddenBefore != Integer.MIN_VALUE && hiddenAfter != Integer.MIN_VALUE ? delta - (hiddenAfter - hiddenBefore) : 0;
+        if (delta > 0 && shortfall < 0) shortfall = 0;
         // (user 2026-12-12 19:18 «отправил текст и чат опять прыгнул»: a 7-line field, the new message stood over the tall
         // field in the first frame — the put-back didn't show): what the put-back did, to see why
-        org.thunderdog.challegram.Tgx101Diag.mark("new message: put back " + delta + " px by " + (view != null ? "the old bottom" : "the newest's top") + ", hidden below the end " + hiddenBefore + " → " + tgx101HiddenBelowEnd(list) + ", pad " + list.getPaddingBottom() + ", h " + list.getHeight() + ", layout " + (list.isComputingLayout() ? "computing" : "idle") + (list.hasPendingAdapterUpdates() ? ", pending updates" : "") + ", items " + manager.getChildCount() + (shortfall > 0 ? ", drawn " + shortfall + " px lower" : ""));
-        if (shortfall > 0 && list instanceof org.thunderdog.challegram.v.MessagesRecyclerView) {
+        org.thunderdog.challegram.Tgx101Diag.mark("new message: put back " + delta + " px by " + (view != null ? "the old bottom" : "the newest's top") + ", hidden below the end " + hiddenBefore + " → " + tgx101HiddenBelowEnd(list) + ", pad " + list.getPaddingBottom() + ", h " + list.getHeight() + ", layout " + (list.isComputingLayout() ? "computing" : "idle") + (list.hasPendingAdapterUpdates() ? ", pending updates" : "") + ", items " + manager.getChildCount() + (shortfall != 0 ? ", drawn " + shortfall + " px lower" : ""));
+        if (shortfall != 0 && list instanceof org.thunderdog.challegram.v.MessagesRecyclerView) {
           ((org.thunderdog.challegram.v.MessagesRecyclerView) list).tgx101SetSendLift(shortfall);
         }
         final int lift = list instanceof org.thunderdog.challegram.v.MessagesRecyclerView ? shortfall : 0;
@@ -3064,7 +3099,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         }
         if (TGX101_GLIDE_TO_END) {
           // the field's own clock when it shrinks with the send: the two moves add up frame by frame
-          tgx101GlideToEnd(delta, lift, curve, duration, withField ? controller.tgx101RevealPlayTime() : 0, MessagesManager.this::tgx101GlideToNewDone);
+          tgx101GlideToEnd(delta, lift, curve, duration, withField ? controller.tgx101RevealPlayTime() : 0, withField, MessagesManager.this::tgx101GlideToNewDone);
         } else if (withField) {
           // (user 2026-10-25 «отправка, когда много строк», recorded: the old messages went down 144 px for two frames, then
           // up): the field's shrink lowers the chat from the frame it starts, a smooth scroll starts a frame or two later.
@@ -4582,7 +4617,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
           int duration = (int) Math.min(longGlide ? 1100 : 900, Math.max(260, (Math.abs(by) / (float) Math.max(1, screen) + 1f) * 200f));
           if (TGX101_GLIDE_TO_END && target == 0 && offset == 0 && by > 0) {
             // to the newest message (the arrow, a message sent while scrolled up): to the real end, whatever moves it
-            tgx101GlideToEnd(by, 0, TGX101_GLIDE, duration, 0, () -> {
+            tgx101GlideToEnd(by, 0, TGX101_GLIDE, duration, 0, false, () -> {
               if (tgx101AutoScrolling) {
                 tgx101AutoScrolling = false;
                 tgx101ScrollDistance = 0;
@@ -5108,7 +5143,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
   // The rule of the arrow, one for every way to move about the chat (user 2026-12-13 21:52, 2026-12-22 «цитата, отправка
   // голосового, отправка видео, переход на видео — всё должно включаться туда»): up to three screens it doesn't come up by
-  // itself; farther, or when the place isn't loaded, it does. A new kind of jump or send goes through here as well
+  // itself; farther, or when the place isn't loaded, it does (a quote or a link: see tgx101ReturnForJump). A new kind of jump or send goes through here as well
   private static final int TGX101_NEAR_SCREENS = 3;
 
   /** Whether the jump to this message is a short one; false when it isn't loaded and the distance isn't known */
@@ -5133,13 +5168,26 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     return distance <= limit;
   }
 
-  /** The way back for a jump by a quote or a link inside the chat, or null for none */
+  /** Whether the message is on the screen now: a half of it, or a good piece of a long one, clear of the header and the field */
+  private boolean tgx101IsOnScreen (MessageId target) {
+    RecyclerView list = controller.getMessagesView();
+    int index = adapter.indexOfMessageContainer(target);
+    View view = list != null && index != -1 ? manager.findViewByPosition(index) : null;
+    if (view == null || view.getParent() == null) return false;
+    int top = Math.max(view.getTop(), controller.getTopOffset());
+    int bottom = Math.min(view.getBottom(), list.getHeight() - list.getPaddingBottom());
+    return bottom - top >= Math.min(view.getHeight() / 2, list.getHeight() / 6);
+  }
+
+  /** The way back for a jump by a quote or a link inside the chat, or null for none.
+   *  (user 2026-12-27, after a report on 4PDA: «если цитаты не видно на экране — стрелка должна появляться, если видна — нет»):
+   *  not by the three screens any more — a quote a screen away left no way back, and the arrow that came later led to the end */
   public long[] tgx101ReturnForJump (MessageId target, MessageId from) {
-    if (!tgx101IsNearJump(target)) return extendReturnToMessageIdStack(from);
+    if (!tgx101IsOnScreen(target)) return extendReturnToMessageIdStack(from);
     tgx101ArrowHold = false;
     // a short step from the message a far jump led to: that jump's way back stays
     boolean chain = hasReturnMessage() && highlightMessageId.compareTo(from);
-    org.thunderdog.challegram.Tgx101Diag.mark("arrow: jump within 3 screens — " + (chain ? "the earlier way back stays" : "no way back"));
+    org.thunderdog.challegram.Tgx101Diag.mark("arrow: jump to a message on the screen — " + (chain ? "the earlier way back stays" : "no way back"));
     if (chain) return returnToMessageIds;
     tgx101ReturnFromEndId = 0;
     return null;
@@ -5492,6 +5540,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     if (lastSubscribedChatId != 0) {
       controller.unsubscribeFromUpdates(lastSubscribedChatId);
       tdlib.listeners().unsubscribeFromMessageUpdates(lastSubscribedChatId, this);
+      tdlib.listeners().unsubscribeFromMessageEditUpdates(lastSubscribedChatId, this);
+      tdlib.cache().removeChatMemberStatusListener(lastSubscribedChatId, this);
       lastSubscribedChatId = 0;
     }
     if (lastSubscribedMessageThread != null) {

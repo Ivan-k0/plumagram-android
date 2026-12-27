@@ -910,6 +910,8 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
       FLAG_NEED_BACKGROUND |
       FLAG_HAS_SPOILERS
     );
+    tgx101HasPlates = false;
+    tgx101Plates = null;
     if (lineSizes != null) {
       lineSizes.clear();
     }
@@ -1208,6 +1210,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
       this.pressHighlights.clear();
     if (BuildConfig.TGX101_DIAG) tgx101CheckWidths(maxWidth);
     // Backgrounds of entities follow the parts, e.g. after a switch of a code block
+    this.tgx101Plates = null;
     this.backgrounds = null;
 
     // The diff costs the length times its differences, so only up to the length of messages
@@ -1543,6 +1546,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     if (entity.getSpoiler() != null) {
       textFlags |= FLAG_HAS_SPOILERS;
     }
+    if (tgx101IsPlated(entity)) tgx101HasPlates = true;
 
     int entityStart = Math.max(start, this.entityStart);
     if (entityStart > start) {
@@ -3425,6 +3429,91 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     }
   }
 
+  // TGx101 (user 2026-12-27, mockup «Моноширинный текст», variant А): inline code — tapped to copy — stands on a quiet plate,
+  // so it is seen as a piece of its own and not taken for a link
+  private boolean tgx101HasPlates;
+  private @Nullable List<Plate> tgx101Plates;
+
+  private static final class Plate {
+    final RectF rect;
+    final int part, block; // its first part; the first part of the scrolled / collapsed block it is in, -1 — none
+
+    Plate (RectF rect, int part, int block) {
+      this.rect = rect;
+      this.part = part;
+      this.block = block;
+    }
+  }
+
+  private boolean tgx101IsPlated (@Nullable TextEntity entity) {
+    return entity != null && entity.isMonospace() && !entity.isCodeBlock() && !entity.isFullWidth() && isClickable(entity);
+  }
+
+  private List<Plate> tgx101BuildPlates (int startX, int endX, int endXBottomPadding, boolean center) {
+    List<Plate> plates = new ArrayList<>();
+    final int side = Screen.dp(2.5f);
+    final int count = parts.size();
+    for (int i = 0; i < count; i++) {
+      TextPart part = parts.get(i);
+      TextEntity entity = part.getEntity();
+      if (!tgx101IsPlated(entity) || part.getSpoilerEntity() != null) continue;
+      QuoteBackground block = findBlockOfBackgrounds(i);
+      int key = block != null ? block.partStart : -1;
+      TextPaint paint = getTextPaint(entity);
+      Paint.FontMetricsInt fm = getFontMetrics(paint.getTextSize());
+      final RectF rect = new RectF();
+      final int first = i;
+      // the words of one line make one plate
+      int last = i;
+      for (int k = i; k < count; k++) {
+        TextPart next = parts.get(k);
+        if (next.getLineIndex() != part.getLineIndex() || next.getSpoilerEntity() != null || !next.isSamePressHighlight(entity)) break;
+        last = k;
+        int x;
+        if (center) {
+          int width = getLineWidth(next.getLineIndex()), cx = startX + maxWidth / 2;
+          x = next.makeX(cx - width / 2, cx + width / 2, 0);
+        } else {
+          x = next.makeX(startX, endX, endXBottomPadding);
+        }
+        float top = next.getY() + paint.baselineShift + getPartVerticalOffset(next);
+        float bottom = top + (next.getHeight() == -1 ? fm.descent - fm.ascent : next.getHeight());
+        if (k == i) {
+          rect.set(x, top, x + next.getWidth(), bottom);
+        } else {
+          rect.set(Math.min(rect.left, x), Math.min(rect.top, top), Math.max(rect.right, x + next.getWidth()), Math.max(rect.bottom, bottom));
+        }
+      }
+      i = last;
+      if (rect.width() <= 0) continue;
+      rect.left -= side;
+      rect.right += side;
+      plates.add(new Plate(rect, first, key));
+    }
+    return plates;
+  }
+
+  private void tgx101DrawPlates (Canvas c, int block, int startY, float alpha, @Nullable TextColorSet defaultTheme) {
+    if (tgx101Plates == null || tgx101Plates.isEmpty()) return;
+    int text = pickTheme(defaultTheme, null).defaultTextColor();
+    boolean lightText = Color.red(text) * .3f + Color.green(text) * .59f + Color.blue(text) * .11f > 150f;
+    int filling = org.thunderdog.challegram.theme.Theme.fillingColor();
+    boolean black = Color.red(filling) + Color.green(filling) + Color.blue(filling) < 48; // darker than black there is nothing
+    int color = !lightText ? 0x17000000 : black ? 0x24ffffff : 0x40000000;
+    final float radius = Screen.dp(4f);
+    for (Plate plate : tgx101Plates) {
+      if (plate.block != block) continue;
+      float partAlpha = tgx101PartAlpha(plate.part); // a folded quote's lines fade at its edge, their plates with them
+      if (partAlpha <= 0f) continue;
+      int clip = tgx101PartClip != null && plate.part < tgx101PartClip.length ? tgx101PartClip[plate.part] : Integer.MAX_VALUE;
+      c.save();
+      c.translate(0, startY);
+      if (clip != Integer.MAX_VALUE) c.clipRect(-Screen.dp(1000f), -Screen.dp(1000f), Screen.dp(5000f), clip);
+      c.drawRoundRect(plate.rect, radius, radius, Paints.fillingPaint(ColorUtils.alphaColor(alpha * partAlpha, color)));
+      c.restore();
+    }
+  }
+
   private void addHighlightPath (Path path, TextPart part, int startX, int endX, int endXBottomPadding, boolean center, boolean isPressed) {
     final int bound = getBackgroundPadding(defaultTextColorSet, part.getEntity(), isPressed, true);
     final int radius = Screen.dp(3f);
@@ -3589,6 +3678,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
 
     if (lastStartX != startX || lastEndX != endX || lastEndXBottomPadding != endXBottomPadding) {
       this.backgrounds = null;
+      this.tgx101Plates = null;
       if (this.pressHighlights != null)
         this.pressHighlights.clear();
       clearSpoilers();
@@ -3598,6 +3688,10 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     }
 
     final boolean center = (textFlags & FLAG_ALIGN_CENTER) != 0;
+    if (tgx101HasPlates) {
+      if (tgx101Plates == null) tgx101Plates = tgx101BuildPlates(startX, endX, endXBottomPadding, center);
+      tgx101DrawPlates(c, -1, startY, alpha, defaultTheme);
+    }
 
     if ((textFlags & FLAG_NEED_BACKGROUND) != 0) {
       if (backgrounds == null) {
@@ -3786,6 +3880,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     final boolean isScrollable = block.isScrollable();
     final Canvas content = isScrollable ? block.beginContent(c) : c;
     final int fadeSaveCount = block.beginFade(content);
+    tgx101DrawPlates(content, block.partStart, startY, alpha, defaultTheme);
     if (blockBackgrounds != null) {
       drawBackgrounds(content, blockBackgrounds.get(block.partStart), startY, alpha);
     }

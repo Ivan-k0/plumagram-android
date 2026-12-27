@@ -8927,7 +8927,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         contentView.addView(tgx101Counter, FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) tgx101Counter.setElevation(Screen.dp(3f));
         final View header = headerView;
-        tgx101Counter.getViewTreeObserver().addOnPreDrawListener(() -> {
+        org.thunderdog.challegram.U.tgx101BeforeEachFrame(tgx101Counter, () -> {
           if (tgx101Counter == null) return true;
           float y = header.getTop() + header.getTranslationY() + header.getHeight() + Screen.dp(8f);
           if (tgx101Counter.getTranslationY() != y) tgx101Counter.setTranslationY(y);
@@ -9621,6 +9621,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   public boolean isFullyShown () {
     return commonFactor == 1f;
+  }
+
+  /** its black stands over the whole window and nothing of the screen below shows through (BaseRootLayout.tgx101Covered) */
+  public boolean tgx101CoversAll () {
+    return commonFactor == 1f && pipFactor == 0f && !inSlideMode && lastSlideX == 0f && lastSlideY == 0f && !isDestroyed()
+      && contentView != null && contentView.getVisibility() == View.VISIBLE && contentView.getAlpha() == 1f
+      && contentView.getTranslationX() == 0f && contentView.getTranslationY() == 0f && contentView.getScaleX() == 1f && contentView.getScaleY() == 1f;
   }
 
   private void setSelectedImages (@Nullable ArrayList<ImageFile> images) {

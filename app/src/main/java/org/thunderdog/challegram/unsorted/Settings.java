@@ -2569,6 +2569,7 @@ public class Settings {
       if (!freshInstall && !pmc.contains(KEY_TGX101_SNOOZE_MINUTES)) pmc.putInt(KEY_TGX101_SNOOZE_MINUTES, 30);
       pmc.putBoolean(marker8, true);
     }
+    org.thunderdog.challegram.ui.Tgx101NewMarks.init(this, freshInstall);
   }
 
   private boolean isFreshAppInstallation () {
@@ -3389,9 +3390,39 @@ public class Settings {
   public static final String TGX101_CHAT_MENU_FRESH = "call,videoCall,search,notifications,mute,translate,linked,voiceChat,-topics,leave,background,-savedByChats,-passcode,-proxy,-pinned,scheduled,media,date,other,report";
   private static final int TGX101_CAPSULE_MENU_FRESH = 1 | 1 << 2 | 1 << 5 | 1 << 7;
 
-  public boolean tgx101FormatMenuChanged () {
-    String saved = pmc.getString(KEY_TGX101_FORMAT_MENU, null);
-    return saved != null && !saved.isEmpty() && !saved.equals(TGX101_FORMAT_MENU_FRESH);
+  private static final String KEY_TGX101_FORMAT_LIST = "tgx101_format_list";
+  private int _tgx101FormatList = -1;
+
+  /** TGx101 (user 2026-12-27, mockup «Меню при выделении текста»): the styles are words in a list behind «Style», not a row of icons */
+  public boolean tgx101FormatList () {
+    if (_tgx101FormatList == -1) _tgx101FormatList = pmc.getBoolean(KEY_TGX101_FORMAT_LIST, false) ? 1 : 0;
+    return _tgx101FormatList == 1;
+  }
+
+  public void setTgx101FormatList (boolean on) {
+    pmc.putBoolean(KEY_TGX101_FORMAT_LIST, on);
+    _tgx101FormatList = on ? 1 : 0;
+  }
+
+  private static final String KEY_TGX101_BAR_APPS = "tgx101_bar_apps";
+
+  /** what was switched by hand in «Other apps' buttons»: «+key» — on, «-key» — off */
+  public String tgx101BarApps () {
+    return pmc.getString(KEY_TGX101_BAR_APPS, "");
+  }
+
+  public void setTgx101BarApps (String apps) {
+    pmc.putString(KEY_TGX101_BAR_APPS, apps);
+  }
+
+  private static final String KEY_TGX101_NEW_MARKS = "tgx101_new_marks";
+
+  public String tgx101NewMarks () {
+    return pmc.getString(KEY_TGX101_NEW_MARKS, "");
+  }
+
+  public void setTgx101NewMarks (String marks) {
+    pmc.putString(KEY_TGX101_NEW_MARKS, marks);
   }
 
   public boolean tgx101CapsuleMenuChanged () {
@@ -3467,12 +3498,16 @@ public class Settings {
 
   /** (user 2026-11-27 «закрепы… красить в цвет шапки, чтобы это было как одно целое, с тоненькой разделительной полосой.
    *  функцию сделай отключаемой»): the pinned bar in the header's colour, under it — on by default */
+  private volatile int _tgx101PinnedHeader = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean tgx101PinnedHeader () {
-    return pmc.getBoolean(KEY_TGX101_PINNED_HEADER, true);
+    int v = _tgx101PinnedHeader;
+    if (v == -1) _tgx101PinnedHeader = v = pmc.getBoolean(KEY_TGX101_PINNED_HEADER, true) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101PinnedHeader (boolean on) {
     pmc.putBoolean(KEY_TGX101_PINNED_HEADER, on);
+    _tgx101PinnedHeader = on ? 1 : 0;
   }
 
   private static final String KEY_TGX101_MENU_OUTLINED = "tgx101_menu_outlined_icons";
@@ -3931,15 +3966,19 @@ public class Settings {
   // TGx101: the message field floats over the chat as a rounded capsule with a shadow (approved input variant 5)
   private static final String KEY_TGX101_FLOATING_INPUT = "tgx101_floating_input";
 
+  private volatile int _useFloatingInput = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean useFloatingInput () {
     // user 2026-10-23 «берём вариант Б — поле-вставка»: the docked field is back as a choice (it was locked to the capsule
     // since 2026-10-08); the capsule stays the default
     // new installs: the classic field (user 2026-10-23 22:21); who has the app keeps the capsule (tgx101PinOldDefaults)
-    return pmc.getBoolean(KEY_TGX101_FLOATING_INPUT, true); // a new install: floating again (user 2026-11-20)
+    int v = _useFloatingInput;
+    if (v == -1) _useFloatingInput = v = pmc.getBoolean(KEY_TGX101_FLOATING_INPUT, true) ? 1 : 0; // a new install: floating again (user 2026-11-20)
+    return v == 1;
   }
 
   public void setUseFloatingInput (boolean use) {
     pmc.putBoolean(KEY_TGX101_FLOATING_INPUT, use);
+    _useFloatingInput = use ? 1 : 0;
   }
 
   /** TGx101 (user 2026-10-23, mockup «Поле ввода — классика»): the docked field as variant Б — a «well» for the words and
@@ -3953,12 +3992,16 @@ public class Settings {
   }
 
   /** TGx101 (user 2026-10-23 22:24 «внизу чата быстрый двойной свайп открывает клавиатуру», off by default) */
+  private volatile int _tgx101SwipeKeyboard = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean tgx101SwipeKeyboard () {
-    return pmc.getBoolean("tgx101_swipe_keyboard", false);
+    int v = _tgx101SwipeKeyboard;
+    if (v == -1) _tgx101SwipeKeyboard = v = pmc.getBoolean("tgx101_swipe_keyboard", false) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101SwipeKeyboard (boolean on) {
     pmc.putBoolean("tgx101_swipe_keyboard", on);
+    _tgx101SwipeKeyboard = on ? 1 : 0;
   }
 
   /** 0 — floating, 1 — docked flat (А), 2 — docked with the well (Б) */
@@ -3967,15 +4010,30 @@ public class Settings {
   }
 
   // TGx101: the camera button leaves the message input for the attach (paperclip) menu, in place of «Inline bot»
+  private static final String KEY_TGX101_TOPIC_TABS = "tgx101_topic_tabs";
+
+  /** a group's topics as tabs over the chat (user 2026-12-27, a person's wish) */
+  public boolean tgx101TopicTabs () {
+    return pmc.getBoolean(KEY_TGX101_TOPIC_TABS, false);
+  }
+
+  public void setTgx101TopicTabs (boolean on) {
+    pmc.putBoolean(KEY_TGX101_TOPIC_TABS, on);
+  }
+
   private static final String KEY_TGX101_NEXT_CHANNEL_SWIPE = "tgx101_next_channel_swipe";
 
   /** TGx101: a pull up at the end of a channel opens the next unread channel (on by default, as in official apps) */
+  private volatile int _tgx101NextChannelSwipe = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean tgx101NextChannelSwipe () {
-    return pmc.getBoolean(KEY_TGX101_NEXT_CHANNEL_SWIPE, true);
+    int v = _tgx101NextChannelSwipe;
+    if (v == -1) _tgx101NextChannelSwipe = v = pmc.getBoolean(KEY_TGX101_NEXT_CHANNEL_SWIPE, true) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101NextChannelSwipe (boolean value) {
     pmc.putBoolean(KEY_TGX101_NEXT_CHANNEL_SWIPE, value);
+    _tgx101NextChannelSwipe = value ? 1 : 0;
   }
 
   // 4PDA 2026-10-08 17:40 «"назад" листает прочитанные каналы в обратном порядке… (опционально) вернуть»: the next channel
@@ -4000,8 +4058,18 @@ public class Settings {
   // «Каналы-без-блоков-В»: no name, centred text, a thin dark stripe between posts) and «Classic» (stock Telegram X)
   public static final int TGX101_CHANNEL_BLOCKS = 0, TGX101_CHANNEL_JOURNAL = 1, TGX101_CHANNEL_CLASSIC = 2;
   private static final String KEY_TGX101_CHANNEL_PLAIN_STYLE = "tgx101_channel_plain_style";
-  public int tgx101ChannelPlainStyle () { return pmc.getInt(KEY_TGX101_CHANNEL_PLAIN_STYLE, TGX101_CHANNEL_BLOCKS); }
-  public void setTgx101ChannelPlainStyle (int style) { pmc.putInt(KEY_TGX101_CHANNEL_PLAIN_STYLE, style); }
+  // (a person's journal 2026-12-27, Android 4.2): every message of a channel asks this several times while it is measured and
+  // drawn, and each time it was read from the base on the flash — the chat stood for up to 0.4 s. Kept in memory
+  private volatile int tgx101ChannelPlainStyle = -1;
+  public int tgx101ChannelPlainStyle () {
+    int v = tgx101ChannelPlainStyle;
+    if (v == -1) tgx101ChannelPlainStyle = v = pmc.getInt(KEY_TGX101_CHANNEL_PLAIN_STYLE, TGX101_CHANNEL_BLOCKS);
+    return v;
+  }
+  public void setTgx101ChannelPlainStyle (int style) {
+    pmc.putInt(KEY_TGX101_CHANNEL_PLAIN_STYLE, style);
+    tgx101ChannelPlainStyle = style;
+  }
 
   // user 2026-10-09 00:25: colours of the three lines between «Journal» posts, chosen by the user
   // (user 2026-11-19 «по умолчанию берётся цвет имени канала»): the channel's own name colour, first and by default
@@ -4090,8 +4158,16 @@ public class Settings {
   public void setTgx101HideInputCamera (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_INPUT_CAMERA, v); }
   /** TGx101 (user 2026-12-07 «в поле ввода должна быть аватарка справа когда есть возможность выбрать от кого отправлять»):
    *  where a chat lets one choose who sends, that avatar stays in the field on its own — never folded into «⋯» */
-  public boolean tgx101InputSenderAvatar () { return pmc.getBoolean("tgx101_input_sender_avatar", true); }
-  public void setTgx101InputSenderAvatar (boolean v) { pmc.putBoolean("tgx101_input_sender_avatar", v); }
+  private volatile int _tgx101InputSenderAvatar = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
+  public boolean tgx101InputSenderAvatar () {
+    int v = _tgx101InputSenderAvatar;
+    if (v == -1) _tgx101InputSenderAvatar = v = pmc.getBoolean("tgx101_input_sender_avatar", true) ? 1 : 0;
+    return v == 1;
+  }
+  public void setTgx101InputSenderAvatar (boolean v) {
+    pmc.putBoolean("tgx101_input_sender_avatar", v);
+    _tgx101InputSenderAvatar = v ? 1 : 0;
+  }
   public boolean tgx101HideInputCommands () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_COMMANDS, false); }
   public void setTgx101HideInputCommands (boolean v) { pmc.putBoolean(KEY_TGX101_HIDE_INPUT_COMMANDS, v); }
   public boolean tgx101HideInputEmoji () { return pmc.getBoolean(KEY_TGX101_HIDE_INPUT_EMOJI, false); }
@@ -4303,10 +4379,16 @@ public class Settings {
   private static final String KEY_TGX101_CAPSULE_SCROLL_HIDE = "tgx101_capsule_scroll_hide";
   public boolean tgx101CapsuleScrollHide () { return pmc.getBoolean(KEY_TGX101_CAPSULE_SCROLL_HIDE, true); }
   public void setTgx101CapsuleScrollHide (boolean v) { pmc.putBoolean(KEY_TGX101_CAPSULE_SCROLL_HIDE, v); }
+  private volatile int _tgx101NavCapsule = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean tgx101NavCapsule () {
-    return pmc.getBoolean(KEY_TGX101_NAV_CAPSULE, false); // new installs: the side menu (see tgx101PinOldDefaults)
+    int v = _tgx101NavCapsule;
+    if (v == -1) _tgx101NavCapsule = v = pmc.getBoolean(KEY_TGX101_NAV_CAPSULE, false) ? 1 : 0; // new installs: the side menu (see tgx101PinOldDefaults)
+    return v == 1;
   }
-  public void setTgx101NavCapsule (boolean v) { pmc.putBoolean(KEY_TGX101_NAV_CAPSULE, v); }
+  public void setTgx101NavCapsule (boolean v) {
+    pmc.putBoolean(KEY_TGX101_NAV_CAPSULE, v);
+    _tgx101NavCapsule = v ? 1 : 0;
+  }
   // TGx101 (4PDA request, user 2026-10-06 «делай вебсокет»): Telegram through WebSocket like the web version
   // TGx101 (4PDA 2026-11-30, user 2026-12-04 «вариант А… сделать отключаемой в меню прокси»): the ping pill in the main header
   /** TGx101 (user 2026-12-04): the folder icons' pack — «Стандарт» unless «Тонкий» (Phosphor Light, thin search and menu) or «Плотный» (Phosphor, 2 dp lines) is chosen (user 2026-12-04 «оставь стандарт, а на выбор контур») */
@@ -4419,12 +4501,16 @@ public class Settings {
   private static final String KEY_TGX101_LONG_PRESS_MENU = "tgx101_long_press_menu";
 
   /** TGx101: long press opens the message menu (iOS-like, slide to an item) instead of selecting the message */
+  private volatile int _tgx101LongPressMenu = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean tgx101LongPressMenu () {
-    return pmc.getBoolean(KEY_TGX101_LONG_PRESS_MENU, false);
+    int v = _tgx101LongPressMenu;
+    if (v == -1) _tgx101LongPressMenu = v = pmc.getBoolean(KEY_TGX101_LONG_PRESS_MENU, false) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101LongPressMenu (boolean v) {
     pmc.putBoolean(KEY_TGX101_LONG_PRESS_MENU, v);
+    _tgx101LongPressMenu = v ? 1 : 0;
   }
 
   // (user 2026-11-24 «когда удержание вызывает меню — галочка, где одиночное нажатие выбирает сообщение»): the two swap
@@ -5292,12 +5378,16 @@ public class Settings {
   /** TGx101 (user 2026-12-07 «единственное, что должно остаться — серая полосочка, когда включен классический вид поля
    *  ввода… дать возможность включать или отключать»): a plain grey line under the classic field. The interactive line
    *  (the sound wave, Morse, the time in the app) is gone; who had it on keeps the line */
+  private volatile int _tgx101FieldLine = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean tgx101FieldLine () {
-    return pmc.getBoolean("tgx101_field_line", pmc.getBoolean("tgx101_morse_line", false));
+    int v = _tgx101FieldLine;
+    if (v == -1) _tgx101FieldLine = v = pmc.getBoolean("tgx101_field_line", pmc.getBoolean("tgx101_morse_line", false)) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101FieldLine (boolean on) {
     pmc.putBoolean("tgx101_field_line", on);
+    _tgx101FieldLine = on ? 1 : 0;
   }
 
   /** TGx101 «Плеер в поле ввода» (user 2026-11-13): «плеер пока убираем полностью, но код сохрани» — off, no switch */
@@ -5524,16 +5614,31 @@ public class Settings {
     pmc.putBoolean(KEY_TGX101_CHANNEL_MUTE_BELL, bell);
   }
 
+  private volatile int _showCommentsButton = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean showCommentsButton () {
-    return pmc.getBoolean(KEY_SHOW_COMMENTS_BUTTON, true); // new installs: on again (user 2026-11-02; off since 2026-10-16)
+    int v = _showCommentsButton;
+    if (v == -1) _showCommentsButton = v = pmc.getBoolean(KEY_SHOW_COMMENTS_BUTTON, true) ? 1 : 0; // new installs: on again (user 2026-11-02; off since 2026-10-16)
+    return v == 1;
   }
 
   public void setShowCommentsButton (boolean show) {
     pmc.putBoolean(KEY_SHOW_COMMENTS_BUTTON, show);
+    _showCommentsButton = show ? 1 : 0;
   }
 
   // TGx101: keep the input bar and message menus 16dp above the screen edge
   private static final String KEY_BOTTOM_GAP = "settings_tgx101_bottom_gap";
+
+  private static final String KEY_TGX101_SHOW_HEADER_TYPING = "tgx101_show_header_typing";
+
+  /** the header, the player and the pinned row are out of the way while the keyboard is up and the phone lies on its side (user 2026-12-27) */
+  public boolean tgx101HideHeaderTyping () {
+    return !pmc.getBoolean(KEY_TGX101_SHOW_HEADER_TYPING, false);
+  }
+
+  public void setTgx101HideHeaderTyping (boolean hide) {
+    pmc.putBoolean(KEY_TGX101_SHOW_HEADER_TYPING, !hide);
+  }
 
   public boolean bottomGapEnabled () {
     return pmc.getBoolean(KEY_BOTTOM_GAP, false); // new installs: off (user 2026-10-16)
@@ -5594,23 +5699,31 @@ public class Settings {
   // TGx101: extra space and a line between channel posts in the flat layout
   private static final String KEY_SEPARATE_CHANNEL_POSTS = "settings_separate_channel_posts";
 
+  private volatile int _separateChannelPosts = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean separateChannelPosts () {
-    return pmc.getBoolean(KEY_SEPARATE_CHANNEL_POSTS, true);
+    int v = _separateChannelPosts;
+    if (v == -1) _separateChannelPosts = v = pmc.getBoolean(KEY_SEPARATE_CHANNEL_POSTS, true) ? 1 : 0;
+    return v == 1;
   }
 
   public void setSeparateChannelPosts (boolean separate) {
     pmc.putBoolean(KEY_SEPARATE_CHANNEL_POSTS, separate);
+    _separateChannelPosts = separate ? 1 : 0;
   }
 
   // TGx101: hide the "Subscribe" link that channels append to their own posts
   private static final String KEY_HIDE_CHANNEL_SUBSCRIBE_LINK = "settings_hide_channel_subscribe_link";
 
+  private volatile int _hideChannelSubscribeLink = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean hideChannelSubscribeLink () {
-    return pmc.getBoolean(KEY_HIDE_CHANNEL_SUBSCRIBE_LINK, true);
+    int v = _hideChannelSubscribeLink;
+    if (v == -1) _hideChannelSubscribeLink = v = pmc.getBoolean(KEY_HIDE_CHANNEL_SUBSCRIBE_LINK, true) ? 1 : 0;
+    return v == 1;
   }
 
   public void setHideChannelSubscribeLink (boolean hide) {
     pmc.putBoolean(KEY_HIDE_CHANNEL_SUBSCRIBE_LINK, hide);
+    _hideChannelSubscribeLink = hide ? 1 : 0;
   }
 
   // TGx101: hide the channel that an MTProto proxy owner pins to the chat list
@@ -5725,20 +5838,28 @@ public class Settings {
     tgx101ChatListFlat = on ? 1 : 0;
   }
 
+  private volatile int _tgx101ChatFolderTags = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean tgx101ChatFolderTags () {
-    return pmc.getBoolean("tgx101_chats_tags", true);
+    int v = _tgx101ChatFolderTags;
+    if (v == -1) _tgx101ChatFolderTags = v = pmc.getBoolean("tgx101_chats_tags", true) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101ChatFolderTags (boolean on) {
     pmc.putBoolean("tgx101_chats_tags", on);
+    _tgx101ChatFolderTags = on ? 1 : 0;
   }
 
+  private volatile int _tgx101MessageOnlineDot = -1; // in memory: asked while drawing, touching or measuring (2026-12-27)
   public boolean tgx101MessageOnlineDot () {
-    return pmc.getBoolean("tgx101_msg_online", true);
+    int v = _tgx101MessageOnlineDot;
+    if (v == -1) _tgx101MessageOnlineDot = v = pmc.getBoolean("tgx101_msg_online", true) ? 1 : 0;
+    return v == 1;
   }
 
   public void setTgx101MessageOnlineDot (boolean on) {
     pmc.putBoolean("tgx101_msg_online", on);
+    _tgx101MessageOnlineDot = on ? 1 : 0;
   }
 
   public boolean tgx101RoundAskCamera () {

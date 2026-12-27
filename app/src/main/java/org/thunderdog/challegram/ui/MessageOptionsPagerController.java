@@ -655,7 +655,12 @@ public class MessageOptionsPagerController extends BottomSheetViewController<Opt
   }
 
   private void onSendError (View v, TdApi.Error error) {
-    context().tooltipManager().builder(v).show(tdlib, TD.toErrorString(error)).hideDelayed(3500, TimeUnit.MILLISECONDS);
+    String text = org.thunderdog.challegram.data.TGReactions.tgx101RefusalText(error);
+    if (!androidx.core.view.ViewCompat.isAttachedToWindow(v)) { // the picker is gone by now
+      org.thunderdog.challegram.tool.UI.showToast(text, android.widget.Toast.LENGTH_LONG);
+      return;
+    }
+    context().tooltipManager().builder(v).show(tdlib, text).hideDelayed(3500, TimeUnit.MILLISECONDS);
     state.message.cancelScheduledSetReactionAnimation();
   }
 

@@ -281,11 +281,11 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   }
 
   public int getBottom () {
-    return height + (int) (HeaderView.getPlayerSize() * showFactor);
+    return height + getPlayerOffset();
   }
 
   public int getPlayerOffset () {
-    return (int) (HeaderView.getPlayerSize() * showFactor);
+    return (int) (HeaderView.getPlayerSize() * showFactor * (1f - tgx101BarFold));
   }
 
   public void setCollapsed (boolean collapsed) {
@@ -392,8 +392,19 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     }
   }
 
+  private float tgx101BarFold;
+
+  /** the player goes up under the header's colour together with a folded header (mockup «Шапка на широком экране» А) */
+  public void tgx101SetBarFold (float fold) {
+    if (this.tgx101BarFold != fold) {
+      this.tgx101BarFold = fold;
+      if (showFactor != 0f) layoutOngoingBar();
+      invalidate();
+    }
+  }
+
   private void layoutOngoingBar () {
-    playerBottom = height + (int) ((float) HeaderView.getPlayerSize() * (showFactor - MathUtils.clamp((float) (height - HeaderView.getSize(true)) / (float) Size.getHeaderSizeDifference(false))) * playerAllowance);
+    playerBottom = height + (int) ((float) HeaderView.getPlayerSize() * (showFactor - MathUtils.clamp((float) (height - HeaderView.getSize(true)) / (float) Size.getHeaderSizeDifference(false))) * playerAllowance * (1f - tgx101BarFold));
     playerTop = playerBottom - HeaderView.getPlayerSize();
 
     fillingBottom = height;
@@ -890,7 +901,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
 
     c.drawRect(0, playerTop, rectWidth, shownBottom, Paints.fillingPaint(playerFillingColor));
     if (tgx101BarCollapse == 0f && tgx101PlayerOnHeader()) { // the same line as over the pinned bar; gone before the bar has slid away
-      float edge = Math.max(0f, 1f - hideFactor / .4f) * MathUtils.clamp((showFactor - .6f) / .4f);
+      float edge = Math.max(0f, 1f - Math.max(hideFactor, tgx101BarFold) / .4f) * MathUtils.clamp((showFactor - .6f) / .4f);
       c.drawRect(0, playerTop, rectWidth, playerTop + Math.max(1, Screen.dp(.5f)), Paints.fillingPaint(ColorUtils.alphaColor(.16f * edge * dropShadowAlpha, customText != 0 ? customText : Theme.headerTextColor())));
     }
     if (seekFactor != 0f) {
@@ -905,6 +916,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
       // 1 px row rode up the whole slide) at the end the bar leaves by showFactor 1 → 0, not hideFactor — the line kept full
       // alpha. It goes in the first 40 % of that slide too
       lineAlpha *= MathUtils.clamp((showFactor - .6f) / .4f);
+      lineAlpha *= Math.max(0f, 1f - tgx101BarFold / .4f); // the same under a header that folds up
       c.drawRect(0, shownBottom - (Screen.dp(1f) + 1) - (int) (Screen.dp(1f) * tgx101BarCollapse), width * shownSeek, shownBottom, Paints.fillingPaint(ColorUtils.alphaColor(dropShadowAlpha * lineAlpha, seekColor)));
       if (shownSeek != seekFactor) invalidateOngoingBar(); // the next frame — the line glides between the updates
     }

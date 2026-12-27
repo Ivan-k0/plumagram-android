@@ -560,7 +560,7 @@ public class VideoControlView extends FrameLayoutFix implements FactorAnimator.T
 
   public void tgx101SetCompanion (View companion) {
     this.companion = companion;
-    getViewTreeObserver().addOnPreDrawListener(() -> {
+    org.thunderdog.challegram.U.tgx101BeforeEachFrame(this, () -> {
       syncCompanion();
       return true;
     });

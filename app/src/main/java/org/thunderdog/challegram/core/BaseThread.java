@@ -36,6 +36,23 @@ public class BaseThread extends Thread {
     start();
   }
 
+  /**
+   * TGx101 (a person's journal 2026-12-27, MediaTek 6589, Android 4.2): the reactions' screen stood for 9 s while the processor
+   * was a quarter busy — such a phone keeps one core awake, and the threads that decode stickers and pictures took it from the
+   * screen in equal parts. They give way to it there. Not below 9: from 10 on Android moves a thread into the background group,
+   * and the screen would wait for a lock held by a thread that hardly runs. From Android 7 the system does this well itself
+   */
+  public BaseThread tgx101YieldToScreen () {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+      post(() -> {
+        try {
+          android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND - 1);
+        } catch (Throwable ignored) { }
+      }, 0);
+    }
+    return this;
+  }
+
   public Handler getHandler () {
     try {
       syncLatch.await();

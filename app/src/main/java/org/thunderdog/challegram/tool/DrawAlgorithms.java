@@ -1035,9 +1035,6 @@ public class DrawAlgorithms {
     return Math.max(U.calculateDelayForDistance(radiusDiff * 2 * 3, WAVE_DURATION), ValueAnimator.getFrameDelay());
   }
 
-  private static final long TYPING_DURATION = 600l;
-  private static final long TYPING_DURATION_STEP = 150l;
-  private static final long TYPING_DURATION_STEP_TIME = 300l;
 
   private static final long RECORDING_VOICE_DURATION = 680l;
   private static final long RECORDING_VOICE_DURATION_STEP = 120l;
@@ -1103,16 +1100,8 @@ public class DrawAlgorithms {
     long now = SystemClock.elapsedRealtime();
     switch (action.getConstructor()) {
       case TdApi.ChatActionTyping.CONSTRUCTOR: {
-        int minRadius = Screen.dp(1.25f);
-        int maxRadius = Screen.dp(2.5f);
-        int spacing = Screen.dp(6.5f);
-        cx += (minRadius * 2) * direction;
-        for (int i = 0; i < 3; i++) {
-          long time = (now - TYPING_DURATION_STEP * i) % TYPING_DURATION;
-          float factor = time < TYPING_DURATION_STEP_TIME ? (float) time / (float) TYPING_DURATION_STEP_TIME : 1f - (float) (time - TYPING_DURATION_STEP_TIME) / (float) TYPING_DURATION_STEP_TIME;
-          c.drawCircle(cx, cy, minRadius + (maxRadius - minRadius) * factor, Paints.fillingPaint(color));
-          cx += (spacing) * direction;
-        }
+        // TGx101 (user 2026-12-27 «3 вариант анимации»): the same three dots as of a transcription on its way
+        org.thunderdog.challegram.data.Tgx101HopDots.draw(c, cx + Screen.dp(9.5f) * direction, cy, color);
         return Screen.dp(24f);
       }
       case TdApi.ChatActionRecordingVoiceNote.CONSTRUCTOR: {

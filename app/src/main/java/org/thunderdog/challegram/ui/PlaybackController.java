@@ -48,6 +48,7 @@ import org.thunderdog.challegram.component.attach.CustomItemAnimator;
 import org.thunderdog.challegram.component.chat.MediaPreview;
 import org.thunderdog.challegram.component.inline.CustomResultView;
 import org.thunderdog.challegram.component.user.RemoveHelper;
+import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.InlineResult;
 import org.thunderdog.challegram.data.InlineResultCommon;
@@ -1489,6 +1490,23 @@ public class PlaybackController extends ViewController<Void> implements Menu, Mo
 
   private void tgx101ShowFileDetails () {
     if (currentItem == null) return;
+    final TdApi.File file = currentItem.getTrackFile();
+    if (!TD.isFileLoaded(file)) {
+      tgx101ShowFileDetails(null);
+      return;
+    }
+    // what the file is stands in its header: a few small reads, off the main thread
+    final InlineResultCommon item = currentItem;
+    Background.instance().post(() -> {
+      final org.thunderdog.challegram.tool.Tgx101AudioMeta meta = org.thunderdog.challegram.tool.Tgx101AudioMeta.read(file.local.path);
+      if (meta == null) org.thunderdog.challegram.Tgx101Diag.mark("file details: the kind isn't known by the header");
+      UI.post(() -> {
+        if (!isDestroyed() && currentItem == item) tgx101ShowFileDetails(meta);
+      });
+    });
+  }
+
+  private void tgx101ShowFileDetails (@Nullable org.thunderdog.challegram.tool.Tgx101AudioMeta meta) {
     final TdApi.Audio audio = currentItem.getTrackAudio();
     final TdApi.File file = currentItem.getTrackFile();
     Tgx101Sheet.show(this, null, body -> {
@@ -1503,10 +1521,12 @@ public class PlaybackController extends ViewController<Void> implements Menu, Mo
       if (audio != null && !StringUtils.isEmpty(audio.fileName)) {
         body.addView(Tgx101Sheet.row(context, 0, 0, audio.fileName, null, false, null));
       }
-      if (audio != null && !StringUtils.isEmpty(audio.mimeType)) {
-        String mime = audio.mimeType;
-        int slash = mime.indexOf('/');
-        body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(R.string.Tgx101PlayerInfoFormat), (slash != -1 ? mime.substring(slash + 1) : mime).toUpperCase(java.util.Locale.ROOT), false, null));
+      final String format = meta != null ? meta.format : audio != null ? org.thunderdog.challegram.tool.Tgx101AudioMeta.formatOf(audio.mimeType) : null;
+      if (format != null) {
+        body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(R.string.Tgx101PlayerInfoFormat), format, false, null));
+      }
+      if (meta != null && meta.bits > 0) {
+        body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(R.string.Tgx101PlayerInfoBits), Lang.getString(R.string.Tgx101PlayerInfoBitsValue, meta.bits), false, null));
       }
       if (audio != null && audio.duration > 0) {
         body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(R.string.Tgx101PlayerInfoLength), org.thunderdog.challegram.tool.Strings.buildDuration(audio.duration), false, null));
@@ -3999,12 +4019,12 @@ public class PlaybackController extends ViewController<Void> implements Menu, Mo
         strings.append(R.string.SaveToMusic);
       }
 
+      // (the group's request 2026-12-26) a song of a profile has no message to forward, it goes as the song itself
+      if (canBeSaved && (message.chatId != 0 || message.content instanceof TdApi.MessageAudio)) {
+        ids.append(R.id.btn_share);
+        strings.append(R.string.Share);
+      }
       if (message.chatId != 0) {
-        if (canBeSaved) {
-          ids.append(R.id.btn_share);
-          strings.append(R.string.Share);
-        }
-
         ids.append(R.id.btn_showInChat);
         strings.append(R.string.ShowInChat);
       }
@@ -4073,7 +4093,9 @@ public class PlaybackController extends ViewController<Void> implements Menu, Mo
       tgx101ShowFileDetails();
     } else if (id == R.id.btn_share) {
       TdApi.Message message = currentItem.getMessage();
-      if (canSaveContent(message)) {
+      if (message.chatId == 0 && message.content instanceof TdApi.MessageAudio) {
+        ShareController.tgx101ShareSong(this, ((TdApi.MessageAudio) message.content).audio);
+      } else if (canSaveContent(message)) {
         ShareController c = new ShareController(context, tdlib);
         c.setArguments(new ShareController.Args(message).setAllowCopyLink(true));
         c.show();

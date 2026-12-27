@@ -39,6 +39,18 @@ final class Tgx101Strings {
 
   static {
     RU.put(R.string.Tgx101Settings, "MagiX");
+    RU.put(R.string.Tgx101TopicsView, "Темы в группах");
+    RU.put(R.string.Tgx101TopicsViewTabs, "Вкладками");
+    RU.put(R.string.Tgx101TopicsViewList, "Списком");
+    RU.put(R.string.Tgx101SelectionMenu, "Меню над выделенным текстом");
+    RU.put(R.string.Tgx101SelectionMenuHint, "Какие в нём кнопки и их порядок");
+    RU.put(R.string.Tgx101LookTrip, "Поездка");
+    RU.put(R.string.Tgx101LookTopicGeneral, "Общая");
+    RU.put(R.string.Tgx101LookTopicIdeas, "Идеи");
+    RU.put(R.string.Tgx101LookTopicAsk, "Кто едет?");
+    RU.put(R.string.Tgx101LookTopicTent, "Беру палатку");
+    RU.put(R.string.Tgx101ReactionAdded, "Реакция поставлена");
+    RU.put(R.string.Tgx101ReactionRemoved, "Реакция снята");
     RU.put(R.string.Tgx101LookTextSize, "Размер текста");
     RU.put(R.string.Tgx101Look, "Вид");
     RU.put(R.string.Tgx101LookHint, "Всё, что меняет внешний вид");
@@ -131,11 +143,6 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101FilesCollapse, "Свернуть");
     RU.put(R.string.Tgx101BarCut, "Вырезать");
     RU.put(R.string.Tgx101BarPaste, "Вставить");
-    RU.put(R.string.Tgx101BarApps, "Другие приложения (Перевести, Поиск…)");
-    RU.put(R.string.Tgx101BarMessageSection, "В сообщении");
-    RU.put(R.string.Tgx101BarInputSection, "Поле ввода — верхний ряд");
-    RU.put(R.string.Tgx101BarFormatSection, "Поле ввода — кнопки оформления");
-    RU.put(R.string.Tgx101BarHint, "Нажмите на пункт, чтобы передвинуть или скрыть его. «В сообщении» — строка над текстом, выделенным в сообщении; строки поля ввода появляются при выделении текста в поле ввода.");
     RU.put(R.string.Tgx101InputSection, "Поле ввода");
     RU.put(R.string.Tgx101InputSectionHint, "Порядок кнопок в строках, которые появляются при выделении текста — в сообщении и в поле ввода; ненужные можно скрыть.");
     RU.put(R.string.Tgx101MenuSelectText, "Редактор / Цитировать (чужие сообщения)");
@@ -473,8 +480,21 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101RawPreviewOpening, "Открываю RAW-фото…");
     RU.put(R.string.Tgx101CallBarSetting, "Плашка текущего звонка над чатами");
     RU.put(R.string.Tgx101EditorMenu, "Редактор");
-    RU.put(R.string.Tgx101FormatMenu, "Кнопки мини-редактора");
-    RU.put(R.string.Tgx101FormatMenuHint, "Пункты оформления, которые видны при выделении текста в поле ввода — после «Копировать», «Вставить», «Выбрать всё». Нажмите на пункт, чтобы переместить или скрыть его.");
+    RU.put(R.string.Tgx101FormatMenu, "Меню при выделении");
+    RU.put(R.string.Tgx101BarTabWrite, "Когда пишу");
+    RU.put(R.string.Tgx101BarTabRead, "Когда читаю");
+    RU.put(R.string.Tgx101BarSampleWrite, "Привет, [как дела]?");
+    RU.put(R.string.Tgx101BarSampleRead, "Встречаемся [завтра в семь]");
+    RU.put(R.string.Tgx101BarStylesLook, "Стили показывать");
+    RU.put(R.string.Tgx101BarStylesIcons, "Значками");
+    RU.put(R.string.Tgx101BarStylesList, "Списком");
+    RU.put(R.string.Tgx101BarButtons, "Кнопки");
+    RU.put(R.string.Tgx101BarStyles, "Стили");
+    RU.put(R.string.Tgx101BarRowsHint, "Выключатель убирает кнопку из меню. Чтобы поменять порядок, потяните строку за ≡. Под ⋮ лежат кнопки других приложений, а если стили списком, то и стили.");
+    RU.put(R.string.Tgx101ReactionRefused, "Telegram не принял реакцию: возможно, она вам здесь недоступна");
+    RU.put(R.string.Tgx101BarOldAndroid, "На вашей версии Android это меню рисует сама система, поэтому здесь меняются только стили.");
+    RU.put(R.string.Tgx101BarKeepOne, "Хотя бы одна кнопка должна остаться");
+    RU.put(R.string.Tgx101BarReset, "Вернуть как было вначале");
     RU.put(R.string.Tgx101FormatHidden, "скрыт");
     RU.put(R.string.Tgx101FormatShow, "Показать");
     RU.put(R.string.Tgx101FormatHide, "Скрыть");
@@ -535,6 +555,10 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101Channel, "Канал PlumaGram");
     RU.put(R.string.Tgx101BottomGap, "Отступ над полосой жестов (авто)");
     RU.put(R.string.Tgx101SwipeKeyboard, "Двойной свайп вверх — клавиатура");
+    RU.put(R.string.Tgx101HideHeaderTyping, "Прятать шапку при наборе боком");
+    RU.put(R.string.Tgx101BarAppsSystem, "Кнопки Android");
+    RU.put(R.string.Tgx101BarAppsSystemHint, "Автозаполнение и другие");
+    RU.put(R.string.Tgx101TopicTabs, "Темы вкладками в группах");
     RU.put(R.string.Tgx101Emergency, "Экстренный пароль");
     RU.put(R.string.Tgx101EmergencyOff, "Выключен");
     RU.put(R.string.Tgx101EmergencyOn, "Включён");
@@ -2666,6 +2690,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101CastError, "ТВ не может воспроизвести этот файл");
     RU.put(R.string.Tgx101PlayerInfo, "Сведения о файле");
     RU.put(R.string.Tgx101PlayerInfoFormat, "Формат");
+    RU.put(R.string.Tgx101PlayerInfoBits, "Разрядность");
+    RU.put(R.string.Tgx101PlayerInfoBitsValue, "%1$d бит");
     RU.put(R.string.Tgx101PlayerInfoLength, "Длина");
     RU.put(R.string.Tgx101PlayerInfoSize, "Размер");
     RU.put(R.string.Tgx101PlayerInfoBitrate, "Битрейт");
@@ -2957,6 +2983,18 @@ final class Tgx101Strings {
     RU.put(R.string.error_PASSKEY_ORIGIN_MISMATCH, "Эта сборка приложения не может использовать ключи доступа.");
     RU.put(R.string.format_conversationSettings, "%1$s: %2$s");
     RU.put(R.string.network_WaitingForPermission, "Ожидание разрешения…");
+    RU.put(R.string.Tgx101PaidHint, "Сообщение за ⭐ %1$s");
+    RU.put(R.string.Tgx101PaidTitle, "Отправить за %1$s?");
+    RU.put(R.string.Tgx101PaidStarsOne, "%1$s звезду");
+    RU.put(R.string.Tgx101PaidStarsFew, "%1$s звезды");
+    RU.put(R.string.Tgx101PaidStarsMany, "%1$s звёзд");
+    RU.put(R.string.Tgx101PaidEach, "Сообщений: %1$s, каждое по %2$s");
+    RU.put(R.string.Tgx101PaidToChannel, "Звёзды получит канал.");
+    RU.put(R.string.Tgx101PaidToGroup, "Звёзды получит группа.");
+    RU.put(R.string.Tgx101PaidToPerson, "Звёзды получит %1$s.");
+    RU.put(R.string.Tgx101PaidBalance, "На балансе: %1$s");
+    RU.put(R.string.Tgx101PaidNever, "Больше не спрашивать в этом чате");
+    RU.put(R.string.Tgx101PaidHintBig, "⭐ %1$s за сообщение");
     RU.put(R.string.xPasskeys_one, "Ключей доступа: %1$s");
     RU.put(R.string.xPasskeys_other, "Ключей доступа: %1$s");
   }

@@ -129,6 +129,10 @@ public final class Tgx101TrashView extends View {
     if (anim != null) anim.cancel();
   }
 
+  public boolean isPlaying () {
+    return t >= 0f || (anim != null && anim.isRunning());
+  }
+
   /** for the journal: where the can stood last */
   public String lastPlace () {
     return cx + "," + cy;

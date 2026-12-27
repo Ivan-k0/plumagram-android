@@ -671,6 +671,59 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     return true;
   }
 
+  // (user's video 2026-12-27): another app's window over the chat — a translator, the phone's question, the shade. When it is
+  // gone, the keyboard comes back, sets its text anew, and Android drops the selection: the same words are selected again
+  private int tgx101AwayStart = -1, tgx101AwayEnd;
+  private final Runnable tgx101AwayOver = () -> {
+    tgx101AwayStart = -1;
+    if (tgx101SelectionBar != null && !hasSelection()) tgx101SelectionBar.dismiss();
+  };
+
+  private void tgx101RestoreAway () {
+    int length = length();
+    if (tgx101AwayStart == -1 || hasSelection() || tgx101AwayEnd > length || !isFocused()) return;
+    setSelection(tgx101AwayStart, tgx101AwayEnd);
+    org.thunderdog.challegram.Tgx101Diag.mark("input selection restored after another window");
+    if (tgx101SelectionBar != null) tgx101SelectionBar.reposition();
+  }
+
+  @Override
+  public void onWindowFocusChanged (boolean hasWindowFocus) {
+    super.onWindowFocusChanged(hasWindowFocus);
+    if (tgx101SelectionBar == null || tgx101LinkOpen) return;
+    if (!hasWindowFocus) {
+      if (!tgx101SelectionBar.isShowing() || !hasSelection()) return;
+      removeCallbacks(tgx101AwayOver);
+      tgx101AwayStart = Math.min(getSelectionStart(), getSelectionEnd());
+      tgx101AwayEnd = Math.max(getSelectionStart(), getSelectionEnd());
+      tgx101SelectionBar.setAway(true);
+    } else if (tgx101AwayStart != -1) {
+      tgx101BarActionUntil = android.os.SystemClock.uptimeMillis() + 1500;
+      tgx101RestoreAway();
+      tgx101SelectionBar.setAway(false);
+      removeCallbacks(tgx101AwayOver);
+      postDelayed(tgx101AwayOver, 1500);
+    }
+  }
+
+  /** TGx101: a message's menu or the chat's search comes over the field: the selection with its bar and handles, windows of their own, would hang over it */
+  public void tgx101EndSelection () {
+    if (!hasSelection()) return;
+    tgx101AwayStart = -1;
+    android.text.Selection.setSelection(getText(), Math.max(getSelectionStart(), getSelectionEnd()));
+    tgx101DismissSelectionBar();
+  }
+
+  /** the formatting panel in the keyboard's place works on the selected words without the bar */
+  private boolean tgx101KeepsBareSelection () {
+    return inputListener instanceof org.thunderdog.challegram.ui.MessagesController && ((org.thunderdog.challegram.ui.MessagesController) inputListener).tgx101FormattingPanelShown();
+  }
+
+  /** TGx101: words left selected without the bar and the handles */
+  public void tgx101EndBareSelection () {
+    if (hasSelection() && !tgx101LinkOpen && currentActionMode == null && (tgx101SelectionBar == null || !tgx101SelectionBar.isShowing())) tgx101EndSelection();
+  }
+
   /** TGx101: the chat is closing — the selection bar (its own window) goes at once */
   public void tgx101DismissSelectionBar () {
     if (tgx101SelectionBar != null) {
@@ -1162,6 +1215,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         } else if (Strings.isValidLink(result)) {
           clearSpans(start, end, new TdApi.TextEntityTypeTextUrl(result)); // todo: remove after fix setSpanImpl
           setSpan(start, end, new TdApi.TextEntityTypeTextUrl(result));
+          if (!tgx101KeepsBareSelection()) post(this::tgx101EndBareSelection); // the link's window is over the menu's end: the words were lit again
           return true;
         } else {
           return false;
@@ -1209,8 +1263,6 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   }
 
   private int tgx101LastSelStart = -1, tgx101LastSelEnd = -1;
-  private boolean tgx101IgnoringGesture, tgx101Moved;
-  private float tgx101DownX, tgx101DownY, tgx101LastMoveY;
 
   // TGx101 (user 2026-10-06): the media caption keeps the stock editor (the formatting panel in place of the emoji
   // button when text is selected); our selection bar / safety tap are for the chat input only
@@ -1256,8 +1308,33 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   private void tgx101HideInsertionHandle () {
     // turning the cursor off and on hides the insertion handle (and its menu) without touching focus or the keyboard
+    if (tgx101CursorRests || tgx101CursorQuiet) return; // it is off already
     setCursorVisible(false);
     setCursorVisible(true);
+  }
+
+  // TGx101 (user 2026-12-27 «Курсор можем убрать… Попробуем без него»): with no keyboard on screen the blinking cursor made
+  // the whole window draw twice a second for as long as the chat was open. It rests until the field is touched or the
+  // keyboard comes; a hardware keyboard needs no other sign, so with one it never rests
+  private boolean tgx101CursorRests, tgx101CursorQuiet;
+
+  public void tgx101SetCursorRests (boolean rests) {
+    if (rests) {
+      android.content.res.Configuration config = getResources().getConfiguration();
+      rests = config.keyboard == android.content.res.Configuration.KEYBOARD_NOKEYS || config.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO;
+    }
+    if (tgx101CursorRests != rests) {
+      tgx101CursorRests = rests;
+      setCursorVisible(!tgx101CursorRests && !tgx101CursorQuiet);
+    }
+  }
+
+  /** no cursor and no handle while the text of a message is being selected */
+  public void tgx101SetCursorQuiet (boolean quiet) {
+    if (tgx101CursorQuiet != quiet) {
+      tgx101CursorQuiet = quiet;
+      setCursorVisible(!tgx101CursorRests && !tgx101CursorQuiet);
+    }
   }
 
   // TGx101 (user's video 2026-10-13 12:33, 7,2 s «ручки прыгают по чату»): switching emoji ↔ keyboard, the layout under the
@@ -1300,7 +1377,13 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     super.getLocationInWindow(outLocation);
   }
 
-  private boolean tgx101SafetyTap (MotionEvent e) {
+  // (user 2026-12-27 «логику выделения нужно делать как в эталоне»; the log: with a word selected the first tap of a double tap
+  // never reached Android — it was taken here since 2026-10-05, a tap near the selection kept it — so the second word was
+  // selected only from the second try): the taps are Android's own, with a selection as well
+  private void tgx101WatchTouch (MotionEvent e) {
+    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+      tgx101SetCursorRests(false); // before the system sees the touch: with no cursor a long press has no «Paste»
+    }
     if (e.getActionMasked() == MotionEvent.ACTION_DOWN && !tgx101ImeVisible() && !hasSelection()) {
       tgx101NoCursorMenuUntil = android.os.SystemClock.uptimeMillis() + 700;
     }
@@ -1311,66 +1394,6 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       tgx101LastTouchAt = android.os.SystemClock.uptimeMillis();
       if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("input: touch " + (e.getActionMasked() == MotionEvent.ACTION_DOWN ? "down" : "up") + " at " + Math.round(e.getX()) + "," + Math.round(e.getY()) + " (field " + getWidth() + "x" + getHeight() + ")");
     }
-    // TGx101 (user 2026-10-05, iOS-like): with text selected (new editing system) a finger moved over the text is
-    // ignored; a tap on the selection or within ~5 mm around it keeps it; a tap farther away puts the cursor there
-    // at once (the old variant needed a second tap within 2 s)
-    int action = e.getActionMasked();
-    if (action == MotionEvent.ACTION_DOWN) {
-      tgx101IgnoringGesture = false;
-      if (hasSelection() && tgx101UseOwnEditor() && getLayout() != null) {
-        tgx101IgnoringGesture = true;
-        tgx101DownX = e.getX();
-        tgx101DownY = e.getY();
-        tgx101Moved = false;
-        return true;
-      }
-      return false;
-    }
-    if (!tgx101IgnoringGesture) return false;
-    if (action == MotionEvent.ACTION_MOVE) {
-      if (!tgx101Moved && Math.hypot(e.getX() - tgx101DownX, e.getY() - tgx101DownY) > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
-        tgx101Moved = true;
-        tgx101LastMoveY = e.getY();
-      }
-      if (tgx101Moved && Math.abs(e.getY() - tgx101DownY) > Math.abs(e.getX() - tgx101DownX)) {
-        // user 2026-10-05: a vertical swipe over the selected text scrolls the field (the selection stays)
-        int range = getLayout() != null ? Math.max(0, getLayout().getHeight() - (getHeight() - getTotalPaddingTop() - getTotalPaddingBottom())) : 0;
-        int target = (int) Math.max(0, Math.min(range, getScrollY() + (tgx101LastMoveY - e.getY())));
-        scrollTo(getScrollX(), target);
-        tgx101LastMoveY = e.getY();
-      }
-    } else if (action == MotionEvent.ACTION_UP) {
-      tgx101IgnoringGesture = false;
-      if (!tgx101Moved) {
-        if (tgx101NearSelection(e.getX(), e.getY())) {
-          org.thunderdog.challegram.Tgx101Diag.mark("input: tap near the selection kept it");
-        } else {
-          setSelection(Math.max(0, Math.min(length(), getOffsetForPosition(e.getX(), e.getY()))));
-          org.thunderdog.challegram.Tgx101Diag.mark("input: tap away from the selection, cursor placed");
-        }
-      }
-    } else if (action == MotionEvent.ACTION_CANCEL) {
-      tgx101IgnoringGesture = false;
-    }
-    return true;
-  }
-
-  /** The selected text plus a ~5 mm margin (30dp) around it, in view coordinates */
-  private boolean tgx101NearSelection (float x, float y) {
-    android.text.Layout layout = getLayout();
-    int start = Math.min(getSelectionStart(), getSelectionEnd()), end = Math.max(getSelectionStart(), getSelectionEnd());
-    if (layout == null || start == end) return false;
-    float m = Screen.dp(30f);
-    float lx = x - getTotalPaddingLeft() + getScrollX(), ly = y - getTotalPaddingTop() + getScrollY();
-    int startLine = layout.getLineForOffset(start), endLine = layout.getLineForOffset(end);
-    if (ly < layout.getLineTop(startLine) - m || ly > layout.getLineBottom(endLine) + m) return false;
-    int line = Math.max(startLine, Math.min(endLine, layout.getLineForVertical((int) ly)));
-    float left = line == startLine ? layout.getPrimaryHorizontal(start) : layout.getLineLeft(line);
-    float right = line == endLine ? layout.getPrimaryHorizontal(end) : layout.getLineRight(line);
-    if (startLine != endLine && ly < layout.getLineTop(startLine)) {
-      left = layout.getPrimaryHorizontal(start); right = layout.getLineRight(startLine);
-    }
-    return lx >= Math.min(left, right) - m && lx <= Math.max(left, right) + m;
   }
 
   @Override
@@ -1380,6 +1403,13 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       tgx101SelectionBar.dismiss(); // the kept bar goes with the selection
     } else if (selStart != selEnd && tgx101SelectionBar != null) {
       tgx101SelectionBar.tgx101RefreshActive(); // the buttons of the styles in the new selection lit
+    }
+    if (selStart == selEnd && tgx101AwayStart != -1 && !tgx101InTouch && hasWindowFocus()) post(this::tgx101RestoreAway);
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && selStart != selEnd && !tgx101InTouch && (selStart != tgx101LastSelStart || selEnd != tgx101LastSelEnd)) {
+      StringBuilder by = new StringBuilder();
+      StackTraceElement[] stack = new Throwable().getStackTrace();
+      for (int i = 1; i < Math.min(stack.length, 14); i++) by.append(' ').append(stack[i].getClassName().substring(stack[i].getClassName().lastIndexOf('.') + 1)).append('.').append(stack[i].getMethodName());
+      org.thunderdog.challegram.Tgx101Diag.mark("input selection " + tgx101LastSelStart + "-" + tgx101LastSelEnd + " → " + selStart + "-" + selEnd + " by" + by);
     }
     // TGx101 diagnostics: a selection that collapses to a cursor while handles are dragged (positions only)
     if (tgx101LastSelStart != tgx101LastSelEnd && selStart == selEnd && tgx101LastSelStart >= 0) {
@@ -2651,6 +2681,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     int action = event.getActionMasked();
     if (action == MotionEvent.ACTION_DOWN) {
       tgx101InTouch = true;
+      if (tgx101AwayStart != -1 && hasWindowFocus()) { // the field is touched: what is selected is up to the finger again
+        tgx101AwayStart = -1;
+        tgx101BarActionUntil = 0;
+      }
     } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
       tgx101InTouch = false;
     }
@@ -2711,6 +2745,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   // the finger left it and the keyboard took that word. A finger that moved scrolls only: the cursor stays where it was
   private boolean tgx101ScrollGesture;
   private float tgx101ScrollDownX, tgx101ScrollDownY;
+  private int tgx101DownSelStart, tgx101DownSelEnd;
 
   private boolean tgx1838DispatchTouch (MotionEvent event) { // TGX 1838's, called from ours
     // A selection by touch gets its handles and toolbar after the lift, see isCoveredBySelection
@@ -2748,20 +2783,20 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   @Override
   public boolean onTouchEvent (MotionEvent event) {
-    if (tgx101SafetyTap(event)) {
-      return true;
-    }
+    tgx101WatchTouch(event);
     final int action = event.getActionMasked();
     if (action == MotionEvent.ACTION_DOWN) {
       tgx101ScrollGesture = false;
       tgx101ScrollDownX = event.getX();
       tgx101ScrollDownY = event.getY();
+      tgx101DownSelStart = getSelectionStart();
+      tgx101DownSelEnd = getSelectionEnd();
     } else if (action == MotionEvent.ACTION_MOVE && !tgx101ScrollGesture && Math.hypot(event.getX() - tgx101ScrollDownX, event.getY() - tgx101ScrollDownY) > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
       tgx101ScrollGesture = true;
     }
     boolean result;
     try {
-      if (action == MotionEvent.ACTION_UP && tgx101ScrollGesture && !hasSelection()) {
+      if (action == MotionEvent.ACTION_UP && tgx101ScrollGesture && (!hasSelection() || (getSelectionStart() == tgx101DownSelStart && getSelectionEnd() == tgx101DownSelEnd))) {
         // (log 2026-11-05 22:38): putting the cursor back made the field scroll back to it — every swipe began at the end again.
         // The lift after a scroll is told as a cancel: the editor never moves the cursor, the place the text was scrolled to stays
         MotionEvent cancel = MotionEvent.obtain(event);
@@ -2823,6 +2858,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   protected void onScrollChanged (int horiz, int vert, int oldHoriz, int oldVert) {
     super.onScrollChanged(horiz, vert, oldHoriz, oldVert);
     updateQuoteHint();
+    if (tgx101SelectionBar != null) tgx101SelectionBar.onTextScrolled(); // it stands over the selected words
   }
 
   // TGx101 (user 2026-12-12 «подъём поля вместе с текстом — по эталону», frames 2026-12-13): while the field grows the
@@ -2895,6 +2931,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   @Override
   protected void onTextChanged (CharSequence text, int start, int lengthBefore, int lengthAfter) {
+    if (tgx101CursorRests && tgx101ImeVisible()) tgx101SetCursorRests(false); // a floating keyboard takes no room: it is not reported
     super.onTextChanged(text, start, lengthBefore, lengthAfter);
     tgx101TextChangedAt = android.os.SystemClock.uptimeMillis();
     invalidateQuotes(true);

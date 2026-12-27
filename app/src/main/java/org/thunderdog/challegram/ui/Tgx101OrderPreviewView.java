@@ -35,11 +35,11 @@ import java.util.List;
 import me.vkryl.core.ColorUtils;
 
 /**
- * TGx101 (user 2026-10-11, approved mockup «Жесты-и-порядок-меню»): «How it looks in a chat» — the message menu, the
- * swipe column or the selection bars, drawn from the order being edited, so a drag shows its result right away.
+ * TGx101 (user 2026-10-11, approved mockup «Жесты-и-порядок-меню»): «How it looks in a chat» — the message menu or the
+ * swipe column, drawn from the order being edited, so a drag shows its result right away.
  */
 public class Tgx101OrderPreviewView extends View {
-  public static final int MODE_MENU = 0, MODE_COLUMN = 1, MODE_BARS = 2;
+  public static final int MODE_MENU = 0, MODE_COLUMN = 1;
 
   public static final class Entry {
     final int icon;
@@ -58,8 +58,6 @@ public class Tgx101OrderPreviewView extends View {
   private final List<Entry> entries = new ArrayList<>();
   private Entry fixedBottom;
   private boolean columnHints;
-  private final List<String> barTitles = new ArrayList<>();
-  private final List<List<Entry>> bars = new ArrayList<>();
   private final RectF rect = new RectF();
 
   public Tgx101OrderPreviewView (Context context) {
@@ -93,15 +91,6 @@ public class Tgx101OrderPreviewView extends View {
     changed();
   }
 
-  public void setBars (List<String> titles, List<List<Entry>> rows) {
-    this.mode = MODE_BARS;
-    this.barTitles.clear();
-    this.barTitles.addAll(titles);
-    this.bars.clear();
-    this.bars.addAll(rows);
-    changed();
-  }
-
   private void changed () {
     int height = desiredHeight();
     if (getLayoutParams() != null && getMeasuredHeight() != height) {
@@ -114,8 +103,6 @@ public class Tgx101OrderPreviewView extends View {
     switch (mode) {
       case MODE_COLUMN:
         return Screen.dp(36f) + Math.max(3, entries.size()) * Screen.dp(40f) + Screen.dp(12f);
-      case MODE_BARS:
-        return Screen.dp(36f) + bars.size() * Screen.dp(64f);
       case MODE_MENU:
       default:
         return Screen.dp(44f) + entries.size() * Screen.dp(34f) + (fixedBottom != null ? Screen.dp(43f) : 0) + Screen.dp(20f) + (iconRow.isEmpty() ? 0 : Screen.dp(52f));
@@ -157,7 +144,6 @@ public class Tgx101OrderPreviewView extends View {
     switch (mode) {
       case MODE_MENU: drawMenu(c, width); break;
       case MODE_COLUMN: drawColumn(c, width, height); break;
-      case MODE_BARS: drawBars(c, width); break;
     }
   }
 
@@ -239,30 +225,6 @@ public class Tgx101OrderPreviewView extends View {
         String down = Lang.getString(R.string.Tgx101SwipeDown);
         c.drawText(down, textRight - hint.measureText(down), columnTop + (count - 1) * step + Screen.dp(4f), hint);
       }
-    }
-  }
-
-  private void drawBars (Canvas c, int width) {
-    float y = Screen.dp(36f);
-    TextPaint title = Paints.getRegularTextPaint(12f, Theme.getColor(ColorId.textLight));
-    for (int b = 0; b < bars.size(); b++) {
-      if (b < barTitles.size()) {
-        c.drawText(barTitles.get(b), Screen.dp(16f), y + Screen.dp(12f), title);
-      }
-      List<Entry> row = bars.get(b);
-      float top = y + Screen.dp(18f), barHeight = Screen.dp(40f);
-      float barWidth = Math.min(width - Screen.dp(32f), Math.max(1, row.size()) * Screen.dp(44f) + Screen.dp(8f));
-      rect.set(Screen.dp(16f), top, Screen.dp(16f) + barWidth, top + barHeight);
-      c.drawRoundRect(rect, barHeight / 2, barHeight / 2, Paints.fillingPaint(Theme.fillingColor()));
-      float cx = Screen.dp(16f) + Screen.dp(4f) + Screen.dp(22f);
-      for (Entry entry : row) {
-        if (entry.highlight) {
-          c.drawCircle(cx, top + barHeight / 2, Screen.dp(17f), Paints.fillingPaint(ColorUtils.alphaColor(.18f, Theme.getColor(ColorId.iconActive))));
-        }
-        drawIcon(c, entry.icon, cx, top + barHeight / 2, Theme.getColor(ColorId.icon));
-        cx += Screen.dp(44f);
-      }
-      y += Screen.dp(64f);
     }
   }
 }

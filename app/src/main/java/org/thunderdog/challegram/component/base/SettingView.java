@@ -196,6 +196,17 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
     }
   }
 
+  private int tgx101EndRoom;
+
+  /** room after the switch, for the «≡» of a list whose rows are dragged */
+  public void setTgx101EndRoom (int room) {
+    if (tgx101EndRoom == room) return;
+    tgx101EndRoom = room;
+    if (togglerView != null) togglerView.setTranslationX(Lang.rtl() ? room : -room);
+    buildLayout();
+    invalidate();
+  }
+
   public void checkRtl (boolean allowLayout) {
     if (togglerView != null) {
       togglerView.checkRtl(allowLayout);
@@ -436,6 +447,17 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
     return height;
   }
 
+  private boolean tgx101Dot;
+
+  /** TGx101 (user 2026-12-27): a dot after the name — the setting is new */
+  public void setTgx101Dot (boolean dot) {
+    if (tgx101Dot != dot) {
+      tgx101Dot = dot;
+      if (lastMeasuredWidth > 0) buildLayout();
+      invalidate();
+    }
+  }
+
   public void setName (@StringRes int resId) {
     setName(Lang.getString(resId));
   }
@@ -558,6 +580,7 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
   }
 
   private void setDisplayItemName (CharSequence str, float availWidth, TextPaint paint, float textSize) {
+    if (tgx101Dot) availWidth -= Screen.dp(16f);
     if (tgx101FitName && !allowMultiLineName && str != null && availWidth > 0) {
       // TGx101 (2026-11-23, the narrow card in the middle): words that don't fit are set a little smaller (down to 13 sp)
       // on one line, instead of «…»
@@ -650,6 +673,11 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
       availWidth = totalWidth - paddingLeft - paddingRight - paddingRight - Screen.dp(38f + (TogglerView.TGX101_M3 ? TogglerView.TGX101_M3_EXTRA_WIDTH : 0f));
     } else {
       availWidth = totalWidth - paddingLeft - paddingRight;
+    }
+
+    if (tgx101EndRoom != 0) {
+      availWidth -= tgx101EndRoom;
+      if (type != TYPE_RADIO) availWidth -= Screen.dp(12f); // the room for the switch itself is in forcedPaddingRight
     }
 
     if (drawModifiers != null) {
@@ -1019,6 +1047,12 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
       if (displayItemName != null) {
         drawText(c, displayItemName, displayItemNameLayout, pLeft, pTop, (int) (pTop - Screen.dp(15f)), Paints.getTextPaint16(dataColor), rtl, width, displayItemNameWidth, displayItemNameText, this, emojiStatusHelper);
       }
+    }
+    if (tgx101Dot && displayItemName != null) {
+      boolean title = swapDataAndName && displayItemData != null; // the title of a two-line row is its «data»
+      float x = title ? pDataLeft + displayItemDataWidth : pLeft + (displayItemNameText != null ? displayItemNameText.getWidth() : displayItemNameWidth);
+      x += Screen.dp(11f);
+      c.drawCircle(rtl ? width - x : x, (title ? pDataTop : pTop) - Screen.dp(5f), Screen.dp(3.5f), Paints.fillingPaint(Theme.getColor(ColorId.iconActive)));
     }
     if (progressComponent != null) {
       progressComponent.draw(c);

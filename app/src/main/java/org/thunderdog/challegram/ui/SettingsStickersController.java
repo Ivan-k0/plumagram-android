@@ -140,7 +140,7 @@ public class SettingsStickersController extends ViewPagerController<SettingsCont
       ((StickersController) c).onParentFocus();
     }
 
-    getViewPager().setOffscreenPageLimit(getPagerItemCount());
+    tgx101KeepAllPages();
   }
 
   @Override

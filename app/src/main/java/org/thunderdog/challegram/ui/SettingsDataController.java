@@ -65,6 +65,14 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       return this;
     }
 
+    /** a dropped setting the search has led to: listed though its value is the usual one */
+    public int tgx101Reveal;
+
+    public Args setTgx101Reveal (int id) {
+      this.tgx101Reveal = id;
+      return this;
+    }
+
     public Args (int mode) {
       this.mode = mode;
     }
@@ -84,6 +92,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     super.setArguments(args);
     this.mode = args.mode;
     this.tgx101Section = args.tgx101Section;
+    this.tgx101Reveal = args.tgx101Reveal;
     // a screen saved before the sections were laid out anew opens MagiX itself
     if (mode == MODE_TGX101 && Tgx101MagixMap.title(tgx101Section) == 0) tgx101Section = -1;
     switch (mode) {
@@ -182,6 +191,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       adapter.updateValuedSettingById(R.id.btn_tgx101AiOpen);
       adapter.updateValuedSettingById(R.id.btn_tgx101BirdOpen);
       adapter.updateValuedSettingById(R.id.btn_tgx101ForegroundNotif);
+      Tgx101NewMarks.refresh(getRecyclerView());
     }
   }
 
@@ -206,6 +216,11 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         if (customViewType == TGX101_LOOK_BOARD) {
           return new SettingHolder(new Tgx101Look.Board(context));
         }
+        if (customViewType == TGX101_LOOK_ROW) {
+          Tgx101Look.PictureRow row = new Tgx101Look.PictureRow(context);
+          row.setOnClickListener(SettingsDataController.this);
+          return new SettingHolder(row);
+        }
         return super.initCustom(parent, customViewType);
       }
 
@@ -214,6 +229,11 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         if (view instanceof Tgx101Look.Board) {
           tgx101Board = (Tgx101Look.Board) view;
           tgx101Board.bind(tgx101LookTab, tab -> tgx101LookTab = tab, SettingsDataController.this::tgx101ShowLook);
+        }
+        if (view instanceof Tgx101Look.PictureRow) {
+          view.setId(item.getId());
+          view.setTag(item);
+          ((Tgx101Look.PictureRow) view).bind(item.getId(), item.getString().toString());
         }
         if (view instanceof Tgx101AppIconPicker) {
           ((Tgx101AppIconPicker) view).updateColors();
@@ -463,6 +483,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.getToggler().setRadioEnabled(org.thunderdog.challegram.service.Tgx101Updates.isEnabled(context()), isUpdate);
         } else if (itemId == R.id.btn_tgx101BottomGap) {
           view.getToggler().setRadioEnabled(Settings.instance().bottomGapEnabled(), isUpdate);
+        } else if (itemId == R.id.btn_tgx101HideHeaderTyping) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101HideHeaderTyping(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SwipeKeyboard) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101SwipeKeyboard(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SaveFolder) {
@@ -608,13 +630,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101ChatMenuOrder, 0, R.string.Tgx101ChatMenuOrder),
         new ListItem(ListItem.TYPE_SHADOW_BOTTOM),
 
-        // TGx101: the input's own section, so the mini editor's buttons are easy to find
-        new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101InputSection),
-        new ListItem(ListItem.TYPE_SHADOW_TOP),
-        new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101FormatMenu, 0, R.string.Tgx101FormatMenu),
-        new ListItem(ListItem.TYPE_SHADOW_BOTTOM),
-        new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101InputSectionHint),
-
         new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.ChatListSection),
         new ListItem(ListItem.TYPE_SHADOW_TOP),
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_bigEmojiSize, 0, R.string.BigEmojiSize),
@@ -671,6 +686,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101BottomGap, 0, R.string.Tgx101BottomGap),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SwipeKeyboard, 0, R.string.Tgx101SwipeKeyboard),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101HideHeaderTyping, 0, R.string.Tgx101HideHeaderTyping),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_CUSTOM - TGX101_APP_ICON_PICKER, R.id.btn_tgx101AppIcon),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -1083,7 +1100,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     return 0;
   }
 
-  private static final int TGX101_APP_ICON_PICKER = 1, TGX101_LOOK_BOARD = 2;
+  private static final int TGX101_APP_ICON_PICKER = 1, TGX101_LOOK_BOARD = 2, TGX101_LOOK_ROW = 3;
 
   /** the picture of «Look» and the tab it is on */
   private Tgx101Look.Board tgx101Board;
@@ -1281,7 +1298,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     return photo == video ? name : name + " / " + Lang.getString(tgx101OrientationName(video));
   }
 
-  private int tgx101ChangedShown;
+  private int tgx101ChangedShown, tgx101Reveal;
 
   /** all of MagiX's own rows; a screen shows the ones the map gives it */
   private ListItem[] tgx101Rows;
@@ -1327,6 +1344,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     } else if (tgx101Section == Tgx101MagixMap.LOOK) {
       out.clear(); // the picture has its own margins
       out.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_LOOK_BOARD, R.id.btn_tgx101LookBoard));
+      out.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Chats));
+      rows.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_LOOK_ROW, R.id.btn_tgx101TopicTabs, 0, R.string.Tgx101TopicsView));
+      rows.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_LOOK_ROW, R.id.btn_tgx101FormatMenu, 0, R.string.Tgx101SelectionMenu));
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, 0);
       out.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101TextSection));
       String[] sizes = new String[Settings.CHAT_FONT_SIZES.length];
       int current = 0;
@@ -1347,13 +1368,13 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       for (int id : Tgx101MagixMap.rows(tgx101Section)) {
         if (id == 0) {
           tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, Tgx101MagixMap.note(tgx101Section, block++));
-        } else if (Tgx101MagixMap.isShown(tgx101Section, id)) {
+        } else if (Tgx101MagixMap.isShown(tgx101Section, id, tgx101Reveal)) {
           ListItem item = tgx101Row(id);
           if (item != null) rows.add(item);
         }
       }
       tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, Tgx101MagixMap.note(tgx101Section, block));
-      if (tgx101Section == Tgx101MagixMap.EARLIER && tgx101ChangedShown == 0) out.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101ChangedEarlierNone));
+      if (tgx101Section == Tgx101MagixMap.EARLIER && tgx101ChangedShown == 0 && tgx101Reveal == 0) out.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101ChangedEarlierNone));
     }
     adapter.setItems(out.toArray(new ListItem[0]), false);
   }
@@ -1368,7 +1389,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       context.tgx101RefreshNavBar();
     }
     org.thunderdog.challegram.Tgx101Diag.mark("look: " + context.getResources().getResourceEntryName(id) + " = " + value);
-    adapter.updateValuedSettingById(id);
+    if (id == R.id.btn_tgx101TopicTabs) adapter.updateItemById(id); else adapter.updateValuedSettingById(id);
     tgx101RefreshBoard();
   }
 
@@ -1460,6 +1481,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   @Override
   public void onClick (View v) {
     final int id = v.getId();
+    Tgx101NewMarks.seen(v);
     final boolean toggleResult = adapter.toggleView(v);
     final int section = Tgx101MagixMap.sectionOfRow(id);
     if (section != -1) {
@@ -1550,6 +1572,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       }).setIntDelegate(this));
     } else if (id == R.id.btn_tgx101BottomGap) {
       Settings.instance().setBottomGapEnabled(toggleResult); // the view was already toggled above
+    } else if (id == R.id.btn_tgx101TopicTabs) {
+      tgx101ShowLook(new int[] {id}, new int[0]);
+    } else if (id == R.id.btn_tgx101HideHeaderTyping) {
+      Settings.instance().setTgx101HideHeaderTyping(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101SwipeKeyboard) {
       Settings.instance().setTgx101SwipeKeyboard(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101Filters) {

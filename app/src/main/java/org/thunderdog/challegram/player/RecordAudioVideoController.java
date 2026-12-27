@@ -266,6 +266,7 @@ public class RecordAudioVideoController implements
       this.rootLayout.getViewTreeObserver().addOnPreDrawListener(() -> {
         tgx101CheckDraftPlace();
         tgx101PlaceGlass();
+        if (!tgx101LayerNeeded() && rootLayout.getVisibility() == View.VISIBLE) rootLayout.setVisibility(View.INVISIBLE);
         if (inputOverlayView != null && Math.max(recordFactor, editFactor) > 0f && !tgx101Parked) {
           ViewController<?> c = UI.getCurrentStackItem(context);
           if (c instanceof MessagesController) {
@@ -1932,8 +1933,27 @@ public class RecordAudioVideoController implements
     return mode != RECORD_MODE_NONE && mode != RECORD_MODE_VIDEO_EDIT && mode != RECORD_MODE_AUDIO_EDIT;
   }
 
+  /**
+   * (user's group 2026-12-26, a journal from a Lenovo S820, Android 4.2, PowerVR SGX 544MP): this layer lies over the whole
+   * app, and with nothing recorded it cost 33–63 ms of every 62 ms frame on every screen, though nothing of it is seen.
+   * Out of a recording it isn't drawn. INVISIBLE, not GONE: its parts keep their places, a recording opens as before.
+   * Shown where a recording begins (tgx101ShowLayer), hidden before a frame once all of it is over
+   */
+  private boolean tgx101LayerNeeded () {
+    return recordMode != RECORD_MODE_NONE || tgx101Parked || Math.max(recordFactor, editFactor) > 0f
+      || recordAnimator.isAnimating() || editAnimator.isAnimating()
+      || ownedCamera != null || recordingRoundVideo || awaitingRoundResult()
+      || tgx101Trash.isPlaying() || tgx101Birds.hasBirds()
+      || tgx101Card.getVisibility() == View.VISIBLE;
+  }
+
+  private void tgx101ShowLayer () {
+    if (rootLayout != null && !tgx101Parked) rootLayout.setVisibility(View.VISIBLE);
+  }
+
   private void setRecordModeImpl (int mode) {
     this.recordMode = mode;
+    if (mode != RECORD_MODE_NONE) tgx101ShowLayer();
     if (mode != RECORD_MODE_NONE && tgx101BarGone) {
       tgx101BarGone = false;
       updateMainAlphas();
@@ -2077,6 +2097,7 @@ public class RecordAudioVideoController implements
 
     UI.getContext(context).closeAllMedia(true);
 
+    tgx101ShowLayer(); // before the camera: its picture lives in this layer
     if (needVideo) {
       if (ownedCamera != null) {
         throw new IllegalStateException();

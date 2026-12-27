@@ -18,7 +18,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
-import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.data.TD;
 
 import java.lang.annotation.Retention;
@@ -92,7 +91,7 @@ public final class TdlibChatList implements Comparator<TdlibChatList.Entry> {
   TdlibChatList (Tdlib tdlib, TdApi.ChatList chatList) {
     this.tdlib = tdlib;
     this.chatList = chatList;
-    this.origin = Log.generateException();
+    this.origin = new RuntimeException(); // TGx101: thrown and read back right away, its stack cost an old phone's first screen dear
   }
 
   public RuntimeException origin () {

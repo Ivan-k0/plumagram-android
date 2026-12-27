@@ -149,6 +149,7 @@ public class Waveform {
     }
 
     int numSamples = (int) ((float) totalWidth / barStep());
+    if (numSamples <= 0) return; // TGx101 (2026-12-28, the screen's size changed with the app open): narrower than one bar for a moment — nothing to lay out, it crashed
 
     if (chunks != null && chunks.length == numSamples && !force) {
       return;

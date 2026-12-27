@@ -20,8 +20,8 @@ import java.util.List;
 
 /**
  * TGx101: order and visibility of the text selection bar's top row — in a message (Quote, Copy, Select all,
- * Editor, other apps) and in the message input (Cut, Copy, Paste, Select all, other apps). Other apps' items
- * (Translate, Search…) move and hide as one group. Stored as "key,-key,…" (minus = hidden).
+ * Editor, other apps) and in the message input (Cut, Copy, Paste, Select all, other apps). Every app's button
+ * (Translate, Search…) has a switch and a place of its own in each of the two (user 2026-12-27). Stored as "key,-key,…" (minus = hidden).
  */
 public final class Tgx101BarOrder {
   private Tgx101BarOrder () { }
@@ -155,7 +155,8 @@ public final class Tgx101BarOrder {
     + "-" + CHAT_TOPICS + ",-" + CHAT_BACKGROUND + ",-" + CHAT_PINNED + ",-" + CHAT_REPORT + ",-" + CHAT_PASSCODE + ",-" + CHAT_PROXY;
 
   public static final String QUOTE = "quote", COPY = "copy", SELECT_ALL = "selectAll", EDITOR = "editor",
-    CUT = "cut", PASTE = "paste", APPS = "apps";
+    CUT = "cut", PASTE = "paste", QUOTE_SHARE = "quoteShare",
+    APPS = "apps"; // where the buttons of apps not met before go; those that were met have entries of their own, «package/class»
 
   // TGx101 (user 2026-10-06): the swipe actions column, top to bottom; «Reply» is the plain swipe and can't be hidden
   public static final String SWIPE_PIN = "pin", SWIPE_TRANSLATE = "translate", SWIPE_SAVE = "save", SWIPE_FORWARD = "forward",
@@ -165,7 +166,7 @@ public final class Tgx101BarOrder {
     SWIPE_SAVE_FILE = "saveFile", SWIPE_REPORT = "report";
   private static final String[] SWIPE_OFF_BY_DEFAULT = {SWIPE_REACTION, SWIPE_DELETE_ALL, SWIPE_LINK, SWIPE_SAVE_FILE, SWIPE_REPORT};
   static final String[][] KEYS = {
-    {QUOTE, COPY, SELECT_ALL, EDITOR, APPS},
+    {QUOTE, COPY, SELECT_ALL, EDITOR, QUOTE_SHARE, APPS},
     {CUT, COPY, PASTE, SELECT_ALL, APPS},
     {SWIPE_PIN, SWIPE_TRANSLATE, SWIPE_SAVE, SWIPE_FORWARD, SWIPE_REPLY, SWIPE_COPY, SWIPE_EDIT, SWIPE_SELECT, SWIPE_DELETE,
       SWIPE_REACTION, SWIPE_DELETE_ALL, SWIPE_LINK, SWIPE_SAVE_FILE, SWIPE_REPORT},
@@ -462,7 +463,7 @@ public final class Tgx101BarOrder {
       case EDITOR: return R.string.Tgx101EditorMenu;
       case CUT: return R.string.Tgx101BarCut;
       case PASTE: return R.string.Tgx101BarPaste;
-      case APPS: default: return R.string.Tgx101BarApps;
+      case QUOTE_SHARE: default: return R.string.Tgx101QuoteShare;
     }
   }
 
@@ -474,6 +475,7 @@ public final class Tgx101BarOrder {
       case EDITOR: return R.drawable.baseline_format_text_24;
       case CUT: return R.drawable.baseline_content_cut_24;
       case PASTE: return R.drawable.baseline_content_paste_24;
+      case QUOTE_SHARE: return R.drawable.baseline_forward_24;
       case APPS: default: return R.drawable.baseline_apps_24;
     }
   }
@@ -525,6 +527,10 @@ public final class Tgx101BarOrder {
           if (!entry.startsWith("-") && !result.contains(key)) result.add(key); // a space or a divider is in the menu or gone
           continue;
         }
+        if (isTextBar(bar) && Tgx101BarApps.isApp(key)) {
+          if (!result.contains(key) && !result.contains("-" + key)) result.add(entry);
+          continue;
+        }
         if (indexOf(KEYS[bar], key) != -1 && !result.contains(key) && !result.contains("-" + key) && !result.contains(CHAT_MORE_PREFIX + key)) {
           result.add(entry);
         }
@@ -540,6 +546,14 @@ public final class Tgx101BarOrder {
         if (bar == BAR_CHAT_MENU && CHAT_EXPORT.equals(key)) { // a saved setup gets it where it was — just before «the rest»
           at = result.indexOf(CHAT_OTHER);
           if (at == -1) at = result.indexOf("-" + CHAT_OTHER);
+        }
+        if (QUOTE_SHARE.equals(key)) { // it stood with the other apps' buttons and was hidden with them, or in the message menu
+          at = result.indexOf(APPS);
+          if (at == -1) {
+            at = result.indexOf("-" + APPS);
+            off = at != -1;
+          }
+          off = off || Tgx101MessageMenu.isHidden(R.id.btn_tgx101QuoteShare);
         }
         if (bar == BAR_DRAWER && DRAWER_CREATE.equals(key)) at = drawerEndOfShown(result); // (user 2026-12-13 «у людей внизу»)
         if (at != -1) result.add(at, off ? "-" + key : key);
@@ -577,18 +591,58 @@ public final class Tgx101BarOrder {
     String keyOf (T item);
   }
 
-  /** Sorts the bar's entries into the user's order and drops the hidden ones; entries of one key keep their order */
-  public static <T> List<T> apply (int bar, List<T> entries, KeyOf<T> keyOf) {
-    List<String> order = getOrder(bar);
-    List<T> result = new ArrayList<>();
+  /** the two menus over a selected text: when writing and when reading */
+  private static boolean isTextBar (int bar) {
+    return bar == BAR_MESSAGE || bar == BAR_INPUT;
+  }
+
+  /** The rows of a menu over a selected text: its own buttons and those of {@code apps}, hidden ones start with "-" */
+  static List<String> withApps (int bar, java.util.Collection<String> apps) {
+    List<String> order = getOrder(bar), result = new ArrayList<>();
     for (String entry : order) {
-      if (entry.startsWith("-")) continue;
-      for (T item : entries) {
-        String key = keyOf.keyOf(item);
-        if (entry.equals(indexOf(KEYS[bar], key) != -1 ? key : APPS)) {
-          result.add(item);
+      String key = bareKey(entry);
+      if (APPS.equals(key)) {
+        boolean translator = false; // one is enough: a second «Translate» (the phone's own) waits to be switched on
+        for (String e : order) if (!e.startsWith("-") && Tgx101BarApps.isApp(e) && Tgx101BarApps.isTranslator(e) && apps.contains(e)) translator = true;
+        for (String app : apps) {
+          if (order.contains(app) || order.contains("-" + app)) continue;
+          boolean on = !entry.startsWith("-") && Tgx101BarApps.isOnAtFirst(app);
+          if (on && Tgx101BarApps.isTranslator(app)) {
+            on = !translator;
+            translator = true;
+          }
+          result.add(on ? app : "-" + app);
         }
+      } else if (!Tgx101BarApps.isApp(key) || apps.contains(key)) {
+        result.add(entry);
       }
+    }
+    return result;
+  }
+
+  /** Saves what {@link #withApps} gave, in the user's new order */
+  static void setWithApps (int bar, List<String> rows) {
+    List<String> result = new ArrayList<>(rows);
+    for (String entry : getOrder(bar)) {
+      String key = bareKey(entry);
+      // an app taken off the phone keeps its switch for when it is back; new apps go to the end
+      if (Tgx101BarApps.isApp(key) && !rows.contains(key) && !rows.contains("-" + key)) result.add(entry);
+    }
+    result.add(getOrder(bar).contains("-" + APPS) ? "-" + APPS : APPS);
+    setOrder(bar, result);
+  }
+
+  /** Sorts a menu's entries into the user's order and drops the hidden ones; entries of one key keep their order */
+  public static <T> List<T> apply (int bar, List<T> entries, KeyOf<T> keyOf) {
+    java.util.Set<String> apps = new java.util.LinkedHashSet<>();
+    for (T item : entries) {
+      String key = keyOf.keyOf(item);
+      if (Tgx101BarApps.isApp(key)) apps.add(key);
+    }
+    List<T> result = new ArrayList<>();
+    for (String entry : withApps(bar, apps)) {
+      if (entry.startsWith("-")) continue;
+      for (T item : entries) if (entry.equals(keyOf.keyOf(item))) result.add(item);
     }
     return result;
   }

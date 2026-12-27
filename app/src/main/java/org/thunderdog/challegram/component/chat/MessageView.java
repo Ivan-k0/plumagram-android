@@ -684,6 +684,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
       if (tapMenu && !msg.isEventLog() && msg.messagesController() != null && !msg.messagesController().inPreviewSearchMode()) {
         tappedMessage.tgx101PrefetchMenu(); // what the menu needs, asked for while the second tap is awaited
       }
+      final boolean quickMenu = tapMenu && !Settings.instance().tgx101TapSelects() && Settings.instance().useTgx101MessageMenu();
       pendingMenuMessage = tappedMessage;
       pendingMenuTap = new CancellableRunnable() {
         @Override
@@ -691,6 +692,11 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
           pendingMenuTap = null;
           pendingMenuMessage = null;
           if (msg == tappedMessage && !msg.isDestroyed()) {
+            if (quickMenu) {
+              org.thunderdog.challegram.ui.Tgx101MessageMenu.tgx101ExpectLateSecondTap(tgx101MenuTapAt, () -> {
+                if (!tappedMessage.isDestroyed()) tappedMessage.tgx101OnDoubleTap(doubleTapAction);
+              });
+            }
             tgx101Tap(x, y, tapMenu);
           }
         }
@@ -702,7 +708,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
       // finger left, 200 ms of it the wait): 170 ms — the user's double taps start 130–165 ms after the first finger left;
       // each real one is written to the journal with its gap, to check the window against
       tgx101MenuTapAt = android.os.SystemClock.uptimeMillis();
-      postDelayed(pendingMenuTap, Math.min(TGX101_DOUBLE_TAP_WINDOW, android.view.ViewConfiguration.getDoubleTapTimeout()));
+      postDelayed(pendingMenuTap, Math.min(quickMenu ? TGX101_MENU_WAIT : TGX101_DOUBLE_TAP_WINDOW, android.view.ViewConfiguration.getDoubleTapTimeout()));
       return true;
     }
     return tgx101Tap(x, y, tapMenu);
@@ -719,6 +725,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
   }
 
   private static final long TGX101_DOUBLE_TAP_WINDOW = 170;
+  private static final long TGX101_MENU_WAIT = 120; // a slower second tap is caught over the menu: Tgx101MessageMenu.tgx101LateSecondTap
   private long tgx101MenuTapAt;
   private boolean doubleTapArmed;
   private CancellableRunnable pendingMenuTap;
@@ -1792,6 +1799,10 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
   @Override
   public boolean onTouchEvent (MotionEvent e) {
     if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+      if (org.thunderdog.challegram.ui.Tgx101MessageMenu.tgx101LateSecondTap(e.getRawX(), e.getRawY())) { // the menu's window hasn't come up yet
+        tgx101SwallowTouch = true;
+        return true;
+      }
       org.thunderdog.challegram.ui.Tgx101MessageMenu.lastTouchRawY = e.getRawY();
       org.thunderdog.challegram.ui.Tgx101MessageMenu.lastTouchRawX = e.getRawX();
       org.thunderdog.challegram.ui.Tgx101MessageMenu.lastTouchAt = android.os.SystemClock.uptimeMillis();

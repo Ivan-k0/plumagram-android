@@ -77,7 +77,8 @@ public final class Tgx101MessageTextSelection {
     if (text == null) return fail(msg instanceof TGMessageText ? "link preview above the text" : "no text or caption: " + msg.getClass().getSimpleName());
     if (formatted == null || formatted.text.isEmpty() || text.getText() == null || text.getText().isEmpty()) return fail("no text");
     if (msg.isTranslated()) return fail("translated");
-    int offset = text.tgx101OffsetAt(touchX, touchY);
+    // the touch is in the view, the bubble is drawn aside for the check marks: without it the word to the right was taken
+    int offset = text.tgx101OffsetAt(touchX - msg.tgx101ContentShiftX(), touchY);
     if (offset < 0) return fail("no offset at " + Math.round(touchX) + "," + Math.round(touchY));
     openSessions++;
     new Session(controller, tdlib, msg, text, formatted, message, onClose).start(offset);
@@ -285,6 +286,7 @@ public final class Tgx101MessageTextSelection {
     }
 
     void setSelection (int start, int end) {
+      if (bar != null) bar.releasePlace();
       int length = text.getText().length();
       this.start = Math.max(0, Math.min(length, Math.min(start, end)));
       this.end = Math.max(0, Math.min(length, Math.max(start, end)));
@@ -345,17 +347,16 @@ public final class Tgx101MessageTextSelection {
         UI.copyText(selectedCopyText(), R.string.CopiedText);
         close("copy");
       }));
-      if (!Tgx101MessageMenu.isHidden(R.id.btn_tgx101QuoteShare)) { // off with the message menu's item (MagiX → message menu)
-        actions.add(new Tgx101SelectionBar.Action(Lang.getString(R.string.Tgx101QuoteShare), () -> {
-          // (user 2026-10-20 «скопировать чужой текст, часть или целиком, как цитату») the selected part with its formatting
-          int[] range = mapToMessage();
-          TdApi.FormattedText part = Td.substring(formatted, range[0], range[1]);
-          close("quote share");
-          ShareController.tgx101ShareAsQuote(controller, part);
-        }));
-      }
+      actions.add(new Tgx101SelectionBar.Action(Tgx101BarOrder.QUOTE_SHARE, Lang.getString(R.string.Tgx101QuoteShare), () -> {
+        // (user 2026-10-20 «скопировать чужой текст, часть или целиком, как цитату») the selected part with its formatting
+        int[] range = mapToMessage();
+        TdApi.FormattedText part = Td.substring(formatted, range[0], range[1]);
+        close("quote share");
+        ShareController.tgx101ShareAsQuote(controller, part);
+      }));
       actions.add(new Tgx101SelectionBar.Action(Tgx101BarOrder.SELECT_ALL, Lang.getString(R.string.Tgx101SelectAllFull), () -> {
         setSelection(0, text.getText().length());
+        bar.holdPlace();
         overlay.updateBar();
       }));
       if (!msg.tgx101SelectableIsTranscription() && Tgx101TextEditor.canEdit(message) && msg.canEditText()) {
@@ -370,9 +371,9 @@ public final class Tgx101MessageTextSelection {
         Intent query = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain");
         for (ResolveInfo info : pm.queryIntentActivities(query, 0)) {
           if (info.activityInfo == null || context.getPackageName().equals(info.activityInfo.packageName)) continue;
-          CharSequence label = info.loadLabel(pm);
           final String packageName = info.activityInfo.packageName, className = info.activityInfo.name;
-          actions.add(new Tgx101SelectionBar.Action(label != null ? label.toString() : className, () -> {
+          CharSequence label = Tgx101BarApps.label(Tgx101BarApps.keyOf(packageName, className), info.loadLabel(pm), null);
+          actions.add(new Tgx101SelectionBar.Action(Tgx101BarApps.keyOf(packageName, className), label.toString(), () -> {
             Intent intent = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").setClassName(packageName, className);
             intent.putExtra(Intent.EXTRA_PROCESS_TEXT, selectedText());
             intent.putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);

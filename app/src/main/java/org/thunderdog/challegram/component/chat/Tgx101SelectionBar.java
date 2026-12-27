@@ -18,6 +18,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -54,19 +55,15 @@ import me.vkryl.core.ColorUtils;
  * TGx101: the text selection bar (mockups B3 / bubble 2) — a compact card in the editor window's colours that
  * sits right above the start of the selection and follows the top handle, with a tail pointing at it. Used by
  * the message input (with the formatting row) and by the in-message text selection (actions only).
- * The top row scrolls sideways: the leading actions, Cut / Copy / Paste / Select all, then every item the
- * system or other apps added (Translate, Web search, Share…). Those stay in the action mode's menu, hidden,
+ * The top row: the leading actions, Cut / Copy / Paste / Select all, then every item the system or other apps added
+ * (Translate, Web search, Share…); what doesn't fit is in a column under «⋮» (Tgx101BarList). The system's stay in the action mode's menu, hidden,
  * and are invoked from there, so they work exactly as in the system toolbar.
  */
 public final class Tgx101SelectionBar {
   public static final class Action {
-    final String key; // TGx101: place in the user's order (Tgx101BarOrder), "apps" for other apps' items
+    final String key; // TGx101: place in the user's order (Tgx101BarOrder), Tgx101BarApps.keyOf for other apps' items
     final String title;
     final Runnable onClick;
-
-    public Action (String title, Runnable onClick) {
-      this(org.thunderdog.challegram.ui.Tgx101BarOrder.APPS, title, onClick);
-    }
 
     public Action (String key, String title, Runnable onClick) {
       this.key = key;
@@ -81,7 +78,7 @@ public final class Tgx101SelectionBar {
     if (id == android.R.id.copy) return org.thunderdog.challegram.ui.Tgx101BarOrder.COPY;
     if (id == android.R.id.paste) return org.thunderdog.challegram.ui.Tgx101BarOrder.PASTE;
     if (id == android.R.id.selectAll) return org.thunderdog.challegram.ui.Tgx101BarOrder.SELECT_ALL;
-    return org.thunderdog.challegram.ui.Tgx101BarOrder.APPS;
+    return org.thunderdog.challegram.ui.Tgx101BarApps.keyOf(item.getIntent());
   }
 
   private final View view;
@@ -114,6 +111,23 @@ public final class Tgx101SelectionBar {
 
   private int anchorX, anchorTop, anchorBottom;
 
+  // (user's video 2026-12-28 «при нажатии выделить все меню должно оставаться на месте»): «Select all» jumped away from under
+  // the finger, over the first line. It stays where it is until a handle is dragged, the text or the chat moves or other
+  // words are selected
+  private static final long HOLD_SETTLES = 400;
+  private boolean held;
+  private long heldAt;
+
+  public void holdPlace () {
+    held = isShowing();
+    heldAt = android.os.SystemClock.uptimeMillis();
+    if (held) org.thunderdog.challegram.Tgx101Diag.mark("select: bar stays in its place — everything is selected");
+  }
+
+  public void releasePlace () {
+    held = false;
+  }
+
   /** Anchored mode: shows (or moves) the bar above a spot on the screen — x, line top and the selection's bottom */
   public void showAnchored (int x, int top, int bottom) {
     anchorX = x;
@@ -135,8 +149,10 @@ public final class Tgx101SelectionBar {
   private boolean hiddenForScroll;
 
   public void hideForScroll () {
+    releasePlace();
     if (hiddenForScroll) return;
     hiddenForScroll = true;
+    fadeList();
     if (content != null && window != null) {
       org.thunderdog.challegram.Tgx101Diag.mark("select: bar hidden — the chat moves");
       content.animate().cancel();
@@ -187,22 +203,27 @@ public final class Tgx101SelectionBar {
       for (MenuItem item : standard) if (item.getItemId() == id) top.add(item);
     }
     top.addAll(others);
-    if (view instanceof InputView) {
-      top = org.thunderdog.challegram.ui.Tgx101BarOrder.apply(org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_INPUT, top, Tgx101SelectionBar::keyOf); // TGx101: user's order
-    }
+    // in the user's order; of the other apps' buttons only the chosen ones
+    top = org.thunderdog.challegram.ui.Tgx101BarOrder.apply(org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_INPUT, top, Tgx101SelectionBar::keyOf);
     build(top);
-    if (hiddenWhileDragging) {
+    if (hiddenWhileDragging || moving) {
       content.setAlpha(0f); // still dragging — the system re-asks the menu, don't pop the bar back over the magnifier
     }
     reposition();
   }
 
   public void dismiss () {
+    releasePlace();
     view.removeCallbacks(showAfterDrag);
     view.removeCallbacks(fadeForHandle);
     hiddenWhileDragging = false;
     hiddenForScroll = false;
     handleDragging = false;
+    if (list != null) list.dismissNow();
+    list = null;
+    watchField(false);
+    view.removeCallbacks(fieldStands);
+    away = moving = false;
     if (window != null) {
       try { window.dismiss(); } catch (Throwable ignored) { }
       window = null;
@@ -237,8 +258,10 @@ public final class Tgx101SelectionBar {
    */
   public void onSelectionChanging () {
     if (content == null || window == null || !followSelection) return;
+    releasePlace();
     if (!hiddenWhileDragging) {
       hiddenWhileDragging = true;
+      fadeList();
       org.thunderdog.challegram.Tgx101Diag.mark("select: bar hidden while the selection changes");
       content.animate().cancel();
       content.setAlpha(0f);
@@ -266,6 +289,7 @@ public final class Tgx101SelectionBar {
   private final Runnable fadeForHandle = () -> {
     if (!handleDragging || content == null || window == null) return;
     hiddenWhileDragging = true;
+    fadeList();
     org.thunderdog.challegram.Tgx101Diag.mark("select: bar fades for the handle (magnifier)");
     content.animate().cancel();
     pivotAtBottom();
@@ -275,6 +299,7 @@ public final class Tgx101SelectionBar {
   /** A selection handle started (or keeps) moving */
   public void onHandleDragging () {
     if (handleDragging || content == null || window == null) return;
+    releasePlace();
     handleDragging = true;
     view.removeCallbacks(showAfterDrag);
     view.postDelayed(fadeForHandle, HANDLE_HIDE_DELAY);
@@ -325,6 +350,10 @@ public final class Tgx101SelectionBar {
     return Math.max(1f, Math.min(tgx101Scale(), fit));
   }
 
+  private static int row (boolean large) {
+    return large ? Math.round(Screen.dp(34f) * tgx101Scale()) : row();
+  }
+
   private static int row () {
     return Math.round(Screen.dp(30f) * tgx101Scale());
   }
@@ -333,13 +362,14 @@ public final class Tgx101SelectionBar {
     return Theme.fillingColor();
   }
 
+  /** (user 2026-12-27 «синий цвет – плохо. Нужен контрастный тёмный, но не полностью чёрный»): the text's colour, a step softer */
   private static int wordColor () {
-    return Theme.getColor(org.thunderdog.challegram.theme.ColorId.textLink);
+    return ColorUtils.fromToArgb(panelColor(), Theme.textAccentColor(), .87f) | 0xff000000;
   }
 
   private static Drawable card (int color) {
     GradientDrawable drawable = rounded(color, 16f);
-    drawable.setStroke(Math.max(1, Screen.dp(1f)), ColorUtils.alphaColor(.18f, wordColor()));
+    drawable.setStroke(Math.max(1, Screen.dp(1f)), ColorUtils.alphaColor(.12f, wordColor()));
     return drawable;
   }
 
@@ -349,38 +379,375 @@ public final class Tgx101SelectionBar {
     return divider;
   }
 
+  // (user 2026-12-27 «посмотри, как выглядит подробное меню на эталоне. Нужно так же. Компактно, с красивой анимацией»): the
+  // words that fit stand in the bar, the rest are under «⋮» with the styles, when these are shown as a list.
+  // (user 2026-12-27 «верни как было, три точки только для „других" кнопок», «барабан верни»): otherwise our own words are all in
+  // the row and scroll sideways, «⋮» has the other apps' buttons only
+  private static final class Word {
+    final String title;
+    final Runnable onClick;
+    final boolean other; // Android's or another app's button
+
+    Word (String title, boolean other, Runnable onClick) {
+      this.title = title;
+      this.other = other;
+      this.onClick = onClick;
+    }
+  }
+
+  private List<MenuItem> shownItems = new ArrayList<>();
+  private final List<Word> wordsUnderMore = new ArrayList<>();
+  private int cardWidth, builtForScreen;
+  private boolean inSight = true;
+  private boolean barUnder; // the selected text, for want of room over it
+  private @Nullable Tgx101BarList list;
+
+  private void fadeList () {
+    if (list != null) list.fadeAway();
+    list = null;
+  }
+
+  private boolean stylesInList () {
+    return withFormatting && textView instanceof InputView && org.thunderdog.challegram.unsorted.Settings.instance().tgx101FormatList() && anyStyle();
+  }
+
+  private static boolean anyStyle () {
+    for (int id : Tgx101FormatMenuController.getOrder()) if (id > 0) return true;
+    return false;
+  }
+
+  private void openList () {
+    if (list != null || window == null || content == null || hiddenWhileDragging || hiddenForScroll || moving) return;
+    Context context = view.getContext();
+    LinearLayout rows = new LinearLayout(context);
+    rows.setOrientation(LinearLayout.VERTICAL);
+    for (Word word : wordsUnderMore) {
+      rows.addView(listRow(context, word.title, v -> {
+        closeList();
+        word.onClick.run();
+      }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listRowHeight()));
+    }
+    if (stylesInList()) addStyles(context, rows, (InputView) view);
+    rows.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    float scale = listScale();
+    int width = Math.max(Math.round(Screen.dp(150f) * scale), Math.min(rows.getMeasuredWidth(), Math.min(Math.round(Screen.dp(240f) * scale), Screen.currentWidth() - Screen.dp(24f))));
+    TextView back = listRow(context, Lang.getString(R.string.Tgx101Back), v -> closeList());
+    Drawable arrow = context.getResources().getDrawable(R.drawable.baseline_arrow_back_24).mutate();
+    arrow.setColorFilter(wordColor(), android.graphics.PorterDuff.Mode.SRC_IN);
+    int side = Math.round(Screen.dp(20f) * scale);
+    arrow.setBounds(0, 0, side, side);
+    back.setCompoundDrawables(arrow, null, null, null);
+    back.setCompoundDrawablePadding(Screen.dp(10f));
+    int top = lastY + ((FrameLayout.LayoutParams) card.getLayoutParams()).topMargin;
+    Rect at = new Rect(lastX, top, lastX + lastWidth, top + card.getHeight());
+    Tgx101BarList opened = new Tgx101BarList(view, content, card, at, card(panelColor()), rows, width, listRowHeight(), wordDivider(context), back, moreWidth(), barUnder, () -> list = null);
+    if (opened.open(view)) list = opened;
+    org.thunderdog.challegram.Tgx101Diag.mark("select: list opened, " + rows.getChildCount() + " rows");
+  }
+
+  private void closeList () {
+    if (list != null) list.close();
+  }
+
+  // (user's video 2026-12-27: «Translate» → the phone's question over the chat → «Cancel»; «любое такое меню будет вести себя
+  // после так же»): another window comes over the chat, the keyboard goes, the field moves down — and the bar, a window of its
+  // own, hung where the field had been. Whatever the reason, while the field moves or the chat is under another window the
+  // bar is away; it is back over the field once that stands still
+  private boolean away, moving, watching;
+  private int fieldX, fieldY;
+
+  private final android.view.ViewTreeObserver.OnPreDrawListener fieldWatcher = new android.view.ViewTreeObserver.OnPreDrawListener() {
+    private final int[] at = new int[2];
+
+    @Override
+    public boolean onPreDraw () {
+      view.getLocationOnScreen(at);
+      if (at[0] != fieldX || at[1] != fieldY) {
+        fieldX = at[0];
+        fieldY = at[1];
+        waitForField(120);
+      }
+      return true;
+    }
+  };
+
+  private final Runnable fieldStands = () -> {
+    if (away) return;
+    moving = false;
+    if (content == null || window == null) return;
+    reposition();
+    if (hiddenWhileDragging || hiddenForScroll) return;
+    content.animate().cancel();
+    pivotAtBottom();
+    content.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setInterpolator(BACK).setDuration(HANDLE_BACK).start();
+  };
+
+  private void waitForField (long delay) {
+    releasePlace();
+    if (!moving) {
+      moving = true;
+      fadeList();
+      if (content != null) {
+        content.animate().cancel();
+        content.animate().alpha(0f).setDuration(80).start();
+      }
+    }
+    view.removeCallbacks(fieldStands);
+    if (!away) view.postDelayed(fieldStands, delay);
+  }
+
+  /** the text went up or down inside the field, and the selected words with it */
+  public void onTextScrolled () {
+    if (held && android.os.SystemClock.uptimeMillis() - heldAt < HOLD_SETTLES) return; // «Select all» itself brought the text's end into sight
+    if (window != null && !followSelection) waitForField(150);
+  }
+
+  private void watchField (boolean watch) {
+    if (followSelection || watching == watch) return;
+    watching = watch;
+    if (watch) {
+      int[] at = new int[2];
+      view.getLocationOnScreen(at);
+      fieldX = at[0];
+      fieldY = at[1];
+      view.getViewTreeObserver().addOnPreDrawListener(fieldWatcher);
+    } else if (view.getViewTreeObserver().isAlive()) {
+      view.getViewTreeObserver().removeOnPreDrawListener(fieldWatcher);
+    }
+  }
+
+  /** another window is over the chat, or it has just gone (the keyboard may be on its way back) */
+  public void setAway (boolean away) {
+    if (this.away == away || followSelection) return;
+    this.away = away;
+    org.thunderdog.challegram.Tgx101Diag.mark("select: bar " + (away ? "away — another window over the chat" : "back from another window"));
+    waitForField(350);
+  }
+
+  private void onFormat (InputView input, int id, View v) {
+    if (id == R.id.btn_link) {
+      if (list != null) list.dismissNow(); // the link's field takes the bar's place
+      list = null;
+      content.setAlpha(1f);
+      onLink(input);
+      return;
+    }
+    input.tgx101SaveUndo();
+    input.tgx101RunBarAction(() -> {
+      if (id == R.id.btn_plain) {
+        input.setSpan(id);
+      } else {
+        input.tgx101ToggleSpan(id);
+      }
+    });
+    tgx101RefreshActive();
+    v.post(this::tgx101RefreshActive); // after the field's own rebuild of quotes and code blocks
+  }
+
+  /** holding the code button offers inline / block / block with highlighting */
+  private static boolean onFormatHold (InputView input, int id) {
+    if (id != R.id.btn_monospace) return false;
+    input.tgx101SaveUndo();
+    input.tgx101RunBarAction(() -> input.setSpan(id));
+    return true;
+  }
+
+  private static float listScale () {
+    return Math.min(1.4f, tgx101Scale());
+  }
+
+  private static int listRowHeight () {
+    return Math.round(Screen.dp(38f) * listScale());
+  }
+
+  private static int moreWidth () {
+    return Math.round(Screen.dp(36f) * tgx101Scale());
+  }
+
+  private static TextView listRow (Context context, CharSequence title, View.OnClickListener onClick) {
+    TextView word = new TextView(context);
+    word.setText(title);
+    word.setTypeface(Fonts.getRobotoRegular());
+    word.setTextColor(wordColor());
+    word.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f * listScale());
+    word.setSingleLine(true);
+    word.setEllipsize(TextUtils.TruncateAt.END);
+    word.setGravity(Gravity.CENTER_VERTICAL);
+    word.setPadding(Screen.dp(12f), 0, Screen.dp(16f), 0);
+    word.setBackgroundDrawable(pressable(0, 9f));
+    word.setOnClickListener(onClick);
+    return word;
+  }
+
+  private void addStyles (Context context, LinearLayout rows, InputView input) {
+    formatIcons.clear();
+    for (int entry : Tgx101FormatMenuController.getOrder()) {
+      if (entry <= 0) continue;
+      final int id = entry;
+      android.text.SpannableString name = new android.text.SpannableString(Lang.getString(Tgx101FormatMenuController.nameOf(id)));
+      Object look = id == R.id.btn_strikethrough ? new android.text.style.StrikethroughSpan() : id == R.id.btn_underline ? new android.text.style.UnderlineSpan() : null;
+      if (look != null) name.setSpan(look, 0, name.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      TextView word = listRow(context, name, v -> onFormat(input, id, v));
+      word.setTypeface(id == R.id.btn_bold ? Fonts.getRobotoBold() : id == R.id.btn_italic ? Fonts.getRobotoItalic() : id == R.id.btn_monospace ? Fonts.getRobotoMono() : Fonts.getRobotoRegular());
+      if (id == R.id.btn_monospace) word.setOnLongClickListener(v -> onFormatHold(input, id));
+      if (id != R.id.btn_plain) formatIcons.add(new Object[] {id, word});
+      rows.addView(word, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listRowHeight()));
+    }
+    tgx101RefreshActive();
+  }
+
+  /**
+   * The row of words: when they don't fit they first stand closer, and then the last ones go under «⋮»
+   * @param styles «⋮» is there in any case, the styles are under it; false — see wordsDrum; @param stretch the words share the whole width
+   * @param under gets the words that are under «⋮»
+   */
+  private static LinearLayout wordsRow (Context context, List<Word> words, int room, boolean styles, boolean stretch, boolean large, List<Word> under, @Nullable View.OnClickListener onMore) {
+    under.clear();
+    if (!styles) return wordsDrum(context, words, room, stretch, large, under, onMore);
+    LinearLayout row = new LinearLayout(context);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    int count = words.size(), line = dividerParams().width, total = 0;
+    int[] widths = new int[count];
+    List<TextView> chips = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      Word word = words.get(i);
+      TextView chip = chip(context, word.title, word.onClick != null ? v -> word.onClick.run() : null);
+      if (large) chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * tgx101Scale());
+      chip.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+      chips.add(chip);
+      widths[i] = chip.getMeasuredWidth() + (i > 0 ? line : 0);
+      total += widths[i];
+    }
+    boolean more = styles;
+    int withMore = room - moreWidth() - line, shown = count, closer = 0;
+    int over = total - (more ? withMore : room);
+    if (over > 0) {
+      closer = (over + count * 2 - 1) / (count * 2);
+      if (closer > chips.get(0).getPaddingLeft() - Screen.dp(6f)) {
+        closer = 0;
+        more = true;
+        int used = 0;
+        for (shown = 0; shown < count && used + widths[shown] <= withMore; shown++) used += widths[shown];
+        if (shown == 0) {
+          shown = 1;
+          chips.get(0).setMaxWidth(withMore);
+          chips.get(0).setEllipsize(TextUtils.TruncateAt.END);
+        }
+      }
+    }
+    int height = row(large);
+    for (int i = 0; i < shown; i++) {
+      if (i > 0) row.addView(wordDivider(context), dividerParams());
+      TextView chip = chips.get(i);
+      if (closer > 0) chip.setPadding(chip.getPaddingLeft() - closer, 0, chip.getPaddingRight() - closer, 0);
+      row.addView(chip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, height, stretch ? 1f : 0f));
+    }
+    for (int i = shown; i < count; i++) under.add(words.get(i));
+    if (more) addMore(context, row, height, onMore);
+    return row;
+  }
+
+  /** our own words, sharing the width when they fit, scrolling sideways when they don't; the other apps' ones are under «⋮» */
+  private static LinearLayout wordsDrum (Context context, List<Word> words, int room, boolean stretch, boolean large, List<Word> under, @Nullable View.OnClickListener onMore) {
+    List<Word> own = new ArrayList<>();
+    for (Word word : words) (word.other ? under : own).add(word);
+    if (own.isEmpty()) { // the user left only the other apps' buttons
+      own.addAll(under);
+      under.clear();
+    }
+    int height = row(large), line = dividerParams().width, count = own.size();
+    if (!under.isEmpty()) room -= moreWidth() + line;
+    LinearLayout drum = new LinearLayout(context);
+    drum.setOrientation(LinearLayout.HORIZONTAL);
+    for (Word word : own) {
+      TextView chip = chip(context, word.title, word.onClick != null ? v -> word.onClick.run() : null);
+      if (large) chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * tgx101Scale());
+      if (drum.getChildCount() > 0) drum.addView(wordDivider(context), dividerParams());
+      drum.addView(chip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, height));
+    }
+    int over = widthOf(drum) - room, closer = 0;
+    if (over > 0) closer = Math.min(drum.getChildAt(0).getPaddingLeft() - Screen.dp(5f), (over + count * 2 - 1) / (count * 2));
+    boolean fits = over - closer * count * 2 <= 0;
+    for (int i = 0; i < drum.getChildCount(); i++) {
+      View chip = drum.getChildAt(i);
+      if (!(chip instanceof TextView)) continue;
+      if (closer > 0) chip.setPadding(chip.getPaddingLeft() - closer, 0, chip.getPaddingRight() - closer, 0);
+      if (fits && stretch) ((LinearLayout.LayoutParams) chip.getLayoutParams()).weight = 1f;
+    }
+    HorizontalScrollView scroll = new HorizontalScrollView(context);
+    scroll.setFillViewport(true);
+    scroll.setHorizontalScrollBarEnabled(false);
+    scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    scroll.setFadingEdgeLength(Screen.dp(22f));
+    scroll.setHorizontalFadingEdgeEnabled(true);
+    scroll.addView(drum);
+    LinearLayout row = new LinearLayout(context);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.addView(scroll, new LinearLayout.LayoutParams(stretch ? room : Math.min(room, widthOf(drum)), height));
+    if (!under.isEmpty()) addMore(context, row, height, onMore);
+    return row;
+  }
+
+  private static void addMore (Context context, LinearLayout row, int height, @Nullable View.OnClickListener onMore) {
+    if (row.getChildCount() > 0) row.addView(wordDivider(context), dividerParams());
+    ImageView dots = new ImageView(context);
+    dots.setImageResource(R.drawable.baseline_more_vert_24);
+    dots.setColorFilter(wordColor());
+    dots.setScaleType(ImageView.ScaleType.CENTER);
+    dots.setScaleX(tgx101IconScale() * .85f);
+    dots.setScaleY(tgx101IconScale() * .85f);
+    dots.setContentDescription(Lang.getString(R.string.MoreMessageOptions));
+    if (onMore != null) {
+      dots.setBackgroundDrawable(pressable(0, 9f));
+      dots.setOnClickListener(onMore);
+    }
+    row.addView(dots, new LinearLayout.LayoutParams(moreWidth(), height));
+  }
+
+  private static int widthOf (View row) {
+    row.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    return row.getMeasuredWidth();
+  }
+
+  private static int barWidth (boolean compact) {
+    int screen = Screen.currentWidth();
+    return compact ? Math.min(Math.round(Screen.dp(300f) * tgx101Scale()), screen - Screen.dp(24f)) : Math.min(screen - Screen.dp(12f), Screen.dp(480f));
+  }
+
   private void build (List<MenuItem> systemItems) {
     Context context = view.getContext();
+    shownItems = systemItems;
+    builtForScreen = Screen.currentWidth();
+    final boolean inList = stylesInList();
+    // one row of words is as wide as they are; two rows (the styles as icons) take the field's width
+    final boolean compact = followSelection || inList || !(withFormatting && textView instanceof InputView && anyStyle());
     int panel = panelColor();
     card = new LinearLayout(context);
     card.setOrientation(LinearLayout.VERTICAL);
     int pad = Screen.dp(5f);
     card.setPadding(pad, pad, pad, pad);
-    card.setBackground(card(panel));
+    card.setBackgroundDrawable(card(panel));
 
-    HorizontalScrollView scroll = new HorizontalScrollView(context);
-    scroll.setHorizontalScrollBarEnabled(false);
-    scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-    scroll.setFadingEdgeLength(Screen.dp(22f));
-    scroll.setHorizontalFadingEdgeEnabled(true);
-    LinearLayout row = new LinearLayout(context);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    // TGx101: in a message the actions follow the user's order (MagiX → Message input → Mini editor buttons)
+    // TGx101: in a message the actions follow the user's order (MagiX → Features → Menu over selected text)
     List<Action> actions = view instanceof InputView ? leadingActions :
       org.thunderdog.challegram.ui.Tgx101BarOrder.apply(org.thunderdog.challegram.ui.Tgx101BarOrder.BAR_MESSAGE, leadingActions, a -> a.key);
-    for (Action action : actions) {
-      if (row.getChildCount() > 0) row.addView(wordDivider(context), dividerParams());
-      row.addView(chip(context, action.title, v -> action.onClick.run()), chipParams());
-    }
+    List<Word> words = new ArrayList<>();
+    for (Action action : actions) words.add(new Word(action.title, org.thunderdog.challegram.ui.Tgx101BarApps.isApp(action.key), action.onClick));
     for (MenuItem item : systemItems) {
-      CharSequence title = item.getItemId() == android.R.id.selectAll ? Lang.getString(R.string.Tgx101SelectAllFull) : item.getTitle();
-      if (row.getChildCount() > 0) row.addView(wordDivider(context), dividerParams());
-      row.addView(chip(context, title != null ? title.toString() : "", v -> invoke(item)), chipParams());
+      // in the app's language, not the phone's
+      CharSequence title = isStandard(item.getItemId()) ? Lang.getString(org.thunderdog.challegram.ui.Tgx101BarOrder.nameOf(keyOf(item))) : org.thunderdog.challegram.ui.Tgx101BarApps.label(keyOf(item), item.getTitle(), null);
+      words.add(new Word(title != null ? title.toString() : "", !isStandard(item.getItemId()), () -> invoke(item)));
     }
-    scroll.addView(row);
-    card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, row()));
+    cardWidth = barWidth(compact);
+    if (!words.isEmpty() || inList) {
+      LinearLayout row = wordsRow(context, words, cardWidth - pad * 2, inList, !compact, compact, wordsUnderMore, v -> openList());
+      if (compact) cardWidth = Math.min(cardWidth, widthOf(row) + pad * 2);
+      card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, row(compact)));
+    } else {
+      wordsUnderMore.clear();
+    }
 
-    if (withFormatting && textView instanceof InputView) {
+    if (!inList && withFormatting && textView instanceof InputView && anyStyle()) {
       InputView input = (InputView) view;
       LinearLayout icons = new LinearLayout(context);
       icons.setOrientation(LinearLayout.HORIZONTAL);
@@ -389,39 +756,11 @@ public final class Tgx101SelectionBar {
         // (user 2026-12-15 «обычный, да, пусть будет»): «Clear formatting» is back, at the end of the row by default
         if (entry <= 0) continue;
         final int id = entry;
-        ImageView icon = new ImageView(context);
-        icon.setImageResource(Tgx101FormatMenuController.iconOf(id));
-        icon.setColorFilter(wordColor());
-        icon.setScaleType(ImageView.ScaleType.CENTER);
+        ImageView icon = formatIcon(context, id);
         icon.setBackground(pressable(0, 9f));
-        icon.setContentDescription(Lang.getString(Tgx101FormatMenuController.nameOf(id)));
-        icon.setOnClickListener(v -> {
-          if (id == R.id.btn_link) {
-            onLink(input);
-            return;
-          }
-          input.tgx101SaveUndo();
-          input.tgx101RunBarAction(() -> {
-            if (id == R.id.btn_plain) {
-              input.setSpan(id);
-            } else {
-              input.tgx101ToggleSpan(id);
-            }
-          });
-          tgx101RefreshActive();
-          v.post(this::tgx101RefreshActive); // after the field's own rebuild of quotes and code blocks
-        });
-        if (id == R.id.btn_monospace) {
-          // (user 2026-12-15, as the reference): holding the code button offers inline / block / block with highlighting
-          icon.setOnLongClickListener(v -> {
-            input.tgx101SaveUndo();
-            input.tgx101RunBarAction(() -> input.setSpan(id));
-            return true;
-          });
-        }
+        icon.setOnClickListener(v -> onFormat(input, id, v));
+        if (id == R.id.btn_monospace) icon.setOnLongClickListener(v -> onFormatHold(input, id)); // (user 2026-12-15, as the reference)
         if (id != R.id.btn_plain) formatIcons.add(new Object[] {id, icon});
-        icon.setScaleX(tgx101IconScale());
-        icon.setScaleY(tgx101IconScale());
         icons.addView(icon, new LinearLayout.LayoutParams(0, row(), 1f));
       }
       // (user 2026-12-13 «стрелку возврата действия справа убери, остальные кнопки чуть шире»): no «Undo» at the end of
@@ -431,7 +770,10 @@ public final class Tgx101SelectionBar {
       card.addView(icons, iconsParams);
       tgx101RefreshActive();
     }
+    show(context, panel);
+  }
 
+  private void show (Context context, int panel) {
     // TGx101: a showing PopupWindow ignores setContentView — the bar refreshes inside the content it is showing, otherwise
     // the new items (and the fade for the magnifier) went to a view nobody saw
     if (content == null || window == null) {
@@ -445,6 +787,76 @@ public final class Tgx101SelectionBar {
     content.addView(card, cardParams);
     tail = new TailView(context, panel);
     content.addView(tail, new FrameLayout.LayoutParams(Screen.dp(16f), Screen.dp(8f)));
+    content.setVisibility(card.getChildCount() == 0 ? View.INVISIBLE : View.VISIBLE); // the only button left is «Paste», with nothing to paste
+  }
+
+  private static ImageView formatIcon (Context context, int id) {
+    ImageView icon = new ImageView(context);
+    icon.setImageResource(Tgx101FormatMenuController.iconOf(id));
+    icon.setColorFilter(wordColor());
+    icon.setScaleType(ImageView.ScaleType.CENTER);
+    icon.setContentDescription(Lang.getString(Tgx101FormatMenuController.nameOf(id)));
+    icon.setScaleX(tgx101IconScale());
+    icon.setScaleY(tgx101IconScale());
+    return icon;
+  }
+
+  /**
+   * The same bar as a picture, for its settings page (user 2026-12-27 «там ничего не понятно», mockup А): the size and the
+   * look are the real ones, nothing in it can be pressed
+   * @param others the other apps' buttons; @param styles the shown styles; null — the bar over a message, with a tail
+   */
+  public static View picture (Context context, List<String> words, List<String> others, @Nullable List<Integer> styles, boolean stylesInList) {
+    final boolean overMessage = styles == null, anyStyles = styles != null && !styles.isEmpty(), inList = stylesInList && anyStyles;
+    final boolean compact = overMessage || inList || !anyStyles;
+    LinearLayout card = new LinearLayout(context);
+    card.setOrientation(LinearLayout.VERTICAL);
+    int pad = Screen.dp(5f), width = barWidth(compact);
+    card.setPadding(pad, pad, pad, pad);
+    card.setBackgroundDrawable(card(panelColor()));
+    if (!words.isEmpty() || !others.isEmpty() || inList) {
+      List<Word> list = new ArrayList<>();
+      for (String title : words) list.add(new Word(title, false, null));
+      for (String title : others) list.add(new Word(title, true, null));
+      LinearLayout row = wordsRow(context, list, width - pad * 2, inList, !compact, compact, new ArrayList<>(), null);
+      still(row);
+      if (compact) width = Math.min(width, widthOf(row) + pad * 2);
+      card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, row(compact)));
+    }
+    if (!stylesInList && anyStyles) {
+      LinearLayout icons = new LinearLayout(context);
+      icons.setOrientation(LinearLayout.HORIZONTAL);
+      for (int id : styles) icons.addView(formatIcon(context, id), new LinearLayout.LayoutParams(0, row(), 1f));
+      LinearLayout.LayoutParams iconsParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, row());
+      if (card.getChildCount() > 0) iconsParams.topMargin = Screen.dp(3f);
+      card.addView(icons, iconsParams);
+    }
+    LinearLayout whole = new LinearLayout(context);
+    whole.setOrientation(LinearLayout.VERTICAL);
+    whole.setGravity(Gravity.CENTER_HORIZONTAL);
+    whole.addView(card, new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT));
+    if (overMessage) {
+      LinearLayout.LayoutParams tailParams = new LinearLayout.LayoutParams(Screen.dp(16f), Screen.dp(8f));
+      tailParams.topMargin = -Screen.dp(1f);
+      whole.addView(new TailView(context, panelColor()), tailParams);
+    }
+    return whole;
+  }
+
+  private static void still (ViewGroup row) {
+    for (int i = 0; i < row.getChildCount(); i++) {
+      View child = row.getChildAt(i);
+      if (child instanceof ViewGroup) {
+        still((ViewGroup) child);
+      } else if (child instanceof TextView) {
+        child.setClickable(false);
+        child.setBackgroundDrawable(null);
+      }
+    }
+  }
+
+  public static int pictureWordColor () {
+    return wordColor();
   }
 
   private final List<Object[]> formatIcons = new ArrayList<>();
@@ -481,10 +893,6 @@ public final class Tgx101SelectionBar {
     return button;
   }
 
-  private static LinearLayout.LayoutParams chipParams () {
-    return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, row());
-  }
-
   private static LinearLayout.LayoutParams dividerParams () {
     LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(Math.max(1, Screen.dp(1f) / 2), Screen.dp(16f));
     params.gravity = Gravity.CENTER_VERTICAL;
@@ -498,7 +906,8 @@ public final class Tgx101SelectionBar {
     int id = item.getItemId();
     if (id == android.R.id.selectAll && view instanceof android.widget.EditText && view.length() > 0) {
       // (user 2026-10-27 23:56 «после „Выделить всё“ редактор не должен гаснуть»): the system command restarts the
-      // selection mode and the bar went with it — the selection is widened here, the bar stays and moves to it
+      // selection mode and the bar went with it — the selection is widened here, the bar stays
+      holdPlace();
       ((android.widget.EditText) view).setSelection(0, view.length());
       view.post(this::reposition);
       return;
@@ -516,7 +925,7 @@ public final class Tgx101SelectionBar {
       if (start >= 0 && end != start) {
         Intent copy = new Intent(intent);
         copy.putExtra(Intent.EXTRA_PROCESS_TEXT, view.getText().subSequence(Math.min(start, end), Math.max(start, end)).toString());
-        copy.putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, !(view instanceof InputView));
+        copy.putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true); // the answer isn't taken back: no «Replace» button that does nothing
         try { view.getContext().startActivity(copy); } catch (Throwable ignored) { }
       }
       return;
@@ -532,7 +941,14 @@ public final class Tgx101SelectionBar {
 
   public void reposition () {
     if (content == null) return;
+    if (builtForScreen != Screen.currentWidth()) { // turned: other words fit
+      releasePlace();
+      if (list != null) list.dismissNow();
+      list = null;
+      build(shownItems);
+    }
     if (textView == null) {
+      if (held && window != null) return;
       positionFollowing(anchorX, anchorTop, anchorBottom);
       return;
     }
@@ -541,6 +957,7 @@ public final class Tgx101SelectionBar {
     int start = Math.min(view.getSelectionStart(), view.getSelectionEnd());
     int end = Math.max(view.getSelectionStart(), view.getSelectionEnd());
     if (layout == null || start < 0) return;
+    if (held && (window == null || start != 0 || end != view.length())) releasePlace();
     int[] location = new int[2];
     view.getLocationOnScreen(location);
     int originX = location[0] + view.getTotalPaddingLeft() - view.getScrollX();
@@ -553,20 +970,41 @@ public final class Tgx101SelectionBar {
 
     int screenWidth = Screen.currentWidth();
     if (!followSelection) {
-      // the message input: a static bar right above the input field, full width, no tail
-      int width = Math.min(screenWidth - Screen.dp(12f), Screen.dp(480f));
+      // the message input (user 2026-12-27 «по тексту — над полем ввода, непорядок», as the reference): over the selected words
+      // themselves, no tail; under them when there is no room above
+      int width = cardWidth;
+      int[] inputLocation = new int[2];
+      view.getLocationOnScreen(inputLocation);
+      int left = (screenWidth - width) / 2;
+      if (width < barWidth(false)) {
+        int middle = endLine == startLine ? (anchorX + originX + (int) layout.getPrimaryHorizontal(end)) / 2 : screenWidth / 2;
+        left = Math.max(Screen.dp(12f), Math.min(screenWidth - width - Screen.dp(12f), middle - width / 2));
+      }
+      int fieldTop = inputLocation[1], fieldBottom = fieldTop + view.getHeight();
+      inSight = anchorBottom > fieldTop && anchorTop < fieldBottom; // scrolled out of the field: the bar waits
+      anchorTop = Math.max(anchorTop, fieldTop);
+      anchorBottom = Math.min(anchorBottom, fieldBottom);
       tail.setVisibility(View.GONE);
       ((FrameLayout.LayoutParams) card.getLayoutParams()).topMargin = 0;
       content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
       // room under the card for its shadow and rounded bottom corners (a window of exactly the card's height cuts them off)
       int shadow = Screen.dp(8f);
       int height = card.getMeasuredHeight() + shadow;
-      int[] inputLocation = new int[2];
-      view.getLocationOnScreen(inputLocation);
-      int x = (screenWidth - width) / 2;
-      int y = inputLocation[1] - height + shadow - Screen.dp(6f);
-      if (y < Screen.getStatusBarHeight()) y = inputLocation[1] + view.getHeight() + Screen.dp(6f);
+      int x = left;
+      int y = anchorTop - height + shadow - Screen.dp(8f);
+      if (held) {
+        x = Math.max(0, Math.min(screenWidth - width, lastX + (lastWidth - width) / 2));
+        y = lastY;
+      } else {
+        barUnder = y < Screen.getStatusBarHeight();
+        if (barUnder) y = anchorBottom + Screen.dp(26f); // below the handles
+      }
+      content.setVisibility(inSight && card.getChildCount() > 0 ? View.VISIBLE : View.INVISIBLE);
       showAt(x, y, width, height);
+      if (window != null && window.isTouchable() != inSight) {
+        window.setTouchable(inSight);
+        window.update();
+      }
       return;
     }
     positionFollowing(anchorX, anchorTop, anchorBottom);
@@ -574,8 +1012,7 @@ public final class Tgx101SelectionBar {
 
   private void positionFollowing (int anchorX, int anchorTop, int anchorBottom) {
     int screenWidth = Screen.currentWidth();
-    // (bigger text: the bar is wider as well, so «Копировать» isn't scrolled out of a 300 dp bar)
-    int width = Math.min(Math.round(Screen.dp(300f) * tgx101Scale()), screenWidth - Screen.dp(24f));
+    int width = cardWidth;
     content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
     int cardHeight = card.getMeasuredHeight();
     int tailHeight = Screen.dp(8f);
@@ -601,6 +1038,7 @@ public final class Tgx101SelectionBar {
     } else {
       tail.setVisibility(View.VISIBLE);
     }
+    barUnder = below;
     // the tail points at the start of the selection
     FrameLayout.LayoutParams cardParams = (FrameLayout.LayoutParams) card.getLayoutParams();
     cardParams.topMargin = below ? tailHeight : 0;
@@ -627,7 +1065,7 @@ public final class Tgx101SelectionBar {
     Context context = view.getContext();
     org.thunderdog.challegram.BaseActivity activity = org.thunderdog.challegram.tool.UI.getContext(context);
     if (activity == null) return;
-    final int barX = lastX, barY = lastY, barWidth = lastWidth;
+    final int barWidth = barWidth(false), barX = (Screen.currentWidth() - barWidth) / 2, barY = lastY; // an address needs the width
     final org.thunderdog.challegram.widget.PopupLayout popup = new org.thunderdog.challegram.widget.PopupLayout(activity);
     popup.setNeedRootInsets();
     FrameLayout wrap = new FrameLayout(activity);
@@ -749,6 +1187,7 @@ public final class Tgx101SelectionBar {
     if (android.os.Build.VERSION.SDK_INT >= 21) window.setElevation(0f);
     try {
       window.showAtLocation(view, Gravity.TOP | Gravity.LEFT, x, y);
+      watchField(true);
     } catch (Throwable t) {
       window = null;
     }

@@ -73,7 +73,7 @@ public final class Tgx101DiagHooks {
   }
 
   /** the phone's network right now: Wi-Fi with its signal, mobile with its generation, VPN, validated or not */
-  private static String network () {
+  public static String network () {
     try {
       android.content.Context ctx = org.thunderdog.challegram.unsorted.AppContext.get();
       android.net.ConnectivityManager cm = (android.net.ConnectivityManager) ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);

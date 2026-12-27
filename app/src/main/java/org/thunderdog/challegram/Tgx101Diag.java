@@ -303,6 +303,134 @@ public final class Tgx101Diag {
   private static java.lang.ref.WeakReference<Activity> topActivity = new java.lang.ref.WeakReference<>(null);
 
   /**
+   * Diagnostics builds only (user 2026-12-26: «искать подобные вещи скрытые»): `adb shell am broadcast -a com.plumagram.app.DIAG_LAYERS`
+   * writes to the system log every layer that counts as visible: its place, alpha, how long it takes to draw and whether a
+   * single dot comes out of it. Late frames alone don't tell a layer drawn for nothing — a strong phone keeps up with it.
+   * Class names and numbers only. Senders holding DUMP (the adb shell) only.
+   */
+  private static final class Layers {
+    private static final int SCALE = 8, TIMES = 5;
+
+    /** the screen and the windows over it (menus, cards) */
+    private static java.util.List<android.view.View> roots (Activity activity) {
+      if (android.os.Build.VERSION.SDK_INT >= 29) return android.view.inspector.WindowInspector.getGlobalWindowViews();
+      return java.util.Collections.singletonList(activity.getWindow().getDecorView());
+    }
+
+    static void dump (Activity activity, boolean hiddenToo) {
+      android.util.Log.i("TgxLayers", "begin");
+      for (android.view.View root : roots(activity)) walk(root, 0, 1f, hiddenToo);
+      android.util.Log.i("TgxLayers", "end");
+    }
+
+    /** `--ei redraws 6`: for that many seconds, which layers ask to be drawn again and how often */
+    static void watch (Activity activity, int seconds) {
+      java.util.Map<String, Integer> asked = new java.util.HashMap<>();
+      int[] frames = {0};
+      for (android.view.View root : roots(activity)) {
+        android.view.ViewTreeObserver.OnPreDrawListener listener = () -> {
+          frames[0]++;
+          collect(root, "", asked);
+          return true;
+        };
+        root.getViewTreeObserver().addOnPreDrawListener(listener);
+        root.postDelayed(() -> root.getViewTreeObserver().removeOnPreDrawListener(listener), seconds * 1000L);
+      }
+      org.thunderdog.challegram.tool.UI.post(() -> {
+        android.util.Log.i("TgxLayers", "begin");
+        for (java.util.Map.Entry<String, Integer> e : asked.entrySet()) android.util.Log.i("TgxLayers", "redraw|" + e.getValue() + "|" + e.getKey());
+        android.util.Log.i("TgxLayers", "redraws|" + frames[0] + " in " + seconds + " s");
+        android.util.Log.i("TgxLayers", "end");
+      }, seconds * 1000L + 100);
+    }
+
+    private static void collect (android.view.View view, String path, java.util.Map<String, Integer> asked) {
+      if (view.getVisibility() != android.view.View.VISIBLE) return;
+      path = path + "/" + view.getClass().getName();
+      if (view.isDirty()) {
+        Integer n = asked.get(path);
+        asked.put(path, n == null ? 1 : n + 1);
+      }
+      if (view instanceof android.view.ViewGroup) {
+        android.view.ViewGroup group = (android.view.ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), path, asked);
+      }
+    }
+
+    private static void walk (android.view.View view, int depth, float alpha, boolean hiddenToo) {
+      boolean hidden = view.getVisibility() != android.view.View.VISIBLE;
+      if (hidden && !hiddenToo) return;
+      alpha *= view.getAlpha();
+      int w = view.getWidth(), h = view.getHeight();
+      int[] at = new int[2];
+      view.getLocationInWindow(at);
+      long us = 0;
+      int dots = -1;
+      String failed = "";
+      if (w > 0 && h > 0) {
+        android.graphics.Bitmap bitmap = null;
+        try {
+          // small: the time is the view's own code and its calls, not the filling of pixels
+          int bw = Math.max(1, w / SCALE), bh = Math.max(1, h / SCALE);
+          bitmap = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+          android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+          canvas.scale(1f / SCALE, 1f / SCALE);
+          long[] took = new long[TIMES];
+          for (int i = 0; i < TIMES; i++) {
+            bitmap.eraseColor(0);
+            int saved = canvas.save();
+            canvas.translate(-view.getScrollX(), -view.getScrollY());
+            long from = System.nanoTime();
+            view.draw(canvas);
+            took[i] = System.nanoTime() - from;
+            canvas.restoreToCount(saved);
+          }
+          java.util.Arrays.sort(took);
+          us = took[TIMES / 2] / 1000;
+          int[] pixels = new int[bw * bh];
+          bitmap.getPixels(pixels, 0, bw, 0, 0, bw, bh);
+          dots = 0;
+          for (int pixel : pixels) if ((pixel >>> 24) != 0) dots++;
+          dots = (int) Math.ceil(100f * dots / pixels.length);
+        } catch (Throwable t) {
+          failed = " failed:" + t.getClass().getSimpleName();
+        } finally {
+          if (bitmap != null) bitmap.recycle();
+        }
+      }
+      android.util.Log.i("TgxLayers", depth + "|" + view.getClass().getName() + "|" + at[0] + "," + at[1] + "," + w + "," + h + "|a=" + alpha +
+        "|s=" + view.getScaleX() + "|l=" + view.getLayerType() + "|us=" + us + "|dots=" + dots + failed + (hidden ? " hidden" : ""));
+      if (view instanceof android.view.ViewGroup) {
+        android.view.ViewGroup group = (android.view.ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) walk(group.getChildAt(i), depth + 1, alpha, hiddenToo);
+      }
+    }
+
+    static void register (Application app) {
+      android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive (android.content.Context context, android.content.Intent intent) {
+          Activity activity = topActivity.get();
+          int seconds = intent.getIntExtra("redraws", 0);
+          if (intent.hasExtra("hideSlash")) { // the switch is no longer in the menu, but is still on for some
+            org.thunderdog.challegram.unsorted.Settings.instance().setTgx101HideInputCommands(intent.getBooleanExtra("hideSlash", false));
+            return;
+          }
+          if (activity != null) activity.runOnUiThread(() -> {
+            if (seconds > 0) watch(activity, seconds); else dump(activity, intent.getBooleanExtra("hidden", false));
+          });
+        }
+      };
+      android.content.IntentFilter filter = new android.content.IntentFilter(app.getPackageName() + ".DIAG_LAYERS");
+      if (android.os.Build.VERSION.SDK_INT >= 33) {
+        app.registerReceiver(receiver, filter, android.Manifest.permission.DUMP, null, android.content.Context.RECEIVER_EXPORTED);
+      } else {
+        app.registerReceiver(receiver, filter, android.Manifest.permission.DUMP, null);
+      }
+    }
+  }
+
+  /**
    * Diagnostics builds only: `adb shell am broadcast -a com.plumagram.app.DIAG_TEXT --es text "…"` types the text into
    * the focused input (adb can't type Cyrillic). Only senders holding DUMP (the adb shell) can send it.
    */
@@ -369,6 +497,7 @@ public final class Tgx101Diag {
       return;
     }
     registerTextInput(app);
+    Layers.register(app);
     registerStoryOpener(app);
     app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
       private int resumed;

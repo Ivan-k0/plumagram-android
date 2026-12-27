@@ -191,6 +191,16 @@ public class ShareController extends TelegramViewController<ShareController.Args
     c.setArguments(args);
     c.show();
   }
+
+  /** a song without a message (the profile's music): sent as the song, by its file in Telegram — nothing is uploaded again */
+  public static void tgx101ShareSong (ViewController<?> context, TdApi.Audio audio) {
+    ShareController c = new ShareController(context.context(), context.tdlib());
+    Args args = new Args(TD.toInputMessageContent(audio));
+    args.tgx101Song = audio;
+    c.setArguments(args);
+    c.show();
+  }
+
   private static final int MODE_GAME = 2;
   private static final int MODE_FILES = 3;
   private static final int MODE_CONTACT = 4;
@@ -248,6 +258,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     /** TGx101 (user 2026-10-20 «скопировать чужой текст как цитату, без имени, а внизу — мой комментарий»): the text
      * goes as a block quote and the comment under it — one message */
     public boolean tgx101Quote;
+    private @Nullable TdApi.Audio tgx101Song; // for other apps: its file, once it is on the phone
 
     private ShareProviderDelegate customDelegate;
 
@@ -1017,6 +1028,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
             i++;
           }
           exportFiles(files, mimeType, null, args.telegramExportCaption);
+          break;
+        }
+        case MODE_CUSTOM_CONTENT: {
+          if (args.tgx101Song != null) exportFiles(new TdApi.File[] {args.tgx101Song.audio}, args.tgx101Song.mimeType, null, null);
           break;
         }
         case MODE_FILES: {
@@ -2913,6 +2928,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
       case MODE_GAME:
         return args.game.title;
       case MODE_CUSTOM_CONTENT:
+        if (args.tgx101Song != null && !StringUtils.isEmpty(args.tgx101Song.title)) {
+          return StringUtils.isEmpty(args.tgx101Song.performer) ? args.tgx101Song.title : args.tgx101Song.performer + " — " + args.tgx101Song.title;
+        }
         return tgx101Preview(Collections.singletonList(args.customContent));
       case MODE_CUSTOM: {
         String preview = args.customDelegate.tgx101Preview();
@@ -7303,6 +7321,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
             return EXPORT_NONE;
         }
         return EXPORT_AVAILABLE;
+      }
+      case MODE_CUSTOM_CONTENT: {
+        return args.tgx101Song != null && TD.isFileLoadedAndExists(args.tgx101Song.audio) && !StringUtils.isEmpty(args.tgx101Song.mimeType) ? EXPORT_AVAILABLE : EXPORT_NONE;
       }
       case MODE_FILES:
       case MODE_CONTACT: {

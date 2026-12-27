@@ -674,7 +674,17 @@ public class RootFrameLayout extends FrameLayoutFix {
     if (target != null) {
       int currentWidth = target.getMeasuredWidth();
       int currentHeight = target.getMeasuredHeight();
-      if (previousHeight != currentHeight && previousHeight != 0 && currentWidth == previousWidth && currentWidth > 0) {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP && this instanceof BaseRootLayout) {
+        // TGx101 (Android 4.2, turned with the keyboard open: 706 → 492 → 267): the window shrinks in steps, each of them less
+        // than a keyboard, and the first together with its width — the keyboard was taken for closed. Not the step but all
+        // that is covered tells
+        if (previousHeight != 0 && currentHeight > 0 && (previousHeight != currentHeight || previousWidth != currentWidth)) {
+          int covered = getResources().getDisplayMetrics().heightPixels - Screen.getStatusBarHeight() - currentHeight;
+          boolean visible = covered > Math.max(Screen.getNavigationBarHeight(), Math.max(Screen.dp(116f), 128));
+          if (visible && !ignoreBottom && !ignoreAll) Keyboard.processSize(covered);
+          setKeyboardVisible(visible);
+        }
+      } else if (previousHeight != currentHeight && previousHeight != 0 && currentWidth == previousWidth && currentWidth > 0) {
         processBottomDiff(currentHeight - previousHeight, currentHeight < previousHeight ? previousHeight - currentHeight : 0);
       }
       previousHeight = currentHeight;

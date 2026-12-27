@@ -40,6 +40,7 @@ import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
+import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.tool.Views;
 import org.thunderdog.challegram.unsorted.Size;
 import org.thunderdog.challegram.util.OptionDelegate;
@@ -694,6 +695,17 @@ public abstract class ViewPagerController<T> extends TelegramViewController<T> i
     if (after != null) {
       after.run();
     }
+  }
+
+  /** All pages are made ahead of a swipe, one after another with frames in between: made together they stood for seconds on
+   *  an old phone (a person's journal 2026-12-27, Android 4.2) */
+  protected final void tgx101KeepAllPages () {
+    ViewPager pager = getViewPager();
+    if (isDestroyed() || pager == null) return;
+    int limit = pager.getOffscreenPageLimit(), all = getPagerItemCount();
+    if (limit >= all) return;
+    pager.setOffscreenPageLimit(limit + 1);
+    if (limit + 1 < all) UI.post(this::tgx101KeepAllPages, 60);
   }
 
   private @Nullable List<ViewPagerTopView.Item> cachedPagerSectionItems;

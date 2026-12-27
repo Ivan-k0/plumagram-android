@@ -652,7 +652,10 @@ public class U {
 
   public static void gc () {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
-      try { System.gc(); } catch (Throwable ignored) { }
+      // TGx101 (journal 2026-12-27): the caller waits for the whole collection — a closed chat held the screen for 65–280 ms
+      org.thunderdog.challegram.core.Background.instance().post(() -> {
+        try { System.gc(); } catch (Throwable ignored) { }
+      });
     }
   }
 
@@ -1656,34 +1659,37 @@ public class U {
       return null;
     }
     if (retriever != null) {
-      boolean hasVideo = "yes".equalsIgnoreCase(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO));
-      boolean hasAudio = "yes".equalsIgnoreCase(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
-      long duration = StringUtils.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-      long bitrate = StringUtils.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
-      int videoWidth = hasVideo ? StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)) : 0;
-      int videoHeight = hasVideo ? StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)) : 0;
-      int videoRotation;
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && hasVideo) {
-        videoRotation = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
-      } else {
-        videoRotation = 0;
-      }
+      try {
+        boolean hasVideo = "yes".equalsIgnoreCase(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO));
+        boolean hasAudio = "yes".equalsIgnoreCase(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+        long duration = StringUtils.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+        long bitrate = StringUtils.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
+        int videoWidth = hasVideo ? StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)) : 0;
+        int videoHeight = hasVideo ? StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)) : 0;
+        int videoRotation;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && hasVideo) {
+          videoRotation = StringUtils.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+        } else {
+          videoRotation = 0;
+        }
 
-      String title, performer;
-      if (hasVideo) {
-        title = performer = null;
-      } else {
-        title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
-        performer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
-        if (StringUtils.isEmpty(performer)) {
-          performer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR);
+        String title, performer;
+        if (hasVideo) {
+          title = performer = null;
+        } else {
+          title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+          performer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+          if (StringUtils.isEmpty(performer)) {
+            performer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR);
+          }
+          if (StringUtils.isEmpty(performer)) {
+            performer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST);
+          }
         }
-        if (StringUtils.isEmpty(performer)) {
-          performer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST);
-        }
+        return new MediaMetadata(videoWidth, videoHeight, videoRotation, duration, bitrate, hasVideo, hasAudio, title, performer);
+      } finally {
+        U.closeRetriever(retriever);
       }
-      U.closeRetriever(retriever);
-      return new MediaMetadata(videoWidth, videoHeight, videoRotation, duration, bitrate, hasVideo, hasAudio, title, performer);
     }
     // Log.w("Unable to fetch video sizes, trying to use ffmpeg for that");
     // TODO ffmpeg fallback
@@ -4011,5 +4017,23 @@ public class U {
       while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
       return out.toByteArray();
     }
+  }
+
+  /** Runs before every frame while the view is in a window, and only then. A listener put straight on the view's observer
+   *  becomes the window's: it stayed there after the screen was closed — it kept the whole chat in memory and ran on every
+   *  frame of the app (heap dump 2026-12-27: +218 views for every chat opened from another one) */
+  public static void tgx101BeforeEachFrame (final android.view.View view, final android.view.ViewTreeObserver.OnPreDrawListener listener) {
+    if (androidx.core.view.ViewCompat.isAttachedToWindow(view)) view.getViewTreeObserver().addOnPreDrawListener(listener);
+    view.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+      @Override
+      public void onViewAttachedToWindow (@NonNull android.view.View v) {
+        v.getViewTreeObserver().addOnPreDrawListener(listener);
+      }
+
+      @Override
+      public void onViewDetachedFromWindow (@NonNull android.view.View v) {
+        v.getViewTreeObserver().removeOnPreDrawListener(listener);
+      }
+    });
   }
 }

@@ -34,6 +34,52 @@ public class BaseRootLayout extends RootFrameLayout implements FlingDetector.Cal
     detector = new FlingDetector(context, this);
   }
 
+  // TGx101 (user 2026-12-26 «искать подобные вещи скрытые»): with a photo or a video open the whole chat below was drawn
+  // under its black — on every frame of turning the pages, and twice a second for the field's cursor with nothing moving.
+  // Looked at before each frame, so the screen is back in the very frame in which the viewer moves, pales or goes
+  private boolean tgx101Covered;
+  private final android.view.ViewTreeObserver.OnPreDrawListener tgx101CoverWatch = () -> {
+    boolean covered = false;
+    for (int i = getChildCount() - 1; i >= 0 && !covered; i--) {
+      android.view.View child = getChildAt(i);
+      covered = child instanceof PopupLayout && ((PopupLayout) child).tgx101CoversAll(getWidth(), getHeight());
+    }
+    if (tgx101Covered != covered) {
+      tgx101Covered = covered;
+      invalidate();
+    }
+    return true;
+  };
+
+  private static boolean tgx101IsScreen (android.view.View view) {
+    return view.getId() == org.thunderdog.challegram.R.id.app_container;
+  }
+
+  @Override
+  protected void onAttachedToWindow () {
+    super.onAttachedToWindow();
+    getViewTreeObserver().addOnPreDrawListener(tgx101CoverWatch);
+  }
+
+  @Override
+  protected void onDetachedFromWindow () {
+    getViewTreeObserver().removeOnPreDrawListener(tgx101CoverWatch);
+    super.onDetachedFromWindow();
+  }
+
+  @Override
+  protected boolean drawChild (Canvas c, android.view.View child, long drawingTime) {
+    if (tgx101Covered && tgx101IsScreen(child)) return false;
+    return super.drawChild(c, child, drawingTime);
+  }
+
+  @Override
+  @androidx.annotation.RequiresApi(26)
+  public void onDescendantInvalidated (@androidx.annotation.NonNull android.view.View child, @androidx.annotation.NonNull android.view.View target) {
+    if (tgx101Covered && tgx101IsScreen(child)) return; // no frame for what isn't seen; all of it is drawn anew once uncovered
+    super.onDescendantInvalidated(child, target);
+  }
+
   // TGx101 (2026-12-23): from Android 15 on the system doesn't take the app's colour for the buttons' bar any more, so the bar
   // itself is always clear and its colour is drawn here, over all screens, the same way on every version
   private int tgx101BarColor;

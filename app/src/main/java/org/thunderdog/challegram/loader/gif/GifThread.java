@@ -26,6 +26,7 @@ public class GifThread extends BaseThread {
 
   public GifThread (int index) {
     super("GifThread#" + index);
+    tgx101YieldToScreen();
   }
 
   @Override

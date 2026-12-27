@@ -345,9 +345,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return inputView.requestFocus();
   }
 
+  /** the field's cursor blinks only with the keyboard or the emoji panel under it */
+  private void tgx101SyncCursor (boolean keyboardVisible) {
+    if (inputView != null) inputView.tgx101SetCursorRests(!keyboardVisible && !emojiShown);
+  }
+
   public void tgx101SetInputQuiet (boolean quiet) {
     if (inputView == null) return;
-    inputView.setCursorVisible(!quiet);
+    inputView.tgx101SetCursorQuiet(quiet);
     if (quiet) {
       inputView.cancelLongPress();
       int pos = inputView.getSelectionEnd();
@@ -625,7 +630,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   protected boolean applyPlayerOffset (float factor, float top) {
-    if (super.applyPlayerOffset(factor, top)) {
+    boolean changed = super.applyPlayerOffset(factor, top);
+    if (tgx101PlayerTop != top) {
+      tgx101PlayerTop = top;
+      tgx101PlaceBarsTop();
+    }
+    if (changed) {
       if (messagesView != null) {
         messagesView.invalidateDate();
       }
@@ -1271,6 +1281,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     wallpaperView.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     addThemeInvalidateListener(wallpaperView);
+    wallpaperView.tgx101SetAbove(tgx101WallpaperAbove());
 
     // TGx101 (user 2026-10-24/25 «перевести классику на движок плавающего поля»): one engine for both fields — the list runs
     // down under the field and its bottom room follows the field's drawn top every frame (keyboard, growth, reply bar,
@@ -1399,7 +1410,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         updateButtonsY();
       }
 
-      int tgx101LastContent = -1, tgx101LastPad = -1;
+      int tgx101LastContent = -1, tgx101LastPad = -1, tgx101LastWidth = -1;
 
       @Override
       protected void onLayout (boolean changed, int l, int t, int r, int b) {
@@ -1419,12 +1430,22 @@ public class MessagesController extends ViewController<MessagesController.Argume
         }
         // the emoji panel put in the keyboard's place: the content takes over the padding, nothing has grown
         boolean tgx101PanelForKeys = emojiShown && tgx101LastPad >= 0 && pad < tgx101LastPad;
-        boolean tgx101Reveal = floatingInput && !tgx101PanelForKeys && tgx101LastContent > 0 && content != tgx101LastContent && Math.abs(content - tgx101LastContent) < Screen.dp(400f) && !tgx101ImeRiding && getVisibility() == View.VISIBLE;
+        // the screen was turned: the height the field had there is nothing to glide from — with the emoji panel open it was
+        // drawn over the whole chat for the first frames
+        boolean tgx101Turned = tgx101LastWidth > 0 && tgx101LastWidth != r - l;
+        tgx101LastWidth = r - l;
+        if (tgx101Turned && tgx101RevealAnimator != null) {
+          tgx101RevealAnimator.cancel();
+          tgx101SetTopReveal(0f);
+        }
+        boolean tgx101Reveal = floatingInput && !tgx101Turned && !tgx101PanelForKeys && tgx101LastContent > 0 && content != tgx101LastContent && Math.abs(content - tgx101LastContent) < Screen.dp(400f) && !tgx101ImeRiding && getVisibility() == View.VISIBLE;
         if (TGX101_MOTION_TRACE && content != tgx101LastContent) {
           org.thunderdog.challegram.Tgx101Diag.mark("field height " + tgx101LastContent + " → " + content + (tgx101Reveal ? ", glides" : ", no glide (floating " + floatingInput + ", riding " + tgx101ImeRiding + ", visible " + (getVisibility() == View.VISIBLE) + ")") + ", pad " + pad);
           tgx101TraceMotion("field height");
         }
-        if (tgx101Reveal) {
+        if (tgx101EditRide < 1f && !tgx101Turned && tgx101LastContent > 0) {
+          if (content != tgx101LastContent) tgx101RideGrowth(content - tgx101LastContent); // «Edit»: grows with the keyboard
+        } else if (tgx101Reveal) {
           tgx101RevealGrowth(content - tgx101LastContent);
         }
         tgx101LastContent = content;
@@ -1520,6 +1541,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       inputView.setNoPersonalizedLearning(Settings.instance().needsIncognitoMode(chat));
       inputView.setId(R.id.msg_input);
       inputView.tgx101SetRidesKeyboard();
+      tgx101SyncCursor(context().isKeyboardVisible());
       inputView.setTextColor(Theme.textAccentColor());
       addThemePaintColorListener(inputView.getPlaceholderPaint(), ColorId.textPlaceholder);
       addThemeTextColorListener(inputView, ColorId.text);
@@ -1755,14 +1777,22 @@ public class MessagesController extends ViewController<MessagesController.Argume
     addThemeInvalidateListener(tgx101VoiceBar);
     tgx101VoiceItem = new CollapseListView.ViewItem(tgx101VoiceBar, Screen.dp(tgx101VoiceBar.heightDp()));
 
-    // TGx101 (approved mockup «Группы с темами», Б): «Topics | Feed» over a group's one feed
-    tgx101TopicsSwitch = new org.thunderdog.challegram.component.chat.Tgx101TopicsSwitch(context, true);
-    tgx101TopicsSwitch.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(org.thunderdog.challegram.component.chat.Tgx101TopicsSwitch.HEIGHT)));
-    tgx101TopicsSwitch.setListener(toFeed -> {
-      if (!toFeed && chat != null) Tgx101TopicsController.switchToTopics(this, chat);
+    // TGx101 (approved mockup «Вкладки тем», Б — user 2026-12-27): the group's topics as tabs, a row of the header
+    tgx101TopicTabs = new org.thunderdog.challegram.component.chat.Tgx101TopicTabs(context);
+    tgx101TopicTabs.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(org.thunderdog.challegram.component.chat.Tgx101TopicTabs.HEIGHT)));
+    tgx101TopicTabs.setCallback(new org.thunderdog.challegram.component.chat.Tgx101TopicTabs.Callback() {
+      @Override
+      public void onTopicTab (int id) {
+        tgx101OpenTopicTab(id);
+      }
+
+      @Override
+      public void onTopicTabsScrolled (int scroll) {
+        if (tgx101TabsSource != null) tgx101TabsSource.setTabsScroll(scroll);
+      }
     });
-    addThemeInvalidateListener(tgx101TopicsSwitch);
-    tgx101TopicsItem = new CollapseListView.ViewItem(tgx101TopicsSwitch, Screen.dp(org.thunderdog.challegram.component.chat.Tgx101TopicsSwitch.HEIGHT));
+    addThemeInvalidateListener(tgx101TopicTabs);
+    tgx101TopicsItem = new CollapseListView.ViewItem(tgx101TopicTabs, Screen.dp(org.thunderdog.challegram.component.chat.Tgx101TopicTabs.HEIGHT));
 
     topBar.initWithList(new CollapseListView.Item[] {
       tgx101TopicsItem,
@@ -3067,6 +3097,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     UI.post(() -> tgx101CheckTranslateBar(true)); // the translation button hides while messages are selected
     tgx101SyncBirdBottom();
+    tgx101CheckRoom(); // «Selected: N» and its buttons are in the header
     // (Xiaomi 21:09, the bot's keyboard open): the bar takes the field's place, the panel under the field goes — with it
     // the bar stood at the panel's bottom, under it, and the field stayed in sight
     if (commandsShown && tgx101UsesSelectBar()) {
@@ -3086,6 +3117,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     UI.post(() -> tgx101CheckTranslateBar(true));
     tgx101SyncBirdBottom();
+    tgx101CheckRoom();
     tgx101ShowSelectBar(false);
     updateForcedSubtitle();
     tgx101UpdateHeaderRoom();
@@ -3415,6 +3447,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** would this message of the open chat be on this screen */
   public boolean tgx101Shows (TdApi.Message message) {
     return messageThread != null || Td.matchesTopic(message.topicId, messageTopicId);
+  }
+
+  /** can a message of this forum topic be shown here: false only when another topic is open (its message isn't in the list) */
+  public boolean tgx101CanShowTopic (@Nullable TdApi.MessageTopic topicId) {
+    return !(topicId instanceof TdApi.MessageTopicForum) || !(getMessageTopicId() instanceof TdApi.MessageTopicForum) || Td.equalsTo(getMessageTopicId(), topicId);
   }
 
   /** this very screen: the topic, or the whole chat when {@code topicId} is null */
@@ -4655,17 +4692,19 @@ public class MessagesController extends ViewController<MessagesController.Argume
       // the group with topics opened as one feed: the switch back to its topics
       // (crash 2026-10-22, 0.2.240): the chat screen made ahead has no chat yet
       boolean feed = chat != null && previewMode == PREVIEW_MODE_NONE && !areScheduled && messageThread == null && messageTopicId == null && tdlib.isForum(chat.id);
-      tgx101TopicsSwitch.setFeed(true, false);
-      topBar.setItemVisible(tgx101TopicsItem, false, false); // (user 2026-11-08 23:13): the strip isn't needed in the feed at all, not even folding away
+      // (user 2026-11-08 23:13): no «Topics | Feed» strip over the feed; (user 2026-12-27): the topics as tabs, for those who turn them on
+      boolean tabs = (feed || (chat != null && previewMode == PREVIEW_MODE_NONE && !areScheduled && messageThread == null && messageTopicId instanceof TdApi.MessageTopicForum && tdlib.isForum(chat.id))) &&
+        Settings.instance().tgx101TopicTabs() && !isInForceTouchMode() && chat.id != tgx101NoTopicsUnderChatId;
+      tgx101ShowTopicTabs(tabs);
       if (feed) Tgx101TopicsController.prefetch(tdlib, chat.id); // «Topics» then opens at once
       tgx101NeedTopicsUnder = feed && chat.id != tgx101NoTopicsUnderChatId;
       if (chat != null && chat.id == tgx101NoTopicsUnderChatId) tgx101NoTopicsUnderChatId = 0;
-      tgx101FeedNow = feed;
+      tgx101FeedNow = feed && !tabs; // the tabs take the place of «Topics» in the header
       if (tgx101TopicsButton != null) tgx101TopicsButton.setVisibility(View.GONE);
-      tgx101HeaderRight = Screen.dp(feed ? 97f : 49f);
+      tgx101HeaderRight = Screen.dp(tgx101FeedNow ? 97f : 49f);
       headerCell.setInnerMargins(Screen.dp(56f), tgx101HeaderRight); // (user's screenshot 2026-11-08 22:30): the name ran under «Topics»
       tgx101UpdateHeaderRoom();
-      if (feed) {
+      if (tgx101FeedNow) {
         // (mockup Б, 1 and 2): the strip shows where it was, then folds away while «Topics» comes up in the header — the eye
         // sees where it went; the first time a hint says it once
         final long chatId = chat.id;
@@ -4812,6 +4851,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
     boolean isMultiChat = tdlib.isMultiChat(chat.id);
 
+    tgx101ForgetBotKeyboard();
     if (isMultiChat || tdlib.isBotChat(chat)/* || (TGUtils.isChannel(chat) && TGUtils.hasWritePermission(chat))*/) {
       updateCommandButton(R.drawable.deproko_baseline_bots_command_26);
       updateCommandButton(false);
@@ -5205,17 +5245,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
             break;
           }
           case TdApi.CanSendMessageToUserResultUserHasPaidMessages.CONSTRUCTOR: {
-            TdApi.CanSendMessageToUserResultUserHasPaidMessages paidMessages = (TdApi.CanSendMessageToUserResultUserHasPaidMessages) canSendMessageToUser;
-            showActionButton(Lang.getMarkdownPlural(this, R.string.UserMessagesPaid, paidMessages.outgoingPaidMessageStarCount, Lang.boldCreator(), tdlib.chatTitleShort(chat.id)), ACTION_EMPTY, false);
+            hideActionButton(); // TGx101: the usual field with the price in its hint, see Tgx101PaidMessages
             break;
           }
           default:
             Td.assertCanSendMessageToUserResult_15fb1d0f();
             throw Td.unsupported(canSendMessageToUser);
         }
-      } else if (directMessages && !supergroup.isAdministeredDirectMessagesGroup && supergroup.paidMessageStarCount > 0) {
-        // the channel takes Stars for a message; paying isn't here yet, so the price stands in place of the field, as with people
-        showActionButton(Lang.getMarkdownPlural(this, R.string.UserMessagesPaid, supergroup.paidMessageStarCount, Lang.boldCreator(), tdlib.chatTitleShort(chat.id)), ACTION_EMPTY, false);
       } else if (secretChat != null && !TD.isSecretChatReady(secretChat)) {
         showSecretChatAction(secretChat);
       } else if (tdlib.chatFullyBlocked(chat.id) && tdlib.isUserChat(chat)) {
@@ -5466,6 +5502,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return emojiLayout != null && emojiShown && emojiLayout.getVisibility() == View.VISIBLE && emojiLayout.isShown();
   }
 
+  /** {@code y} within the navigation's view */
+  private boolean tgx101OverTopicTabs (float y) {
+    if (!tgx101TabsShown || tgx101TopicTabs == null || !tgx101TopicTabs.isShown()) return false;
+    NavigationController navigation = navigationController();
+    if (navigation == null) return false;
+    int top = Views.getLocationInWindow(tgx101TopicTabs)[1] - Views.getLocationInWindow(navigation.getValue())[1];
+    return y >= top && y < top + tgx101TopicTabs.getHeight();
+  }
+
   /** TGx101: the journal — which of canSlideBackFrom's rules refuses the back swipe at this point */
   public String tgx101WhyNoSlideBack (NavigationController navigationController, float x, float y) {
     if (context().getRecordAudioVideoController().tgx101Blocks()) return "recording open";
@@ -5480,6 +5525,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (y >= inputY && y < inputY + inputView.getMeasuredHeight()) return "over the input field (y " + inputY + "–" + (inputY + inputView.getMeasuredHeight()) + ")";
     }
     if (needTabs() && y < HeaderView.getSize(true)) return "over the tabs";
+    if (tgx101OverTopicTabs(y)) return "over the topics' tabs";
     if (Settings.instance().needChatQuickShare()) return "quick share: only from the left " + getSlideBackBound() + " px";
     return "?";
   }
@@ -5532,6 +5578,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
     if (needTabs() && y < HeaderView.getSize(true))
       return false;
+
+    if (tgx101OverTopicTabs(y)) return false; // the finger scrolls the strip there
 
     if (Settings.instance().needChatQuickShare()) {
       if (Lang.rtl()) {
@@ -6205,6 +6253,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onFocus () {
     tgx101ResetMotion("focus");
+    tgx101SyncCursor(context().isKeyboardVisible());
     tgx101CheckRoom();
     UI.post(() -> org.thunderdog.challegram.navigation.RootDrawable.tgx101SidesChanged(context()), 400);
     if (attachedFiles != null && attachedFiles.getAlpha() < 1f) {
@@ -6216,6 +6265,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // (user 2026-12-18 «последние 3 чата, в которых я был, — зарезервировать место в «Поделиться»»): the chats opened last
     if (chat != null && !isInForceTouchMode() && !inPreviewMode() && !areScheduledOnly()) Tgx101ShareOrder.recordOpened(tdlib, chat.id);
     tgx101RedrawGlass("focus"); // (vivo 21:16 «после возврата в чат поле просвечивает»): the glass took the list mid-way in
+    if (tgx101TabsShown && chat != null) {
+      tgx101NeedTopicsUnder = false;
+      if (tgx101TabsSource == null || tgx101TabsSource.isDestroyed()) {
+        tgx101SetTabsSource(Tgx101TopicsController.ensureTabsSource(this, chat));
+        tgx101TabsChanged.run();
+      } else {
+        tgx101TabsSource.setTabsListener(tgx101TabsChanged); // another topic of the group stood over this one
+      }
+    }
     if (tgx101NeedTopicsUnder && chat != null) {
       tgx101NeedTopicsUnder = false;
       Tgx101TopicsController.ensureTopicsUnder(this, chat); // back from the group's feed — to its topics
@@ -6602,6 +6660,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onCleanAfterHide () {
     super.onCleanAfterHide();
+    if (!isFocused() && topBar != null && contentView != null) tgx101UnfoldAtOnce();
     collapsePinnedMessagesBar(false);
     // the chat slid off screen: what was held while it left is put now (was polled every 60 ms)
     if (tgx101ResetOnHide && !isFocused() && messagesView != null) {
@@ -6663,7 +6722,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   public void onBlur () {
     tgx101Leaving = true;
-    tgx101UnfoldAtOnce();
+    tgx101UnfoldLeaving();
     // (vivo video 2026-12-18 22:54 «после сбросить как-то долго окно было»): the files' strip lives on the window's root,
     // not in the chat — it stayed over the chat list ~10 frames after the chat had gone, then vanished at once. It fades
     // out as the chat starts to leave, and back in if the chat is focused again
@@ -6930,6 +6989,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         pinnedMessagesBar.completeDestroy();
       if (replyBarView != null)
         replyBarView.completeDestroy();
+      tgx101SetTabsSource(null);
       if (topBar != null)
         topBar.performDestroy();
       if (replyBarView != null)
@@ -7872,6 +7932,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private boolean tgx101NextPickerOnly;
 
+  void tgx101EndFieldSelection () {
+    if (inputView != null) inputView.tgx101EndSelection();
+  }
+
   private PopupLayout showMessageOptions (Options options, TGMessage message, @Nullable TdApi.ReactionType reactionType, OptionDelegate optionsDelegate, boolean tgx101AtReactors) {
     if (isMessageOptionsVisible) {
       org.thunderdog.challegram.Tgx101Diag.mark("menu: full options / picker NOT shown — a menu is still marked visible");
@@ -7879,6 +7943,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     org.thunderdog.challegram.Tgx101Diag.mark("menu: full options / picker shown (keyboard " + getKeyboardState() + ", emoji panel " + emojiShown + ")");
     isMessageOptionsVisible = true;
+    tgx101EndFieldSelection();
 
     MessageOptionsPagerController r = new MessageOptionsPagerController(context, tdlib, options, message, reactionType, optionsDelegate) {
       @Override
@@ -9482,9 +9547,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private boolean needBigPadding;
 
   private void checkExtraPadding () {
-    boolean needBigPadding = bottomBarVisible.getValue() || tgx101DirectVisible.getValue(); //  && !scrollToBottomVisible;
-    // the round chat button alone in the corner stands higher than the bar: the last message's time has to clear it
-    float size = bottomBarVisible.getValue() ? 48f : 60f;
+    boolean needBigPadding = bottomBarVisible.getValue(); //  && !scrollToBottomVisible;
+    // (user 2026-12-27 «пустой отступ в последнем посте», variant A): the round chat button lies over the post like the arrow, no room is kept for it
+    float size = 48f;
     if (this.needBigPadding != needBigPadding || (needBigPadding && tgx101BigPadding != size)) {
       this.needBigPadding = needBigPadding;
       this.tgx101BigPadding = size;
@@ -10285,7 +10350,45 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private org.thunderdog.challegram.component.chat.Tgx101VoiceChatBar tgx101VoiceBar;
   private CollapseListView.Item tgx101VoiceItem;
   private CollapseListView.Item tgx101TopicsItem;
-  private org.thunderdog.challegram.component.chat.Tgx101TopicsSwitch tgx101TopicsSwitch;
+  private org.thunderdog.challegram.component.chat.Tgx101TopicTabs tgx101TopicTabs;
+  private boolean tgx101TabsShown;
+  private @Nullable Tgx101TopicsController tgx101TabsSource; // knows the topics; stands under this screen
+  private final Runnable tgx101TabsChanged = () -> {
+    if (isDestroyed() || !tgx101TabsShown || tgx101TabsSource == null) return;
+    tgx101TopicTabs.setTabs(tgx101TabsSource.tabs(tgx101OpenTopicId()));
+  };
+
+  private int tgx101OpenTopicId () {
+    return messageTopicId instanceof TdApi.MessageTopicForum ? ((TdApi.MessageTopicForum) messageTopicId).forumTopicId : org.thunderdog.challegram.component.chat.Tgx101TopicTabs.ALL;
+  }
+
+  private void tgx101SetTabsSource (@Nullable Tgx101TopicsController source) {
+    if (tgx101TabsSource == source) return;
+    if (tgx101TabsSource != null) tgx101TabsSource.removeTabsListener(tgx101TabsChanged);
+    tgx101TabsSource = source;
+    if (source != null) source.setTabsListener(tgx101TabsChanged);
+  }
+
+  private void tgx101ShowTopicTabs (boolean show) {
+    tgx101TabsShown = show;
+    topBar.setItemVisible(tgx101TopicsItem, show, false);
+    Tgx101TopicsController source = show ? Tgx101TopicsController.tabsSource(this, chat.id) : null;
+    tgx101SetTabsSource(source);
+    if (!show) return;
+    int open = tgx101OpenTopicId();
+    tgx101TopicTabs.open(source != null ? source.tabs(open) : Tgx101TopicsController.cachedTabs(tdlib, chat.id, open), open, source != null ? source.tabsScroll() : -1);
+  }
+
+  private void tgx101OpenTopicTab (int id) {
+    if (tgx101TabsSource == null || tgx101TabsSource.isDestroyed()) return;
+    if (!tgx101TabsSource.openTab(this, id)) return;
+    tgx101TopicTabs.select(id, true); // at once, while the other screen gets ready
+    // it may not come after all (the topic was just deleted): the line goes back
+    UI.post(() -> {
+      if (!isDestroyed() && isFocused() && tgx101TabsShown) tgx101TopicTabs.select(tgx101OpenTopicId(), true);
+    }, 1500);
+  }
+
   // TGx101 (user 2026-12-07 «пустое место слева как исправить», chose «просто сдвинуть текст»): with the smiley button
   // hidden the text starts at the field's own edge, not after the empty place of the button (55 dp → 16 dp)
   private int tgx101InputStartBase = -1;
@@ -10621,6 +10724,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
       shouldBeVisible = false;
     }
     final float toFactor = shouldBeVisible ? 1f : 0f;
+    // the bar comes and goes on the curve of the field's own growth, as in the reference (2026-12-27, recorded side by side):
+    // on its own quicker one it started with a jerk (40, 30, 26 px a frame against 18, 32, 26), and with a field that grows
+    // or shrinks too the bar went first and the field after it — two pushes of the chat (39, 30, 81, 131 px on saving an edit)
+    if (animated && floatingInput && !replyBarVisible.isAnimating()) {
+      replyBarVisible.setDuration(TGX101_REVEAL_DURATION);
+      replyBarVisible.setInterpolator(tgx101JustSent() ? tgx101SendCurve() : tgx101RevealCurve());
+    }
     if (shouldBeVisible && !floatingLook && replyBarView.getAlpha() != 1f) replyBarView.setAlpha(1f); // hidden for a send, see tgx101SettleBarsForSend
     if (animated && replyBarVisible.getFloatValue() != toFactor) {
       setForceHw(true); // Resets back in onFactorChangeFinished
@@ -10709,6 +10819,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
         tdlib.client().send(function, org.thunderdog.challegram.data.Tgx101SavedStore.savedAware(tdlib, function, tdlib.messageHandler()));
       }
     });
+    if (sendOptions == null || sendOptions.schedulingState == null) { // as in tgx101SendForward
+      tgx101HoldBarForSend();
+      tgx101ArmSendFlight();
+    }
     tgx101Share = null;
     if (inputView != null) inputView.setInput("", false, true);
     updateReplyBarVisibility(true);
@@ -11112,12 +11226,28 @@ public class MessagesController extends ViewController<MessagesController.Argume
     TdApi.Message[] messages = tgx101Forward;
     if (messages == null) return;
     boolean hasText = inputView != null && !inputView.isEmpty();
+    if (tgx101AskToPay(sendOptions, messages.length + (hasText ? tgx101TextParts(inputView.getOutputText(applyMarkdown)) : 0), () -> {
+      if (tgx101Forward == messages) tgx101SendForward(sendOptions, applyMarkdown);
+    })) return;
+    // (journal 2026-12-27 00:44, 00:28) the bar went at the tap, before the message came: the chat dropped with it, then rose.
+    // As with a reply it stays until the message is in and goes within its one glide
+    if (sendOptions == null || sendOptions.schedulingState == null) {
+      tgx101HoldBarForSend();
+      tgx101ArmSendFlight();
+    }
     tgx101Forward = null; // the comment goes as a plain message first, as the iPhone app does
     if (hasText) sendText(applyMarkdown, sendOptions);
     ArrayList<TdApi.Function<?>> functions = new ArrayList<>();
     TdApi.MessageSendOptions options = Td.newSendOptions(sendOptions, null, obtainSilentMode());
     if (TD.forwardMessages(getChatId(), getMessageTopicId(), messages, tgx101ForwardNoName, tgx101ForwardNoCaptions, options, functions)) {
-      for (TdApi.Function<?> function : functions) tdlib.client().send(function, tdlib.messageHandler());
+      for (TdApi.Function<?> function : functions) {
+        if (tgx101PayNow > 0 && function instanceof TdApi.ForwardMessages) { // the sum for all of them; the options are shared
+          TdApi.ForwardMessages forward = (TdApi.ForwardMessages) function;
+          forward.options = Td.newSendOptions(options);
+          forward.options.paidMessageStarCount = tgx101PayNow * forward.messageIds.length;
+        }
+        tdlib.client().send(function, tdlib.messageHandler());
+      }
       org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: sent " + messages.length + " (comment " + hasText + ", no name " + tgx101ForwardNoName + ", no captions " + tgx101ForwardNoCaptions + ")");
     }
     tgx101ForwardNoName = false;
@@ -11560,7 +11690,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (replyBarView == null) {
       return 0;
     }
-    return replyBarVisible.getFloatValue() * (1f - getSearchTransformFactor()) * (float) (replyBarView.getLayoutParams().height);
+    return replyBarVisible.getFloatValue() * tgx101EditRide * (1f - getSearchTransformFactor()) * (float) (replyBarView.getLayoutParams().height);
   }
 
   private float getButtonsOffset () {
@@ -11644,18 +11774,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void tgx101CheckRoomNow () {
     if (topBar == null || bottomWrap == null) return;
-    boolean covered = isFocused() && contentView.getHeight() > 0 && bottomWrap.getVisibility() == View.VISIBLE && !inSearchMode() && !inSelectMode() &&
-      (emojiShown || commandsShown || extraBottomInset > extraBottomInsetWithoutIme);
-    boolean bars = false, fold = false;
+    boolean covered = isFocused() && contentView.getHeight() > 0 && tgx101TypingTakesScreen();
+    boolean bars = false, fold = covered && tgx101FoldsForTyping();
     int drop = 0;
     if (covered) {
       int[] at = new int[2];
       contentView.getLocationInWindow(at);
-      int headerBottom = HeaderView.getSize(true);
+      int headerBottom = HeaderView.getSize(true) + Math.round(tgx101PlayerTop);
       int fieldTop = at[1] + contentView.getHeight() - bottomWrap.getMeasuredHeight() - attachedFilesLastHeightIfShown();
       if (replyBarView != null && replyBarVisible.getValue()) fieldTop -= replyBarView.getLayoutParams().height;
       bars = fieldTop < headerBottom + topBar.tgx101FullHeight() + Screen.dp(4f);
-      fold = fieldTop < headerBottom + Screen.dp(2f);
+      fold |= fieldTop < headerBottom + Screen.dp(2f);
       if (fold && replyBarView != null && replyBarVisible.getValue() && !hasAttachedFiles()) {
         drop = Math.max(0, Math.min(Screen.dp(5f), HeaderView.getTopOffset() - fieldTop));
       }
@@ -11664,16 +11793,86 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101QuoteDrop = drop;
       updateReplyView();
     }
+    boolean folding = tgx101HeaderFolded != fold;
+    if (folding && fold) bars &= tgx101NoRoomForBars; // the rows go up together with the header
+    else if (fold) bars = tgx101NoRoomForBars; // out of sight with it already
     if (tgx101NoRoomForBars != bars) {
       tgx101NoRoomForBars = bars;
       org.thunderdog.challegram.Tgx101Diag.mark("chat: no room for the rows under the header " + bars);
-      topBar.setGlobalVisibility(bars ? 0f : 1f - getSearchTransformFactor(), isFocused());
+      if (!folding) topBar.setGlobalVisibility(tgx101BarsVisibility(), isFocused());
     }
     if (tgx101HeaderFolded != fold) {
       tgx101HeaderFolded = fold;
       org.thunderdog.challegram.Tgx101Diag.mark("chat: header folded " + fold);
       tgx101AnimateFold(fold);
+    } else if (!fold && isFocused() && tgx101FoldAnimator == null) { // came back before it was off screen; another chat's fold left on the header
+      if (headerView != null && headerView.tgx101GetFold() != 0f) tgx101AnimateFold(false);
+      else tgx101SetFoldMargin(false);
     }
+  }
+
+  // (user 2026-12-27, mockup «Шапка на широком экране» А: «Вариант а хороший. Можно делать не только на маленьких экранах. На всех»):
+  // while something is typed the header, the player and the pinned row go up and the chat takes their place, on every screen
+  // that lies on its side («Мы говорили только за горизонтальный вид»): upright the header stays, unless the field has no room.
+  // Not for a search or a selection (they live in the header), nor for a keyboard of a window over the chat
+  private boolean tgx101TypingTakesScreen () {
+    if (bottomWrap == null || bottomWrap.getVisibility() != View.VISIBLE || inSearchMode() || inSelectMode() || inPreviewMode()) return false;
+    if (emojiShown || commandsShown) return true;
+    return tgx101KeyboardInset() && (context().getCurrentPopupWindow() == null || (inputView != null && inputView.hasFocus()));
+  }
+
+  private boolean tgx101KeyboardInset () {
+    return extraBottomInset > extraBottomInsetWithoutIme || (!Settings.instance().useEdgeToEdge() && context().isKeyboardVisible());
+  }
+
+  /** a bot's own buttons are not typing: they open with the chat, which would never show its name and «back» */
+  private boolean tgx101FoldsForTyping () {
+    return UI.isLandscape() && Settings.instance().tgx101HideHeaderTyping() && !commandsShown && tgx101KeyboardTall();
+  }
+
+  /** a strip of a hardware keyboard takes no room worth it */
+  private boolean tgx101KeyboardTall () {
+    return emojiShown || !Settings.instance().useEdgeToEdge() || extraBottomInset - extraBottomInsetWithoutIme > Screen.dp(120f);
+  }
+
+  /** the chat is laid out in the header's place in the same pass as the keyboard's room, not one pass more in its slide */
+  private void tgx101FoldAhead () {
+    if (!floatingInput || !isFocused() || contentView == null || topBar == null || tgx101HeaderFolded) return;
+    if (tgx101TypingTakesScreen() && tgx101FoldsForTyping()) {
+      tgx101SetFoldMargin(true);
+      tgx101CheckRoom();
+    }
+  }
+
+  private float tgx101BarsVisibility () {
+    return (tgx101NoRoomForBars ? 0f : 1f - tgx101HeaderFold) * (1f - getSearchTransformFactor());
+  }
+
+  private boolean tgx101FoldLaidOut;
+
+  /** how far under its own top the chat's rows begin: it is laid out in the header's place while the header still slides */
+  private int tgx101FoldOffset () {
+    return tgx101FoldLaidOut ? Math.round(HeaderView.getSize(false) * (1f - tgx101HeaderFold)) : 0;
+  }
+
+  private int tgx101FoldLift () {
+    return tgx101FoldLaidOut ? HeaderView.getSize(false) : 0;
+  }
+
+  private float tgx101PlayerTop; // the room the header's player takes over the chat's rows
+
+  private void tgx101PlaceBarsTop () {
+    if (topBar == null) return;
+    topBar.setTranslationY(tgx101FoldOffset() + tgx101PlayerTop * (1f - tgx101HeaderFold)); // the player goes up with the header
+    tgx101PlaceTranslateButton();
+  }
+
+  private void tgx101PlaceBars () {
+    if (topBar == null) return;
+    tgx101PlaceBarsTop();
+    topBar.setGlobalVisibility(tgx101BarsVisibility(), false);
+    tgx101PlaceTranslateButton();
+    if (messagesView != null) messagesView.invalidate(); // the floating date stands under the rows
   }
 
   /** squeezed for a moment, the field had scrolled its only line half away and stayed so until a letter was typed */
@@ -11690,7 +11889,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void tgx101SetHeaderFold (float fold) {
     tgx101HeaderFold = fold;
-    if (headerView != null) headerView.tgx101SetFold(fold);
+    if (headerView != null) headerView.tgx101SetFold(this, fold);
+    tgx101PlaceBars();
     org.thunderdog.challegram.navigation.RootDrawable.tgx101SidesChanged(context());
   }
 
@@ -11701,55 +11901,82 @@ public class MessagesController extends ViewController<MessagesController.Argume
     int margin = folded ? -org.thunderdog.challegram.navigation.HeaderView.getSize(false) : 0;
     if (params.topMargin != margin) {
       params.topMargin = margin;
+      tgx101FoldLaidOut = folded;
+      if (wallpaperView != null) wallpaperView.tgx101SetAbove(tgx101WallpaperAbove()); // the picture stays where it is on the screen
+      tgx101PlaceBars();
       if (folded && contentView.getParent() instanceof ViewGroup) ((ViewGroup) contentView.getParent()).setClipToPadding(false); // drawn up in the header's place
       contentView.setLayoutParams(params);
     }
   }
 
+  private int tgx101WallpaperAbove () {
+    return inPreviewMode() || isInForceTouchMode() || tgx101Veil || tgx101FoldLaidOut ? 0 : HeaderView.getSize(false);
+  }
+
   private void tgx101AnimateFold (boolean fold) {
+    tgx101StopFold();
+    if (fold) tgx101SetFoldMargin(true);
+    if (headerView != null) tgx101HeaderFold = headerView.tgx101GetFold(); // from where it stands, whichever chat put it there
+    tgx101GlideFold(fold ? 1f : 0f, 220, () -> {
+      if (!fold) tgx101UnfoldLaidOut();
+      tgx101ShowInputLine();
+    });
+  }
+
+  private void tgx101StopFold () {
     if (tgx101FoldAnimator != null) {
       tgx101FoldAnimator.removeAllListeners();
       tgx101FoldAnimator.cancel();
       tgx101FoldAnimator = null;
     }
-    if (fold) tgx101SetFoldMargin(true);
-    if (!isFocused()) { // the header is another screen's already
-      tgx101SetHeaderFold(0f);
-      tgx101SetFoldMargin(false);
-      return;
-    }
-    android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(tgx101HeaderFold, fold ? 1f : 0f);
-    animator.setDuration(200);
+  }
+
+  private void tgx101GlideFold (float to, long duration, Runnable after) {
+    android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(tgx101HeaderFold, to);
+    animator.setDuration(duration);
     animator.setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE);
     animator.addUpdateListener(a -> tgx101SetHeaderFold((float) a.getAnimatedValue()));
     animator.addListener(new android.animation.AnimatorListenerAdapter() {
       @Override
       public void onAnimationEnd (android.animation.Animator animation) {
         tgx101FoldAnimator = null;
-        if (!fold) tgx101SetFoldMargin(false);
-        tgx101ShowInputLine();
+        after.run();
       }
     });
     tgx101FoldAnimator = animator;
     animator.start();
   }
 
-  /** leaving: the header goes to the next screen as it should be */
-  private void tgx101UnfoldAtOnce () {
-    if (tgx101FoldAnimator != null) {
-      tgx101FoldAnimator.removeAllListeners();
-      tgx101FoldAnimator.cancel();
-      tgx101FoldAnimator = null;
-    }
-    if (tgx101HeaderFold != 0f || tgx101HeaderFolded) {
-      tgx101HeaderFolded = false;
-      tgx101SetHeaderFold(0f);
+  /** the header is down: the chat is laid out under it again, not in the middle of the keyboard's slide */
+  private void tgx101UnfoldLaidOut () {
+    if (isDestroyed() || tgx101HeaderFolded || tgx101FoldAnimator != null || !tgx101FoldLaidOut) return;
+    if (tgx101ImeMoving()) {
+      contentView.postDelayed(this::tgx101UnfoldLaidOut, 50);
+    } else {
       tgx101SetFoldMargin(false);
     }
-    if (tgx101NoRoomForBars) {
-      tgx101NoRoomForBars = false;
-      topBar.setGlobalVisibility(1f - getSearchTransformFactor(), false);
+  }
+
+  /** leaving: the header comes down as the next screen comes in, it goes there as it should be */
+  private void tgx101UnfoldLeaving () {
+    if (tgx101HeaderFold == 0f && !tgx101HeaderFolded) return;
+    tgx101StopFold();
+    tgx101HeaderFolded = false;
+    if (tgx101KeepKeyboardGoingBack()) return; // the same chat below keeps the keyboard, and the header stays up for it
+    if (navigationController() != null && navigationController().isAnimating()) {
+      tgx101GlideFold(0f, 160, () -> { }); // laid out anew once off screen
+    } else {
+      tgx101UnfoldAtOnce();
     }
+  }
+
+  private void tgx101UnfoldAtOnce () {
+    tgx101StopFold();
+    tgx101HeaderFolded = false;
+    tgx101NoRoomForBars = false;
+    if (tgx101HeaderFold != 0f) tgx101SetHeaderFold(0f);
+    tgx101SetFoldMargin(false);
+    tgx101PlaceBars();
   }
 
   @Override
@@ -11765,6 +11992,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
     c.clipRect(0, 0, wallpaperView.getWidth(), wallpaperView.getHeight());
     wallpaperView.draw(c);
     c.restore();
+    if (tgx101TabsShown && tgx101TopicTabs.getVisibility() == View.VISIBLE) {
+      tgx101TopicTabs.getLocationInWindow(at);
+      int tabsY = at[1] - root[1];
+      c.drawRect(left ? 0 : seam, tabsY, left ? seam : context().getRootView().getWidth(), tabsY + tgx101TopicTabs.getHeight(), Paints.fillingPaint(Theme.headerColor()));
+    }
     if (pinnedMessagesBar == null || pinnedMessagesBar.getVisibility() != View.VISIBLE || topBar == null) return;
     final int color = pinnedMessagesBar.tgx101SideColor();
     if (color == 0) return;
@@ -12187,13 +12419,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
 
     // TGx101 (user 2026-11-24 «сделай плавнее, как в эталоне», recorded side by side): the field grew under the message's
-    // text at once (76 px in a frame), 50 ms without frames, then the keyboard pushed the chat again. As the reference:
-    // the keyboard first, the text and the «Editing» bar when it is up — the field then grows on its own soft glide
+    // text at once (76 px in a frame), 50 ms without frames, then the keyboard pushed the chat again. The text and the
+    // «Editing» bar go in as the keyboard starts and the field grows with it, see tgx101EditRide
     if (floatingInput && inputView != null && !context().isKeyboardVisible() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       tgx101PendingEdit = () -> tgx101FillEdit(m);
       Keyboard.show(inputView);
       messagesView.postDelayed(tgx101PendingEditFallback, 450);
-      org.thunderdog.challegram.Tgx101Diag.mark("edit: keyboard first, the text after it");
+      org.thunderdog.challegram.Tgx101Diag.mark("edit: waits for the keyboard to start");
       return;
     }
     tgx101FillEdit(m);
@@ -12208,6 +12440,71 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101PendingEdit = null;
     if (messagesView != null) messagesView.removeCallbacks(tgx101PendingEditFallback);
     if (r != null && !isDestroyed() && !isEditingMessage()) r.run();
+  }
+
+  // (user 2026-12-27 «экран сильно подпрыгнул, чат подпрыгнул», vivo's journal 20:05:25, a message of 7 lines; the same edit
+  // recorded here and in the reference): the text went in once the keyboard was up — the chat rose 1103 px, stood 80 ms, then
+  // jumped 700 px more. With a short text the second step was hardly seen. In the reference it is one rise. Now the text goes
+  // in as the keyboard starts; the field's growth and the bar follow the keyboard's own progress and end with it
+  private float tgx101EditRide = 1f; // how far they are; 1 — nothing is riding
+  private float tgx101EditGrowth, tgx101EditGrowthAt; // what is left to grow, and the progress it was counted at
+  private @Nullable Object tgx101EditRideAnim; // WindowInsetsAnimation (Android 11+)
+  private @Nullable android.animation.ValueAnimator tgx101EditRideRest;
+
+  private final Runnable tgx101EditRideGuard = this::tgx101EndEditRide; // the chat left mid-way: the keyboard's end never comes
+
+  private void tgx101StartEditRide (Object keyboard) {
+    if (tgx101PendingEdit == null) return;
+    if (tgx101RevealAnimator != null) tgx101RevealAnimator.cancel();
+    if (tgx101EditRideRest != null) tgx101EditRideRest.cancel();
+    tgx101EditRideAnim = keyboard;
+    tgx101EditGrowth = tgx101TopReveal;
+    tgx101EditGrowthAt = 0f;
+    tgx101EditRide = 0f;
+    messagesView.removeCallbacks(tgx101EditRideGuard);
+    messagesView.postDelayed(tgx101EditRideGuard, 700);
+    tgx101RunPendingEdit();
+    if (!isEditingMessage()) {
+      tgx101SetEditRide(1f);
+      return;
+    }
+    replyBarVisible.setValue(replyBarVisible.getValue(), false); // whole at once: how much of it shows is the ride's
+    updateReplyView();
+    org.thunderdog.challegram.Tgx101Diag.mark("edit: the text goes in with the keyboard");
+  }
+
+  private void tgx101SetEditRide (float at) {
+    if (tgx101EditRide == at) return;
+    tgx101EditRide = at;
+    if (at >= 1f) {
+      tgx101EditRideAnim = null;
+      tgx101EditGrowth = 0f;
+    }
+    float reveal = at >= 1f ? 0f : tgx101EditGrowth * (1f - at) / (1f - tgx101EditGrowthAt);
+    if (tgx101TopReveal != reveal) tgx101SetTopReveal(reveal);
+    else updateReplyView();
+  }
+
+  /** The field was laid out taller (or lower) while it rides: it goes on from where it is drawn */
+  private void tgx101RideGrowth (int delta) {
+    tgx101EditGrowth = tgx101TopReveal + delta;
+    tgx101EditGrowthAt = tgx101EditRide;
+    tgx101SetTopReveal(tgx101EditGrowth);
+  }
+
+  /** The keyboard is done, or won't come up after all: the rest of the way, if any, on the field's own glide */
+  private void tgx101EndEditRide () {
+    tgx101EditRideAnim = null;
+    if (tgx101EditRide >= 1f || (tgx101EditRideRest != null && tgx101EditRideRest.isRunning())) return;
+    if (tgx101EditRide >= .97f) {
+      tgx101SetEditRide(1f);
+      return;
+    }
+    tgx101EditRideRest = android.animation.ValueAnimator.ofFloat(tgx101EditRide, 1f);
+    tgx101EditRideRest.setDuration(TGX101_REVEAL_DURATION);
+    tgx101EditRideRest.setInterpolator(tgx101RevealCurve());
+    tgx101EditRideRest.addUpdateListener(a -> tgx101SetEditRide((float) a.getAnimatedValue()));
+    tgx101EditRideRest.start();
   }
 
   private void tgx101FillEdit (@NonNull MessageWithProperties m) {
@@ -12235,6 +12532,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (TGX101_MOTION_TRACE) org.thunderdog.challegram.Tgx101FrameTrace.start(context(), isSaved ? "edit-saved" : "edit-cancel");
     if (!isEditingMessage()) {
       return;
+    }
+    if (tgx101EditRide < 1f) { // closed while it still came up: the bar goes from where it is
+      if (tgx101EditRideRest != null) tgx101EditRideRest.cancel();
+      float reveal = tgx101TopReveal, shown = tgx101EditRide;
+      tgx101EditRideAnim = null;
+      tgx101EditRide = 1f;
+      tgx101EditGrowth = 0f;
+      replyBarVisible.forceValue(true, shown);
+      if (reveal != 0f) tgx101RevealGrowth(0);
     }
 
     if (inputView != null) {
@@ -12439,6 +12745,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // with it gone the keyboard could not be brought back (user 2026-12-07 «если мы уберём кнопку бота в магикс…»)
     if (Settings.instance().tgx101HideInputCommands() && resource == R.drawable.deproko_baseline_bots_command_26) resource = 0;
     if (resource == 0) {
+      lastCmdResource = 0; // nothing to bring back: updateCommandButton(false) took the ▦ of before for this chat's
       if (commandButton.setVisible(false)) {
         attachButtons.updatePivot();
       }
@@ -12483,6 +12790,22 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private TdApi.ReplyMarkupShowKeyboard commandsKeyboard;
   private ScrollView keyboardWrapper;
   private CommandKeyboardLayout keyboardLayout;
+
+  // TGx101 (forum, user 2026-12-27 «сначала открыть любого бота… а потом любой чат — клавиатуру вызвать всё равно можно»):
+  // the screen is used again for the next chat, and the last bot's keyboard stayed in it. With the «/» button hidden the
+  // ▦ came back in a group with no bot at all, and opened that keyboard. Another chat starts with none
+  private void tgx101ForgetBotKeyboard () {
+    UI.removePendingRunnable(tgx101CloseCommandsFallback);
+    clearScheduledKeyboard();
+    commandsState = false;
+    commandsMessageId = 0;
+    commandsKeyboard = null;
+    if (keyboardWrapper != null) {
+      keyboardWrapper.setVisibility(View.GONE);
+    }
+    setCommandsShown(false);
+    lastCmdResource = 0;
+  }
 
   private void setCommandsShown (boolean commandsShown) {
     if (this.commandsShown != commandsShown) {
@@ -12587,7 +12910,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       Views.applyBottomInset(keyboardWrapper, extraBottomInsetWithoutIme);
 
       bottomWrap.addView(keyboardWrapper);
-      contentView.getViewTreeObserver().addOnPreDrawListener(keyboardLayout);
+      org.thunderdog.challegram.U.tgx101BeforeEachFrame(contentView, keyboardLayout);
       keyboardWrapper.setVisibility(View.GONE);
     }
 
@@ -12895,7 +13218,49 @@ public class MessagesController extends ViewController<MessagesController.Argume
     } else if (!StringUtils.isEmpty(customCaptionPlaceholder)) {
       return customCaptionPlaceholder;
     }
+    long price = tgx101PaidPrice();
+    if (price > 0) return Lang.getString(price < 1000 ? R.string.Tgx101PaidHint : R.string.Tgx101PaidHintBig, // a long price must not be cut
+      Strings.buildCounter(price));
     return null;
+  }
+
+  // TGx101 (user 2026-12-27): chats that take Stars for messages
+
+  /** Stars this person has to pay here for one message, 0 — free */
+  private long tgx101PaidPrice () {
+    if (chat == null) return 0;
+    if (canSendMessageToUser instanceof TdApi.CanSendMessageToUserResultUserHasPaidMessages) {
+      return ((TdApi.CanSendMessageToUserResultUserHasPaidMessages) canSendMessageToUser).outgoingPaidMessageStarCount;
+    }
+    TdApi.Supergroup supergroup = tdlib.chatToSupergroup(chat.id);
+    if (supergroup == null || supergroup.paidMessageStarCount <= 0 || supergroup.isAdministeredDirectMessagesGroup || TD.isAdmin(supergroup.status)) return 0;
+    if (supergroup.isDirectMessagesGroup) return supergroup.paidMessageStarCount;
+    TdApi.SupergroupFullInfo info = tdlib.cache().supergroupFull(supergroup.id, false);
+    return info != null ? info.outgoingPaidMessageStarCount : supergroup.paidMessageStarCount; // some don't pay (boosts)
+  }
+
+  /** how many messages a text goes as: each is paid for */
+  private int tgx101TextParts (TdApi.FormattedText text) {
+    return Td.isEmpty(text) ? 0 : TD.sendMessageText(getChatId(), null, null, new TdApi.MessageSendOptions(), new TdApi.InputMessageText(text, null, false), tdlib.maxMessageTextLength()).size();
+  }
+
+  private long tgx101PayNow; // agreed for one message; only while the send it was asked for is being made
+
+  /** @return true — the question is up (or already answered) and {@code send} runs by itself after a «yes» */
+  private boolean tgx101AskToPay (@Nullable TdApi.MessageSendOptions options, int count, Runnable send) {
+    long price = tgx101PayNow == 0 ? tgx101PaidPrice() : 0;
+    if (price <= 0 || count <= 0 || (options != null && options.schedulingState != null)) return false;
+    final long chatId = getChatId();
+    Tgx101PaidMessages.ask(this, chatId, price, count, () -> {
+      if (isDestroyed() || getChatId() != chatId) return;
+      tgx101PayNow = price;
+      try {
+        send.run();
+      } finally {
+        tgx101PayNow = 0;
+      }
+    });
+    return true;
   }
 
   @Override
@@ -13579,9 +13944,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     float y;
     if (pinnedMessagesBar != null && topBar.isVisible(pinnedMessagesItem) && pinnedMessagesBar.getVisibility() == View.VISIBLE) {
       int h = Math.min(pinnedMessagesBar.getHeight(), Screen.dp(52f));
-      y = topBar.getTop() + pinnedMessagesBar.getTranslationY() + (h - size) / 2f;
+      float rest = (h - size) / 2f; // the middle of the pinned row
+      y = topBar.getTop() + topBar.getTranslationY() + pinnedMessagesBar.getTranslationY() + rest;
+      int full = topBar.tgx101FullHeight();
+      float gone = full > 0 ? Math.max(0f, 1f - topBar.getTotalVisualHeight() / (float) full) : 1f;
+      // not off the screen with the row: it comes to stand 6 dp from the edge as the row goes
+      y = Math.max(y, topBar.getTop() + topBar.getTranslationY() + rest + (Screen.dp(6f) - rest) * gone);
     } else {
-      y = topBar.getTop() + topBar.getTotalVisualHeight() + Screen.dp(6f);
+      y = topBar.getTop() + topBar.getTranslationY() + topBar.getTotalVisualHeight() + Screen.dp(6f);
     }
     if (tgx101TrButton.getTranslationY() != y) tgx101TrButton.setTranslationY(y);
     if (tgx101TrTip != null) tgx101TrTip.setTranslationY(y + size + Screen.dp(6f));
@@ -14470,8 +14840,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public boolean onKeyboardStateChanged (boolean visible) {
+    if (inputView != null) inputView.post(() -> tgx101SyncCursor(context().isKeyboardVisible())); // once the panels are settled
     if (tgx101MenuPill != null) tgx101MenuPill.post(this::tgx101CheckPillFold);
     updateBottomWrapOffset(); // TGx101: the 16dp gap under the input bar depends on the keyboard
+    tgx101CheckRoom();
     if (manager != null) UI.post(() -> { if (manager != null) manager.checkScrollToBottomButton(); }); // the arrow is back once the keyboard is down
     if (isEventLog()) {
       bottomWrap.setVisibility(visible ? View.INVISIBLE : View.VISIBLE);
@@ -14926,6 +15298,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       ((ViewGroup) bottomWrap.getParent()).setClipChildren(false);
     }
     if (tgx101RevealAnimator != null) tgx101RevealAnimator.cancel();
+    if (manager != null) manager.tgx101OnFieldMovesAnew();
     float from = tgx101TopReveal + delta;
     tgx101RevealAnimator = android.animation.ValueAnimator.ofFloat(from, 0f);
     // TGx101 (user 2026-10-13 «ход поля ввода намного резче, чем в exteraGram — у нас резко, там плавно»): 160 ms with a
@@ -14936,7 +15309,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
     boolean bySend = delta < 0 && tgx101JustSent();
     tgx101RevealAnimator.setDuration(bySend ? TGX101_SEND_DURATION : TGX101_REVEAL_DURATION);
     tgx101RevealAnimator.setInterpolator(bySend ? tgx101SendCurve() : tgx101RevealCurve());
-    tgx101RevealAnimator.addUpdateListener(a -> tgx101SetTopReveal((float) a.getAnimatedValue()));
+    tgx101RevealAnimator.addUpdateListener(a -> {
+      if (manager != null) manager.tgx101OnFieldStep(a.getAnimatedFraction());
+      tgx101SetTopReveal((float) a.getAnimatedValue());
+    });
     tgx101SetTopReveal(from);
     tgx101RevealAnimator.start();
   }
@@ -14948,7 +15324,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void tgx101CheckStuckReveal () {
     if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return;
-    if (tgx101TopReveal == 0f || (tgx101RevealAnimator != null && tgx101RevealAnimator.isRunning())) {
+    if (tgx101TopReveal == 0f || tgx101EditRide < 1f || (tgx101RevealAnimator != null && tgx101RevealAnimator.isRunning())) {
       tgx101StuckRevealLogged = 0f;
       return;
     }
@@ -15037,7 +15413,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101RideView = view;
     // after the layout, before the frame is drawn: a keyboard's room gone with no animation while it rose, and the held field
     // kept where it is drawn whatever the layout did
-    view.getViewTreeObserver().addOnPreDrawListener(() -> {
+    org.thunderdog.challegram.U.tgx101BeforeEachFrame(view, () -> {
       if (tgx101RiseAnim == null && tgx101HoldV < 0f) return true;
       int now = tgx101BottomInset(view.getRootWindowInsets());
       if (tgx101HoldV < 0f && tgx101RiseAnim != null && tgx101RiseV >= 0f && now < tgx101ImeEnd - Screen.dp(40f) && ((android.view.WindowInsetsAnimation) tgx101RiseAnim).getInterpolatedFraction() < .97f) {
@@ -15122,6 +15498,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           // field for 4 frames and the field caught up 50 → 9 px behind it. The field follows the keyboard's progress
           tgx101UpdateKeyboardFiller(); // the panel goes before the first frame of the slide
           tgx101RunPendingReply(); // a reply waiting for the keyboard slides in with it
+          if (tgx101ImeEnd > tgx101ImeStart) tgx101StartEditRide(animation); // «Edit»: so does the message's text
           org.thunderdog.challegram.Tgx101Diag.mark("keyboard ride: from " + tgx101ImeStart + " to " + tgx101ImeEnd + "px, " + animation.getDurationMillis() + " ms, bounds " + bounds.getLowerBound().bottom + "…" + bounds.getUpperBound().bottom);
           tgx101TraceMotion("keyboard " + (tgx101ImeEnd > tgx101ImeStart ? "up" : "down"));
           if (TGX101_MOTION_TRACE) org.thunderdog.challegram.Tgx101FrameTrace.start(context(), tgx101ImeEnd > tgx101ImeStart ? "keyboard-up" : "keyboard-down");
@@ -15139,6 +15516,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
       @NonNull
       @Override
       public android.view.WindowInsets onProgress (@NonNull android.view.WindowInsets insets, @NonNull java.util.List<android.view.WindowInsetsAnimation> running) {
+        if (tgx101EditRide < 1f && tgx101EditRideAnim != null && tgx101EditRideAnim == ime && running.contains(ime)) {
+          float at = ime.getInterpolatedFraction();
+          if (tgx101EditRide == 0f && at >= .9f) tgx101EndEditRide(); // whole at its first step: nothing to ride
+          else if (at > tgx101EditRide) tgx101SetEditRide(at);
+        }
         if (ime != null && running.contains(ime) && (tgx101HoldV >= 0f || ime == tgx101DropIgnored)) {
           int at = tgx101BottomInset(insets);
           if (tgx101HoldV >= 0f && tgx101HoldTentative && ime != tgx101DropIgnored) {
@@ -15224,8 +15606,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       @Override
       public void onEnd (@NonNull android.view.WindowInsetsAnimation animation) {
         if (animation == ime && tgx101PendingEdit != null) {
-          view.post(MessagesController.this::tgx101RunPendingEdit); // «Edit»: the text goes in once the keyboard is up
+          view.post(MessagesController.this::tgx101RunPendingEdit); // «Edit»: the keyboard's rise wasn't one to ride with
         }
+        if (tgx101EditRideAnim != null && animation == tgx101EditRideAnim) tgx101EndEditRide();
         if (animation == ime && tgx101ImeEnd == tgx101ImeStart && tgx101ImeStart == 0 && inputView != null && inputView.hasFocus() && !context().isKeyboardVisible()) {
           // (11:33:16) a keyboard «animation» of no height while the field asks for the keyboard: the real one follows
           // within ~50 ms and the window shrinks before it — hold the frames until it starts
@@ -15367,12 +15750,24 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private android.animation.ValueAnimator tgx101GlideAnimator;
 
   private long tgx101LastPaddingChange;
+  private int tgx101GlideWidth;
 
   // TGx101 (user 2026-10-08 00:3x «таких рывков даже в официальном нет… может, твой движок тут неуместен — верни как в стоке»):
   // the keyboard ride, the list glide and the late-keyboard glide fought each other — off in chats, as before
   private static final boolean TGX101_CHAT_KEYBOARD_ENGINE = true; // user 2026-10-08 «релиз не так плавно, как тестовая» — on everywhere; // test builds only
 
   private void tgx101GlideList (int delta) {
+    int width = contentView.getMeasuredWidth();
+    boolean turned = tgx101GlideWidth > 0 && tgx101GlideWidth != width;
+    tgx101GlideWidth = width;
+    if (turned) { // the screen was turned: the messages are laid out anew, there is no place to glide from
+      if (tgx101GlideAnimator != null) tgx101GlideAnimator.cancel();
+      if (tgx101PaddingShift != 0f) {
+        tgx101PaddingShift = 0f;
+        messagesView.setTranslationY(tgx101ListBaseY);
+      }
+      return;
+    }
     // TGx101 (11.10): only a shrinking field (a line erased, the reply bar gone) — growth follows the field's drawn top
     if (delta >= 0 || tgx101TopReveal != 0f || (tgx101RevealAnimator != null && tgx101RevealAnimator.isRunning())) return;
     long now = android.os.SystemClock.uptimeMillis();
@@ -16504,6 +16899,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void updateBottomWrapOffset () {
     if (bottomWrap != null) {
+      tgx101FoldAhead();
       int height = emojiShown || commandsShown ? 0 : extraBottomInset;
       // TGx101: lift the input bar 16dp above the screen edge (only the part the system inset
       // doesn't already give), but not when the keyboard is open. The keyboard is detected by the
@@ -16607,6 +17003,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void setEmojiShown (boolean emojiShown, boolean animated) {
     if (this.emojiShown != emojiShown) {
       this.emojiShown = emojiShown;
+      tgx101SyncCursor(context().isKeyboardVisible());
       if (tgx101StorageSwitch != null) {
         if (emojiShown) tgx101StorageSwitch.updateVisibility();
         else tgx101StorageSwitch.postDelayed(tgx101StorageSwitch::updateVisibility, 360); // once the field is down
@@ -16899,7 +17296,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public int getTopOffset () {
     int total = topBar.getTotalVisualHeight();
     total *= (1f - getSearchTransformFactor());
-    return total + tgx101VeilShift; // TGx101: the list starts under the header in the veil mode
+    return total + tgx101FoldOffset() + tgx101VeilShift; // TGx101: the list starts under the header in the veil mode
   }
 
   private boolean tgx101Veil;
@@ -16918,7 +17315,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** the header's rows (call, pinned) continue the header: no shadow between them */
   @Override
   public boolean tgx101HeaderShadowHidden () {
-    return tgx101Veil && tgx101TailRows > 0;
+    return (tgx101Veil && tgx101TailRows > 0) || (tgx101TabsShown && topBar != null && topBar.getTotalVisualHeight() > 0); // the tabs go on with the header
   }
 
   @Override
@@ -17032,6 +17429,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // cursorCoordinates[1] = symbolUnderCursorPosition[1] - inputView.getLineHeight() + context.getRootView().getMeasuredHeight() - extraBottomInset - getInputOffset(true) - Screen.dp(40);
     cursorCoordinates[1] = y;
     return cursorCoordinates;
+  }
+
+  /** where the floating field with all that stands on it begins, in the window; -1 with no such field */
+  public int tgx101FloatingFieldTop () {
+    if (!floatingInput || bottomWrap == null || bottomWrap.getVisibility() != View.VISIBLE || bottomWrap.getHeight() == 0) return -1;
+    final int[] at = new int[2];
+    bottomWrap.getLocationInWindow(at);
+    return Math.round(at[1] + tgx101TopReveal - getReplyOffset()) - attachedFilesLastHeightIfShown();
   }
 
   public int getInputOffset (boolean excludeTranslation) {
@@ -17279,6 +17684,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private boolean sendContent (View view, @RightId int rightId, int defaultRes, int specificRes, int specificUntilRes, Future<ReplyInfo> replyToFuture, TdApi.MessageSendOptions initialSendOptions, Future<TdApi.InputMessageContent> content, @Nullable TdApi.MessageTopic inTopic) {
     if (showSlowModeRestriction(view, initialSendOptions) || showRestriction(view, rightId, defaultRes, specificRes, specificUntilRes))
       return false;
+    if (tgx101AskToPay(initialSendOptions, 1, () -> sendContent(view, rightId, defaultRes, specificRes, specificUntilRes, replyToFuture, initialSendOptions, content, inTopic))) return true;
+    final long pay = tgx101PayNow;
     pickDateOrProceed(initialSendOptions, (modifiedSendOptions, disableMarkdown) -> {
       ReplyInfo replyInfo = replyToFuture != null ? replyToFuture.getValue() : null;
       TdApi.InputMessageReplyTo replyTo = replyInfo != null ? replyInfo.toInputMessageReply() : null;
@@ -17289,6 +17696,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         obtainSilentMode()
       );
 
+      sendOptions.paidMessageStarCount = pay;
       TdApi.InputMessageContent inputMessageContent = content.getValue();
       tdlib.sendMessage(chat.id, topicId, replyTo, sendOptions, inputMessageContent, null);
     });
@@ -17893,6 +18301,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
       return;
     }
 
+    if (tgx101PayNow == 0 && tgx101PaidPrice() > 0) {
+      if (tgx101AskToPay(initialSendOptions, tgx101TextParts(msg), () -> sendText(msg, clearInput, allowDice, allowReply, allowLinkPreview, initialSendOptions))) return;
+    }
+
     long chatId = getChatId();
     final @Nullable ReplyInfo replyInfo = allowReply ? (clearInput ? getCurrentReplyId() : obtainReplyTo()) : null;
     final TdApi.InputMessageReplyTo replyTo = replyInfo != null ? replyInfo.toInputMessageReply() : null;
@@ -17932,6 +18344,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       obtainSilentMode(),
       forceUpdateOrderOfInstalledStickerSets
     );
+    finalSendOptions.paidMessageStarCount = tgx101PayNow;
     List<TdApi.Function<?>> functions = (List<TdApi.Function<?>>) (List<?>) TD.sendMessageText(chatId, topicId, replyTo, finalSendOptions, content, tdlib.maxMessageTextLength());
 
     View view = sendButton != null ? sendButton : inputView;
@@ -19112,7 +19525,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
                 hiddenBottom = Math.max(hiddenBottom, listLoc[1] + messagesView.getHeight() - visibleTop);
               }
             }
-            return msg.getMediaThumbLocation(item.getSourceMessageId(), view, view.getTop() - getTopOffset(), messagesView.getBottom() - hiddenBottom - view.getBottom(), view.getTop() + (tgx101Veil ? 0 : HeaderView.getSize(true)) + offset); // TGx101: the veil mode's list starts at the screen's top
+            return msg.getMediaThumbLocation(item.getSourceMessageId(), view, view.getTop() - getTopOffset(), messagesView.getBottom() - hiddenBottom - view.getBottom(), view.getTop() + (tgx101Veil ? 0 : HeaderView.getSize(true) - tgx101FoldLift()) + offset); // TGx101: the veil mode's list starts at the screen's top
           }
         }
       }
@@ -20270,7 +20683,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   protected void applySearchTransformFactor (float factor, boolean isOpening) {
     super.applySearchTransformFactor(factor, isOpening);
-    topBar.setGlobalVisibility(tgx101NoRoomForBars ? 0f : 1f - factor, false);
+    topBar.setGlobalVisibility(tgx101BarsVisibility(), false);
     tgx101CheckRoom();
     updateReplyView();
     setSearchControlsFactor(factor);
@@ -20281,6 +20694,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   protected void onEnterSearchMode () {
     UI.post(this::tgx101UpdateVeil); // TGx101: the veil and its fade go while selecting / searching, come back after
     super.onEnterSearchMode();
+    tgx101EndFieldSelection();
     tgx101CheckTranslateBar(true); // the translation button hides while searching
     checkAttachedFiles(true);
     manager.onPrepareToSearch();
@@ -21090,6 +21504,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   protected void onCreatePopupLayout (PopupLayout popupLayout) {
     hideCursorsForInputView();
+    // a menu over the chat takes the bar and the handles off the selected words; closed, it left them lit with nothing to act on them
+    if (inputView != null && inputView.hasSelection()) popupLayout.tgx101SetOnGone(() -> {
+      if (inputView != null && !textFormattingVisible) inputView.tgx101EndBareSelection();
+    });
+  }
+
+  public boolean tgx101FormattingPanelShown () {
+    return textFormattingVisible;
   }
 
   public void hideCursorsForInputView () {
@@ -21327,7 +21749,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public int getStickerSuggestionPreviewViewportHeight () {
-    return HeaderView.getSize(true) + messagesView.getMeasuredHeight();
+    return HeaderView.getSize(true) - tgx101FoldLift() + messagesView.getMeasuredHeight();
   }
 
   @Override

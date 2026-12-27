@@ -142,7 +142,7 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
     recyclerView.setVerticalScrollBarEnabled(false);
     Views.setScrollBarPosition(recyclerView);
     recyclerView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, reverseLayout));
-    recyclerView.getViewTreeObserver().addOnPreDrawListener(() -> {
+    org.thunderdog.challegram.U.tgx101BeforeEachFrame(recyclerView, () -> {
       tgx101ApplyDrum();
       return true;
     });
@@ -291,11 +291,13 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
     Views.setClickable(collapseButton);
     addView(collapseButton);
 
+    // before the background: on old Androids (4.2) a background put on a view that draws nothing marks it «draws only its
+    // background», and taking that background away (tgx101SetTransparent) then turned onDraw off — the bar had no colour
+    // under it and the messages showed through
+    setWillNotDraw(false);
     ViewSupport.setThemedBackground(this, ColorId.filling, null);
     ViewSupport.setThemedBackground(recyclerView, ColorId.filling, null);
     setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-    setWillNotDraw(false);
   }
 
   private boolean ignoreAlbums;
@@ -553,6 +555,16 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
   public void initialize (@NonNull ViewController<?> viewController) {
     messageViewport = viewController.tdlib().messageViewer().createViewport(new TdApi.MessageSourceSearch(), viewController);
     messagesAdapter = new SettingsAdapter(viewController, this, viewController) {
+      @Override
+      public org.thunderdog.challegram.ui.SettingHolder onCreateViewHolder (@androidx.annotation.NonNull ViewGroup parent, int viewType) {
+        org.thunderdog.challegram.ui.SettingHolder holder = super.onCreateViewHolder(parent, viewType);
+        if (viewType == ListItem.TYPE_PROGRESS) {
+          // TGx101 (2026-12-27): on a slow network the full-size ring was cut by the bar, which is lower than it
+          ((org.thunderdog.challegram.widget.ProgressComponentView) holder.itemView).initBig(1f);
+        }
+        return holder;
+      }
+
       @Nullable
       @Override
       protected View createModifiedView (ViewGroup parent, int viewType, View view) {
@@ -913,6 +925,12 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
     public final MessagesController.MessageInputContext linkPreviewContext;
     public final String linkPreviewUrl;
     public @Nullable MediaToReplacePickerManager.LocalPickedFile localPickedFile;
+    private @Nullable String tgx101Title; // ours, in place of the sender's name
+
+    private Entry tgx101WithTitle (@Nullable String title) {
+      this.tgx101Title = title;
+      return this;
+    }
 
     public Entry (Tdlib tdlib, TdApi.Message message, @Nullable TdApi.InputTextQuote quote) {
       this.tdlib = tdlib;
@@ -969,7 +987,10 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
       if (isLinkPreview()) {
         return StringUtils.equalsTo(this.linkPreviewUrl, b.linkPreviewUrl) && (this.linkPreviewContext == b.linkPreviewContext);
       } else if (isMessage()) {
-        return this.message.chatId == b.message.chatId && this.message.id == b.message.id;
+        // (vivo 2026-12-27) a reply to the very message that had just been forwarded kept «Forward message · With name» over the
+        // field: only the message's number was looked at. The same goes for another quote of it and another file
+        return this.message.chatId == b.message.chatId && this.message.id == b.message.id && StringUtils.equalsOrBothEmpty(this.tgx101Title, b.tgx101Title) &&
+          tgx.td.Td.equalsTo(this.quote, b.quote) && this.localPickedFile == b.localPickedFile;
       } else {
         throw new UnsupportedOperationException();
       }
@@ -1079,7 +1100,7 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
 
   /** Shows a file picked to be sent (not a real message yet): {@code placeholder} only provides the chat. */
   public void setLocalAttachment (@NonNull Tdlib tdlib, @NonNull TdApi.Message placeholder, @NonNull MediaToReplacePickerManager.LocalPickedFile localPickedFile, String title) {
-    setStaticMessageList(Collections.singletonList(new Entry(tdlib, placeholder, null).setForceLocalPicledFile(localPickedFile)), RecyclerView.NO_POSITION);
+    setStaticMessageList(Collections.singletonList(new Entry(tdlib, placeholder, null).setForceLocalPicledFile(localPickedFile).tgx101WithTitle(title)), RecyclerView.NO_POSITION);
     ListItem item = messagesAdapter.getItem(0);
     if (item != null) {
       item.setStringValue(title);
@@ -1096,7 +1117,7 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
   }
 
   public void tgx101SetMessageWithTitle (@NonNull Tdlib tdlib, @NonNull TdApi.Message message, String title) {
-    setStaticMessageList(Collections.singletonList(new Entry(tdlib, message, null)), RecyclerView.NO_POSITION);
+    setStaticMessageList(Collections.singletonList(new Entry(tdlib, message, null).tgx101WithTitle(title)), RecyclerView.NO_POSITION);
     ListItem item = messagesAdapter.getItem(0);
     if (item != null) {
       item.setStringValue(title);

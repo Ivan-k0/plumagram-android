@@ -499,6 +499,10 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
   // by scrolling — the messages don't fill the list, so it won't scroll past its end — is drawn lower by this much
   private float tgx101SendLift;
 
+  public float tgx101SendLift () {
+    return tgx101SendLift;
+  }
+
   public void tgx101SetSendLift (float lift) {
     if (tgx101SendLift != lift) {
       tgx101SendLift = lift;

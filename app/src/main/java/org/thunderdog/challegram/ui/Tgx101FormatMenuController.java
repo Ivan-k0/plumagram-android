@@ -13,22 +13,27 @@
 package org.thunderdog.challegram.ui;
 
 import android.content.Context;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
-
-import androidx.recyclerview.widget.RecyclerView;
 
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.base.SettingView;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.navigation.NavigationController;
 import org.thunderdog.challegram.telegram.Tdlib;
+import org.thunderdog.challegram.theme.ColorState;
+import org.thunderdog.challegram.tool.Screen;
+import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.v.CustomRecyclerView;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/** TGx101: order and visibility of the formatting items in the text selection menu of the message input. */
+/** TGx101: the menu over a selected text — which buttons and styles it has and in what order, when writing and when reading. */
 public class Tgx101FormatMenuController extends RecyclerViewController<Void> implements View.OnClickListener, Tgx101DragOrder.Callback {
   /** In the official order */
   public static final int[] IDS = {
@@ -76,12 +81,26 @@ public class Tgx101FormatMenuController extends RecyclerViewController<Void> imp
     return order;
   }
 
-  private SettingsAdapter adapter;
-  private Tgx101OrderPreviewView preview;
+  // (user 2026-12-27 «меню кнопок мини редактора нужно переработать, там ничего не понятно» → mockup А): one menu at a time
+  // under two tabs, drawn on top as it is in the chat; below it every button once, with a switch and «≡»
+  private static final class Row {
+    final String key; // of a button; null — a style
+    final int style;
+    boolean on;
 
-  // TGx101 (user 2026-10-11): three groups — the bar in a message, the bar in the input, the format buttons — each
-  // with «Shown» and «Hidden»; an item is dragged within its own group
-  private static final int GROUP_MESSAGE = 0, GROUP_INPUT = 1, GROUP_FORMAT = 2;
+    Row (String key, int style, boolean on) {
+      this.key = key;
+      this.style = style;
+      this.on = on;
+    }
+  }
+
+  private static final int BOARD = 1; // items before the ones that change with the tab
+
+  private SettingsAdapter adapter;
+  private Tgx101BarBoard board;
+  private boolean writing = true;
+  private Map<String, Tgx101BarApps.App> writeApps, readApps;
 
   public Tgx101FormatMenuController (Context context, Tdlib tdlib) {
     super(context, tdlib);
@@ -94,32 +113,77 @@ public class Tgx101FormatMenuController extends RecyclerViewController<Void> imp
 
   @Override
   public CharSequence getName () {
-    return Lang.getString(R.string.Tgx101FormatMenu);
+    return Lang.getString(R.string.Tgx101SelectionMenu);
+  }
+
+  /** before Android 6 the menu over the field's text is the system's: only the styles in it are ours */
+  private static boolean ownMenuInField () {
+    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M;
+  }
+
+  private int bar () {
+    return writing ? Tgx101BarOrder.BAR_INPUT : Tgx101BarOrder.BAR_MESSAGE;
+  }
+
+  private Map<String, Tgx101BarApps.App> apps () {
+    return writing ? writeApps : readApps;
   }
 
   @Override
   protected void onCreateView (Context context, CustomRecyclerView recyclerView) {
+    readApps = Tgx101BarApps.find(context);
+    writeApps = new LinkedHashMap<>(readApps);
+    Tgx101BarApps.addSystem(writeApps); // Android adds its own ones only to a field
     adapter = new SettingsAdapter(this) {
       @Override
       protected void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
+        if (!(item.getData() instanceof Row)) return;
+        Row row = (Row) item.getData();
+        Tgx101BarApps.App app = row.key != null ? apps().get(row.key) : null;
+        if (app != null) {
+          if (app.icon != null) view.setIcon(app.icon);
+          view.setData(app.app);
+        }
+        view.setTgx101EndRoom(Screen.dp(34f));
+        view.getToggler().setRadioEnabled(row.on, isUpdate);
       }
 
       @Override
       protected SettingHolder initCustom (ViewGroup parent, int customViewType) {
-        preview = new Tgx101OrderPreviewView(context);
-        preview.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return new SettingHolder(preview);
+        return new SettingHolder(new Tgx101BarBoard(context, new Tgx101BarBoard.Listener() {
+          @Override
+          public void onTab (boolean writing) {
+            showTab(writing);
+          }
+
+          @Override
+          public void onStylesInList (boolean inList) {
+            Settings.instance().setTgx101FormatList(inList);
+            board.startStage();
+            updateBoard();
+            board.showStage();
+          }
+        }));
       }
 
       @Override
       protected void modifyCustom (SettingHolder holder, int position, ListItem item, int customViewType, View view, boolean isUpdate) {
-        preview = (Tgx101OrderPreviewView) view;
-        updatePreview();
+        board = (Tgx101BarBoard) view;
+        updateBoard();
       }
     };
-    adapter.setItems(buildItems(), false);
+    List<ListItem> items = new ArrayList<>();
+    items.add(new ListItem(ListItem.TYPE_CUSTOM));
+    items.addAll(buildRows());
+    adapter.setItems(items, false);
     recyclerView.setAdapter(adapter);
     Tgx101DragOrder.attach(recyclerView, adapter, this);
+  }
+
+  @Override
+  public void onThemeColorsChanged (boolean areTemp, ColorState state) {
+    super.onThemeColorsChanged(areTemp, state);
+    updateBoard();
   }
 
   private static int indexOf (int[] ids, int id) {
@@ -129,220 +193,177 @@ public class Tgx101FormatMenuController extends RecyclerViewController<Void> imp
     return -1;
   }
 
-  private static final int[] GROUP_TITLES = {R.string.Tgx101BarMessageSection, R.string.Tgx101BarInputSection, R.string.Tgx101BarFormatSection};
-
-  private void addGroup (List<ListItem> items, int group, List<ListItem> shown, List<ListItem> hidden) {
-    for (int section = 0; section < 2; section++) {
-      List<ListItem> rows = section == 0 ? shown : hidden;
-      String title = Lang.getString(GROUP_TITLES[group]) + " · " + Lang.getString(section == 0 ? R.string.Tgx101BarShownSection : R.string.Tgx101BarHiddenSection);
-      items.add(new ListItem(ListItem.TYPE_HEADER, R.id.btn_tgx101DragSection, 0, title));
+  private List<ListItem> buildRows () {
+    List<ListItem> items = new ArrayList<>();
+    if (!writing || ownMenuInField()) {
+      items.add(new ListItem(ListItem.TYPE_HEADER, R.id.btn_tgx101DragSection, 0, R.string.Tgx101BarButtons));
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-      if (rows.isEmpty()) {
-        items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101DragEmpty, 0, R.string.Tgx101DragHere).setLongId(group));
-      } else {
-        items.addAll(rows);
+      Map<String, Tgx101BarApps.App> apps = apps();
+      for (String entry : Tgx101BarOrder.withApps(bar(), apps.keySet())) {
+        String key = Tgx101BarOrder.bareKey(entry);
+        Tgx101BarApps.App app = apps.get(key);
+        Row row = new Row(key, 0, !entry.startsWith("-"));
+        items.add((app != null ?
+          new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT_WITH_TOGGLER, R.id.btn_tgx101BarItem, app.icon == null ? R.drawable.baseline_apps_24 : 0, app.button) :
+          new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101BarItem, Tgx101BarOrder.iconOf(key), Tgx101BarOrder.nameOf(key))).setData(row));
       }
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     }
-  }
-
-  private List<ListItem> buildItems () {
-    List<ListItem> items = new ArrayList<>();
-    items.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
-    items.add(new ListItem(ListItem.TYPE_CUSTOM));
-    // TGx101: the selection bar's top row — in a message and in the input
-    for (int bar : new int[] {Tgx101BarOrder.BAR_MESSAGE, Tgx101BarOrder.BAR_INPUT}) {
-      List<ListItem> shown = new ArrayList<>(), hidden = new ArrayList<>();
-      for (String entry : Tgx101BarOrder.getOrder(bar)) {
-        boolean off = entry.startsWith("-");
-        String key = off ? entry.substring(1) : entry;
-        (off ? hidden : shown).add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101BarItem, Tgx101BarOrder.iconOf(key), Tgx101BarOrder.nameOf(key)).setLongId(bar).setData(entry));
+    if (writing) {
+      items.add(new ListItem(ListItem.TYPE_HEADER, R.id.btn_tgx101DragSection, 0, R.string.Tgx101BarStyles));
+      items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+      for (int entry : getOrder()) {
+        int id = Math.abs(entry);
+        items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101BarItem, iconOf(id), nameOf(id)).setData(new Row(null, id, entry > 0)));
       }
-      addGroup(items, bar == Tgx101BarOrder.BAR_MESSAGE ? GROUP_MESSAGE : GROUP_INPUT, shown, hidden);
+      items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     }
-    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101BarHint));
-    List<ListItem> shown = new ArrayList<>(), hidden = new ArrayList<>();
-    for (int id : getOrder()) {
-      int known = indexOf(IDS, Math.abs(id));
-      (id < 0 ? hidden : shown).add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101MenuAction, ICONS[known], NAMES[known]).setLongId(GROUP_FORMAT).setData(id));
-    }
-    addGroup(items, GROUP_FORMAT, shown, hidden);
-    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101FormatMenuHint));
-    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101DragHint));
+    String hint = Lang.getString(R.string.Tgx101BarRowsHint);
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) hint = hint.replace("⋮", "«…»"); // no such sign in the old fonts: a blank box
+    if (writing && !ownMenuInField()) hint = Lang.getString(R.string.Tgx101BarOldAndroid) + "\n\n" + hint;
+    items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, hint));
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-    items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101MenuOrderReset, R.drawable.baseline_undo_24, R.string.Tgx101MessageMenuOrderReset));
+    items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101MenuOrderReset, R.drawable.baseline_undo_24, R.string.Tgx101BarReset));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     return items;
   }
 
+  /** the board stays where it is, the rows under it change */
   private void rebuild () {
-    adapter.setItems(buildItems(), false);
-    updatePreview();
+    adapter.removeRange(BOARD, adapter.getItems().size() - BOARD);
+    adapter.addItems(BOARD, buildRows().toArray(new ListItem[0]));
+    updateBoard();
   }
 
-  private static void save (ArrayList<Integer> list) {
-    int[] result = new int[list.size()];
-    for (int i = 0; i < result.length; i++) result[i] = list.get(i);
-    Settings.instance().setTgx101FormatMenu(result);
+  private void showTab (boolean writing) {
+    if (this.writing == writing) return;
+    if (board == null) return;
+    if (slide == null) {
+      slide = new Tgx101TabSlide(getRecyclerView(), new Tgx101TabSlide.Target() {
+        @Override
+        public int fixedBottom () {
+          return board.getTop() + board.tabsBottom();
+        }
+
+        @Override
+        public void onSlide (float progress, float shift) {
+          board.showSlide(progress, shift);
+        }
+
+        @Override
+        public boolean isFixed (View child) {
+          return child == board;
+        }
+      });
+    }
+    slide.run(!writing, () -> {
+      this.writing = writing;
+      board.startSlide();
+      rebuild();
+    });
+  }
+
+  private Tgx101TabSlide slide;
+
+  private List<Row> rows () {
+    List<Row> rows = new ArrayList<>();
+    for (ListItem item : adapter.getItems()) if (item.getData() instanceof Row) rows.add((Row) item.getData());
+    return rows;
+  }
+
+  private void updateBoard () {
+    if (board == null || adapter == null) return;
+    List<String> words = new ArrayList<>(), others = new ArrayList<>();
+    List<Integer> styles = writing ? new ArrayList<>() : null;
+    for (Row row : rows()) {
+      if (!row.on) continue;
+      if (row.key == null) {
+        styles.add(row.style);
+      } else {
+        Tgx101BarApps.App app = apps().get(row.key);
+        if (app != null) others.add(app.button.toString());
+        else words.add(Lang.getString(Tgx101BarOrder.nameOf(row.key)));
+      }
+    }
+    board.bind(writing, words, others, styles, Settings.instance().tgx101FormatList(), !writing || ownMenuInField());
+  }
+
+  private void save () {
+    List<String> buttons = new ArrayList<>();
+    List<Integer> styles = new ArrayList<>();
+    for (Row row : rows()) {
+      if (row.key != null) buttons.add(row.on ? row.key : "-" + row.key);
+      else styles.add(row.on ? row.style : -row.style);
+    }
+    if (!buttons.isEmpty()) Tgx101BarOrder.setWithApps(bar(), buttons);
+    if (!styles.isEmpty()) {
+      int[] result = new int[styles.size()];
+      for (int i = 0; i < result.length; i++) result[i] = styles.get(i);
+      Settings.instance().setTgx101FormatMenu(result);
+    }
   }
 
   // Dragging
 
-  private static int groupOf (ListItem item) {
-    if (item.getId() == R.id.btn_tgx101DragEmpty || item.getId() == R.id.btn_tgx101MenuAction) {
-      return (int) item.getLongId();
-    }
-    return item.getLongId() == Tgx101BarOrder.BAR_MESSAGE ? GROUP_MESSAGE : GROUP_INPUT;
-  }
-
   @Override
   public boolean canDrag (ListItem item) {
-    return item.getId() == R.id.btn_tgx101BarItem || item.getId() == R.id.btn_tgx101MenuAction;
+    return item.getData() instanceof Row;
   }
 
   @Override
   public boolean canDrop (ListItem dragged, ListItem target) {
-    return groupOf(dragged) == groupOf(target);
+    return dragged.getData() instanceof Row && target.getData() instanceof Row && (((Row) dragged.getData()).key == null) == (((Row) target.getData()).key == null);
   }
 
-  private static String keyOf (String entry) {
-    return entry.startsWith("-") ? entry.substring(1) : entry;
-  }
-
-  private void updatePreview () {
-    if (preview == null || adapter == null) {
-      return;
-    }
-    // sections: message shown / hidden, input shown / hidden, format shown / hidden
-    List<List<ListItem>> sections = Tgx101DragOrder.sections(adapter.getItems(), this);
-    List<String> titles = new ArrayList<>();
-    List<List<Tgx101OrderPreviewView.Entry>> rows = new ArrayList<>();
-    for (int group = 0; group < 3 && group * 2 < sections.size(); group++) {
-      titles.add(Lang.getString(GROUP_TITLES[group]));
-      List<Tgx101OrderPreviewView.Entry> row = new ArrayList<>();
-      for (ListItem item : sections.get(group * 2)) {
-        int icon = group == GROUP_FORMAT ? iconOf(Math.abs((Integer) item.getData())) : Tgx101BarOrder.iconOf(keyOf((String) item.getData()));
-        row.add(new Tgx101OrderPreviewView.Entry(icon, null, false, false));
-      }
-      rows.add(row);
-    }
-    preview.setBars(titles, rows);
+  @Override
+  public boolean handleAfterSwitch () {
+    return true;
   }
 
   @Override
   public void onOrderChanged (boolean finished) {
-    if (!finished) {
-      updatePreview();
-      return;
+    updateBoard();
+    if (finished) {
+      save();
+      org.thunderdog.challegram.Tgx101Diag.mark("order: menu over a selected text saved, " + (writing ? "writing" : "reading"));
     }
-    List<List<ListItem>> sections = Tgx101DragOrder.sections(adapter.getItems(), this);
-    if (sections.size() < 6) {
-      rebuild();
-      return;
-    }
-    int[] bars = {Tgx101BarOrder.BAR_MESSAGE, Tgx101BarOrder.BAR_INPUT};
-    for (int group = 0; group < 2; group++) {
-      List<String> list = new ArrayList<>();
-      for (ListItem item : sections.get(group * 2)) list.add(keyOf((String) item.getData()));
-      for (ListItem item : sections.get(group * 2 + 1)) list.add("-" + keyOf((String) item.getData()));
-      Tgx101BarOrder.setOrder(bars[group], list);
-    }
-    ArrayList<Integer> format = new ArrayList<>();
-    for (ListItem item : sections.get(4)) format.add(Math.abs((Integer) item.getData()));
-    for (ListItem item : sections.get(5)) format.add(-Math.abs((Integer) item.getData()));
-    save(format);
-    org.thunderdog.challegram.Tgx101Diag.mark("order: selection bars and format buttons saved");
-    rebuild();
   }
 
-  /** Show / hide / move one item of a selection bar's top row */
-  private void showBarOptions (ListItem item) {
-    final int bar = (int) item.getLongId();
-    final java.util.List<String> order = Tgx101BarOrder.getOrder(bar);
-    final int position = order.indexOf((String) item.getData());
-    if (position < 0) return;
-    final boolean hidden = order.get(position).startsWith("-");
-    showOptions(item.getString(),
-      new int[] {R.id.btn_tgx101FormatToggle, R.id.btn_moveToTop, R.id.btn_moveUp, R.id.btn_moveDown, R.id.btn_moveToBottom},
-      new String[] {Lang.getString(hidden ? R.string.Tgx101FormatShow : R.string.Tgx101FormatHide), Lang.getString(R.string.Tgx101MoveToTop), Lang.getString(R.string.Tgx101MoveUp), Lang.getString(R.string.Tgx101MoveDown), Lang.getString(R.string.Tgx101MoveToBottom)},
-      null,
-      new int[] {hidden ? R.drawable.baseline_visibility_24 : R.drawable.baseline_eye_off_24, R.drawable.baseline_arrow_upward_24, R.drawable.baseline_arrow_upward_24, R.drawable.baseline_arrow_downward_24, R.drawable.baseline_arrow_downward_24},
-      (itemView, optionId) -> {
-        java.util.List<String> list = new ArrayList<>(order);
-        String entry = list.get(position);
-        if (optionId == R.id.btn_tgx101FormatToggle) {
-          list.set(position, hidden ? entry.substring(1) : "-" + entry);
-        } else {
-          int target;
-          if (optionId == R.id.btn_moveToTop) target = 0;
-          else if (optionId == R.id.btn_moveUp) target = Math.max(0, position - 1);
-          else if (optionId == R.id.btn_moveDown) target = Math.min(list.size() - 1, position + 1);
-          else if (optionId == R.id.btn_moveToBottom) target = list.size() - 1;
-          else return true;
-          list.remove(position);
-          list.add(target, entry);
-        }
-        Tgx101BarOrder.setOrder(bar, list);
-        rebuild();
-        return true;
-      });
+  @Override
+  public boolean canSlideBackFrom (NavigationController navigationController, float x, float y) {
+    View nav = navigationController.getValue();
+    if (board != null && nav != null) {
+      int[] at = new int[2];
+      nav.getLocationOnScreen(at);
+      if (board.scrollsBackAt(at[0] + x, at[1] + y)) return false;
+    }
+    return super.canSlideBackFrom(navigationController, x, y);
   }
 
   @Override
   public void onClick (View v) {
     int id = v.getId();
     if (id == R.id.btn_tgx101BarItem) {
-      showBarOptions((ListItem) v.getTag());
-      return;
-    }
-    if (id == R.id.btn_tgx101MenuOrderReset) {
+      if (Tgx101DragOrder.wasOnHandle()) return;
+      Row row = (Row) ((ListItem) v.getTag()).getData();
+      if (row.on && (!writing || ownMenuInField())) {
+        int shown = 0;
+        for (Row other : rows()) if (other.on) shown++;
+        if (shown == 1) { // an empty menu would be a blank plate over the text
+          UI.showToast(R.string.Tgx101BarKeepOne, android.widget.Toast.LENGTH_SHORT);
+          return;
+        }
+      }
+      row.on = adapter.toggleView(v);
+      save();
+      updateBoard();
+    } else if (id == R.id.btn_tgx101MenuOrderReset) {
       Settings.instance().setTgx101BarOrder(Tgx101BarOrder.BAR_MESSAGE, null);
       Settings.instance().setTgx101BarOrder(Tgx101BarOrder.BAR_INPUT, null);
       Settings.instance().setTgx101FormatMenu(null);
+      Settings.instance().setTgx101FormatList(false);
+      Settings.instance().setTgx101BarApps("");
       rebuild();
-      return;
     }
-    if (id != R.id.btn_tgx101MenuAction) {
-      return;
-    }
-    ListItem item = (ListItem) v.getTag();
-    final int[] order = getOrder();
-    final int position = indexOf(order, (Integer) item.getData());
-    if (position < 0) return;
-    final boolean hidden = order[position] < 0;
-    showOptions(item.getString(),
-      new int[] {R.id.btn_tgx101FormatToggle, R.id.btn_moveToTop, R.id.btn_moveUp, R.id.btn_moveDown, R.id.btn_moveToBottom},
-      new String[] {Lang.getString(hidden ? R.string.Tgx101FormatShow : R.string.Tgx101FormatHide), Lang.getString(R.string.Tgx101MoveToTop), Lang.getString(R.string.Tgx101MoveUp), Lang.getString(R.string.Tgx101MoveDown), Lang.getString(R.string.Tgx101MoveToBottom)},
-      null,
-      new int[] {hidden ? R.drawable.baseline_visibility_24 : R.drawable.baseline_eye_off_24, R.drawable.baseline_arrow_upward_24, R.drawable.baseline_arrow_upward_24, R.drawable.baseline_arrow_downward_24, R.drawable.baseline_arrow_downward_24},
-      (itemView, optionId) -> {
-        ArrayList<Integer> list = new ArrayList<>();
-        for (int x : order) list.add(x);
-        if (optionId == R.id.btn_tgx101FormatToggle) {
-          list.set(position, -list.get(position));
-          save(list);
-          rebuild();
-          return true;
-        }
-        int target;
-        if (optionId == R.id.btn_moveToTop) {
-          target = 0;
-        } else if (optionId == R.id.btn_moveUp) {
-          target = Math.max(0, position - 1);
-        } else if (optionId == R.id.btn_moveDown) {
-          target = Math.min(order.length - 1, position + 1);
-        } else if (optionId == R.id.btn_moveToBottom) {
-          target = order.length - 1;
-        } else {
-          return true;
-        }
-        if (target != position) {
-          int moved = list.remove(position);
-          list.add(target, moved);
-          save(list);
-          rebuild();
-        }
-        return true;
-      });
   }
 }

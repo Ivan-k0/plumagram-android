@@ -1385,7 +1385,22 @@ public class RoundVideoController extends BasePlaybackController implements
       int translationY = (int) recyclerView.getTranslationY() - Views.getBottomMargin(recyclerView);
       int topOffset = m.getTopOffset();
       topOffset += UI.getContext(context).navigation().getHeaderView().getFilling().getPlayerOffset();
-      setMargins(topOffset + Math.max(0, translationY), bottomOffset + Math.max(-translationY, 0));
+      // TGx101 (2026-12-27): this layer begins under the header, but the chat takes the header's place while something is
+      // typed — the video then played a header's height below its own message. The layer goes where the list really begins,
+      // and ends where the floating field is really drawn: the video ran over the field
+      final int[] at = new int[2];
+      recyclerView.getLocationInWindow(at);
+      final int listTop = at[1] - Math.round(recyclerView.getTranslationY());
+      ((View) rootView.getParent()).getLocationInWindow(at);
+      final int lift = m.isFocused() ? at[1] + rootView.getTop() - listTop : 0;
+      if (rootView.getTranslationY() != -lift) rootView.setTranslationY(-lift);
+      final int fieldTop = m.tgx101FloatingFieldTop();
+      if (fieldTop != -1 && rootView.getHeight() > 0) {
+        bottomOffset = Math.max(0, listTop + rootView.getHeight() - fieldTop);
+      } else {
+        bottomOffset -= lift;
+      }
+      setMargins(topOffset + Math.max(0, translationY), bottomOffset + (fieldTop != -1 ? 0 : Math.max(-translationY, 0)));
       abort = abort || !m.isFocused() && isAnimatingBackward;
     } else {
       // setBottomMargin(0);

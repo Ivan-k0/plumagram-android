@@ -235,12 +235,17 @@ public class Tgx101ProfileMusicController extends SharedCommonController {
 
   @Override
   protected boolean needsCustomLongClickListener () {
-    return own() || super.needsCustomLongClickListener(); // a hold drags, it doesn't select
+    return true; // one's own: a hold drags; another's: it shares. Selecting offered «Show in chat» for a song of no chat
   }
 
   @Override
   protected boolean onLongClick (android.view.View v, ListItem item) {
     if (own()) return false; // the drag helper takes the hold
-    return super.onLongClick(v, item);
+    InlineResult<?> song = (InlineResult<?>) item.getData();
+    TdApi.Message m = song != null ? song.getMessage() : null;
+    if (m == null || !(m.content instanceof TdApi.MessageAudio)) return false;
+    // no message behind it: nothing to show in a chat, to forward or to delete
+    ShareController.tgx101ShareSong(this, ((TdApi.MessageAudio) m.content).audio);
+    return true;
   }
 }

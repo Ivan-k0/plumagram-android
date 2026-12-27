@@ -63,6 +63,13 @@ public class AvatarPickerManager extends MediaLayoutManager {
     super(context);
   }
 
+  // TGx101 (a person's report 2026-12-27): «Open» showed the photo as the menu's next step — the photo closed, and the menu
+  // came back over the profile. The photo is no step of a choice: the menu goes once and for all
+  private static void openPhotoAsWindow (Runnable open) {
+    org.thunderdog.challegram.widget.PopupLayout.tgx101SetStepSource(null);
+    open.run();
+  }
+
   public void showMenuForProfile (@Nullable MediaCollectorDelegate delegate, boolean isPublic) {
     final ViewController.Options.Builder b = new ViewController.Options.Builder();
 
@@ -89,7 +96,7 @@ public class AvatarPickerManager extends MediaLayoutManager {
 
     showOptions(b.build(), (itemView, id) -> {
       if (id == R.id.btn_open) {
-        MediaViewController.openFromProfile(context, user, delegate);
+        openPhotoAsWindow(() -> MediaViewController.openFromProfile(context, user, delegate));
       } else if (id == R.id.btn_changePhotoGallery) {
         openMediaView(AvatarPickerMode.PROFILE, f -> onProfilePhotoReceived(f, isPublic),
           profilePhotoToDelete != 0 ? Lang.getString(isPublic ? R.string.RemovePublicPhoto : R.string.RemoveProfilePhoto) : null,
@@ -122,7 +129,7 @@ public class AvatarPickerManager extends MediaLayoutManager {
     showOptions(b.build(), (itemView, id) -> {
       if (id == R.id.btn_open) {
         if (chat.photo != null && !TD.isFileEmpty(chat.photo.small)) {
-          MediaViewController.openFromChat(context, chat, delegate);
+          openPhotoAsWindow(() -> MediaViewController.openFromChat(context, chat, delegate));
         }
       } else if (id == R.id.btn_changePhotoGallery) {
         @AvatarPickerMode int mode = isBot ? AvatarPickerMode.BOT : isChannel ? AvatarPickerMode.CHANNEL : AvatarPickerMode.GROUP;

@@ -147,6 +147,11 @@ public class Tgx101RecordBirds extends View {
     }
   }
 
+  /** some are still circling or flying away */
+  public boolean hasBirds () {
+    return count > 0;
+  }
+
   public void setCancel (float cancel) {
     this.cancel = cancel;
   }

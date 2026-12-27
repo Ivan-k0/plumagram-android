@@ -99,6 +99,11 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
    * left is taken out of the stack once the other has come, so back leads to the chat list from either
    */
   public static void dropWhenReplaced (ViewController<?> from) {
+    dropWhenReplaced(from, 0);
+  }
+
+  /** {@code byChatId} — only when it is this chat's screen that came over it, 0 — any */
+  private static void dropWhenReplaced (ViewController<?> from, long byChatId) {
     final long until = android.os.SystemClock.uptimeMillis() + 4000;
     // (user 2026-10-22 «порой нужно нажать назад 3–4 раза, чтобы выйти из супергруппы»): taken now — a screen covered by the
     // next one is detached from the navigation (navigationController() is null then), and the check gave up: every
@@ -113,6 +118,8 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
         int index = stack.indexOf(from);
         if (index == -1) return;
         if (!nav.isAnimating() && index < stack.size() - 1) {
+          ViewController<?> over = stack.get(index + 1);
+          if (byChatId != 0 && !(over instanceof MessagesController && over.getChatId() == byChatId)) return;
           org.thunderdog.challegram.Tgx101Diag.mark("topics: " + from.getClass().getSimpleName() + " taken out of the stack, replaced");
           stack.destroy(index);
           return;
@@ -156,6 +163,123 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     c.forceFastAnimationOnce();
     feed.context().navigation().navigateTo(c);
     dropWhenReplaced(feed);
+  }
+
+  // Topics as tabs over the chat (approved mockup «Вкладки тем», Б — user 2026-12-27; MagiX → Functions, off by default).
+  // This screen stands under the open topic anyway and knows every topic, its count and what was read: the tabs show its list
+
+  private @Nullable Runnable tabsListener;
+  private final List<Integer> tabsOrder = new ArrayList<>(); // as it was when the first topic opened: tabs don't run from under the finger
+  private int tabsScroll = -1;
+
+  /** the topics' screen of this group in the stack, the one the tabs are taken from */
+  public static @Nullable Tgx101TopicsController tabsSource (ViewController<?> chat, long chatId) {
+    org.thunderdog.challegram.navigation.NavigationController nav = chat.navigationController() != null ? chat.navigationController() : chat.context().navigation();
+    if (nav == null) return null;
+    org.thunderdog.challegram.navigation.NavigationStack stack = nav.getStack();
+    for (int i = stack.size() - 1; i >= 0; i--) {
+      ViewController<?> c = stack.get(i);
+      if (c instanceof Tgx101TopicsController && !c.isDestroyed() && c.tdlib() == chat.tdlib() && c.getChatId() == chatId) return (Tgx101TopicsController) c;
+    }
+    return null;
+  }
+
+  /** opened past the topics' screen (a notification, a link): it is put under the chat, as under the group's feed */
+  public static @Nullable Tgx101TopicsController ensureTabsSource (ViewController<?> chat, TdApi.Chat of) {
+    Tgx101TopicsController c = tabsSource(chat, of.id);
+    if (c == null) {
+      ensureTopicsUnder(chat, of);
+      c = tabsSource(chat, of.id);
+    }
+    if (c != null) c.getValue(); // made ahead: it loads its list
+    return c;
+  }
+
+  public void setTabsListener (@Nullable Runnable listener) {
+    tabsListener = listener;
+  }
+
+  public void removeTabsListener (Runnable listener) {
+    if (tabsListener == listener) tabsListener = null; // the next chat may have taken the place already
+  }
+
+  public int tabsScroll () {
+    return tabsScroll;
+  }
+
+  public void setTabsScroll (int scroll) {
+    tabsScroll = scroll;
+  }
+
+  public List<org.thunderdog.challegram.component.chat.Tgx101TopicTabs.Tab> tabs (int openTopicId) {
+    return tabs(tdlib, getArgumentsStrict().chat.id, topics, tabsOrder, openTopicId);
+  }
+
+  /** what is known before the topics' screen is there */
+  public static List<org.thunderdog.challegram.component.chat.Tgx101TopicTabs.Tab> cachedTabs (Tdlib tdlib, long chatId, int openTopicId) {
+    List<TdApi.ForumTopic> known = cachedTopics.get(cacheKey(tdlib, chatId));
+    return tabs(tdlib, chatId, known != null ? known : new ArrayList<>(), new ArrayList<>(), openTopicId);
+  }
+
+  private static List<org.thunderdog.challegram.component.chat.Tgx101TopicTabs.Tab> tabs (Tdlib tdlib, long chatId, List<TdApi.ForumTopic> topics, List<Integer> order, int openTopicId) {
+    // the ones known keep their places, a new one comes first after the pinned
+    android.util.SparseArray<TdApi.ForumTopic> byId = new android.util.SparseArray<>();
+    int pinned = 0;
+    for (TdApi.ForumTopic topic : topics) {
+      byId.put(topic.info.forumTopicId, topic);
+      if (topic.isPinned) pinned++;
+    }
+    if (order.isEmpty()) {
+      for (TdApi.ForumTopic topic : topics) order.add(topic.info.forumTopicId);
+    } else if (!topics.isEmpty()) {
+      for (int i = order.size() - 1; i >= 0; i--) if (byId.get(order.get(i)) == null) order.remove(i);
+      boolean firstPage = order.size() == PAGE_SIZE && topics.size() > PAGE_SIZE; // the rest of a big group came: to the end
+      for (int i = topics.size() - 1; i >= 0; i--) {
+        int id = topics.get(i).info.forumTopicId;
+        if (!order.contains(id)) order.add(firstPage ? PAGE_SIZE : Math.min(pinned, order.size()), id);
+      }
+    }
+    List<org.thunderdog.challegram.component.chat.Tgx101TopicTabs.Tab> tabs = new ArrayList<>(order.size() + 1);
+    boolean openShown = openTopicId == org.thunderdog.challegram.component.chat.Tgx101TopicTabs.ALL;
+    for (int id : order) {
+      TdApi.ForumTopic topic = byId.get(id);
+      if (topic == null || (topic.info.isHidden && id != openTopicId)) continue;
+      if (id == openTopicId) openShown = true;
+      tabs.add(new org.thunderdog.challegram.component.chat.Tgx101TopicTabs.Tab(id, topic.info.name, topic.unreadCount, tdlib.topicMuteFor(chatId, topic.notificationSettings) > 0));
+    }
+    if (!openShown) { // not loaded yet: at least the open one
+      String name = topicName(tdlib, chatId, new TdApi.MessageTopicForum(openTopicId), null);
+      if (name != null) tabs.add(0, new org.thunderdog.challegram.component.chat.Tgx101TopicTabs.Tab(openTopicId, name, 0, false));
+    }
+    return tabs;
+  }
+
+  /** a tab was tapped over {@code from}: the topic opens in its place, back still leads to the topics */
+  public boolean openTab (ViewController<?> from, int topicId) {
+    org.thunderdog.challegram.navigation.NavigationController nav = context().navigation();
+    if (nav == null || nav.isAnimating() || context().isNavigationBusy() || nav.getCurrentStackItem() != from) return false;
+    TdApi.ForumTopic topic = tgx101Topic(topicId);
+    if (topicId != org.thunderdog.challegram.component.chat.Tgx101TopicTabs.ALL && topic == null) return false;
+    org.thunderdog.challegram.Tgx101Diag.mark("topics: tab " + topicId);
+    int left = tgx101WatchedTopicId;
+    if (topic != null) {
+      tgx101KeepOwnRead(topic);
+      openTopic(topic, true);
+    } else {
+      tgx101WatchTopic(0);
+      openFeed(true);
+    }
+    // the count of the topic just left: what was read there reaches the server in a moment, as on the way back from it
+    tgx101RefreshTopic(left);
+    UI.removePendingRunnable(tgx101Reload);
+    UI.post(tgx101Reload, 1500);
+    dropWhenReplaced(from, getArgumentsStrict().chat.id);
+    return true;
+  }
+
+  private void rowsChanged () {
+    if (adapter != null) adapter.notifyDataSetChanged();
+    if (tabsListener != null) tabsListener.run();
   }
 
   // The last topics seen per group: the topics screen opens with them at once (0.2.242: «Feed → Topics» waited ~0.4 s)
@@ -382,6 +506,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     tgx101Listening = true;
     tdlib.listeners().subscribeToMessageUpdates(getArgumentsStrict().chat.id, tgx101Messages);
     tdlib.listeners().subscribeToChatUpdates(getArgumentsStrict().chat.id, tgx101Topics);
+    tdlib.listeners().subscribeToSettingsUpdates(getArgumentsStrict().chat.id, tgx101Mute);
     tdlib.cache().subscribeToSupergroupUpdates(tgx.td.ChatId.toSupergroupId(getArgumentsStrict().chat.id), tgx101Members);
     // (user 2026-10-22 «свайп между темами и лентой — как в списке чатов, во время прокрутки, без ложных срабатываний»):
     // a clearly sideways swipe to the left brings the feed in from the right, following the finger, the switch's thumb
@@ -552,7 +677,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     }
     if (id == R.id.btn_mute) {
       tdlib.ui().showMuteOptions(this, chat.id, true, () -> {
-        if (adapter != null) adapter.notifyDataSetChanged();
+        rowsChanged();
       });
     } else if (id == R.id.btn_tgx101TopicNew) {
       createTopic();
@@ -607,7 +732,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       needReload = false;
       boolean changed = false;
       for (TdApi.ForumTopic topic : topics) changed |= tgx101KeepOwnRead(topic); // at once, before a tap can open one
-      if (changed && adapter != null) adapter.notifyDataSetChanged();
+      if (changed) rowsChanged();
       tgx101RefreshTopic(tgx101WatchedTopicId);
       load();
       // (4PDA 23.10, Android 4.3: «прочитал новые в теме — счётчик на теме не пропадает, пока не переключишься на ленту»):
@@ -640,7 +765,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       for (TdApi.ForumTopic shown : topics) {
         if (shown.info.forumTopicId == forumTopicId) changed = tgx101KeepFreshRead(shown);
       }
-      if (changed && adapter != null) adapter.notifyDataSetChanged();
+      if (changed) rowsChanged();
     }));
   }
 
@@ -767,7 +892,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   @Override
   public void onThemeColorsChanged (boolean areTemp, org.thunderdog.challegram.theme.ColorState state) {
     super.onThemeColorsChanged(areTemp, state);
-    if (!areTemp && adapter != null) adapter.notifyDataSetChanged(); // a row takes its colours when it is filled
+    if (!areTemp) rowsChanged(); // a row takes its colours when it is filled
   }
 
   @Override
@@ -779,6 +904,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       long chatId = getArgumentsStrict().chat.id;
       tdlib.listeners().unsubscribeFromMessageUpdates(chatId, tgx101Messages);
       tdlib.listeners().unsubscribeFromChatUpdates(chatId, tgx101Topics);
+      tdlib.listeners().unsubscribeFromSettingsUpdates(chatId, tgx101Mute);
       tdlib.cache().unsubscribeFromSupergroupUpdates(tgx.td.ChatId.toSupergroupId(chatId), tgx101Members);
     }
   }
@@ -832,7 +958,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
         for (TdApi.ForumTopic topic : topics) {
           if (topic.lastMessage != null && topic.lastMessage.id == messageId) {
             topic.lastMessage.content = newContent;
-            if (adapter != null) adapter.notifyDataSetChanged();
+            rowsChanged();
           }
         }
       });
@@ -869,6 +995,16 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     }
   };
 
+  // the group's sound turned on or off in the chat over the list: the mark by the name in the header stayed as it was
+  private final org.thunderdog.challegram.telegram.NotificationSettingsListener tgx101Mute = new org.thunderdog.challegram.telegram.NotificationSettingsListener() {
+    @Override
+    public void onNotificationSettingsChanged (long chatId, TdApi.ChatNotificationSettings settings) {
+      runOnUiThreadOptional(() -> {
+        if (headerCell != null) headerCell.setShowMute(tdlib.chatNeedsMuteIcon(getArgumentsStrict().chat));
+      });
+    }
+  };
+
   private final org.thunderdog.challegram.telegram.ChatListener tgx101Topics = new org.thunderdog.challegram.telegram.ChatListener() {
     @Override
     public void onForumTopicUpdated (long chatId, long messageThreadId, boolean isPinned, long lastReadInboxMessageId, long lastReadOutboxMessageId, TdApi.ChatNotificationSettings notificationSettings) {
@@ -878,7 +1014,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
         topic.notificationSettings = notificationSettings;
         if (topic.isPinned != isPinned) tgx101ReloadSoon(); // the order is the server's
         if (lastReadInboxMessageId > topic.lastReadInboxMessageId) tgx101RefreshTopic((int) messageThreadId); // read here or on another device
-        if (adapter != null) adapter.notifyDataSetChanged();
+        rowsChanged();
       });
     }
 
@@ -906,7 +1042,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
         if (topic == null || (topic.unreadReactionCount == fresh.unreadReactionCount && topic.unreadMentionCount == fresh.unreadMentionCount)) return;
         topic.unreadReactionCount = fresh.unreadReactionCount;
         topic.unreadMentionCount = fresh.unreadMentionCount;
-        if (adapter != null) adapter.notifyDataSetChanged();
+        rowsChanged();
       }));
     });
   }
@@ -1036,7 +1172,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       }
     }
     if (loaded && rows.isEmpty()) rows.add(ROW_EMPTY); // (it stood under a group's only topic since the strip above left)
-    if (adapter != null) adapter.notifyDataSetChanged();
+    rowsChanged();
     loadIconEmoji();
   }
 
@@ -1152,7 +1288,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
           iconEmoji.put(((TdApi.StickerFullTypeCustomEmoji) sticker.fullType).customEmojiId, sticker.emoji);
         }
       }
-      if (adapter != null) adapter.notifyDataSetChanged();
+      rowsChanged();
     }));
   }
 
@@ -1181,12 +1317,18 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   }
 
   private void openTopic (TdApi.ForumTopic topic) {
+    openTopic(topic, false);
+  }
+
+  private void openTopic (TdApi.ForumTopic topic, boolean inPlace) {
+    if (!inPlace) freshTabs();
     tgx101WatchTopic(topic.info.forumTopicId);
     String draftKey = getArgumentsStrict().chat.id + ":" + topic.info.forumTopicId;
     openingTopics.put(draftKey, copyOf(topic));
     if (topic.draftMessage != null) openingDrafts.put(draftKey, topic.draftMessage); else openingDrafts.remove(draftKey);
     TdlibUi.ChatOpenParameters params = new TdlibUi.ChatOpenParameters().keepStack();
     params.messageTopicId = new TdApi.MessageTopicForum(topic.info.forumTopicId);
+    params.tgx101Fade = inPlace;
     params.chatList = getArgumentsStrict().chatList;
     // (black box 2026-10-29 21:08 «из тем кидает в самый низ вместо непрочитанного»): a forum counts its unread messages
     // per topic, the group's own count was 0 — the topic opened at its end. It opens after its own last read message
@@ -1200,7 +1342,20 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
   private void openAllMessages () {
     TdApi.Chat chat = getArgumentsStrict().chat;
     tdlib.send(new TdApi.ToggleChatViewAsTopics(chat.id, false), (ok, error) -> { });
+    openFeed(false);
+  }
+
+  /** opened from the list: the tabs stand in its order */
+  private void freshTabs () {
+    tabsOrder.clear();
+    tabsScroll = -1;
+  }
+
+  private void openFeed (boolean inPlace) {
+    if (!inPlace) freshTabs();
+    TdApi.Chat chat = getArgumentsStrict().chat;
     TdlibUi.ChatOpenParameters params = new TdlibUi.ChatOpenParameters().keepStack();
+    params.tgx101Fade = inPlace;
     params.chatList = getArgumentsStrict().chatList;
     params.tgx101IgnoreTopics = true;
     tdlib.ui().openChat(this, chat, params);
@@ -1530,7 +1685,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
           if (error == null) noteRead(tdlib, chatId, topicId, lastId);
           runOnUiThreadOptional(() -> {
             tgx101KeepOwnRead(topic);
-            if (adapter != null) adapter.notifyDataSetChanged();
+            rowsChanged();
           });
         });
       } else if (id == R.id.btn_tgx101TopicEdit) {

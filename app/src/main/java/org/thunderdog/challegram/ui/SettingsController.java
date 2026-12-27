@@ -135,6 +135,7 @@ public class SettingsController extends ViewController<Void> implements
   @Override
   public void onFocus () {
     super.onFocus();
+    Tgx101NewMarks.refresh(contentView);
     tgx101BindAccounts(); // unread counts, an account added or gone meanwhile
     contentView.setFactorLocked(false);
     stickerSetsPreloader.preloadStickers();

@@ -61,7 +61,7 @@ public final class Tgx101Look {
   private Tgx101Look () { }
 
   public static final int SCENE_LIST = 0, SCENE_CHAT = 1, SCENE_CHANNEL = 2, SCENE_CALL = 3;
-  private static final int SCENE_VIEWER = 4;
+  private static final int SCENE_VIEWER = 4, SCENE_GROUP = 5; // not tabs of the picture
   public static final int[] TABS = {R.string.Tgx101LookTabList, R.string.Tgx101LookTabChat, R.string.Tgx101LookTabChannel, R.string.Tgx101LookTabCall};
 
   /** one setting: its choices and the part of the picture that shows it (in the picture's own units) */
@@ -109,6 +109,8 @@ public final class Tgx101Look {
     new Item(R.id.btn_tgx101SendLook, R.string.Tgx101SendLook, SCENE_CHAT, new int[] {Settings.TGX101_SEND_FEATHER, Settings.TGX101_SEND_PLANE}, new int[] {R.string.Tgx101SendFeather, R.string.Tgx101SendPlane}, 170, 340, 340, 414, false),
     new Item(R.id.btn_bigEmojiSize, R.string.BigEmojiSize, SCENE_CHAT, new int[] {60, 80, 100, 125, 0}, new int[] {R.string.BigEmojiSize60, R.string.BigEmojiSize80, R.string.BigEmojiSize100, R.string.BigEmojiSize125, R.string.BigEmojiSizeOff}, 230, 90, 340, 174, false),
     new Item(R.id.btn_tgx101TextWeight, R.string.Tgx101TextWeight, SCENE_CHAT, new int[] {Settings.TEXT_WEIGHT_NORMAL, Settings.TEXT_WEIGHT_SLIGHTLY_BOLDER, Settings.TEXT_WEIGHT_SEMIBOLD}, new int[] {R.string.Tgx101TextWeightNormal, R.string.Tgx101TextWeightSlightlyBolder, R.string.Tgx101TextWeightSemibold}, 30, 82, 160, 130, true),
+
+    new Item(R.id.btn_tgx101TopicTabs, R.string.Tgx101TopicsView, SCENE_GROUP, new int[] {1, 0}, new int[] {R.string.Tgx101TopicsViewTabs, R.string.Tgx101TopicsViewList}, 0, 0, 340, 256, false),
 
     new Item(R.id.btn_tgx101HideChannelReactions, R.string.Tgx101LookReactions, SCENE_CHANNEL, OFF_ON, SHOW_HIDE, 0, 100, 240, 210, false),
     new Item(R.id.btn_tgx101HideAllReactions, R.string.Tgx101LookReactionsAll, SCENE_CHAT, OFF_ON, SHOW_HIDE, 0, 82, 170, 150, false),
@@ -202,7 +204,7 @@ public final class Tgx101Look {
   public static int tabOf (int id) {
     if (id == R.id.btn_tgx101StoriesFolders || id == R.id.btn_tgx101CapsuleTabs) return SCENE_LIST;
     Item i = item(id);
-    return i == null || i.scene == SCENE_VIEWER ? SCENE_CHAT : i.scene;
+    return i == null || i.scene == SCENE_VIEWER || i.scene == SCENE_GROUP ? SCENE_CHAT : i.scene;
   }
 
   // Values
@@ -237,6 +239,7 @@ public final class Tgx101Look {
     if (id == R.id.btn_showChannelMuteButton) return s.showChannelMuteButton() ? 1 : 0;
     if (id == R.id.btn_tgx101HideJoin) return s.tgx101HideJoinButton() ? 1 : 0;
     if (id == R.id.btn_tgx101HideDirect) return s.tgx101HideDirectButton() ? 1 : 0;
+    if (id == R.id.btn_tgx101TopicTabs) return s.tgx101TopicTabs() ? 1 : 0;
     if (id == R.id.btn_tgx101CallPattern) return s.getCallPattern();
     if (id == R.id.btn_tgx101CallTheme) return s.tgx101CallTheme();
     if (id == R.id.btn_tgx101CallNameColor) return s.tgx101CallNameColor() ? 1 : 0;
@@ -276,6 +279,7 @@ public final class Tgx101Look {
     }
     else if (id == R.id.btn_tgx101VoiceAnim) s.setTgx101VoiceAnim(v);
     else if (id == R.id.btn_tgx101SendLook) s.setTgx101SendLook(v);
+    else if (id == R.id.btn_tgx101TopicTabs) s.setTgx101TopicTabs(on);
     else if (id == R.id.btn_tgx101CallPattern) s.setCallPattern(v);
     else if (id == R.id.btn_tgx101CallTheme) s.setTgx101CallTheme(v);
     else if (id == R.id.btn_tgx101CallNameColor) s.setTgx101CallNameColor(on);
@@ -401,6 +405,7 @@ public final class Tgx101Look {
         case SCENE_CHANNEL: channel(c, s); break;
         case SCENE_CALL: call(c, s); break;
         case SCENE_VIEWER: viewer(c, s); break;
+        case SCENE_GROUP: group(c, s); break;
       }
     }
 
@@ -523,7 +528,7 @@ public final class Tgx101Look {
       int t = Theme.getColor(ColorId.headerText);
       icon(c, R.drawable.baseline_arrow_back_24, 20, 23, 22, t);
       avatar(c, 54, 23, 15, color, letter);
-      write(c, title, 78, 21, 200, 14.5f, true, t);
+      write(c, title, 78, subtitle.isEmpty() ? 28 : 21, 200, 14.5f, true, t);
       write(c, subtitle, 78, 36, 200, 11.5f, false, ColorUtils.alphaColor(.6f, t));
       icon(c, R.drawable.baseline_more_vert_24, W - 18, 23, 22, t);
     }
@@ -878,6 +883,107 @@ public final class Tgx101Look {
       return m.contains("vivo") || m.contains("iqoo");
     }
 
+    private static final int[] TOPICS = {R.string.Tgx101LookTopicGeneral, R.string.Photos, R.string.Tgx101LookTopicIdeas};
+    private static final int[] TOPIC_LINES = {R.string.Tgx101LookTopicAsk, R.string.Tgx101LookFriend, R.string.Tgx101LookTopicTent};
+
+    /** a group with topics: as tabs over the chat, or a list to go into */
+    private void group (Canvas c, State s) {
+      boolean tabs = s.get(R.id.btn_tgx101TopicTabs) != 0;
+      box(c, 0, 0, W, H, 0, tabs ? chatBack() : Theme.fillingColor());
+      String name = Lang.getString(R.string.Tgx101LookTrip);
+      header(c, name, "", 0xff3fa45b, name.substring(0, 1));
+      if (tabs) {
+        topicTabs(c, 46, 34, W, 15f);
+        int in = Theme.getColor(ColorId.bubbleIn_background), inText = Theme.getColor(ColorId.bubbleIn_text);
+        bubble(c, Lang.getString(R.string.Tgx101LookTopicAsk), 12, 94, 15.5f, false, in, inText);
+        bubble(c, Lang.getString(R.string.Tgx101PreviewMyText), W - 12, 136, 15.5f, true, Theme.getColor(ColorId.bubbleOut_background), Theme.getColor(ColorId.bubbleOut_text));
+        bubble(c, Lang.getString(R.string.Tgx101LookTopicTent), 12, 178, 15.5f, false, in, inText);
+      } else {
+        int[] colors = {0xff3d8bd1, 0xffcc5049, 0xff8f5fd0};
+        for (int i = 0; i < TOPICS.length; i++) {
+          float y = 50 + i * 64;
+          String topic = Lang.getString(TOPICS[i]);
+          avatar(c, 34, y + 32, 20, colors[i], topic.substring(0, 1));
+          write(c, topic, 66, y + 27, W - 80, 16.5f, true, Theme.textAccentColor());
+          write(c, i == 1 ? Lang.getString(TOPIC_LINES[i]) + ": " + Lang.getString(R.string.ChatContentPhoto) : Lang.getString(TOPIC_LINES[i]), 66, y + 47, W - 80, 14.5f, false, Theme.textDecentColor());
+          box(c, 66, y + 63.2f, W, y + 64, 0, Theme.separatorColor());
+        }
+      }
+    }
+
+    /** the second of the three is open */
+    private void topicTabs (Canvas c, float top, float height, float width, float size) {
+      int color = Theme.getColor(ColorId.headerText);
+      box(c, 0, top, width, top + height, 0, Theme.getColor(ColorId.headerBackground));
+      float w = width / TOPICS.length;
+      for (int i = 0; i < TOPICS.length; i++) {
+        float cx = w * (i + .5f);
+        String topic = Lang.getString(TOPICS[i]);
+        boolean open = i == 1;
+        writeCenter(c, topic, cx, top + height / 2f + size * .3f, w - size * .5f, size, open, open ? color : ColorUtils.alphaColor(.65f, color));
+        if (open) {
+          float half = Math.min(w - size * .5f, font(size, true, color).measureText(topic)) / 2f;
+          box(c, cx - half, top + height - size * .16f, cx + half, top + height, 0, color);
+        }
+      }
+    }
+
+    private void bubble (Canvas c, String line, float x, float top, float size, boolean right, int color, int textColor) {
+      float w = Math.min(250, font(size, false, textColor).measureText(line)) + size * 1.4f;
+      float l = right ? x - w : x;
+      box(c, l, top, l + w, top + size * 2.2f, size * .85f, color);
+      write(c, line, l + size * .7f, top + size * 1.45f, 250, size, false, textColor);
+    }
+
+    // the small pictures of the rows, in dp
+
+    static final float MINI_W = 112f, MINI_H = 60f;
+
+    void mini (Canvas c, int id) {
+      int in = Theme.getColor(ColorId.bubbleIn_background), inText = Theme.getColor(ColorId.bubbleIn_text);
+      if (id == R.id.btn_tgx101TopicTabs) {
+        if (value(id) != 0) {
+          box(c, 0, 0, MINI_W, MINI_H, 0, chatBack());
+          topicTabs(c, 0, 20, MINI_W, 9f);
+          bubble(c, Lang.getString(R.string.Tgx101LookTopicAsk), 6, 29, 9.5f, false, in, inText);
+        } else {
+          box(c, 0, 0, MINI_W, MINI_H, 0, chatBack());
+          int[] colors = {0xff3d8bd1, 0xffcc5049, 0xff8f5fd0};
+          for (int i = 0; i < TOPICS.length; i++) {
+            dot(c, 14, 11 + i * 19, 5.5f, colors[i]);
+            write(c, Lang.getString(TOPICS[i]), 25, 14.2f + i * 19, MINI_W - 30, 9.5f, true, Theme.textAccentColor());
+          }
+        }
+        return;
+      }
+      box(c, 0, 0, MINI_W, MINI_H, 0, chatBack());
+      // the bar as it is in the chat, over a message with a word selected
+      int panel = Theme.fillingColor(), words = ColorUtils.fromToArgb(panel, Theme.textAccentColor(), .87f) | 0xff000000;
+      String copy = Lang.getString(R.string.Copy);
+      float w = Math.min(72, font(9f, true, words).measureText(copy)) + 30;
+      box(c, 5.3f, 5.3f, 6.7f + w, 24.7f, 8.7f, Theme.separatorColor());
+      box(c, 6, 6, 6 + w, 24, 8, panel);
+      write(c, copy, 12, 18.2f, 72, 9f, true, words);
+      box(c, w - 14, 10, w - 13.3f, 20, 0, Theme.separatorColor());
+      icon(c, R.drawable.baseline_more_vert_24, w - 3, 15, 12, words);
+      String sample = Lang.getString(R.string.Tgx101BarSampleRead);
+      int from = sample.indexOf('['), to = sample.indexOf(']');
+      String before = from > 0 ? sample.substring(0, from) : "", selected = from >= 0 && to > from ? sample.substring(from + 1, to) : sample;
+      if (selected.indexOf(' ') > 0) selected = selected.substring(0, selected.indexOf(' ')); // a word is enough here
+      // the whole phrase, in smaller letters where the language is long
+      float room = MINI_W - 6 - 6 - 14, size = 9.5f;
+      TextPaint p = font(size, false, inText);
+      while (size > 7f && p.measureText(before) + p.measureText(selected) > room) p = font(size -= .5f, false, inText); // letters this small are measured in whole pixels
+      float bw = p.measureText(before);
+      selected = TextUtils.ellipsize(selected, p, Math.max(0, room - bw + .5f), TextUtils.TruncateAt.END).toString();
+      float sw = p.measureText(selected);
+      box(c, 6, 32, 20 + bw + sw, 53, 8, in);
+      box(c, 12.5f + bw, 36.5f, 13.5f + bw + sw, 48.5f, 2, ColorUtils.alphaColor(.35f, Theme.getColor(ColorId.textLink)));
+      font(size, false, inText);
+      c.drawText(before, 13, 45.8f, text);
+      c.drawText(selected, 13 + bw, 45.8f, text);
+    }
+
     private void viewer (Canvas c, State s) {
       picture(c, 0, 0, W, VIEWER_H, 0);
       String caption = Lang.getString(R.string.Tgx101FilterPreviewPost);
@@ -946,7 +1052,8 @@ public final class Tgx101Look {
 
     @Override
     protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
-      int w = MeasureSpec.getSize(widthMeasureSpec);
+      // (a person on 4PDA 2026-12-27, a tablet: the picture took the whole width and all the screen): no wider than on a phone
+      int w = Math.min(MeasureSpec.getSize(widthMeasureSpec), Screen.dp(400f));
       setMeasuredDimension(w, Math.round(w * H / W));
     }
 
@@ -1024,6 +1131,107 @@ public final class Tgx101Look {
     }
   }
 
+  /** (user 2026-12-28, mockup «Темы вкладками и меню при выделении», variant А): a row that shows what it is about */
+  public static final class PictureRow extends LinearLayout {
+    private final TextView title, value;
+    private final View mini;
+    private int id;
+    private String name = "";
+
+    public PictureRow (Context context) {
+      super(context);
+      setOrientation(HORIZONTAL);
+      setGravity(Gravity.CENTER_VERTICAL);
+      setMinimumHeight(Screen.dp(80f));
+      setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      setPadding(Screen.dp(16f), Screen.dp(10f), Screen.dp(16f), Screen.dp(10f));
+      org.thunderdog.challegram.support.RippleSupport.setSimpleWhiteBackground(this);
+      Views.setClickable(this);
+      LinearLayout words = new LinearLayout(context);
+      words.setOrientation(VERTICAL);
+      title = new TextView(context);
+      title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
+      title.setTypeface(Fonts.getRobotoRegular());
+      words.addView(title);
+      value = new TextView(context);
+      value.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+      value.setTypeface(Fonts.getRobotoRegular());
+      value.setPadding(0, Screen.dp(3f), 0, 0);
+      words.addView(value);
+      addView(words, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      final Painter painter = new Painter(context);
+      mini = new View(context) {
+        private final Path clip = new Path();
+        private final RectF rect = new RectF();
+
+        @Override
+        protected void onDraw (Canvas c) {
+          updateColors(); // the theme may change while the page is open
+          c.save();
+          rect.set(0, 0, getWidth(), getHeight());
+          clipToRound(c, clip, rect, Screen.dp(10f));
+          c.scale(getWidth() / Painter.MINI_W, getHeight() / Painter.MINI_H);
+          painter.mini(c, PictureRow.this.id);
+          c.restore();
+        }
+      };
+      prepare(mini);
+      LayoutParams mp = new LayoutParams(Screen.dp(Painter.MINI_W), Screen.dp(Painter.MINI_H));
+      mp.leftMargin = Screen.dp(12f);
+      addView(mini, mp);
+    }
+
+    public void bind (int id, String name) {
+      this.id = id;
+      this.name = name;
+      Item item = item(id);
+      String line = Lang.getString(R.string.Tgx101SelectionMenuHint);
+      if (item != null) for (int i = 0; i < item.values.length; i++) if (item.values[i] == value(id)) line = Lang.getString(item.names[i]);
+      value.setText(line);
+      setContentDescription(name + ", " + line);
+      updateDot();
+      updateColors();
+      mini.invalidate();
+    }
+
+    void updateDot () {
+      if (!Tgx101NewMarks.shows(id)) {
+        title.setText(name);
+        return;
+      }
+      // right after the last word, as in the other rows, however wide the screen is
+      android.text.SpannableString text = new android.text.SpannableString(name + "\u00a0\u25cf");
+      text.setSpan(new Dot(), text.length() - 1, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      title.setText(text);
+    }
+
+    private static final class Dot extends android.text.style.ReplacementSpan {
+      @Override
+      public int getSize (Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+        return Screen.dp(11f);
+      }
+
+      @Override
+      public void draw (Canvas c, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint paint) {
+        int color = paint.getColor();
+        paint.setColor(Theme.getColor(ColorId.iconActive));
+        c.drawCircle(x + Screen.dp(6f), y - Screen.dp(5.5f), Screen.dp(4f), paint);
+        paint.setColor(color);
+      }
+    }
+
+    private int painted;
+
+    private void updateColors () {
+      int now = Theme.textAccentColor() * 31 + Theme.textDecentColor() * 7 + Theme.getColor(ColorId.iconActive);
+      if (painted == now) return;
+      painted = now;
+      title.setTextColor(Theme.textAccentColor());
+      value.setTextColor(Theme.textDecentColor());
+      title.invalidate(); // the dot
+    }
+  }
+
   /** the tabs, the picture and the line under it */
   public static final class Board extends LinearLayout {
     private final Picture picture;
@@ -1036,9 +1244,16 @@ public final class Tgx101Look {
       setOrientation(VERTICAL);
       setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       setPadding(Screen.dp(14f), Screen.dp(12f), Screen.dp(14f), Screen.dp(10f));
-      tabs = new LinearLayout(context);
+      tabs = new LinearLayout(context) { // as wide as the picture under them
+        @Override
+        protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+          super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(widthMeasureSpec), Screen.dp(400f)), MeasureSpec.EXACTLY), heightMeasureSpec);
+        }
+      };
       tabs.setOrientation(HORIZONTAL);
-      addView(tabs, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(36f)));
+      LayoutParams bp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(36f));
+      bp.gravity = Gravity.CENTER_HORIZONTAL;
+      addView(tabs, bp);
       picture = new Picture(context);
       // the theme changed while the page is open: the picture is drawn anew by itself, the tabs kept the old colours
       picture.onPaint = () -> {
@@ -1046,6 +1261,7 @@ public final class Tgx101Look {
       };
       LayoutParams pp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       pp.topMargin = Screen.dp(12f);
+      pp.gravity = Gravity.CENTER_HORIZONTAL;
       addView(picture, pp);
       hint = new TextView(context);
       hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
@@ -1149,6 +1365,7 @@ public final class Tgx101Look {
       if (item.crop.height() <= 300) k = Math.max((w - edge * 2) / W, k); // the whole phone (side or bottom menu) is shown whole
       float sceneH = item.scene == SCENE_VIEWER ? VIEWER_H : H;
       float x = clamp(item.crop.centerX() - w / k / 2f, W - w / k), y = clamp(item.crop.centerY() - h / k / 2f, sceneH - h / k);
+      if (item.scene == SCENE_GROUP) y = 0; // the group's name stays in sight on a wide card
       c.drawColor(Theme.backgroundColor());
       c.scale(k, k);
       c.translate(-x, -y);
@@ -1247,7 +1464,7 @@ public final class Tgx101Look {
         }
       }
     };
-    final int gap = Screen.dp(8f), side = Screen.dp(20f), room = Screen.currentWidth() - Screen.dp(16f) - side * 2;
+    final int gap = Screen.dp(8f), side = Screen.dp(20f), full = Screen.currentWidth() - Screen.dp(16f), across = Screen.currentWidth() > Screen.dp(480f) ? Screen.dp(440f) : full, room = across - side * 2; // over the cards on a wide screen
     LinearLayout line = null;
     int used = 0;
     for (int id : items) {
@@ -1274,8 +1491,8 @@ public final class Tgx101Look {
       if (line == null || used + gap + width > room) {
         line = new LinearLayout(context);
         line.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(36f));
-        lp.leftMargin = lp.rightMargin = side;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(across < full ? room : ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(36f));
+        if (across < full) lp.gravity = Gravity.CENTER_HORIZONTAL; else lp.leftMargin = lp.rightMargin = side;
         lp.topMargin = chips.isEmpty() ? Screen.dp(4f) : gap;
         column.addView(line, lp);
         used = -gap;
@@ -1297,6 +1514,7 @@ public final class Tgx101Look {
 
   /** {@code named}: with its name over the cards; under a tab the tab names it */
   static LinearLayout choices (Context context, Item item, boolean named, me.vkryl.core.lambda.RunnableInt onPick) {
+    final boolean wide = Screen.currentWidth() > Screen.dp(480f);
     LinearLayout column = new LinearLayout(context);
     column.setOrientation(LinearLayout.VERTICAL);
     TextView title = new TextView(context);
@@ -1305,7 +1523,11 @@ public final class Tgx101Look {
     title.setTypeface(Fonts.getRobotoMedium());
     title.setTextColor(Theme.textAccentColor());
     title.setPadding(Screen.dp(20f), Screen.dp(10f), Screen.dp(20f), Screen.dp(8f));
-    if (named) column.addView(title);
+    if (named) {
+      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(wide ? Screen.dp(440f) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); // over its cards
+      tp.gravity = Gravity.CENTER_HORIZONTAL;
+      column.addView(title, tp);
+    }
     final Painter painter = new Painter(context);
     final List<Card> cards = new ArrayList<>();
     final List<TextView> labels = new ArrayList<>();
@@ -1320,14 +1542,17 @@ public final class Tgx101Look {
       }
     };
     // (user 2026-12-23 «максимальный размер… но чтобы это была одна полоса»): not over 128, so the picture behind stays in sight
-    float height = item.crop.height() > 160 ? 128f : 88f;
+    float height = item.crop.height() > 160 ? wide && item.scene == SCENE_GROUP ? 156f : 128f : 88f;
     LinearLayout row = null;
     for (int i = 0; i < item.values.length; i++) {
       if (i % 3 == 0) {
         row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(Screen.dp(16f), 0, Screen.dp(16f), Screen.dp(4f));
-        column.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // on a tablet the cards keep a phone's width too: stretched, they showed a strip of the picture
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(wide ? Screen.dp(440f) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.gravity = Gravity.CENTER_HORIZONTAL;
+        column.addView(row, rp);
       }
       final int value = item.values[i];
       LinearLayout cell = new LinearLayout(context);

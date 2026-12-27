@@ -121,6 +121,15 @@ public class AudioService extends Service implements TGPlayerController.TrackLis
     Log.i(Log.TAG_PLAYER, "[service] onDestroy");
     U.stopForeground(this, true, TdlibNotificationManager.ID_FOREGROUND_MUSIC);
     TdlibManager.instance().player().removeTrackListChangeListener(this);
+    // TGx101 (leaks report 2026-12-27): the system can end the service with a track still on — the static list of the «like»
+    // listeners then kept it for good, with its media session, and the track's updates still came to it
+    if (currentTrack != null) {
+      TdlibManager.instance().player().removeTrackListener(currentTdlib, currentTrack, this);
+      TdlibManager.instance().audio().cancelApic(currentTdlib, currentTrack, this);
+      currentTrack = null;
+      currentAudio = null;
+      destroyResources();
+    }
   }
 
   @Override

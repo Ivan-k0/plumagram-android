@@ -42,6 +42,7 @@ import me.vkryl.core.collection.IntList;
 public final class SyntaxLines {
   private static final long COLORS_DURATION = 200L;
   // Kept for the next layout on the same thread
+  private static final int MAX_KEPT_ADVANCES = 4096;
   private static final ThreadLocal<float[]> runAdvances = new ThreadLocal<>();
 
   private static final class Run {
@@ -199,7 +200,7 @@ public final class SyntaxLines {
         final int length = run.end - run.start;
         if (advances == null || advances.length < length) {
           advances = new float[length];
-          runAdvances.set(advances);
+          if (length <= MAX_KEPT_ADVANCES) runAdvances.set(advances); // TGx101: one huge line isn't kept for good
         }
         paint.getTextWidths(line, run.start, run.end, advances);
         System.arraycopy(advances, 0, codeAdvances, run.start - codeStart, length);

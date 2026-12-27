@@ -238,7 +238,7 @@ public class StickersController extends RecyclerViewController<StickersControlle
   public void onParentFocus () {
     if (!parentFocusApplied) {
       parentFocusApplied = true;
-      getRecyclerView().setItemAnimator(new CustomItemAnimator(AnimatorUtils.DECELERATE_INTERPOLATOR, 180L));
+      adapterForAdapter.onScreenIn();
     }
   }
 
@@ -246,6 +246,7 @@ public class StickersController extends RecyclerViewController<StickersControlle
   public void destroy () {
     super.destroy();
     tdlib.listeners().unsubscribeFromStickerUpdates(this);
+    if (adapterForAdapter != null) adapterForAdapter.dropRows();
   }
 
   @Override
@@ -521,7 +522,96 @@ public class StickersController extends RecyclerViewController<StickersControlle
       this.mode = mode;
     }
 
+    // (a person's journal 2026-12-27, Android 4.2): a screenful of sets made in one frame stood for 4 s on an old phone. The
+    // first rows come at once and the rest behind them, a few per frame; a phone that makes them quickly gets all the rest
+    // in the next frame
+    private static final int ROWS_AT_ONCE = 2;
+    private static final long QUICK_ROWS_MS = 24;
+    private @Nullable ArrayList<ListItem> laterRows;
+    private long rowsSince;
+    private final Runnable moreRows = this::addRows;
+    private int waits;
+    private boolean animatorDue;
+
+    /** the screen has slid in: the other rows may come; rows that move are animated only once all of them are in place */
+    void onScreenIn () {
+      animatorDue = true;
+      if (laterRows == null) {
+        nextRows();
+      }
+    }
+
+    private void setRows (ArrayList<ListItem> items) {
+      int first = itemsStartIndex + ROWS_AT_ONCE;
+      if (items.size() <= first + ROWS_AT_ONCE) {
+        adapter.setItems(items, false);
+        return;
+      }
+      laterRows = new ArrayList<>(items.subList(first, items.size()));
+      adapter.setItems(new ArrayList<>(items.subList(0, first)), false);
+      nextRows();
+    }
+
+    private void nextRows () {
+      rowsSince = android.os.SystemClock.uptimeMillis();
+      UI.removePendingRunnable(moreRows);
+      UI.post(moreRows, 16); // the frame with the rows given is drawn first
+    }
+
+    private void addRows () {
+      if (isDestroyed()) return;
+      RecyclerView list = getRecyclerView();
+      // the rows given before are not on the screen yet, or the screen is still sliding in
+      boolean early = list.getHeight() == 0 || list.isLayoutRequested() || list.hasPendingAdapterUpdates();
+      boolean sliding = mode == MODE_STICKERS && !parentFocusApplied && laterRows != null;
+      if ((early || sliding) && ++waits < 60) {
+        nextRows();
+        return;
+      }
+      waits = 0;
+      if (laterRows == null) {
+        if (animatorDue) {
+          animatorDue = false;
+          list.setItemAnimator(new CustomItemAnimator(AnimatorUtils.DECELERATE_INTERPOLATOR, 180L));
+        }
+        return;
+      }
+      boolean quick = android.os.SystemClock.uptimeMillis() - rowsSince <= QUICK_ROWS_MS;
+      // past the edge of the screen no row is made: the rest costs nothing
+      LinearLayoutManager manager = (LinearLayoutManager) list.getLayoutManager();
+      boolean full = list.getHeight() > 0 && manager.findLastVisibleItemPosition() < adapter.getItemCount() - 1;
+      if (quick || full || laterRows.size() <= ROWS_AT_ONCE) {
+        finishRows();
+        return;
+      }
+      appendRows(ROWS_AT_ONCE);
+      nextRows();
+    }
+
+    private void appendRows (int count) {
+      int from = adapter.getItems().size();
+      List<ListItem> part = laterRows.subList(0, count);
+      adapter.getItems().addAll(part);
+      part.clear();
+      adapter.notifyItemRangeInserted(from, count);
+    }
+
+    /** whatever changes the list needs all of its rows in place */
+    void finishRows () {
+      if (laterRows == null) return;
+      appendRows(laterRows.size());
+      laterRows = null;
+      nextRows(); // the animator, if it is due
+    }
+
+    void dropRows () {
+      UI.removePendingRunnable(moreRows);
+      laterRows = null;
+    }
+
     public void buildItems () {
+      dropRows();
+      if (animatorDue) nextRows();
       ArrayList<TGStickerSetInfo> stickerSets = getActualStickerSetsList();
       ArrayList<ListItem> items = new ArrayList<>(Math.max(1, stickerSets != null ? stickerSets.size() * 2 - 1 : 0));
       itemsStartIndex = -1;
@@ -587,7 +677,7 @@ public class StickersController extends RecyclerViewController<StickersControlle
       if (mode != MODE_MASKS) {
         items.add(new ListItem(ListItem.TYPE_DESCRIPTION_CENTERED, R.id.view_emojiPacksCount, 0, Lang.pluralBold(isEmoji ? R.string.xEmojiPacks : R.string.xStickerPacks, stickerSets.size()), false));
       }
-      adapter.setItems(items, false);
+      setRows(items);
     }
 
     public void search (@Nullable String searchRequest) {
@@ -620,6 +710,7 @@ public class StickersController extends RecyclerViewController<StickersControlle
 
     public void addMoreStickerSets (ArrayList<TGStickerSetInfo> stickerSetsToAdd) {
       if (mode != MODE_STICKERS_ARCHIVED) return; // todo: for masks
+      finishRows();
       if (stickerSets == null || stickerSets.isEmpty() || stickerSetsToAdd.isEmpty()) {
         return;
       }
@@ -651,6 +742,7 @@ public class StickersController extends RecyclerViewController<StickersControlle
     }
 
     public void removeStickerSet (long id) {
+      finishRows();
       final ArrayList<TGStickerSetInfo> currentStickerSets = getActualStickerSetsList();
       final boolean inSearchMode = inSearchMode();
       final int totalIndex = indexOfStickerSetById(stickerSets, id);
@@ -690,6 +782,7 @@ public class StickersController extends RecyclerViewController<StickersControlle
     }
 
     public void addStickerSet (TGStickerSetInfo info, int index) {
+      finishRows();
       final ArrayList<TGStickerSetInfo> currentStickerSets = getActualStickerSetsList();
       final boolean inSearchMode = inSearchMode();
       final int oldSize = currentStickerSets != null ? currentStickerSets.size() : 0;
@@ -742,6 +835,7 @@ public class StickersController extends RecyclerViewController<StickersControlle
     }
 
     public void moveStickerSet (int oldPosition, int newPosition) {
+      finishRows();
       final boolean inSearchMode = inSearchMode();
       if (oldPosition == newPosition || stickerSets == null) {
         return;

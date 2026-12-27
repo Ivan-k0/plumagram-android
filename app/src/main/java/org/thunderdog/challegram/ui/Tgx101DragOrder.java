@@ -60,12 +60,26 @@ public final class Tgx101DragOrder {
     /** The item was swiped away (or its «✕» tapped); it is still in the list */
     default void onSwipedAway (ListItem item) { }
 
+    /** Rows with a switch have the «≡» too, after the switch, and are picked up only by it (or by a long press) */
+    default boolean handleAfterSwitch () {
+      return false;
+    }
+
     /** The item was picked up (a hold) — e.g. a short hint at the bottom about what it is */
     default void onDragStarted (ListItem item) { }
   }
 
   public static boolean isDropTarget (ListItem item, Callback callback) {
     return item != null && (item.getId() == R.id.btn_tgx101DragEmpty || callback.canDrag(item));
+  }
+
+  private static boolean handleTouched;
+
+  /** The tap that has just come was on the «≡», not on the row */
+  public static boolean wasOnHandle () {
+    boolean was = handleTouched;
+    handleTouched = false;
+    return was;
   }
 
   /** The draggable rows of each section, top to bottom */
@@ -198,6 +212,7 @@ public final class Tgx101DragOrder {
           return false;
         }
         closing = null;
+        handleTouched = false;
         View child = rv.findChildViewUnder(e.getX(), e.getY());
         if (child == null) {
           return false;
@@ -217,8 +232,9 @@ public final class Tgx101DragOrder {
           closeY = e.getY();
           return true;
         }
-        boolean atHandle = start < Screen.dp(64f) || (item.getViewType() != ListItem.TYPE_RADIO_SETTING && start > child.getWidth() - Screen.dp(56f));
+        boolean atHandle = callback.handleAfterSwitch() ? start > child.getWidth() - Screen.dp(52f) : start < Screen.dp(64f) || (item.getViewType() != ListItem.TYPE_RADIO_SETTING && start > child.getWidth() - Screen.dp(56f));
         if (atHandle) {
+          handleTouched = true;
           helper.startDrag(holder);
         }
         return false;
@@ -251,7 +267,7 @@ public final class Tgx101DragOrder {
       for (int i = 0; i < parent.getChildCount(); i++) {
         View child = parent.getChildAt(i);
         int adapterPosition = parent.getChildAdapterPosition(child);
-        if (handle != null && adapterPosition >= 0 && adapterPosition < items.size() && callback.canDrag(items.get(adapterPosition)) && items.get(adapterPosition).getViewType() != ListItem.TYPE_RADIO_SETTING
+        if (handle != null && adapterPosition >= 0 && adapterPosition < items.size() && callback.canDrag(items.get(adapterPosition)) && (callback.handleAfterSwitch() || items.get(adapterPosition).getViewType() != ListItem.TYPE_RADIO_SETTING)
           && child.getHeight() >= Screen.dp(40f)) { // thin rows (the side menu's spaces and dividers) draw their own small ones
           float cx = rtl ? child.getLeft() + Screen.dp(28f) : child.getRight() - Screen.dp(28f);
           float cy = child.getTop() + child.getTranslationY() + child.getHeight() / 2f;

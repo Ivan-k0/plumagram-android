@@ -26,6 +26,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.thunderdog.challegram.R;
@@ -76,9 +77,14 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     }
   }
 
+  private static final java.util.regex.Pattern WORD_GAP = java.util.regex.Pattern.compile("[^\\p{L}\\p{N}]+");
+
   private static final class Entry {
     final String title, path, haystack;
     final java.util.Set<String> stems = new java.util.HashSet<>();
+    final String plainTitle;
+    final java.util.Set<String> titleStems = new java.util.HashSet<>();
+    int rank; // for the query searched last
     final int screen, itemId;
 
     Entry (String title, String path, int screen, int itemId) {
@@ -92,7 +98,9 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       this.screen = screen;
       this.itemId = itemId;
       this.haystack = plain(title + " " + path + " " + words + " " + oldNames(itemId));
-      for (String word : haystack.split("[^\\p{L}\\p{N}]+")) stems.add(stem(word));
+      for (String word : WORD_GAP.split(haystack)) stems.add(stem(word));
+      this.plainTitle = plain(title);
+      for (String word : WORD_GAP.split(plainTitle)) titleStems.add(stem(word));
     }
 
     boolean has (String word) {
@@ -103,6 +111,9 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   /** (user 2026-12-22 «раньше по поиску можно было найти поле ввода»): what a setting was called before it was renamed or joined with others */
   private static final int[][] OLD_NAMES = {
     {R.id.btn_tgx101ViewerBar, R.string.Tgx101ViewerBar},
+    {R.id.btn_tgx101TopicTabs, R.string.Tgx101TopicTabs},
+    {R.id.btn_tgx101FormatMenu, R.string.Tgx101FormatMenu},
+    {R.id.btn_tgx101FormatMenu, R.string.Tgx101InputSection},
     {R.id.btn_tgx101PinnedHeader, R.string.Tgx101PinnedHeader},
     {R.id.btn_tgx101HideChannelReactions, R.string.Tgx101HideChannelReactions},
     {R.id.btn_tgx101HideAllReactions, R.string.Tgx101HideAllReactions},
@@ -211,10 +222,10 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       settings + " → " + Lang.getString(R.string.Language), magix, settings + " → " + Lang.getString(R.string.Calls), magix};
     for (int k = 0; k < from.length; k++) {
       final int section = Tgx101MagixMap.LOOK + k;
-      if (section == Tgx101MagixMap.EARLIER && Tgx101MagixMap.changedCount() == 0) continue;
       list.add(new Screen_(from[k] + " → " + Lang.getString(Tgx101MagixMap.title(section)), (ctx, tdlib) -> {
         SettingsDataController c = new SettingsDataController(ctx, tdlib);
-        c.setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(section));
+        c.setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(section)
+          .setTgx101Reveal(section == Tgx101MagixMap.EARLIER ? Tgx101MagixMap.REVEAL_ALL : 0)); // the settings taken off the menus are still found
         return c;
       }).icon(Tgx101MagixMap.icon(section)).section(section));
     }
@@ -228,7 +239,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   /** what is chosen on the picture has no rows of its own */
   private static void addLook (List<Entry> out, String path, int screen) {
     for (Tgx101Look.Item item : Tgx101Look.items()) {
-      if (item.id == R.id.btn_tgx101TextWeight || item.id == R.id.btn_bigEmojiSize) continue; // these have
+      if (item.id == R.id.btn_tgx101TextWeight || item.id == R.id.btn_bigEmojiSize || item.id == R.id.btn_tgx101TopicTabs) continue; // these have
       StringBuilder words = new StringBuilder();
       for (int name : item.names) words.append(Lang.getString(name)).append(' ');
       out.add(new Entry(Lang.getString(item.title), path + " → " + Lang.getString(Tgx101Look.TABS[Tgx101Look.tabOf(item.id)]), screen, item.id, words.toString()));
@@ -239,52 +250,88 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   }
 
   /** reads each screen's own list once (and again after a language change) */
+  // (a person's journal 2026-12-27, Android 4.2): 20 screens made in one go stood for 1.3 s. A few at a time now, and the
+  // search looks through what is there already
+  private static final long BUILD_SLICE = 12;
+  private @Nullable List<Entry> building;
+  private int buildAt;
+  private String buildLanguage;
+
+  private static String indexKey () {
+    return Lang.packId() + "+" + Tgx101MagixMap.changedCount();
+  }
+
+  private final Runnable buildStep = this::buildIndex;
+
   private void buildIndex () {
-    String language = Lang.packId() + "+" + Tgx101MagixMap.changedCount();
+    if (isDestroyed()) return;
+    String language = building != null ? buildLanguage : indexKey();
     if (index != null && language.equals(indexLanguage)) return;
-    screens = null;
-    List<Entry> out = new ArrayList<>();
+    if (building == null) {
+      screens = null;
+      building = new ArrayList<>();
+      buildAt = 0;
+      buildLanguage = language;
+    }
     List<Screen_> all = screens(context);
-    for (int s = 0; s < all.size(); s++) {
-      Screen_ screen = all.get(s);
-      if (screen.section == Tgx101MagixMap.LOOK) addLook(out, screen.path, s);
-      ViewController<?> c = null;
-      try {
-        c = screen.factory.make(context, tdlib);
-        if (c instanceof Tgx101SupportController) {
-          out.add(new Entry(Lang.getString(R.string.Tgx101Support), screen.path, s, R.id.btn_tgx101Support, "Boosty " + Lang.getString(R.string.Tgx101SupportShow)));
+    long until = android.os.SystemClock.uptimeMillis() + BUILD_SLICE;
+    do {
+      if (buildAt < all.size()) indexScreen(building, all.get(buildAt), buildAt);
+      buildAt++;
+    } while (buildAt < all.size() && android.os.SystemClock.uptimeMillis() < until);
+    if (buildAt < all.size()) {
+      UI.post(buildStep, 8); // a frame in between
+      return;
+    }
+    // a dropped setting that has another place too is found there
+    java.util.Set<Integer> placed = new java.util.HashSet<>();
+    for (Entry e : building) if (all.get(e.screen).section != Tgx101MagixMap.EARLIER) placed.add(e.itemId);
+    for (int k = building.size() - 1; k >= 0; k--) {
+      Entry e = building.get(k);
+      if (all.get(e.screen).section == Tgx101MagixMap.EARLIER && placed.contains(e.itemId)) building.remove(k);
+    }
+    index = building;
+    indexLanguage = language;
+    building = null;
+    org.thunderdog.challegram.Tgx101Diag.mark("settings search: " + index.size() + " items from " + all.size() + " screens");
+    if (field != null && field.length() > 0) pendingSearch.run(); // typed meanwhile
+  }
+
+  private void indexScreen (List<Entry> out, Screen_ screen, int s) {
+    if (screen.section == Tgx101MagixMap.LOOK) addLook(out, screen.path, s);
+    ViewController<?> c = null;
+    try {
+      c = screen.factory.make(context, tdlib);
+      if (c instanceof Tgx101SupportController) {
+        out.add(new Entry(Lang.getString(R.string.Tgx101Support), screen.path, s, R.id.btn_tgx101Support, "Boosty " + Lang.getString(R.string.Tgx101SupportShow)));
+        return;
+      }
+      c.getValue(); // builds the screen's list
+      if (!(c instanceof RecyclerViewController)) return;
+      RecyclerView rv = ((RecyclerViewController<?>) c).getRecyclerView();
+      if (rv == null || !(rv.getAdapter() instanceof SettingsAdapter)) return;
+      String section = null;
+      for (ListItem item : ((SettingsAdapter) rv.getAdapter()).getItems()) {
+        CharSequence text = item.getString();
+        if (text == null || text.length() == 0) continue;
+        String t = text.toString().replace('\n', ' ').trim();
+        if (item.getViewType() == ListItem.TYPE_HEADER) {
+          section = t;
           continue;
         }
-        c.getValue(); // builds the screen's list
-        if (!(c instanceof RecyclerViewController)) continue;
-        RecyclerView rv = ((RecyclerViewController<?>) c).getRecyclerView();
-        if (rv == null || !(rv.getAdapter() instanceof SettingsAdapter)) continue;
-        String section = null;
-        for (ListItem item : ((SettingsAdapter) rv.getAdapter()).getItems()) {
-          CharSequence text = item.getString();
-          if (text == null || text.length() == 0) continue;
-          String t = text.toString().replace('\n', ' ').trim();
-          if (item.getViewType() == ListItem.TYPE_HEADER) {
-            section = t;
-            continue;
-          }
-          if (item.getId() == 0 || item.getViewType() == ListItem.TYPE_DESCRIPTION) continue;
-          if (t.length() > 80) t = t.substring(0, 80) + "…";
-          out.add(new Entry(t, section != null ? screen.path + " → " + section : screen.path, s, item.getId()));
-        }
-      } catch (Throwable t) {
-        org.thunderdog.challegram.Tgx101Diag.mark("settings search: skipped " + screen.path + " — " + t.getClass().getSimpleName());
-      } finally {
-        if (c != null) {
-          try {
-            c.destroy();
-          } catch (Throwable ignored) { }
-        }
+        if (item.getId() == 0 || item.getViewType() == ListItem.TYPE_DESCRIPTION) continue;
+        if (t.length() > 80) t = t.substring(0, 80) + "…";
+        out.add(new Entry(t, section != null ? screen.path + " → " + section : screen.path, s, item.getId()));
+      }
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("settings search: skipped " + screen.path + " — " + t.getClass().getSimpleName());
+    } finally {
+      if (c != null) {
+        try {
+          c.destroy();
+        } catch (Throwable ignored) { }
       }
     }
-    index = out;
-    indexLanguage = language;
-    org.thunderdog.challegram.Tgx101Diag.mark("settings search: " + out.size() + " items from " + all.size() + " screens");
   }
 
   private EditText field;
@@ -367,7 +414,8 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
 
   private void search (String query) {
     if (isDestroyed()) return;
-    buildIndex();
+    if (building == null) buildIndex();
+    List<Entry> index = building != null ? building : Tgx101SettingsSearch.index; // what is ready of it, for now
     results.removeAllViews();
     String q = plain(query.trim());
     if (q.isEmpty()) {
@@ -379,11 +427,16 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     for (Entry e : index) {
       boolean all = true;
       for (String w : words) if (!e.has(w)) all = false;
-      if (all) found.add(e);
+      if (!all) continue;
+      e.rank = rank(e, q, words);
+      found.add(e);
     }
     // the item's own name first, then where it lives
-    java.util.Collections.sort(found, (a, b) -> Integer.compare(rank(a, q), rank(b, q)));
+    // (a person's journal 2026-12-27, Android 4.2): the names were cut into words anew for every comparison of the sort — the
+    // screen stood for 3.4 s after each letter. Ranked once each, on words cut when the index is made
+    java.util.Collections.sort(found, (a, b) -> a.rank < b.rank ? -1 : a.rank == b.rank ? 0 : 1);
     if (found.isEmpty()) {
+      if (building != null) return; // not «nothing» yet
       TextView none = Tgx101SavedHomeController.text(context, 14f, Theme.textDecentColor(), false);
       none.setGravity(Gravity.CENTER);
       none.setPadding(Screen.dp(32f), Screen.dp(32f), Screen.dp(32f), 0);
@@ -407,16 +460,12 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     }
   }
 
-  private static int rank (Entry e, String q) {
-    String t = plain(e.title);
+  private static int rank (Entry e, String q, String[] words) {
+    String t = e.plainTitle;
     if (t.startsWith(q)) return 0;
     if (t.contains(q)) return 1;
     boolean all = true;
-    for (String w : q.split("\\s+")) {
-      boolean in = t.contains(w);
-      if (!in) for (String word : t.split("[^\\p{L}\\p{N}]+")) if (stem(word).equals(stem(w))) in = true;
-      if (!in) all = false;
-    }
+    for (String w : words) if (!t.contains(w) && !e.titleStems.contains(stem(w))) all = false;
     if (all) return 2; // the same words in other forms
     return e.haystack.contains(q) ? 3 : 4;
   }
@@ -630,6 +679,9 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     org.thunderdog.challegram.tool.Keyboard.hide(field);
     Screen_ screen = screens(context).get(e.screen);
     ViewController<?> c = screen.factory.make(context, tdlib);
+    if (screen.section == Tgx101MagixMap.EARLIER) { // only the one that was looked for, beside the changed ones
+      ((SettingsDataController) c).setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(screen.section).setTgx101Reveal(e.itemId));
+    }
     navigateTo(c);
     UI.post(() -> highlight(c, e.itemId, 0), 420);
   }

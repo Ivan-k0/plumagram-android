@@ -30,7 +30,17 @@ public final class Tgx101ButtonEmoji {
   private Tgx101ButtonEmoji () { }
 
   private static final int MAX_SIZE = 160;
-  private static final HashMap<Long, Bitmap> cache = new HashMap<>();
+  // (leaks report 2026-12-27) the icons were kept for good; the ones not drawn for long go, and load again when needed.
+  // Not recycled: a button may be drawing one
+  private static final int MAX_BYTES = 8 * 1024 * 1024;
+  private static final long RETRY_AFTER_MS = 60_000L;
+  private static final android.util.LruCache<Long, Bitmap> cache = new android.util.LruCache<Long, Bitmap>(MAX_BYTES) {
+    @Override
+    protected int sizeOf (Long id, Bitmap bitmap) {
+      return bitmap.getByteCount();
+    }
+  };
+  private static final HashMap<Long, Long> failedAt = new HashMap<>(); // tried again in a minute (it was never)
   private static final HashMap<Long, List<Runnable>> waiting = new HashMap<>();
   private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
   private static final Rect src = new Rect(), dst = new Rect();
@@ -41,7 +51,8 @@ public final class Tgx101ButtonEmoji {
     synchronized (cache) {
       Bitmap bitmap = cache.get(customEmojiId);
       if (bitmap != null) return bitmap;
-      if (cache.containsKey(customEmojiId)) return null; // failed before
+      Long failed = failedAt.get(customEmojiId);
+      if (failed != null && android.os.SystemClock.uptimeMillis() - failed < RETRY_AFTER_MS) return null;
       List<Runnable> list = waiting.get(customEmojiId);
       boolean start = list == null;
       if (start) waiting.put(customEmojiId, list = new ArrayList<>());
@@ -99,7 +110,12 @@ public final class Tgx101ButtonEmoji {
   private static void finish (long id, @Nullable Bitmap bitmap) {
     final List<Runnable> list;
     synchronized (cache) {
-      cache.put(id, bitmap);
+      if (bitmap != null) {
+        cache.put(id, bitmap);
+        failedAt.remove(id);
+      } else {
+        failedAt.put(id, android.os.SystemClock.uptimeMillis());
+      }
       list = waiting.remove(id);
     }
     if (list != null && !list.isEmpty()) {

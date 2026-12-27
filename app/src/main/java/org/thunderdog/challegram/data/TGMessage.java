@@ -2978,7 +2978,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       }
     }
 
-    tgx101DrawGoToButton(c);
+    tgx101DrawGoToButton(c, viewWidth);
     startSetReactionAnimationIfReady();
     highlightUnreadReactionsIfNeeded();
     if (isHiddenFactor > 0f) {
@@ -2988,6 +2988,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   // TGx101 (user 2026-10-19, video of the official app): in the screen with all pinned messages a round «→» beside each
   // bubble — right of an incoming one, left of an outgoing one — goes to that message in the chat
+  private static final float TGX101_GO_TO_EDGE = 4f;
   private final RectF tgx101GoToRect = new RectF();
   private boolean tgx101GoToPressed;
 
@@ -2996,14 +2997,17 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return m != null && m.arePinnedMessages() && useBubbles() && !bubblePathRect.isEmpty();
   }
 
-  private void tgx101DrawGoToButton (Canvas c) {
+  private void tgx101DrawGoToButton (Canvas c, int viewWidth) {
     if (!tgx101HasGoToButton()) {
       tgx101GoToRect.setEmpty();
       return;
     }
     float r = Screen.dp(15f), gap = Screen.dp(8f);
     boolean onRight = !isOutgoingBubble() != Lang.rtl();
-    float cx = onRight ? bubblePathRect.right + gap + r : bubblePathRect.left - gap - r;
+    // (a person's report 2026-12-27): a channel's bubble leaves 28 dp beside it, the button needs 38 — a half of it was cut off
+    // by the screen's edge. Closer to the bubble then, never past the edge
+    float edge = Screen.dp(TGX101_GO_TO_EDGE) + r;
+    float cx = onRight ? Math.min(bubblePathRect.right + gap + r, viewWidth - edge) : Math.max(bubblePathRect.left - gap - r, edge);
     float cy = bubblePathRect.bottom - r;
     tgx101GoToRect.set(cx - r, cy - r, cx + r, cy + r);
     c.drawCircle(cx, cy, r, Paints.fillingPaint(ColorUtils.alphaColor(tgx101GoToPressed ? .8f : 1f, tgx101CircleButtonColor())));
@@ -7337,8 +7341,10 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
     if (tgx101NoInteractions) {
       messageReactions.setReactions((TdApi.MessageReactions) null);
-    } else if (combinedMessages == null && tgx101HideReactions(msg)) {
-      messageReactions.setReactions(interactionInfo != null ? tgx101VisibleReactions(msg, interactionInfo.reactions) : null);
+    } else if (tgx101HideReactions(msg)) { // an album too: its reactions stayed in sight
+      TdApi.MessageReactions all = combinedMessages != null ? TGReactions.tgx101Combined(combinedMessages) : interactionInfo != null ? interactionInfo.reactions : null;
+      messageReactions.setReactions(tgx101VisibleReactions(msg, all));
+      messageReactions.tgx101KeepChosen(all);
     } else if (combinedMessages != null) {
       messageReactions.setReactions(combinedMessages);
     } else {
@@ -10474,6 +10480,20 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return s.tgx101HideAllReactions() || (msg.isChannelPost && s.tgx101HideChannelReactions());
   }
 
+  final boolean tgx101ReactionsHidden () {
+    return tgx101HideReactions(msg);
+  }
+
+  final void tgx101HiddenReactionHint (boolean added) {
+    int text = added ? R.string.Tgx101ReactionAdded : R.string.Tgx101ReactionRemoved;
+    View view = findCurrentView();
+    if (view != null && androidx.core.view.ViewCompat.isAttachedToWindow(view)) {
+      showContentHint(view, null, text).hideDelayed(true, 1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    } else {
+      UI.showToast(text, android.widget.Toast.LENGTH_SHORT);
+    }
+  }
+
   /** With the setting on only paid ⭐ reactions stay (user 2026-10-04: stars must always remain) */
   private static @Nullable TdApi.MessageReactions tgx101VisibleReactions (TdApi.Message msg, @Nullable TdApi.MessageReactions reactions) {
     if (reactions == null || reactions.reactions == null || !tgx101HideReactions(msg)) return reactions;
@@ -11852,7 +11872,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   private void onSendError (@Nullable View v, @Nullable TGReactions.MessageReactionEntry entry, TdApi.Error error) {
-    showReactionBubbleTooltip(v, entry, TD.toErrorString(error));
+    if (v == null || entry == null || !androidx.core.view.ViewCompat.isAttachedToWindow(v) || messageReactions.getMessageReactionEntry(TD.makeReactionKey(entry.getReactionType())) != entry) {
+      UI.showToast(TGReactions.tgx101RefusalText(error), android.widget.Toast.LENGTH_LONG); // no bubble to point at
+      return;
+    }
+    showReactionBubbleTooltip(v, entry, TGReactions.tgx101RefusalText(error));
   }
 
   private void showReactionBubbleTooltip (View v, TGReactions.MessageReactionEntry entry, String text) {

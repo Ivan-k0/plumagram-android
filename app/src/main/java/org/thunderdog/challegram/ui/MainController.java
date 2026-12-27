@@ -1811,7 +1811,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     // user 2026-10-08 17:38 «меню опять наехало на чаты»: a cold start from a notification opens the chat straight away —
     // no transition, no blur, so nothing hid the menu. Before any frame: outside a transition, over a non-tab screen
     // the menu is gone
-    tgx101Capsule.getViewTreeObserver().addOnPreDrawListener(() -> {
+    org.thunderdog.challegram.U.tgx101BeforeEachFrame(tgx101Capsule, () -> {
       if (tgx101Capsule.getVisibility() == View.VISIBLE && !tgx101Capsule.tgx101IsCovered() && !navigation.isAnimating() && !isDestroyed()) {
         ViewController<?> current = navigation.getCurrentStackItem();
         if (current != null && !tgx101TabRoots.containsKey(current)) {
@@ -2763,6 +2763,14 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   @Override
   public void destroy () {
     tgx101DropTabs();
+    View own = getValue();
+    if (own != null) { // (leaks check 2026-12-27) the 90 s refresh waited in the queue and held the closed window all that time
+      own.removeCallbacks(tgx101RefreshStorage);
+      own.removeCallbacks(tgx101MeasureLater);
+      own.removeCallbacks(tgx101PrepareTabsLater);
+      own.removeCallbacks(tgx101HideStrayKeyboard);
+    }
+    UI.removePendingRunnable(tgx101PrepareChat);
     if (tgx101PreparedStorage != null) {
       tgx101PreparedStorage.destroy();
       tgx101PreparedStorage = null;
@@ -4075,23 +4083,27 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         } catch (Throwable ignored) { }
         if (media != null) {
 
-          String rawDuration = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-          int duration = StringUtils.isNumeric(rawDuration) ? (int) (Long.parseLong(rawDuration) / 1000l) : 0;
-          String rawWidth = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
-          int width = StringUtils.isNumeric(rawWidth) ? StringUtils.parseInt(rawWidth) : 0;
-          String rawHeight = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
-          int height = StringUtils.isNumeric(rawHeight) ? StringUtils.parseInt(rawHeight) : 0;
+          int duration, width, height;
+          try {
+            String rawDuration = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            duration = StringUtils.isNumeric(rawDuration) ? (int) (Long.parseLong(rawDuration) / 1000l) : 0;
+            String rawWidth = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            width = StringUtils.isNumeric(rawWidth) ? StringUtils.parseInt(rawWidth) : 0;
+            String rawHeight = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            height = StringUtils.isNumeric(rawHeight) ? StringUtils.parseInt(rawHeight) : 0;
 
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-            String rawRotation = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-            int rotation = StringUtils.isNumeric(rawRotation) ? StringUtils.parseInt(rawRotation) : 0;
-            if (rotation == 90 || rotation == 270) {
-              int temp = height;
-              height = width;
-              width = temp;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+              String rawRotation = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+              int rotation = StringUtils.isNumeric(rawRotation) ? StringUtils.parseInt(rawRotation) : 0;
+              if (rotation == 90 || rotation == 270) {
+                int temp = height;
+                height = width;
+                width = temp;
+              }
             }
+          } finally {
+            U.closeRetriever(media);
           }
-
 
           TdApi.InputFile inputVideo;
           if (Config.USE_VIDEO_COMPRESSION) {
@@ -4099,8 +4111,6 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
           } else {
             inputVideo = TD.createInputFile(filePath);
           }
-
-          U.closeRetriever(media);
 
           out.add(new TdApi.InputMessageVideo(new TdApi.InputVideo(inputVideo, null, null, 0, null, duration, width, height, U.canStreamVideo(inputVideo)), messageCaption, false, null, false));
           return messageCaption != null;

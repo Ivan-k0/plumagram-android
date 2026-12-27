@@ -198,20 +198,22 @@ public class WatchDogObserver {
         Cursor c = AppContext.get().getContentResolver().query(uri, projection, null, null, MediaStore.Images.Media.DATE_ADDED + " DESC LIMIT 1");
 
         if (c != null) {
-          if (c.getCount() > 0) {
-            c.moveToFirst();
+          try {
+            if (c.getCount() > 0) {
+              c.moveToFirst();
 
-            String path = c.getString(0);
-            String bucketName = c.getString(2);
-            String title = c.getString(3);
+              String path = c.getString(0);
+              String bucketName = c.getString(2);
+              String title = c.getString(3);
 
-            if (U.isScreenshotFolder(path) || U.isScreenshotFolder(bucketName) || U.isScreenshotFolder(title)) {
-              screenshotDate = (int) (c.getLong(1) / 1000L);
-              hasScreenshot = true;
+              if (U.isScreenshotFolder(path) || U.isScreenshotFolder(bucketName) || U.isScreenshotFolder(title)) {
+                screenshotDate = (int) (c.getLong(1) / 1000L);
+                hasScreenshot = true;
+              }
             }
+          } finally {
+            c.close();
           }
-
-          c.close();
         }
       } catch (Throwable ignored) { }
 

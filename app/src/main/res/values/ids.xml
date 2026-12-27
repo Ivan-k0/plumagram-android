@@ -1825,6 +1825,8 @@
   <item name="btn_tgx101UpdatePage" type="id"/>
   <item name="btn_tgx101BottomGap" type="id"/>
   <item name="btn_tgx101SwipeKeyboard" type="id"/>
+  <item name="btn_tgx101HideHeaderTyping" type="id"/>
+  <item name="btn_tgx101TopicTabs" type="id"/>
   <item name="btn_tgx101EmergencyPasscode" type="id"/>
   <item name="btn_tgx101CapsuleScrollHide" type="id"/>
   <item name="btn_tgx101HideCompose" type="id"/>

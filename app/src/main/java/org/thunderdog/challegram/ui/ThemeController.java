@@ -498,7 +498,7 @@ public class ThemeController extends ViewPagerController<ThemeController.Args> i
     }
     ThemeManager.instance().changeGlobalTheme(tdlib, args.theme.getTheme(), true, null);
 
-    getViewPager().setOffscreenPageLimit(getPagerItemCount());
+    tgx101KeepAllPages();
 
     UI.setSoftInputMode(context(), WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
   }

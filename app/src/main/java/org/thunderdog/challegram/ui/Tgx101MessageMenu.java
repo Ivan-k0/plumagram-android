@@ -324,6 +324,7 @@ public final class Tgx101MessageMenu {
     android.widget.ScrollView scroll; // the actions scroll when there are more than MAX_VISIBLE_ROWS
     @Nullable View selectRow;
     @Nullable Drawable background; // the blurred screen behind the menu, faded in and out
+    @Nullable android.animation.ValueAnimator fadeIn;
     @Nullable Runnable selectInPlace; // «Select» text: the in-bubble selection where the finger first touched
     final List<View> mainRows = new ArrayList<>();
     @Nullable ViewGroup reactions; // the reactions pill: sliding the finger there picks a reaction too (user 2026-10-06)
@@ -527,12 +528,44 @@ public final class Tgx101MessageMenu {
     return all != null && withoutIme != null ? Math.max(0, all.bottom - withoutIme.bottom) : 0;
   }
 
+  // (user 2026-12-27 «меню сообщения открывается за 0,2 секунды вместо 0,15»): the menu waits 120 ms for a second tap, not
+  // 170 (the user's double taps start 35–105 ms after the first finger left). A slower second tap lands on the menu that has
+  // just come: nobody picks a row that soon — it is still the double tap, the menu goes and the action is done
+  private static final long LATE_SECOND_TAP = 300;
+  private static long lateSince;
+  private static float lateX, lateY;
+  private static @Nullable Runnable lateAction;
+
+  /** the menu of a single tap is about to open; {@code action} — what the double tap would do */
+  public static void tgx101ExpectLateSecondTap (long firstTapAt, Runnable action) {
+    lateSince = firstTapAt;
+    lateX = lastTouchRawX;
+    lateY = lastTouchRawY;
+    lateAction = action;
+    UI.post(() -> {
+      if (lateAction == action) lateAction = null; // holds the message
+    }, LATE_SECOND_TAP);
+  }
+
+  public static boolean tgx101LateSecondTap (float rawX, float rawY) {
+    final Runnable action = lateAction;
+    lateAction = null; // only the first touch counts
+    long gap = android.os.SystemClock.uptimeMillis() - lateSince;
+    if (action == null || gap > LATE_SECOND_TAP || Math.abs(rawX - lateX) > Screen.dp(40f) || Math.abs(rawY - lateY) > Screen.dp(40f)) return false;
+    org.thunderdog.challegram.Tgx101Diag.mark("double tap: second finger " + gap + " ms after the first left, over the menu");
+    Host host = dragHost.get();
+    if (host != null && !host.dismissing) dismiss(host);
+    action.run();
+    return true;
+  }
+
   private static String ms (long[] t, int from, int to) {
     return String.valueOf((t[to] - t[from]) / 100000 / 10f);
   }
 
   public static PopupLayout show (MessagesController c, TGMessage message, ViewController.Options options, OptionDelegate delegate,
                                   boolean readDatePending, @Nullable MoreLoader moreLoader, Runnable onExpandReactions, @Nullable Runnable onShowReactors, Runnable onDismissPrepare, Runnable onDismiss) {
+    c.tgx101EndFieldSelection();
     Context context = c.context();
     // TGx101 (user 2026-10-29, menu speed): where the ~40 ms of building the menu go — diagnostics builds only
     final long[] tgx101T = org.thunderdog.challegram.BuildConfig.TGX101_DIAG ? new long[6] : null;
@@ -599,7 +632,15 @@ public final class Tgx101MessageMenu {
     // Free strip at the edge (tap closes the menu): up to 52 dp, never less than the reactions' overhang
     int cardEdgeGap = Math.max(overhang, Math.min(Screen.dp(52f), maxCardWidth - cardWidth + overhang));
 
-    FrameLayout root = new FrameLayout(context);
+    FrameLayout root = new FrameLayout(context) {
+      private boolean swallow;
+
+      @Override
+      public boolean dispatchTouchEvent (android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) swallow = tgx101LateSecondTap(e.getRawX(), e.getRawY());
+        return swallow || super.dispatchTouchEvent(e);
+      }
+    };
     // TGx101 (user 2026-10-06 12:05 «блюр слишком резко»): the blurred background fades in / out with the menu.
     // Over the keyboard (a window of its own) the system blurs what's behind, the keyboard too (user 2026-10-13)
     final boolean systemBlur = tgx101OverKeyboard && Settings.instance().tgx101MenuBlur() && PopupLayout.tgx101SystemBlurAvailable(context);
@@ -616,6 +657,7 @@ public final class Tgx101MessageMenu {
       background.setAlpha((int) a.getAnimatedValue());
       popup.tgx101SetBlurFactor((int) a.getAnimatedValue() / 255f);
     });
+    host.fadeIn = fadeIn;
     fadeIn.start();
     root.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     root.setOnClickListener(v -> {
@@ -1261,7 +1303,8 @@ public final class Tgx101MessageMenu {
       // (user 2026-11-24 video «как отрабатывает затухание»: the card was gone in 150 ms while the dim, on an accelerating
       // curve, still stood almost full — then the screen lit up at once): the dim and the card go together, one curve
       final android.view.animation.Interpolator out = new android.view.animation.DecelerateInterpolator(1.4f);
-      android.animation.ValueAnimator fadeOut = android.animation.ValueAnimator.ofInt(255, 0);
+      android.animation.ValueAnimator fadeOut = android.animation.ValueAnimator.ofInt(host.fadeIn != null && host.fadeIn.isRunning() ? (int) host.fadeIn.getAnimatedValue() : 255, 0); // closed while still coming: from where it got to
+      if (host.fadeIn != null) host.fadeIn.cancel();
       fadeOut.setDuration(150); // (user 2026-12-10 «слишком плавно уходит»: 200 → 150, as quick as the reference)
       fadeOut.setInterpolator(out);
       fadeOut.addUpdateListener(a -> {
@@ -2630,7 +2673,7 @@ public final class Tgx101MessageMenu {
     boolean hasReaction = message.getMessageReactions().hasReaction(reaction.type);
     if (message.getMessageReactions().toggleReaction(reaction.type, isLongClick, true, result -> {
       if (result.getConstructor() == TdApi.Error.CONSTRUCTOR) {
-        UI.showError(result);
+        UI.showToast(org.thunderdog.challegram.data.TGReactions.tgx101RefusalText((TdApi.Error) result), android.widget.Toast.LENGTH_LONG);
       }
     })) {
       if (!hasReaction) {

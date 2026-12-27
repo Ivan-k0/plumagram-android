@@ -42,6 +42,14 @@ final class Tgx101MagixMap {
     return 0;
   }
 
+  /** «Changed earlier» opened by the search's reader: every dropped setting, whatever its value */
+  static final int REVEAL_ALL = -1;
+
+  /** {@code reveal}: the dropped setting the search has led to, 0 — none */
+  static boolean isShown (int section, int id, int reveal) {
+    return section == EARLIER && (reveal == REVEAL_ALL || reveal == id) || isShown(section, id);
+  }
+
   static boolean isShown (int section, int id) {
     if (section == EARLIER) return isChanged(id);
     if (id == R.id.btn_tgx101KeepHighRate) return android.os.Build.VERSION.SDK_INT >= 35; // (user 2026-12-23): always in the menu, not only while it is on
@@ -51,7 +59,7 @@ final class Tgx101MagixMap {
   }
 
   private static final int[] FEATURES_ROWS = {R.id.btn_tgx101SavedSettingsOpen, R.id.btn_tgx101Peek, R.id.btn_tgx101AiOpen, R.id.btn_tgx101BirdOpen, R.id.btn_tgx101Filters, R.id.btn_tgx101ShowPeerIds, R.id.btn_tgx101KeepHighRate};
-  private static final int[] GESTURES_ROWS = {R.id.btn_tgx101Gestures, R.id.btn_pullToSearch, R.id.btn_tgx101SwipeToStorage, R.id.btn_tgx101NextChannelSwipe, R.id.btn_tgx101SwipeKeyboard, R.id.btn_tgx101Haptics};
+  private static final int[] GESTURES_ROWS = {R.id.btn_tgx101Gestures, R.id.btn_pullToSearch, R.id.btn_tgx101SwipeToStorage, R.id.btn_tgx101NextChannelSwipe, R.id.btn_tgx101SwipeKeyboard, R.id.btn_tgx101HideHeaderTyping, R.id.btn_tgx101Haptics};
   private static final int[] CALLS_ROWS = {R.id.btn_tgx101QuickCalls, R.id.btn_tgx101QuickReplies, R.id.btn_tgx101CallBubble, R.id.btn_tgx101RingRamp, R.id.btn_tgx101RingStart};
   private static final int[] NOTIFICATIONS_ROWS = {R.id.btn_tgx101Snooze, R.id.btn_tgx101ForegroundNotif, 0, KEEP_ALIVE, 0, R.id.btn_tgx101IdleCut};
   private static final int[] LANGUAGE_ROWS = {R.id.btn_tgx101TranslateOnDevice, R.id.btn_tgx101TranslateModels, R.id.btn_tgx101SuggestChatTranslation, 0, R.id.btn_tgx101SpeechEngine, R.id.btn_tgx101SpeechModel};
@@ -62,7 +70,7 @@ final class Tgx101MagixMap {
   /** the dropped ones, in the order they are listed in when changed */
   private static final int[] DROPPED = {
     R.id.btn_tgx101MessageMenu, R.id.btn_tgx101MessageMenuOrder, R.id.btn_tgx101MenuOutlinedIcons, R.id.btn_tgx101EmojiEffects, R.id.btn_tgx101ChatMenuOrder, R.id.btn_tgx101DrawerOrder,
-    R.id.btn_tgx101ChatsHoldMenu, R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu, R.id.btn_tgx101FormatMenu,
+    R.id.btn_tgx101ChatsHoldMenu, R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu,
     R.id.btn_tgx101UiText, R.id.btn_tgx101HeaderIcons, R.id.btn_tgx101UiBold, R.id.btn_tgx101ChatListTextSize, R.id.btn_tgx101InputFontScale,
     R.id.btn_tgx101HideInputCommands, R.id.btn_tgx101InputSenderAvatar, R.id.btn_tgx101HideInputEmoji, R.id.btn_tgx101SwapClipEmoji, R.id.btn_tgx101FieldLine, R.id.btn_tgx101BottomGap,
     R.id.btn_roundStabilization, R.id.btn_showDiscussButton, R.id.btn_tgx101ChannelMuteBell, R.id.btn_hideSubscribeLink
@@ -188,7 +196,6 @@ final class Tgx101MagixMap {
     if (id == R.id.btn_tgx101ChatsHoldMenu) return otherOrder(Tgx101BarOrder.BAR_CHATS_HOLD);
     if (id == R.id.btn_tgx101CapsuleMenu) return s.tgx101CapsuleMenuChanged();
     if (id == R.id.btn_tgx101ContactsMenu) return s.tgx101ContactsMenu() != 0x1F;
-    if (id == R.id.btn_tgx101FormatMenu) return s.tgx101FormatMenuChanged() || otherOrder(Tgx101BarOrder.BAR_MESSAGE, Settings.TGX101_BAR_MESSAGE_FRESH) || otherOrder(Tgx101BarOrder.BAR_INPUT, Settings.TGX101_BAR_INPUT_FRESH);
     if (id == R.id.btn_tgx101UiText) return s.tgx101UiTextSize() != 100 && s.tgx101UiTextSize() != uiText(size());
     if (id == R.id.btn_tgx101HeaderIcons) return s.tgx101HeaderIconSize() != 100;
     if (id == R.id.btn_tgx101UiBold) return s.tgx101UiBold();

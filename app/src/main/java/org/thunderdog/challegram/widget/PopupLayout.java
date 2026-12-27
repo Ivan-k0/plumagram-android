@@ -124,6 +124,13 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     this.dismissListener = dismissListener;
   }
 
+  private @Nullable Runnable tgx101OnGone;
+
+  /** TGx101: besides the listener the popup's owner sets — called once the popup is gone */
+  public void tgx101SetOnGone (@Nullable Runnable onGone) {
+    this.tgx101OnGone = onGone;
+  }
+
   public void setShowListener (@Nullable ShowListener showListener) {
     this.showListener = showListener;
   }
@@ -437,6 +444,13 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   private ViewController<?> boundController;
 
+  /** nothing of the window below is seen past it: now only the media viewer at rest */
+  final boolean tgx101CoversAll (int width, int height) {
+    return boundController instanceof MediaViewController && getVisibility() == VISIBLE && getAlpha() == 1f
+      && getLeft() == 0 && getTop() == 0 && getWidth() == width && getHeight() == height
+      && getTranslationX() == 0f && getTranslationY() == 0f && ((MediaViewController) boundController).tgx101CoversAll();
+  }
+
   public boolean performOnBackPressed (boolean byHeaderBackPress, boolean commit) {
     return (backListener != null && backListener.onBackPressed(byHeaderBackPress, commit)) || (boundController != null && boundController.performOnBackPressed(byHeaderBackPress && boundController instanceof org.thunderdog.challegram.ui.ShareController /* TGx101: its ✕ asks over the keyboard */, commit)) || (boundView != null && boundView instanceof BackListener && ((BackListener) boundView).onBackPressed(byHeaderBackPress, commit));
   }
@@ -558,6 +572,15 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       content = holder;
     }
     window = new PopupWindow(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    // TGx101 (emulator Android 16, 2026-12-27): a touch outside the app's window (the other app of a split screen) makes the system
+    // close it by itself. Left in the activity's list, it took every «back» meant for the keyboard until the app was restarted
+    final PopupWindow made = window;
+    made.setOnDismissListener(() -> UI.post(() -> {
+      if (window != made || made.isShowing() || isTemporarilyHidden || isDismissed) return;
+      org.thunderdog.challegram.Tgx101Diag.mark("popup: closed by the system");
+      tgx101CloseGuard = null; // nothing to hold: it is off the screen
+      if (isHidden) dismissWindow(); else hideWindow(false);
+    }));
     if (tgx101OverKeyboard) {
       window.setFocusable(true);
       window.setOutsideTouchable(false);
@@ -706,6 +729,11 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
       if (dismissListener != null) {
         dismissListener.onPopupDismiss(this);
+      }
+      if (tgx101OnGone != null) {
+        Runnable onGone = tgx101OnGone;
+        tgx101OnGone = null;
+        onGone.run();
       }
 
       performDestroy();

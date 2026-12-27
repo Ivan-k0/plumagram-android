@@ -1540,10 +1540,23 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
   // TGx101 (user 2026-12-25 «перевернул телефон… здесь всё не так»): on its side, with the keyboard up, the message field had
   // no room and went under the header. The header folds up then: only its colour stays, behind the clock
   private float tgx101Fold;
+  private @Nullable java.lang.ref.WeakReference<ViewController<?>> tgx101FoldOwner;
 
-  public void tgx101SetFold (float fold) {
+  public float tgx101GetFold () {
+    return tgx101Fold;
+  }
+
+  /** a chat already left puts nothing here once another one has folded the header for itself */
+  public void tgx101SetFold (ViewController<?> owner, float fold) {
+    ViewController<?> was = tgx101FoldOwner != null ? tgx101FoldOwner.get() : null;
+    if (was != owner) {
+      if (was != null && !owner.isFocused()) return;
+      tgx101FoldOwner = new java.lang.ref.WeakReference<>(owner);
+    }
+    if (fold == 0f) tgx101FoldOwner = null;
     if (this.tgx101Fold == fold) return;
     this.tgx101Fold = fold;
+    filling.tgx101SetBarFold(fold);
     setTranslationY(-Size.getHeaderPortraitSize() * fold);
     invalidate();
   }

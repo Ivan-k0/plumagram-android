@@ -299,6 +299,7 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
   private final Runnable hideThumb = () -> animateThumb(0f);
 
   private void showThumb () {
+    if (host.monthAt(0) == null) return; // nothing to scroll through (a person's video 2026-12-27: the knob over «No media to show»)
     list.removeCallbacks(hideThumb);
     if (thumbAlpha != 1f && (thumbAnimator == null || !thumbAnimator.isRunning() || thumbTarget != 1f)) {
       animateThumb(1f);
@@ -327,7 +328,8 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
   }
 
   private float trackTop () {
-    return host.itemsBound() + Screen.dp(8f);
+    // under the row «All / Photos / Videos» while it's there: the knob came over it at the top of the grid (recorded 2026-12-27)
+    return Math.max(host.itemsBound(), bandTop() + Screen.dp(BAND_HEIGHT)) + Screen.dp(8f);
   }
 
   private float trackBottom () {
@@ -344,9 +346,16 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
   private static final float KNOB = 36f;
 
   private float scrollFraction () {
-    int range = list.computeVerticalScrollRange() - list.computeVerticalScrollExtent();
+    // the first row carries the whole height of the profile's header: the way through it is not a way through the media, and
+    // it swelled the list's estimate — the knob went down while the grid was coming to its top
+    RecyclerView.LayoutManager manager = list.getLayoutManager();
+    int count = manager != null ? manager.getItemCount() : 0;
+    if (count == 0 || manager.findViewByPosition(0) != null) return 0f;
+    int whole = list.computeVerticalScrollRange();
+    float first = whole / (float) count; // the estimate counts it as one more row
+    float range = whole - list.computeVerticalScrollExtent() - first;
     if (range <= 0) return 0f;
-    return Math.max(0f, Math.min(1f, list.computeVerticalScrollOffset() / (float) range));
+    return Math.max(0f, Math.min(1f, (list.computeVerticalScrollOffset() - first) / range));
   }
 
   private float dragThumbTop = -1f;
@@ -568,7 +577,7 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
 
   private float tgx101SmoothTop (float target) {
     long now = android.os.SystemClock.uptimeMillis();
-    if (draggingThumb || shownTop < 0f || now - shownAt > 400) {
+    if (draggingThumb || shownAt == 0 || now - shownAt > 400) {
       shownTop = target;
     } else {
       float dt = Math.max(1f, now - shownAt);
@@ -591,7 +600,9 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
       if (isRowOnScreen() && !draggingThumb) return;
     }
     int width = list.getMeasuredWidth();
-    float top = tgx101SmoothTop(thumbTop());
+    // (the same video «Ползунок пропадает под некоторыми полями в профилях»): the profile's tabs move with the finger, the knob
+    // eased after them and went under them. Only its way along the track is eased, the track's own top is taken as is
+    float top = trackTop() + tgx101SmoothTop(thumbTop() - trackTop());
     updateExclusion(top);
     float knob = Screen.dp(KNOB);
     float right = width - Screen.dp(6f);

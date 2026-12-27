@@ -193,7 +193,7 @@ public final class Tgx101Bird {
   // TGx101 (user 2026-10-26 «птичка не должна перезапускаться, мигать при переходах — вкопана, как системная кнопка»):
   // one bird per window, over the navigation and under the side menu; the screen on top only says whether it is there
   // (chat lists, and chats when «In chats» is on) and is the one its actions act on
-  private static final java.util.WeakHashMap<BaseActivity, Tgx101BirdView> birds = new java.util.WeakHashMap<>();
+  private static final java.util.WeakHashMap<BaseActivity, java.lang.ref.WeakReference<Tgx101BirdView>> birds = new java.util.WeakHashMap<>();
   private static final java.util.WeakHashMap<BaseActivity, java.lang.ref.WeakReference<ViewController<?>>> hosts = new java.util.WeakHashMap<>();
   private static final java.util.WeakHashMap<ViewController<?>, Runnable> searches = new java.util.WeakHashMap<>();
 
@@ -212,7 +212,17 @@ public final class Tgx101Bird {
     bird.setActive(false);
     bird.setLayoutParams(new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
     content.addView(bird, content.indexOfChild(navigation) + 1);
-    birds.put(context, bird);
+    birds.put(context, new java.lang.ref.WeakReference<>(bird)); // weak: the view holds its window, the entry never went (the window's content holds the view)
+  }
+
+  private static @Nullable Tgx101BirdView birdOf (BaseActivity context) {
+    java.lang.ref.WeakReference<Tgx101BirdView> ref = birds.get(context);
+    return ref != null ? ref.get() : null;
+  }
+
+  /** a screen is gone: its search holds the screen itself, so the entry would never go by itself */
+  public static void forget (ViewController<?> host) {
+    searches.remove(host);
   }
 
   /** what «Search» in the ring opens on this screen */
@@ -257,7 +267,7 @@ public final class Tgx101Bird {
 
   private static void syncImpl (ViewController<?> c, boolean leavingSearch) {
     BaseActivity context = c.context();
-    Tgx101BirdView bird = birds.get(context);
+    Tgx101BirdView bird = birdOf(context);
     if (bird == null || context.navigation() == null || context.navigation().getStack().indexOf(c) < 0) return;
     if (!wants(c, leavingSearch)) {
       bird.setActive(false);
@@ -276,7 +286,7 @@ public final class Tgx101Bird {
 
   /** the chat's bottom got taken or freed (emoji panel, selection, recording, suggestions): the bird steps aside or comes back */
   public static void syncBottom (MessagesController c) {
-    Tgx101BirdView bird = birds.get(c.context());
+    Tgx101BirdView bird = birdOf(c.context());
     if (bird != null && host(c.context()) == c) bird.tgx101SetBottomBusy(c.tgx101BottomBusy());
   }
 
@@ -284,23 +294,23 @@ public final class Tgx101Bird {
   /** TGx101 (2026-11-13): the input field's player out — the bird steps aside (it lay over the heart), back when it goes */
   /** (2026-12-14) a hold menu of the bottom capsule is open: the bird steps aside (the «Settings» one opens where it stands) */
   public static void setAwayForMenu (BaseActivity context, boolean away) {
-    Tgx101BirdView bird = birds.get(context);
+    Tgx101BirdView bird = birdOf(context);
     if (bird != null) bird.tgx101AwayForMenu(away);
   }
 
   public static void setMadeRoom (BaseActivity context, boolean away) {
-    Tgx101BirdView bird = birds.get(context);
+    Tgx101BirdView bird = birdOf(context);
     if (bird != null) bird.tgx101MakeRoom(away);
   }
 
   public static void hideFor (ViewController<?> c) {
-    Tgx101BirdView bird = birds.get(c.context());
+    Tgx101BirdView bird = birdOf(c.context());
     if (bird != null && host(c.context()) == c) bird.setActive(false);
   }
 
   /** back pressed while the ring is open */
   public static boolean closeRing (BaseActivity context, boolean commit) {
-    Tgx101BirdView bird = birds.get(context);
+    Tgx101BirdView bird = birdOf(context);
     if (bird == null || !bird.isActive() || !bird.isRingOpen()) return false;
     if (commit) bird.onBackPressed();
     return true;
@@ -581,7 +591,7 @@ public final class Tgx101Bird {
 
   private static void showHiddenCapsule (ViewController<?> host) {
     BaseActivity context = host.context();
-    Tgx101BirdView bird = birds.get(context);
+    Tgx101BirdView bird = birdOf(context);
     if (bird == null || !(bird.getParent() instanceof android.view.ViewGroup)) return;
     final android.view.ViewGroup root = (android.view.ViewGroup) bird.getParent();
     if (hiddenCapsule != null && hiddenCapsule.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) hiddenCapsule.getParent()).removeView(hiddenCapsule);

@@ -4438,6 +4438,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
   public void destroy () {
     if ((flags & FLAG_DESTROYED) == 0) {
       setFlags(flags | FLAG_DESTROYED);
+      org.thunderdog.challegram.ui.Tgx101Bird.forget(this);
       if (localeChangers != null) {
         localeChangers.clear();
       }

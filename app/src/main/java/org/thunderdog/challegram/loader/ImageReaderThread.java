@@ -23,6 +23,7 @@ public class ImageReaderThread extends BaseThread {
 
   public ImageReaderThread () {
     super("ImageReaderThread");
+    tgx101YieldToScreen();
   }
 
   public void readImage (ImageActor actor, ImageFile file, String path, ImageReader.Listener listener) {

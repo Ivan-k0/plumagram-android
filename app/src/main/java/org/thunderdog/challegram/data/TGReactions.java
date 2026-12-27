@@ -68,6 +68,7 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
   private final MessageReactionsDelegate delegate;
   private int totalCount;
   private final Set<String> chosenReactions;
+  private boolean tgx101ChosenHidden;
   private Set<String> awaitingReactions;
 
   private final ReactionsListAnimator reactionsAnimator;
@@ -120,6 +121,7 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     this.tdReactionsMap.clear();
     this.reactions = filterUnsupported(reactions);
     this.chosenReactions.clear();
+    this.tgx101ChosenHidden = false;
     this.totalCount = 0;
 
     if (isEmpty() || isDestroyed) {
@@ -213,9 +215,35 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
     return new CombineResult(allReactions[0], 0, new String[0]);
   }
 
+  /** the reactions of an album, as {@link #setReactions(ArrayList)} takes them */
+  static @Nullable TdApi.MessageReactions tgx101Combined (ArrayList<TdApi.Message> combinedMessages) {
+    CombineResult result = combineReactions(combinedMessages);
+    return result != null ? result.reactions : null;
+  }
+
+  /** the reactions are hidden (MagiX → «Look»), but our own is remembered: without it every tap put it anew and none took it
+   *  off (vivo, 2026-12-27) */
+  void tgx101KeepChosen (@Nullable TdApi.MessageReactions all) {
+    if (all == null || all.reactions == null) return;
+    boolean seen = !chosenReactions.isEmpty();
+    for (TdApi.MessageReaction reaction : all.reactions) {
+      if (reaction.isChosen) chosenReactions.add(TD.makeReactionKey(reaction.type));
+    }
+    tgx101ChosenHidden = !seen; // the counter isn't coloured for a reaction that isn't seen
+  }
+
+  /** nothing changes on the screen when the reactions are hidden: said in words what the tap has done */
+  private void tgx101SayHidden (TdApi.Object result, boolean added) {
+    if (result.getConstructor() != TdApi.Ok.CONSTRUCTOR) return;
+    tdlib.ui().post(() -> {
+      if (!isDestroyed) parent.tgx101HiddenReactionHint(added);
+    });
+  }
+
   public void setReactions (ArrayList<TdApi.Message> combinedMessages) {
     this.reactionsListEntry.clear();
     this.chosenReactions.clear();
+    this.tgx101ChosenHidden = false;
     this.totalCount = 0;
 
     CombineResult result = combineReactions(combinedMessages);
@@ -467,7 +495,7 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
   }
 
   public boolean hasChosen () {
-    return !chosenReactions.isEmpty();
+    return !chosenReactions.isEmpty() && !tgx101ChosenHidden;
   }
 
   public int getTotalCount () {
@@ -637,14 +665,132 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
       return false;
     }
     boolean hasReaction = !hasReaction(reactionType);
+    final int toggle = ++tgx101Toggles;
+    final boolean hidden = parent.tgx101ReactionsHidden();
     if (hasReaction) {
       Settings.instance().incrementReactionUsage(TD.makeReactionKey(reactionType));
-      tdlib.client().send(new TdApi.AddMessageReaction(parent.getChatId(), message.id, reactionType, isBig, updateRecentReactions), handler);
+      final long sentAt = android.os.SystemClock.uptimeMillis();
+      tdlib.client().send(new TdApi.AddMessageReaction(parent.getChatId(), message.id, reactionType, isBig, updateRecentReactions), result -> {
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
+          tgx101LogAdded(message, result);
+          if (result instanceof TdApi.Error) tgx101LogRefused(message, reactionType, "error after " + (android.os.SystemClock.uptimeMillis() - sentAt) + " ms, big " + isBig + ", to recent " + updateRecentReactions);
+        }
+        handler.onResult(result);
+        if (hidden) tgx101SayHidden(result, true);
+        if (result.getConstructor() == TdApi.Ok.CONSTRUCTOR) tgx101CheckKept(message, reactionType, toggle, handler);
+      });
       if (parent.manager() != null) parent.manager().tgx101RevealNewest(parent.getId());
     } else {
-      tdlib.client().send(new TdApi.RemoveMessageReaction(parent.getChatId(), message.id, reactionType), handler);
+      tdlib.client().send(new TdApi.RemoveMessageReaction(parent.getChatId(), message.id, reactionType), result -> {
+        handler.onResult(result);
+        if (hidden) tgx101SayHidden(result, false);
+      });
     }
-    return hasReaction;
+    return hasReaction && !hidden; // true — a reaction to animate in
+  }
+
+  private volatile int tgx101Toggles;
+
+  // (4PDA 2026-12-27 «реакции именно на коммент поставить не могу»; repeated with a second account, in the group and out of
+  // it): to some accounts the server says «Ok» and doesn't put the reaction — it blinked and was gone without a word
+  private void tgx101CheckKept (TdApi.Message message, TdApi.ReactionType reactionType, int toggle, Client.ResultHandler handler) {
+    tdlib.ui().postDelayed(() -> {
+      if (toggle != tgx101Toggles) return; // tapped again meanwhile
+      tdlib.client().send(new TdApi.GetMessage(message.chatId, message.id), result -> {
+        if (!(result instanceof TdApi.Message) || toggle != tgx101Toggles) return;
+        TdApi.MessageInteractionInfo info = ((TdApi.Message) result).interactionInfo;
+        String key = TD.makeReactionKey(reactionType);
+        if (info != null && info.reactions != null) {
+          for (TdApi.MessageReaction reaction : info.reactions.reactions) {
+            if (reaction.isChosen && key.equals(TD.makeReactionKey(reaction.type))) return;
+          }
+        }
+        org.thunderdog.challegram.Tgx101Diag.mark("reaction dropped by the server: " + message.chatId + "/" + message.id);
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) tgx101LogRefused(message, reactionType, "said Ok, not kept");
+        handler.onResult(new TdApi.Error(400, TGX101_DROPPED));
+      });
+    }, 1000);
+  }
+
+  private static final String TGX101_DROPPED = "TGX101_REACTION_DROPPED";
+
+  /** what is said when a reaction isn't put: words, not the server's code */
+  public static String tgx101RefusalText (TdApi.Error error) {
+    String message = error.message != null ? error.message : "";
+    if (message.equals(TGX101_DROPPED) || message.contains("CHAT_WRITE_FORBIDDEN") || message.contains("USER_BANNED_IN_CHANNEL") || message.contains("reaction isn't available")) {
+      return org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101ReactionRefused);
+    }
+    return TD.toErrorString(error);
+  }
+
+  /** diagnostics builds (4PDA 2026-12-27 «реакции на комментарий поставить не могу», CHAT_WRITE_FORBIDDEN): what the server said and who we are in the group */
+  private void tgx101LogAdded (TdApi.Message message, TdApi.Object result) {
+    try {
+      long chatId = message.chatId;
+      TdApi.Chat chat = tdlib.chat(chatId);
+      TdApi.Supergroup group = tdlib.chatToSupergroup(chatId);
+      String about = "reaction sent to " + chatId + "/" + message.id + ": " + (result instanceof TdApi.Error ? TD.toErrorString(result) : result.getClass().getSimpleName()) +
+        ", status " + (group != null ? group.status.getClass().getSimpleName() : "-") +
+        ", join to write " + (group != null && group.joinToSendMessages) +
+        ", all may react " + (chat != null && chat.permissions != null && chat.permissions.canReactToMessages) +
+        (group != null && group.status instanceof TdApi.ChatMemberStatusRestricted ? ", I may react " + ((TdApi.ChatMemberStatusRestricted) group.status).permissions.canReactToMessages : "") +
+        ", writes as " + (chat != null && chat.messageSenderId != null ? chat.messageSenderId.getClass().getSimpleName() : "-");
+      tdlib.client().send(new TdApi.GetMessageAvailableReactions(chatId, message.id, 8), available ->
+        org.thunderdog.challegram.Tgx101Diag.mark(about + ", unavailable: " + (available instanceof TdApi.AvailableReactions ? (((TdApi.AvailableReactions) available).unavailabilityReason != null ? ((TdApi.AvailableReactions) available).unavailabilityReason.getClass().getSimpleName() : "no") : "?")));
+    } catch (Throwable ignored) { }
+  }
+
+  private static String tgx101Name (Object object) {
+    return object != null ? object.getClass().getSimpleName() : "-";
+  }
+
+  /**
+   * diagnostics builds (4PDA 2026-12-27, Anton1400: refused here, put in the official app): everything that may tell a refused
+   * reaction from an accepted one — the message, the group, our membership asked anew, the network. No texts and no names
+   */
+  private void tgx101LogRefused (TdApi.Message message, TdApi.ReactionType reactionType, String how) {
+    try {
+      final long chatId = message.chatId;
+      final String key = "reaction refused " + chatId + "/" + message.id + ": ";
+      final TdApi.Chat chat = tdlib.chat(chatId);
+      final TdApi.Supergroup group = tdlib.chatToSupergroup(chatId);
+      org.thunderdog.challegram.Tgx101Diag.mark(key + how + ", reaction " + TD.makeReactionKey(reactionType) + ", premium " + tdlib.hasPremium() + ", " + org.thunderdog.challegram.Tgx101DiagHooks.network());
+      org.thunderdog.challegram.Tgx101Diag.mark(key + "message " + tgx101Name(message.content) + " of " + message.date + ", now " + tdlib.currentTimeMillis() / 1000 + ", by " + tgx101Name(message.senderId) +
+        ", channel post " + message.isChannelPost + ", forwarded " + (message.forwardInfo != null) + ", topic " + tgx101Name(message.topicId) + ", reply " + tgx101Name(message.replyTo) + ", album " + (message.mediaAlbumId != 0) +
+        ", restricted " + (message.restrictionInfo != null) + ", opened as comments " + (parent.messagesController() != null && parent.messagesController().getMessageThread() != null));
+      if (chat != null) {
+        org.thunderdog.challegram.Tgx101Diag.mark(key + "chat allows " + tgx101Name(chat.availableReactions) + ", all may write " + (chat.permissions != null && chat.permissions.canSendBasicMessages) +
+          ", protected " + chat.hasProtectedContent + ", list " + (chat.positions != null ? chat.positions.length : 0) + ", blocked " + tgx101Name(chat.blockList));
+      }
+      if (group != null) {
+        org.thunderdog.challegram.Tgx101Diag.mark(key + "group: slow mode " + group.isSlowModeEnabled + ", forum " + group.isForum + ", linked " + group.hasLinkedChat + ", join by request " + group.joinByRequest +
+          ", restricted " + (group.restrictionInfo != null) + ", Stars to write " + group.paidMessageStarCount + ", we since " + group.date);
+        tdlib.client().send(new TdApi.GetSupergroupFullInfo(group.id), result -> {
+          if (result instanceof TdApi.SupergroupFullInfo) {
+            TdApi.SupergroupFullInfo full = (TdApi.SupergroupFullInfo) result;
+            org.thunderdog.challegram.Tgx101Diag.mark(key + "full: slow mode " + full.slowModeDelay + " s, left " + full.slowModeDelayExpiresIn + ", our boosts " + full.myBoostCount + " of " + full.unrestrictBoostCount +
+              ", old history seen " + full.isAllHistoryAvailable + ", anti-spam " + full.hasAggressiveAntiSpamEnabled + ", guard bot " + (full.guardBotUserId != 0));
+          } else {
+            org.thunderdog.challegram.Tgx101Diag.mark(key + "full: " + TD.toErrorString(result));
+          }
+        });
+      }
+      tdlib.client().send(new TdApi.GetChatMember(chatId, new TdApi.MessageSenderUser(tdlib.myUserId())), result -> {
+        if (result instanceof TdApi.ChatMember) {
+          TdApi.ChatMember me = (TdApi.ChatMember) result;
+          String more = "";
+          if (me.status instanceof TdApi.ChatMemberStatusRestricted) {
+            TdApi.ChatMemberStatusRestricted r = (TdApi.ChatMemberStatusRestricted) me.status;
+            more = ", member " + r.isMember + ", until " + r.restrictedUntilDate + ", may write " + r.permissions.canSendBasicMessages + ", may react " + r.permissions.canReactToMessages;
+          }
+          org.thunderdog.challegram.Tgx101Diag.mark(key + "we, by the server: " + tgx101Name(me.status) + more + ", joined " + me.joinedChatDate + (me.joinedChatDate > message.date ? " (after the message)" : ""));
+        } else {
+          org.thunderdog.challegram.Tgx101Diag.mark(key + "we, by the server: " + TD.toErrorString(result));
+        }
+      });
+    } catch (Throwable t) {
+      org.thunderdog.challegram.Tgx101Diag.mark("reaction refused: not described " + t.getClass().getSimpleName());
+    }
   }
 
   public static class MessageReactionEntry implements TextColorSet, FactorAnimator.Target {

@@ -248,11 +248,22 @@ public class WallpaperView extends View implements ThemeChangeListener, ChatStyl
 
   private void layoutReceivers () {
     int width = getMeasuredWidth();
-    int height = Math.max(Screen.currentActualHeight(), getMeasuredHeight());
+    int height = Math.max(Screen.currentActualHeight(), getMeasuredHeight() + tgx101Above);
     receiver.setBounds(0, 0, width, height);
     if (preview != null) {
       preview.setBounds(0, 0, width, height);
     }
+  }
+
+  // TGx101 (2026-12-27): the picture begins at the top of the header's place, so that it doesn't move when the chat takes that
+  // place while something is typed. Drawn moved as a whole: the four colours under a pattern are counted from the top edge
+  private int tgx101Above;
+
+  public void tgx101SetAbove (int above) {
+    if (this.tgx101Above == above) return;
+    this.tgx101Above = above;
+    layoutReceivers();
+    invalidate();
   }
 
   private float factor;
@@ -421,6 +432,8 @@ public class WallpaperView extends View implements ThemeChangeListener, ChatStyl
   protected void onDraw (Canvas c) {
     if (manager.useBubbles()) {
       layoutReceivers();
+      final int saveCount = c.save();
+      c.translate(0, -tgx101Above);
       if (!isAnimatingChanges()) {
         drawWallpaper(wallpaper, c, gradientCache, ThemeManager.instance().currentTheme(), receiver, 1f);
       } else if (factor == 0f) {
@@ -431,6 +444,7 @@ public class WallpaperView extends View implements ThemeChangeListener, ChatStyl
         drawWallpaper(wallpaper, c, gradientCache, ThemeManager.instance().previousTheme(), receiver, 1f);
         drawWallpaper(previewWallpaper, c, gradientCache, ThemeManager.instance().appliedTheme(), preview, factor);
       }
+      c.restoreToCount(saveCount);
     } else {
       c.drawColor(Theme.getColor(ColorId.chatBackground));
     }

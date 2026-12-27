@@ -47,7 +47,7 @@ public class LottieCache {
     return instance;
   }
 
-  private final BaseThread gcThread = new BaseThread("LottieCacheGcThread");
+  private final BaseThread gcThread = new BaseThread("LottieCacheGcThread").tgx101YieldToScreen();
   private final BaseThread[] threadPool = new BaseThread[4];
 
   private LottieCache () { }
@@ -246,7 +246,7 @@ public class LottieCache {
 
   public BaseThread thread (int optimizationLevel) {
     if (threadPool[optimizationLevel] == null) {
-      threadPool[optimizationLevel] = new BaseThread("LottieCacheThread-" + optimizationLevel);
+      threadPool[optimizationLevel] = new BaseThread("LottieCacheThread-" + optimizationLevel).tgx101YieldToScreen();
     }
     return threadPool[optimizationLevel];
   }
