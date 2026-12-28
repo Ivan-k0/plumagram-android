@@ -155,6 +155,7 @@ public final class Tgx101StoryEditor extends Dialog {
       new Thread(() -> {
         Bitmap bitmap = decode(activity, uri);
         UI.post(() -> {
+          if (isGone(activity)) return;
           if (bitmap == null) {
             UI.showToast(R.string.Tgx101StoryNoPhoto, Toast.LENGTH_SHORT);
             return;
@@ -1873,6 +1874,11 @@ public final class Tgx101StoryEditor extends Dialog {
     animateIn(dim);
   }
 
+  /** The window was closed while the picture was being read: a dialog over it would crash */
+  private static boolean isGone (BaseActivity activity) {
+    return activity.isFinishing() || (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1 && activity.isDestroyed());
+  }
+
   private static void openDraft (BaseActivity activity, Tdlib tdlib, File dir) {
     new Thread(() -> {
       Bitmap bitmap = null;
@@ -1887,6 +1893,7 @@ public final class Tgx101StoryEditor extends Dialog {
       final Bitmap b = bitmap;
       final org.json.JSONObject s = state;
       UI.post(() -> {
+        if (isGone(activity)) return;
         if (b == null || s == null) { UI.showToast(R.string.Tgx101StoryFailed, Toast.LENGTH_SHORT); return; }
         Tgx101StoryEditor editor = new Tgx101StoryEditor(activity, tdlib, b);
         editor.draftDir = dir;
