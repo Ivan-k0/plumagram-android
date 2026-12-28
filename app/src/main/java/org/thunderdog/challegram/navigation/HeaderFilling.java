@@ -1454,16 +1454,18 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     return org.thunderdog.challegram.unsorted.Settings.instance().tgx101PinnedHeader();
   }
 
-  /** the call bar's soft icon colours: green for the handset, blue for the microphone — muted, and readable on the header */
-  /** kind: 0 — blue (microphone), 1 — green (handset, on), 2 — red (handset, hung up) */
-  private static int tgx101SoftCallColor (int background, int kind) {
-    float lum = (0.299f * android.graphics.Color.red(background) + 0.587f * android.graphics.Color.green(background) + 0.114f * android.graphics.Color.blue(background)) / 255f;
-    boolean light = lum > .6f;
-    switch (kind) {
-      case 1: return light ? 0xff3f9a62 : 0xff8fd8a8;
-      case 2: return light ? 0xffc0504d : 0xfff2a5a2;
-      default: return light ? 0xff4a7fb8 : 0xffa9cdf2;
-    }
+  private static final int TGX101_HANG_RED = 0xffe5484d, TGX101_ANSWER_GREEN = 0xff2f9e54;
+
+  /** whether a text of this colour is read on the header */
+  private static boolean tgx101ReadsOn (int color, int background) {
+    return androidx.core.graphics.ColorUtils.calculateContrast(color | 0xff000000, background | 0xff000000) >= 3.0;
+  }
+
+  /** a round button of this colour would be lost on a header of nearly the same colour */
+  private static boolean tgx101SameColor (int a, int b) {
+    return Math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b))
+      + Math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b))
+      + Math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b)) < 120;
   }
 
   /** a green that stands out on the header's colour in any theme: lighter on a dark header, deeper on a light one */
@@ -1532,25 +1534,27 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     DrawAlgorithms.drawCross(c, cx + micIcon.getMinimumWidth() / 2, cy + micIcon.getMinimumHeight() / 2, callMuteFactor, ColorUtils.color(iconPaint.getAlpha(), onHeader ? micGrey : fg), playerFillingColor);
 
     // Call button
-    // the handset: soft green while the call is on, softly red once it's hung up (user 2026-11-27 «трубка положена —
-    // аккуратненько в красный»)
-    if (onHeader) iconPaint = Paints.getPorterDuffPaint(fg); // (user 2026-12-02 16:51) the handset as plain as the microphone
+    // (user 2026-12-28 «там непонятная трубка, она как бы просто лежит» → «красная кнопка: трубка в красном кружке, время
+    // зелёное»): hanging up is a red round button, answering a green one, and once the call is over the circle goes grey
+    final float answerFactor = callIncomingFactor * callActiveFactor;
+    int circleColor = ColorUtils.fromToArgb(TGX101_HANG_RED, TGX101_ANSWER_GREEN, answerFactor);
+    int handsetColor = 0xffffffff;
+    if (tgx101SameColor(circleColor, backgroundColor)) {
+      handsetColor = circleColor;
+      circleColor = 0xffffffff;
+    }
+    circleColor = ColorUtils.fromToArgb(ColorUtils.fromToArgb(backgroundColor, fg, .25f), circleColor, callActiveFactor);
+    handsetColor = ColorUtils.fromToArgb(fg, handsetColor, callActiveFactor);
+    final float hangX = width - Screen.dp(12f) - hangIcon.getMinimumWidth() / 2f;
+    final float hangY = playerTop + Screen.dp(6f) + hangIcon.getMinimumHeight() / 2f;
+    c.drawCircle(hangX, hangY, Screen.dp(13f), Paints.fillingPaint(ColorUtils.alphaColor(dropShadowAlpha, circleColor)));
+    iconPaint = Paints.getPorterDuffPaint(handsetColor);
     iconPaint.setAlpha((int) (255f * dropShadowAlpha));
-    cx = width - Screen.dp(12f) - hangIcon.getMinimumWidth();
-    cy = playerTop + Screen.dp(6f);
-
-    float callRotationFactor = callIncomingFactor * callActiveFactor;
-    if (callRotationFactor != 0f) {
-      c.save();
-      c.rotate(225f * callRotationFactor, cx + hangIcon.getMinimumWidth() / 2, cy + hangIcon.getMinimumHeight() / 2);
-    }
-    Drawables.draw(c, hangIcon, cx, cy, iconPaint);
-    if (callActiveFactor != 1f) {
-      DrawAlgorithms.drawCross(c, cx + hangIcon.getMinimumWidth() / 2, cy + hangIcon.getMinimumHeight() / 2 - Screen.dp(2f), 1f - callActiveFactor, ColorUtils.color((int) (255f * dropShadowAlpha), fg), backgroundColor);
-    }
-    if (callRotationFactor != 0f) {
-      c.restore();
-    }
+    c.save();
+    c.scale(.72f, .72f, hangX, hangY);
+    if (answerFactor != 0f) c.rotate(225f * answerFactor, hangX, hangY);
+    Drawables.draw(c, hangIcon, hangX - hangIcon.getMinimumWidth() / 2f, hangY - hangIcon.getMinimumHeight() / 2f, iconPaint);
+    c.restore();
     iconPaint.setAlpha(0xff);
 
     // (user 2026-11-04 20:11 «мигающее сделать современным»): a soft breath, as on the call screen, not going out
@@ -1563,18 +1567,19 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     int centeredLeft = (int) ((rectWidth - textWidth) / 2f);
     int callTextLeft = Math.max(textLeft, Math.min(centeredLeft, rightLimit - textWidth));
     TextColorSet textTheme = onHeader ? (TextColorSet) () -> fg : TextColorSets.WHITE;
-    if (!micOff) {
-      drawOngoingText(c, playerTop, rectWidth, playerBottom, callTextLeft, textTheme, 1f, textAlpha);
-      return;
-    }
+    final boolean talking = call != null ? isCallLooping && !org.thunderdog.challegram.voip.Tgx101RemoteMute.isReconnecting(call.id)
+      : groupCall != null && groupCall.getState() != org.thunderdog.challegram.voip.Tgx101GroupCall.STATE_CONNECTING;
+    final int green = tgx101ReadableGreen(backgroundColor);
+    // green only where it's read: on a blue or a green header the time stays in the header's own text colour
+    TextColorSet timeTheme = onHeader && talking && tgx101ReadsOn(green, backgroundColor) ? (TextColorSet) () -> green : textTheme;
     int textTop = Screen.dp(9f);
     if (trimmedTitle != null) {
       trimmedTitle.draw(c, callTextLeft, playerTop + textTop, textTheme, dropShadowAlpha);
     }
-    if (tgx101MicOffIcon == null) {
+    if (micOff && tgx101MicOffIcon == null) {
       tgx101MicOffIcon = Drawables.get(R.drawable.tgx101_voice_over_off_24); // (user 2026-12-11 «перечёркнутый микрофон уже есть слева — это наш, у собеседника должен быть другой»)
     }
-    if (tgx101MicOffIcon != null) {
+    if (micOff && tgx101MicOffIcon != null) {
       int signLeft = callTextLeft + getTitleWidth() + Screen.dp(6f);
       int signTop = playerTop + (HeaderView.getPlayerSize() - signSize) / 2;
       Paint signPaint = Paints.getPorterDuffPaint(fg);
@@ -1588,7 +1593,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
       signPaint.setAlpha(0xff);
     }
     if (trimmedSubtitle != null) {
-      trimmedSubtitle.draw(c, callTextLeft + getTitleWidth() + signRoom, playerTop + textTop, textTheme, textAlpha * dropShadowAlpha);
+      trimmedSubtitle.draw(c, callTextLeft + getTitleWidth() + signRoom, playerTop + textTop, timeTheme, textAlpha * dropShadowAlpha);
     }
   }
 
