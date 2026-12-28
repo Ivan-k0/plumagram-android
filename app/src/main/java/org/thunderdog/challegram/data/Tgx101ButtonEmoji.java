@@ -79,7 +79,7 @@ public final class Tgx101ButtonEmoji {
           break;
         }
       }
-      tdlib.send(new TdApi.DownloadFile(file.id, 16, 0, 0, true), (downloaded, error2) -> org.thunderdog.challegram.core.Media.instance().post(() -> {
+      tdlib.send(new TdApi.DownloadFile(file.id, 16, 0, 0, true), (downloaded, error2) -> org.thunderdog.challegram.core.Tgx101Pictures.post(() -> {
         Bitmap bitmap = null;
         if (downloaded != null && downloaded.local.isDownloadingCompleted) {
           String path = downloaded.local.path;

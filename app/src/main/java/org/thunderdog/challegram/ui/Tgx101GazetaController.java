@@ -3796,7 +3796,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       tdlib.send(new TdApi.DownloadFile(file.id, 16, 0, 0, true), (f, error) -> {
         if (f == null || !f.local.isDownloadingCompleted) return;
         // not here: this thread brings the updates of every account, and running out of memory on it ends the app
-        org.thunderdog.challegram.core.Media.instance().post(() -> {
+        org.thunderdog.challegram.core.Tgx101Pictures.post(() -> {
           if (imageToken != token) return; // the card shows another post by now
           final Bitmap b;
           try {
