@@ -424,6 +424,9 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
   public void destroy () {
     super.destroy();
     reactionsController.destroy();
+    if (bottomHeaderView != null) {
+      bottomHeaderView.performDestroy(); // its controller is a stand-in nobody destroys: the header stayed in static lists with the whole menu
+    }
   }
 
   @Override
