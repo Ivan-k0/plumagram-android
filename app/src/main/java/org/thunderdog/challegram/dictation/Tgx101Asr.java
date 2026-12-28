@@ -317,7 +317,7 @@ public final class Tgx101Asr {
   /**
    * (11.12: a Russian voice message went Ukrainian halfway with all three languages allowed) the spoken language among
    * {@code allowed}, as the reference does before recognizing; null without the model. With {@code elsewhere}: [0] is
-   * set to a language not in {@code allowed} that is clearly the one spoken (over 60%, or 93% if the user doesn't use it), for its pack to be offered.
+   * set to a language not in {@code allowed} that is clearly the one spoken (over 60%, or 93% when a close language of the user's could be it), for its pack to be offered.
    */
   @Nullable
   /** how sure the last {@link #detect} was of its pick, 0…1 */
@@ -334,10 +334,20 @@ public final class Tgx101Asr {
     boolean topAllowed = false;
     for (String a : allowed) if (lidIndex(a) == top) topAllowed = true;
     java.util.Set<String> mine = userLanguages();
-    // (user 2026-12-28, a Russian voice offered the Belarusian pack): the same rule as below — a language the user doesn't
-    // use must be heard clearly, close ones are told apart badly
+    // (user 2026-12-28, a Russian voice offered the Belarusian pack): the same rule as below — close languages are told apart
+    // badly, so one the user doesn't use must be heard clearly when a close language of the user's could be it. The model
+    // gives the chances of a language left out to the close one that is listed
     if (!topAllowed && elsewhere != null) {
-      final boolean offered = probs[top] > (mine.contains(lidLanguages[top].split("-")[0]) ? .6f : OTHER_LANGUAGE_SURE);
+      boolean close = false;
+      if (!mine.contains(lidLanguages[top].split("-")[0])) {
+        float[] left = probs.clone();
+        DictationLid.nativeRestrict(lid, left, android.text.TextUtils.join(",", allowed));
+        for (String a : allowed) {
+          int i = lidIndex(a);
+          if (i >= 0 && mine.contains(a.split("-")[0]) && left[i] >= probs[top]) close = true;
+        }
+      }
+      final boolean offered = probs[top] > (close ? OTHER_LANGUAGE_SURE : .6f);
       if (offered) elsewhere[0] = lidLanguages[top];
       Tgx101Diag.mark("asr: sounds like " + lidLanguages[top] + " " + Math.round(probs[top] * 100) + "%, no pack for it" + (offered ? "" : ", not sure enough"));
     }
