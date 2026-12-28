@@ -340,11 +340,12 @@ public final class Tgx101Asr {
     if (!topAllowed && elsewhere != null) {
       boolean close = false;
       if (!mine.contains(lidLanguages[top].split("-")[0])) {
-        float[] left = probs.clone();
-        DictationLid.nativeRestrict(lid, left, android.text.TextUtils.join(",", allowed));
-        for (String a : allowed) {
-          int i = lidIndex(a);
-          if (i >= 0 && mine.contains(a.split("-")[0]) && left[i] >= probs[top]) close = true;
+        java.util.List<String> own = new java.util.ArrayList<>(); // without Ukrainian, or it would take the Belarusian's share
+        for (String a : allowed) if (lidIndex(a) >= 0 && mine.contains(a.split("-")[0])) own.add(a);
+        if (!own.isEmpty()) {
+          float[] left = probs.clone();
+          DictationLid.nativeRestrict(lid, left, android.text.TextUtils.join(",", own));
+          for (String a : own) if (left[lidIndex(a)] >= probs[top]) close = true;
         }
       }
       final boolean offered = probs[top] > (close ? OTHER_LANGUAGE_SURE : .6f);
