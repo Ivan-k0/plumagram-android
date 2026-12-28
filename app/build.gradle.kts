@@ -875,15 +875,16 @@ android {
       // only grows (installs over the previous build) and stays far from the Int limit
       require(modBuild in 0..99999) { "modBuild out of range: $modBuild" }
       // 0.2 began at mod build 848 (2026-10-16), 0.3 at 1854 (2026-11-13, user «следующие версии уже идут под 0.3»): the
-      // shown number is 0.3.<builds since then>; versionCode keeps the full count, so it still only grows.
-      val modVersion = "0.3"
-      val commitPatch = modBuild - 1854
-      require(commitPatch >= 0) { "modBuild below the 0.3 start: $modBuild" }
+      // shown number was 0.3.<builds since then>; versionCode keeps the full count, so it still only grows.
+      // 0.4 begins at mod build 2590 (2026-12-28, user «0.4.1 версия пусть будет»): that very build is 0.4.1.
+      val modVersion = "0.4"
+      val commitPatch = modBuild - 2589
+      require(commitPatch >= 0) { "modBuild below the 0.4 start: $modBuild" }
       // (user 2026-12-19 «перед коммитом добавлять к цифре кол-во пройденных версий»): every build installed between
       // commits gets the next number too; -Ptgx101NextBuild takes the next one, the number never goes back after a commit
       // (computed once per build, not once per variant)
       val modPatch = (project.extra.properties["tgx101ShownPatch"] as Int?) ?: run {
-        val shownFile = rootDir.resolve(".gradle/tgx101-shown-patch")
+        val shownFile = rootDir.resolve(".gradle/tgx101-shown-patch-$modVersion") // its own count for every 0.x
         val lastShown = if (shownFile.exists()) shownFile.readText().trim().toIntOrNull() ?: 0 else 0
         val shown = if (project.hasProperty("tgx101NextBuild")) {
           maxOf(commitPatch, lastShown + 1).also { shownFile.parentFile.mkdirs(); shownFile.writeText(it.toString()) }
