@@ -813,11 +813,13 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   }
 
   void resendNetworkType (Tdlib tdlib) {
-    synchronized (networkTypeLock) {
-      boolean hasNetwork = !tgx101Idle && networkType != null &&
-        networkType.getConstructor() != TdApi.NetworkTypeNone.CONSTRUCTOR;
-      if (hasNetwork) {
-        tdlib.setNetworkType(networkType);
+    synchronized (tgx101IdleLock) {
+      synchronized (networkTypeLock) {
+        boolean hasNetwork = !tgx101Idle && networkType != null &&
+          networkType.getConstructor() != TdApi.NetworkTypeNone.CONSTRUCTOR;
+        if (hasNetwork) {
+          tdlib.setNetworkType(networkType);
+        }
       }
     }
   }
@@ -826,6 +828,7 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   // TDLib without the network while the flag said it was there
   private final Object tgx101IdleLock = new Object();
   private int tgx101WakeCount;
+  private long tgx101WokenAt;
 
   private void tgx101ApplyNetwork () {
     synchronized (tgx101IdleLock) {
@@ -863,6 +866,7 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     tgx101IdleHandler.removeCallbacks(tgx101IdleCheck);
     synchronized (tgx101IdleLock) {
       tgx101WakeCount++;
+      tgx101WokenAt = android.os.SystemClock.elapsedRealtime();
       if (tgx101Idle) {
         tgx101Idle = false;
         tgx101ApplyNetwork();
@@ -903,6 +907,10 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     }
     synchronized (tgx101IdleLock) {
       if (wakes != tgx101WakeCount) return; // a push came meanwhile and has set the next check itself
+      if (tgx101WokenAt != 0 && android.os.SystemClock.elapsedRealtime() - tgx101WokenAt < TGX101_IDLE_MS) { // or just before this check began
+        tgx101ScheduleIdle();
+        return;
+      }
       tgx101Idle = true;
       tgx101ApplyNetwork();
     }
