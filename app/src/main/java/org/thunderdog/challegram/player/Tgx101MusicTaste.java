@@ -251,6 +251,20 @@ public final class Tgx101MusicTaste {
             onCopyFailed(key, sendError);
           });
         }
+
+        @Override
+        public void onMessagesDeleted (long chatId, long[] messageIds) {
+          if (chatId != selfChatId) return;
+          UI.post(() -> {
+            boolean any = false;
+            for (long id : messageIds) any |= waiting.contains(id);
+            if (!any) return;
+            waiting.clear(); // taken back before it was sent
+            tdlib.listeners().unsubscribeFromMessageUpdates(selfChatId, listener[0]);
+            sending.remove(listener[0]);
+            onCopyFailed(key, new TdApi.Error(400, "MESSAGE_DELETED"));
+          });
+        }
       };
       sending.add(listener[0]);
       tdlib.listeners().subscribeToMessageUpdates(selfChatId, listener[0]);
