@@ -342,6 +342,16 @@ public class Tgx101SendAwake extends Service {
     }
   }
 
+  /** the account's client is closed (logging out too): nothing of it is being sent any more */
+  public static void onClosed (int accountId) {
+    java.util.List<String> gone = new java.util.ArrayList<>();
+    synchronized (sync) {
+      for (String key : active) if (key.startsWith("g" + accountId + ":") || key.startsWith("u" + accountId + ":")) gone.add(key);
+      for (int i = sending.size() - 1; i >= 0; i--) if (sending.get(i)[0] == accountId) sending.remove(i);
+    }
+    for (String key : gone) remove(key);
+  }
+
   /** the network is back: what waits for it goes on with the CPU held, also with the screen off */
   public static void onNetwork () {
     synchronized (sync) {

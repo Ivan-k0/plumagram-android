@@ -1372,6 +1372,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       case TdApi.AuthorizationStateClosed.CONSTRUCTOR:
         this.connectionState = ConnectionState.UNKNOWN;
         trackProxyUse(false);
+        org.thunderdog.challegram.service.Tgx101SendAwake.onClosed(accountId);
         break;
     }
     final @Status int newStatus = authorizationStatus();
