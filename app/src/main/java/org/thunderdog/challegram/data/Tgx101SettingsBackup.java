@@ -63,7 +63,8 @@ public final class Tgx101SettingsBackup {
   };
   private static final String[] EXCLUDE = {
     "settings_authentication_token", "settings_tdlib_", "settings_language_code", "settings_emoji_installed_",
-    "settings_emoji_pack", "settings_tutorial", "settings_theme_position", "tgx101_backup_"
+    "settings_emoji_pack", "settings_tutorial", "settings_theme_position", "tgx101_backup_",
+    "tgx101_storage_cloud_" // what the folders were at the last sync: this phone's own, see apply()
   };
   private static final String[] NEVER_WORDS = {"token", "secret", "password", "passcode", "hash", "pc_"};
 
@@ -74,7 +75,7 @@ public final class Tgx101SettingsBackup {
   private static final Pattern ACCOUNT_INSIDE = Pattern.compile("^(tgx101_(?:" +
     "(?:playlists|music_taste|music_ai_cache|storage_auto_log|ai_sort_hint|ai_sort_rejected|storage_row_hidden|storage_row_unpinned" +
     "|share_ids|share_places|share_pin_age|share_opened|share_recent_slots|gazeta_shelves|gazeta_shelf|gazeta_archive|gazeta_off|gazeta_topics|gazeta_at)_(?=\\d+$)" +
-    "|(?:saved_view|silent|tr_no|tr_tip|topic_mute|local_pins|share|media_place|chat_media|gazeta_at)_(?=\\d+_)" +
+    "|(?:saved_view|silent|tr_no|tr_tip|topic_mute|local_pins|share|chat_translate|media_place|chat_media|gazeta_at)_(?=\\d+_)" +
     "))(\\d+)(_.+)?$");
 
   // What a key is
@@ -366,19 +367,28 @@ public final class Tgx101SettingsBackup {
 
   /** account number in the file → the same user's account number on this phone */
   private static Map<Integer, Integer> accountMapping (JSONObject o) {
-    Map<Integer, Integer> out = new HashMap<>();
-    JSONObject users = o.optJSONObject("accounts");
-    // files made before the playlists' and shelves' accounts were written down: such an account stays under its number
-    JSONObject values = o.optJSONObject("values");
+    Map<Integer, Integer> out = writtenAccounts(o);
+    // files made before the playlists' and shelves' accounts were written down: such an account stays under its number,
+    // unless another one of the file belongs there
+    JSONObject users = o.optJSONObject("accounts"), values = o.optJSONObject("values");
+    Set<Integer> taken = new HashSet<>(out.values());
     if (values != null) {
       Iterator<String> all = values.keys();
       while (all.hasNext()) {
         KeyInfo info = describe(all.next());
-        if (info != null && info.tail != null && (users == null || !users.has(Integer.toString(info.accountId))) && userIdOf(info.accountId) != 0) {
+        if (info != null && info.tail != null && (users == null || !users.has(Integer.toString(info.accountId)))
+          && !taken.contains(info.accountId) && userIdOf(info.accountId) != 0) {
           out.put(info.accountId, info.accountId);
         }
       }
     }
+    return out;
+  }
+
+  /** only the accounts the file names by their user id */
+  private static Map<Integer, Integer> writtenAccounts (JSONObject o) {
+    Map<Integer, Integer> out = new HashMap<>();
+    JSONObject users = o.optJSONObject("accounts");
     if (users == null) return out;
     Iterator<String> keys = users.keys();
     while (keys.hasNext()) {
@@ -416,13 +426,21 @@ public final class Tgx101SettingsBackup {
     LevelDB pmc = Settings.instance().pmc();
     // 1. what this phone has for the same parts (and the accounts the file has) goes
     List<String> remove = new ArrayList<>();
-    Set<Integer> accountsHere = new HashSet<>(mapping.values());
+    Set<Integer> accountsHere = new HashSet<>(mapping.values()), written = new HashSet<>(writtenAccounts(o).values());
     for (LevelDB.Entry entry : allEntries(pmc)) {
       String key = entry.key();
       KeyInfo info = describe(key);
       if (info == null || (info.part & b.parts) == 0) continue;
       if (info.accountId >= 0 && !accountsHere.contains(info.accountId)) continue;
+      if (info.accountId >= 0 && info.tail == null && !written.contains(info.accountId)) continue; // the file says nothing of its folders and theme
       remove.add(key);
+    }
+    if ((b.parts & PART_SAVED) != 0) {
+      // the folders are replaced: compared with the last sync, those made after the copy would count as deleted and go from
+      // the cloud too. Without it the two sides are put together
+      for (int account : written) {
+        for (String what : new String[] {"base", "baseMsg", "local", "localAt"}) remove.add("tgx101_storage_cloud_" + what + "_" + account);
+      }
     }
     // 2. the file's values, all read before the database is opened for writing: a broken file throws here, and an edit()
     // left without apply() would keep the settings locked until the app is killed
