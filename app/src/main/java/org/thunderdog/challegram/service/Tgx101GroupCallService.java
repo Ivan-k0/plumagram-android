@@ -25,7 +25,6 @@ import android.os.IBinder;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
-import androidx.core.content.ContextCompat;
 
 import org.thunderdog.challegram.MainActivity;
 import org.thunderdog.challegram.R;
@@ -51,10 +50,24 @@ public class Tgx101GroupCallService extends Service {
       // can just stop; after startForegroundService() that is a crash («did not then call startForeground»)
       context.startService(intent);
       return;
-    } catch (Throwable ignored) { } // in the background
-    try {
-      ContextCompat.startForegroundService(context, intent);
-    } catch (Throwable ignored) { }
+    } catch (Throwable t) {
+      // in the background: Android gives no microphone to a service started there, and startForegroundService() would end in
+      // that crash. ensure() brings the service up when the app is back
+      org.thunderdog.challegram.Tgx101Diag.mark("voice chat service: not started — " + t.getClass().getSimpleName());
+    }
+  }
+
+  private static volatile boolean inForeground;
+
+  /** the app is on screen: a voice chat that went on without the service gets it now */
+  public static void ensure (Context context) {
+    if (!inForeground && Tgx101GroupCall.current() != null) start(context);
+  }
+
+  @Override
+  public void onDestroy () {
+    inForeground = false;
+    super.onDestroy();
   }
 
   // TGx101 (screen sharing): Android 14 lets an app take the screen only from a running service of the media projection
@@ -119,19 +132,22 @@ public class Tgx101GroupCallService extends Service {
       int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE | (screenSharing ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : 0);
       try {
         startForeground(NOTIFICATION_ID, notification, type);
+        inForeground = true;
       } catch (Throwable t) {
         // (screen sharing) the projection type is refused without a granted projection: keep the microphone at least
         org.thunderdog.challegram.Tgx101Diag.mark("voice chat service: type " + type + " refused — " + t.getClass().getSimpleName());
         try {
           startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+          inForeground = true;
         } catch (Throwable t2) {
           // no microphone permission, or the app is away: the voice chat goes on without the service
           org.thunderdog.challegram.Tgx101Diag.mark("voice chat service: the microphone refused — " + t2.getClass().getSimpleName());
-          stopSelf();
+          if (!inForeground) stopSelf(); // already running: it goes on as it was
         }
       }
     } else {
       startForeground(NOTIFICATION_ID, notification);
+      inForeground = true;
     }
   }
 

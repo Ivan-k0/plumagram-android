@@ -1382,6 +1382,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   }
 
   private void notifyActivityResume () {
+    org.thunderdog.challegram.service.Tgx101GroupCallService.ensure(this);
     for (ActivityListener listener : activityListeners) {
       listener.onActivityResume();
     }
