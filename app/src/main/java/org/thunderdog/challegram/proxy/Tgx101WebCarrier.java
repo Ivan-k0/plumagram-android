@@ -102,6 +102,10 @@ final class Tgx101WebCarrier {
   private long generation;
   private boolean welcomed;
   private int backoffMs = 2000;
+  private final Runnable whenNetworkBack = () -> main.post(() -> {
+    backoffMs = 2000;
+    createWebView();
+  });
 
   // Streams
   private final Object lock = new Object();
@@ -162,6 +166,7 @@ final class Tgx101WebCarrier {
   void stop () {
     if (!active) return;
     active = false;
+    Tgx101WebNetwork.cancel(whenNetworkBack);
     acceptGeneration++;
     try {
       ServerSocket s = server;
@@ -504,6 +509,10 @@ final class Tgx101WebCarrier {
   @SuppressLint({"SetJavaScriptEnabled", "RequiresFeature"})
   private void createWebView () {
     if (!active) return;
+    if (Tgx101WebNetwork.waitIfOffline(whenNetworkBack)) { // a WebView made without a network only spent the battery, again and again
+      log("no network, waits for it");
+      return;
+    }
     final long gen = ++generation;
     welcomed = false;
     reply = null;
