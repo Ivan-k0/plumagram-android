@@ -1788,16 +1788,14 @@ public final class Tgx101StoryEditor extends Dialog {
       try {
         if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("no dir");
         if (!photoSaved) {
-          try (FileOutputStream os = new FileOutputStream(new File(dir, "photo.jpg"))) {
-            photo.compress(Bitmap.CompressFormat.JPEG, 95, os);
-          }
+          writeWhole(new File(dir, "photo.jpg"), os -> {
+            if (!photo.compress(Bitmap.CompressFormat.JPEG, 95, os)) throw new java.io.IOException("photo");
+          });
         }
-        try (FileOutputStream os = new FileOutputStream(new File(dir, "thumb.jpg"))) {
-          thumb.compress(Bitmap.CompressFormat.JPEG, 85, os);
-        }
-        try (FileOutputStream os = new FileOutputStream(new File(dir, "state.json"))) {
-          os.write(state.toString().getBytes(java.nio.charset.Charset.forName("UTF-8")));
-        }
+        writeWhole(new File(dir, "thumb.jpg"), os -> {
+          if (!thumb.compress(Bitmap.CompressFormat.JPEG, 85, os)) throw new java.io.IOException("thumb");
+        });
+        writeWhole(new File(dir, "state.json"), os -> os.write(state.toString().getBytes(java.nio.charset.Charset.forName("UTF-8"))));
         //noinspection ResultOfMethodCallIgnored
         dir.setLastModified(System.currentTimeMillis());
         Tgx101Diag.mark("story editor: draft saved, " + texts.size() + " layers, " + strokes.size() + " lines");
@@ -1809,6 +1807,27 @@ public final class Tgx101StoryEditor extends Dialog {
       thumb.recycle();
     }, "story-draft").start();
     dismiss();
+  }
+
+  private interface Writer {
+    void write (FileOutputStream os) throws Exception;
+  }
+
+  /** Writes beside and puts in place when all of it is on the disk: a write cut short leaves the earlier file as it was */
+  private static void writeWhole (File file, Writer writer) throws Exception {
+    File part = new File(file.getPath() + ".part");
+    boolean done = false;
+    try {
+      try (FileOutputStream os = new FileOutputStream(part)) {
+        writer.write(os);
+        os.getFD().sync();
+      }
+      done = part.renameTo(file);
+      if (!done) throw new java.io.IOException("can't replace " + file.getName());
+    } finally {
+      //noinspection ResultOfMethodCallIgnored
+      if (!done) part.delete();
+    }
   }
 
   /** Close with changes: save as a draft, throw away, or stay */
