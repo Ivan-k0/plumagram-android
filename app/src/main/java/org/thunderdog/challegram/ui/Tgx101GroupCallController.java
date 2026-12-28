@@ -598,6 +598,7 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
       bar.addView(field, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       ImageView send = new ImageView(context);
       send.setImageResource(org.thunderdog.challegram.tool.Drawables.tgx101SendIcon(R.drawable.deproko_baseline_send_24));
+      send.setContentDescription(Lang.getString(R.string.Send));
       send.setColorFilter(COLOR_ACCENT);
       send.setScaleType(ImageView.ScaleType.CENTER);
       send.setOnClickListener(v -> {

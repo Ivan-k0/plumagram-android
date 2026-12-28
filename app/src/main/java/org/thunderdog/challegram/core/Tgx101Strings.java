@@ -2684,6 +2684,13 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101ViewerBar, "Прозрачный низ");
     RU.put(R.string.Tgx101MoreFixedMiddle, "«Ещё…» всегда стоит в середине меню и появляется, только когда в нём что-то есть");
     RU.put(R.string.Tgx101MenuCountOf, "%1$d из %2$d");
+    RU.put(R.string.Tgx101AccShowMenu, "Показать нижнее меню");
+    RU.put(R.string.Tgx101AccPrevious, "Предыдущее");
+    RU.put(R.string.Tgx101AccNext, "Следующее");
+    RU.put(R.string.Tgx101AccBack, "Назад");
+    RU.put(R.string.Tgx101AccForward, "Вперёд");
+    RU.put(R.string.Tgx101AccReload, "Обновить");
+    RU.put(R.string.Tgx101AccMore, "Ещё");
     RU.put(R.string.Tgx101ShareScheduleChip, "Запланировать");
     RU.put(R.string.Tgx101MenuCountOver, "%1$d из %2$d — лишние перенесите в «Ещё»");
     RU.put(R.string.Tgx101BarShownSection, "Показаны");

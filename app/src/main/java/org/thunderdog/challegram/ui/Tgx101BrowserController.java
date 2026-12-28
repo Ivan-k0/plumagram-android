@@ -325,23 +325,23 @@ public class Tgx101BrowserController extends ViewController<String> implements M
       @Override public void afterTextChanged (android.text.Editable s) { }
     });
     findBar.addView(findInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-    findBar.addView(barButton(context, R.drawable.baseline_keyboard_arrow_up_24, v -> webView.findNext(false)), new LinearLayout.LayoutParams(Screen.dp(44f), ViewGroup.LayoutParams.MATCH_PARENT));
-    findBar.addView(barButton(context, R.drawable.baseline_keyboard_arrow_down_24, v -> webView.findNext(true)), new LinearLayout.LayoutParams(Screen.dp(44f), ViewGroup.LayoutParams.MATCH_PARENT));
-    findBar.addView(barButton(context, R.drawable.baseline_close_24, v -> showFind(false)), new LinearLayout.LayoutParams(Screen.dp(44f), ViewGroup.LayoutParams.MATCH_PARENT));
+    findBar.addView(barButton(context, R.drawable.baseline_keyboard_arrow_up_24, R.string.Tgx101AccPrevious, v -> webView.findNext(false)), new LinearLayout.LayoutParams(Screen.dp(44f), ViewGroup.LayoutParams.MATCH_PARENT));
+    findBar.addView(barButton(context, R.drawable.baseline_keyboard_arrow_down_24, R.string.Tgx101AccNext, v -> webView.findNext(true)), new LinearLayout.LayoutParams(Screen.dp(44f), ViewGroup.LayoutParams.MATCH_PARENT));
+    findBar.addView(barButton(context, R.drawable.baseline_close_24, R.string.Tgx101ShareCloseLeave, v -> showFind(false)), new LinearLayout.LayoutParams(Screen.dp(44f), ViewGroup.LayoutParams.MATCH_PARENT));
     contentView.addView(findBar, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(48f), Gravity.TOP));
 
     // back, forward, reload, share
     LinearLayout bar = new LinearLayout(context);
     bar.setOrientation(LinearLayout.HORIZONTAL);
     bar.setBackgroundColor(Theme.getColor(ColorId.filling));
-    backButton = barButton(context, R.drawable.baseline_arrow_back_24, v -> { if (webView.canGoBack()) webView.goBack(); });
-    forwardButton = barButton(context, R.drawable.baseline_arrow_forward_24, v -> { if (webView.canGoForward()) webView.goForward(); });
+    backButton = barButton(context, R.drawable.baseline_arrow_back_24, R.string.Tgx101AccBack, v -> { if (webView.canGoBack()) webView.goBack(); });
+    forwardButton = barButton(context, R.drawable.baseline_arrow_forward_24, R.string.Tgx101AccForward, v -> { if (webView.canGoForward()) webView.goForward(); });
     bar.addView(backButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     bar.addView(forwardButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-    bar.addView(barButton(context, R.drawable.baseline_replay_24, v -> webView.reload()), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-    bar.addView(barButton(context, R.drawable.tgx101_share_links_24, v -> onMoreItemPressed(R.id.btn_share)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    bar.addView(barButton(context, R.drawable.baseline_replay_24, R.string.Tgx101AccReload, v -> webView.reload()), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    bar.addView(barButton(context, R.drawable.tgx101_share_links_24, R.string.Share, v -> onMoreItemPressed(R.id.btn_share)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     // (user 2026-12-09 «пятую кнопку „Открыть в браузере“… стрелка хорошо»)
-    bar.addView(barButton(context, R.drawable.baseline_launch_24, v -> openOutside(currentUrl())), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    bar.addView(barButton(context, R.drawable.baseline_launch_24, R.string.OpenInBrowser, v -> openOutside(currentUrl())), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     View line = new View(context);
     line.setBackgroundColor(Theme.separatorColor());
     contentView.addView(line, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Screen.dp(.5f)), Gravity.BOTTOM, 0, 0, 0, barH));
@@ -352,8 +352,9 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     return contentView;
   }
 
-  private ImageView barButton (Context context, int icon, View.OnClickListener l) {
+  private ImageView barButton (Context context, int icon, int description, View.OnClickListener l) {
     ImageView v = new ImageView(context);
+    v.setContentDescription(Lang.getString(description));
     v.setScaleType(ImageView.ScaleType.CENTER);
     v.setImageResource(icon);
     v.setColorFilter(Theme.iconColor());

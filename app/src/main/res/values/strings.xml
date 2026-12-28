@@ -8993,4 +8993,11 @@
   <string name="Tgx101TipSpeechModel">Languages for turning voice into text on the phone, without the internet.</string>
   <string name="Tgx101StateOn">On</string>
   <string name="Tgx101StateOff">Off</string>
+  <string name="Tgx101AccShowMenu">Show the bottom menu</string>
+  <string name="Tgx101AccPrevious">Previous</string>
+  <string name="Tgx101AccNext">Next</string>
+  <string name="Tgx101AccBack">Back</string>
+  <string name="Tgx101AccForward">Forward</string>
+  <string name="Tgx101AccReload">Reload</string>
+  <string name="Tgx101AccMore">More options</string>
 </resources>

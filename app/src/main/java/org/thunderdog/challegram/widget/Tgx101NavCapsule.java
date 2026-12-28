@@ -303,10 +303,116 @@ public class Tgx101NavCapsule extends View {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
       setLayerType(LAYER_TYPE_SOFTWARE, null); // setShadowLayer on older Android
     }
+    androidx.core.view.ViewCompat.setAccessibilityDelegate(this, reader);
   }
 
   public void setCallback (Callback callback) {
     this.callback = callback;
+  }
+
+  // For screen readers: the menu is one drawn view, its tabs and the hold menu's rows are told apart here
+
+  private static final int[] TITLES = {R.string.Chats, R.string.Contacts, R.string.Calls, R.string.Settings, R.string.Tgx101MyProfile, R.string.Tgx101Gazeta};
+  private static final int NODE_HANDLE = 99, NODE_MENU = 100;
+
+  private final class Reader extends androidx.customview.widget.ExploreByTouchHelper {
+    private final RectF nodeRect = new RectF();
+    private final android.graphics.Rect bounds = new android.graphics.Rect();
+
+    Reader () {
+      super(Tgx101NavCapsule.this);
+    }
+
+    @Override
+    protected int getVirtualViewAt (float x, float y) {
+      if (menuIds != null) {
+        int i = menuItemAt(x, y);
+        return i != -1 ? NODE_MENU + i : INVALID_ID;
+      }
+      if (scrollHide > .5f) return INVALID_ID;
+      if (collapsed) {
+        handleBounds();
+        return nodeRect.contains(x, y) ? NODE_HANDLE : INVALID_ID;
+      }
+      int tab = tabAt(x, y);
+      return tab != -1 ? tab : INVALID_ID;
+    }
+
+    private void handleBounds () {
+      layoutCapsuleRect(nodeRect);
+      nodeRect.inset(-Screen.dp(40f), -Screen.dp(22f));
+    }
+
+    @Override
+    protected void getVisibleVirtualViews (java.util.List<Integer> ids) {
+      if (menuIds != null) {
+        for (int i = 0; i < menuIds.length; i++) ids.add(NODE_MENU + i);
+      } else if (scrollHide > .5f) {
+        // hidden by scrolling
+      } else if (collapsed) {
+        ids.add(NODE_HANDLE);
+      } else {
+        for (int i = 0; i < tabs.length; i++) ids.add(i);
+      }
+    }
+
+    @Override
+    protected void onPopulateNodeForVirtualView (int id, @androidx.annotation.NonNull androidx.core.view.accessibility.AccessibilityNodeInfoCompat node) {
+      CharSequence text = "";
+      nodeRect.set(0, 0, 1, 1); // a row that is gone by now
+      if (id >= NODE_MENU) {
+        int i = id - NODE_MENU;
+        if (menuIds != null && i < menuIds.length) {
+          text = menuTitles != null && i < menuTitles.length && menuTitles[i] != null ? menuTitles[i] : "";
+          nodeRect.set(menuRect.left, menuRowTop(i), menuRect.right, menuRowTop(i) + Screen.dp(MENU_ROW_DP));
+        }
+      } else if (id == NODE_HANDLE) {
+        text = org.thunderdog.challegram.core.Lang.getString(R.string.Tgx101AccShowMenu);
+        handleBounds();
+      } else if (id >= 0 && id < tabs.length) {
+        text = org.thunderdog.challegram.core.Lang.getString(TITLES[tabs[id]]);
+        float left = padding() + Screen.dp(6f) + tabWidth() * id;
+        nodeRect.set(left, capsuleTop(), left + tabWidth(), capsuleTop() + Screen.dp(HEIGHT_DP));
+        node.setSelected(tabs[id] == currentTab);
+        node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK);
+      }
+      node.setContentDescription(text);
+      node.setClassName("android.widget.Button");
+      node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK);
+      nodeRect.round(bounds);
+      node.setBoundsInParent(bounds);
+    }
+
+    @Override
+    protected boolean onPerformActionForVirtualView (int id, int action, @androidx.annotation.Nullable android.os.Bundle arguments) {
+      boolean click = action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK;
+      if (id >= NODE_MENU) {
+        if (!click || menuIds == null || id - NODE_MENU >= menuIds.length) return false;
+        pickMenuItem(id - NODE_MENU);
+      } else if (id == NODE_HANDLE) {
+        if (!click) return false;
+        setCollapsed(false);
+      } else {
+        if (id < 0 || id >= tabs.length || callback == null) return false;
+        if (click) {
+          callback.onTabClick(tabs[id]);
+        } else if (action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK) {
+          menuSlot = id;
+          if (!callback.onTabLongClick(tabs[id])) return false;
+        } else {
+          return false;
+        }
+      }
+      invalidateRoot();
+      return true;
+    }
+  }
+
+  private final Reader reader = new Reader();
+
+  @Override
+  protected boolean dispatchHoverEvent (MotionEvent event) {
+    return reader.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
   }
 
   // (user 2026-12-07 «нижнее меню сделаем аккуратнее… высоту как меню выбора сообщений… сделай его короче как у эталона»):

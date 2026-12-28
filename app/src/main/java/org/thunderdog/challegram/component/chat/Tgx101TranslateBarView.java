@@ -64,6 +64,7 @@ public class Tgx101TranslateBarView extends FrameLayoutFix {
     moreButton = new ImageView(context);
     moreButton.setScaleType(ImageView.ScaleType.CENTER);
     moreButton.setImageResource(R.drawable.baseline_more_vert_24);
+    moreButton.setContentDescription(Lang.getString(R.string.Tgx101AccMore));
     moreButton.setColorFilter(Theme.iconColor());
     moreButton.setLayoutParams(FrameLayoutFix.newParams(Screen.dp(48f), ViewGroup.LayoutParams.MATCH_PARENT, (Lang.rtl() ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP));
     moreButton.setBackgroundResource(R.drawable.bg_btn_header);
