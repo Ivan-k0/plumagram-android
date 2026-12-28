@@ -699,7 +699,11 @@ public final class Tgx101PdfView extends View {
       final Bitmap result = bitmap;
       UI.post(() -> {
         pending.remove(i);
-        if (closed || result == null || generation != laidOutWidth) return;
+        if (closed || result == null) return;
+        if (generation != laidOutWidth) { // turned meanwhile: asked for again at the new size
+          invalidate();
+          return;
+        }
         pages.put(i, result);
         invalidate();
       });
