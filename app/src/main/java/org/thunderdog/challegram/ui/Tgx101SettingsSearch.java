@@ -253,7 +253,8 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   private String buildLanguage;
 
   private static String indexKey () {
-    return Lang.packId() + "+" + Tgx101MagixMap.changedCount();
+    org.thunderdog.challegram.unsorted.Settings s = org.thunderdog.challegram.unsorted.Settings.instance();
+    return Lang.packId() + "+" + Tgx101MagixMap.changedCount() + "+" + s.tgx101MessageMenuBlocks(); // rows that are there only with it
   }
 
   private final Runnable buildStep = this::buildIndex;
