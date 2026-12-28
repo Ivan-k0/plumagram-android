@@ -59,6 +59,7 @@ public class Tgx101NavCapsule extends View {
     int current = currentTab;
     this.tabs = tabs;
     closeMenu();
+    reader.invalidateRoot();
     setSelectedTab(slotOf(current) != -1 ? current : TAB_CHATS, false);
   }
 
@@ -193,6 +194,7 @@ public class Tgx101NavCapsule extends View {
   public void setCollapsed (boolean collapse) {
     if (collapsed == collapse) return;
     collapsed = collapse;
+    reader.invalidateRoot();
     org.thunderdog.challegram.unsorted.Settings.instance().setTgx101CapsuleCollapsed(collapse);
     if (collapseAnimator != null) collapseAnimator.cancel();
     collapseAnimator = ValueAnimator.ofFloat(collapseFactor, collapse ? 1f : 0f);
@@ -304,6 +306,7 @@ public class Tgx101NavCapsule extends View {
       setLayerType(LAYER_TYPE_SOFTWARE, null); // setShadowLayer on older Android
     }
     androidx.core.view.ViewCompat.setAccessibilityDelegate(this, reader);
+    setFocusable(false); // the helper makes it focusable: a keyboard would stop on a menu that does nothing with keys
   }
 
   public void setCallback (Callback callback) {
@@ -365,6 +368,7 @@ public class Tgx101NavCapsule extends View {
         if (menuIds != null && i < menuIds.length) {
           text = menuTitles != null && i < menuTitles.length && menuTitles[i] != null ? menuTitles[i] : "";
           nodeRect.set(menuRect.left, menuRowTop(i), menuRect.right, menuRowTop(i) + Screen.dp(MENU_ROW_DP));
+          node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_DISMISS);
         }
       } else if (id == NODE_HANDLE) {
         text = org.thunderdog.challegram.core.Lang.getString(R.string.Tgx101AccShowMenu);
@@ -387,6 +391,10 @@ public class Tgx101NavCapsule extends View {
     protected boolean onPerformActionForVirtualView (int id, int action, @androidx.annotation.Nullable android.os.Bundle arguments) {
       boolean click = action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK;
       if (id >= NODE_MENU) {
+        if (action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_DISMISS) {
+          closeMenu();
+          return true;
+        }
         if (!click || menuIds == null || id - NODE_MENU >= menuIds.length) return false;
         pickMenuItem(id - NODE_MENU);
       } else if (id == NODE_HANDLE) {
@@ -577,6 +585,7 @@ public class Tgx101NavCapsule extends View {
     }
     menuHighlight = -1;
     menuTracking = true;
+    reader.invalidateRoot();
     animateMenu(1f, null);
   }
 
@@ -591,6 +600,7 @@ public class Tgx101NavCapsule extends View {
       destroyMenuAvatars();
       menuBadges = null;
       menuChecked = -1;
+      reader.invalidateRoot();
       invalidate();
     });
   }
