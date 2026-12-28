@@ -40,8 +40,8 @@ import java.util.Set;
  * for 9 minutes and the compression died with a muxer error on waking, the video never left.
  *
  * Fed by TDLib: file generation start/stop and file updates with an upload in progress, for every account.
- * Stops 8 s after the last one ends (generation hands over to the upload with a short gap), and never
- * holds longer than 2 h without a fresh sign of work.
+ * Stops 8 s after the last one ends (generation hands over to the upload with a short gap), and the CPU
+ * is let go after 10 min without any progress (no network): the service stays, and the next progress holds the CPU again.
  */
 public class Tgx101SendAwake extends Service {
   // TGx101 (22:39 the same day: vivo's fast freezer froze the app 5 s after the screen went off, the minimal notification
@@ -50,7 +50,8 @@ public class Tgx101SendAwake extends Service {
   private static final String CHANNEL_ID = "tgx101_sending_progress";
   private static final int NOTIFICATION_ID = Integer.MAX_VALUE - 21;
   private static final long LINGER_MS = 8_000;
-  private static final long WAKE_TIMEOUT_MS = 2 * 60 * 60 * 1000L;
+  private static final long WAKE_TIMEOUT_MS = 10 * 60 * 1000L, WAKE_EXTEND_MS = 30_000L;
+  private static long acquiredAt;
 
   private static final Object sync = new Object();
   private static final Set<String> active = new HashSet<>();
@@ -268,7 +269,11 @@ public class Tgx101SendAwake extends Service {
   private static void setProgress (String key, float value) {
     synchronized (sync) {
       if (!active.contains(key)) return;
-      progress.put(key, Math.max(0f, Math.min(1f, value)));
+      float now = Math.max(0f, Math.min(1f, value));
+      Float before = progress.put(key, now);
+      if ((before == null || before != now) && SystemClock.elapsedRealtime() - acquiredAt >= WAKE_EXTEND_MS) {
+        acquire(); // it moves: another 10 min
+      }
     }
     long now = SystemClock.elapsedRealtime();
     if (now - lastNotifyMs < 1000) return;
@@ -427,8 +432,9 @@ public class Tgx101SendAwake extends Service {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tgx:sending");
         wakeLock.setReferenceCounted(false);
       }
-      // re-acquiring a non-counted lock moves its timeout on: each new sign of work gives another 2 h
+      // re-acquiring a non-counted lock moves its timeout on: each new sign of work gives another 10 min
       wakeLock.acquire(WAKE_TIMEOUT_MS);
+      acquiredAt = SystemClock.elapsedRealtime();
       if (heldSince == 0) {
         heldSince = SystemClock.elapsedRealtime();
       }
