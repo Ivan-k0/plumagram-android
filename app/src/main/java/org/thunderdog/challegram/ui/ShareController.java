@@ -7987,7 +7987,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     // (user 2026-12-18 «нужна анимация, чтобы человек понял, что что-то произошло… "Готово" сменяется на иконку красиво, и
     // вибрацией»): a light tick, the tick turns into the nib with a spring, the comment's words come up in the field
     // (user 2026-12-18 «двойная вибрация»): the lens's own tick already played — one only
-    if (okButton != null && android.os.SystemClock.uptimeMillis() - tgx101LastTickAt > 200) okButton.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+    if (okButton != null && android.os.SystemClock.uptimeMillis() - tgx101LastTickAt > 200) org.thunderdog.challegram.tool.Tgx101Haptics.feedback(okButton, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
     inputView.setAlpha(0f);
     inputView.animate().alpha(1f).setDuration(220L).setStartDelay(60L).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).start();
     if (tgx101GridQuery != null) tgx101FilterGrid(null);
@@ -8263,7 +8263,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private static View.OnClickListener tgx101Tick (View.OnClickListener click) {
     return v -> {
       tgx101LastTickAt = android.os.SystemClock.uptimeMillis();
-      v.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP ? android.view.HapticFeedbackConstants.CLOCK_TICK : android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(v, android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP ? android.view.HapticFeedbackConstants.CLOCK_TICK : android.view.HapticFeedbackConstants.KEYBOARD_TAP);
       tgx101Pop(v);
       click.onClick(v);
     };
@@ -8497,7 +8497,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         }
         Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", needHideAuthor);
         Settings.instance().pmc().putBoolean("tgx101_fwd_no_captions", needRemoveCaptions);
-        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        org.thunderdog.challegram.tool.Tgx101Haptics.feedback(v, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
         for (View t : ticks) t.invalidate();
         tgx101UpdateOptionsRow();
       });

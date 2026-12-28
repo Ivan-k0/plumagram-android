@@ -1563,7 +1563,7 @@ public class PlaybackController extends ViewController<Void> implements Menu, Mo
               if (!tdlib.context().player().canSeekTrack(message) || coverView.durationMillis <= 0) return;
               if (!tgx101SeekHeld) {
                 tgx101SeekHeld = true;
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                org.thunderdog.challegram.tool.Tgx101Haptics.feedback(v, android.view.HapticFeedbackConstants.LONG_PRESS);
               }
               long held = android.os.SystemClock.uptimeMillis() - startedAt;
               long step = held < 1800 ? 1500 : held < 4000 ? 4000 : 9000;

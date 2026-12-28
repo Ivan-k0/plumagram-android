@@ -739,7 +739,7 @@ public class TGMessageText extends TGMessage {
       case MotionEvent.ACTION_UP:
         if (tgx101ShortPressed) {
           tgx101ShortPressed = false;
-          view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+          org.thunderdog.challegram.tool.Tgx101Haptics.feedback(view, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
           tgx101ToggleSummary();
           view.invalidate();
           return true;

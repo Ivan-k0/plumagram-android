@@ -1566,7 +1566,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
               if (nowReady != ready) {
                 ready = nowReady;
                 readyAt = android.os.SystemClock.uptimeMillis();
-                if (ready) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                if (ready) org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, android.view.HapticFeedbackConstants.CLOCK_TICK);
               }
               setProgress(MathUtils.clamp(dy / Screen.dp(TGX101_STORIES_PULL_DP)));
               return true;

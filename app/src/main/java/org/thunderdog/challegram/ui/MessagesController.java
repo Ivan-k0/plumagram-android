@@ -2074,7 +2074,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101MenuPill.setOnClickListener(v -> {
       TdApi.BotMenuButton b = tgx101MenuButton();
       if (b != null && chat != null) {
-        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        org.thunderdog.challegram.tool.Tgx101Haptics.feedback(v, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
         // TGx101 (user 2026-12-10 «через кнопку у поля ввода не получилось зайти, а с кнопки под пузырём открылось»):
         // the bot may have moved its mini app to a new address while our copy of its info is old — ask TDLib
         // first (it reloads the bot's info from the server once its copy is a minute old) and open the fresh url

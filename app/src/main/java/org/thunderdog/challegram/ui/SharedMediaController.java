@@ -273,7 +273,7 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
       int cell = recyclerView.getMeasuredWidth() / spanCount;
       manager.scrollToPositionWithOffset(anchor, Math.round(focusY - anchorFraction * cell));
     }
-    recyclerView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    org.thunderdog.challegram.tool.Tgx101Haptics.feedback(recyclerView, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
     if (picture != null) {
       float pivotX = recyclerView.getPivotX(), pivotY = recyclerView.getPivotY();
       // the new grid starts at the old cells' size (and the pinch's current stretch), the picture keeps the new cells' size

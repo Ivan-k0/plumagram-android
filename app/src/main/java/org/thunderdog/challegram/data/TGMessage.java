@@ -3628,7 +3628,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       case MotionEvent.ACTION_UP:
         if (tgx101ForwardPressed && tgx101ForwardZone.contains(x, y)) {
           tgx101ForwardPressed = false;
-          view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+          org.thunderdog.challegram.tool.Tgx101Haptics.feedback(view, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
           forwardInfo.open(view, fAuthorNameT, null, openParameters(), null);
           return true;
         }

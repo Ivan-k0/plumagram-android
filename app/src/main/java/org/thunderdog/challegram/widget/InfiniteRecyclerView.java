@@ -268,7 +268,7 @@ public class InfiniteRecyclerView<T> extends RecyclerView implements View.OnClic
       boolean first = tgx101TickPosition == RecyclerView.NO_POSITION;
       tgx101TickPosition = position;
       if (!first && getScrollState() != SCROLL_STATE_IDLE) {
-        performHapticFeedback(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP ? android.view.HapticFeedbackConstants.CLOCK_TICK : android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP ? android.view.HapticFeedbackConstants.CLOCK_TICK : android.view.HapticFeedbackConstants.KEYBOARD_TAP);
       }
     }
   }
