@@ -70,17 +70,30 @@ public final class Tgx101SettingsBackup {
   private static final Pattern ACCOUNT_PREFIX = Pattern.compile("^(\\d+)_(.+)$");
   private static final String SAVED_PREFIX = "tgx101_saved_store_";
 
+  /** Keys with the account's number inside or at the end: «tgx101_playlists_1», «tgx101_saved_view_1_all» */
+  private static final Pattern ACCOUNT_INSIDE = Pattern.compile("^(tgx101_(?:" +
+    "(?:playlists|music_taste|music_ai_cache|storage_auto_log|ai_sort_hint|ai_sort_rejected|storage_row_hidden|storage_row_unpinned" +
+    "|share_ids|share_places|share_pin_age|share_opened|share_recent_slots|gazeta_shelves|gazeta_shelf|gazeta_archive|gazeta_off|gazeta_topics|gazeta_at)_(?=\\d+$)" +
+    "|(?:saved_view|silent|tr_no|tr_tip|topic_mute|local_pins|share|media_place|chat_media|gazeta_at)_(?=\\d+_)" +
+    "))(\\d+)(_.+)?$");
+
   // What a key is
 
   private static final class KeyInfo {
     final int accountId; // -1: the app's, not an account's
     final String base;
     final int part;
+    final @Nullable String tail; // not null: the key is base + account + tail
 
     KeyInfo (int accountId, String base, int part) {
+      this(accountId, base, part, null);
+    }
+
+    KeyInfo (int accountId, String base, int part, @Nullable String tail) {
       this.accountId = accountId;
       this.base = base;
       this.part = part;
+      this.tail = tail;
     }
   }
 
@@ -105,6 +118,12 @@ public final class Tgx101SettingsBackup {
       if (!base.startsWith("settings_")) return null; // an account's settings; its other keys are notification / push state
     }
     if (!startsWithAny(base, INCLUDE) || startsWithAny(base, EXCLUDE)) return null;
+    Matcher inside = ACCOUNT_INSIDE.matcher(base);
+    if (accountId < 0 && inside.matches()) {
+      try {
+        return new KeyInfo(Integer.parseInt(inside.group(2)), inside.group(1), partOf(base), inside.group(3) != null ? inside.group(3) : "");
+      } catch (NumberFormatException ignored) { } // not an account's number
+    }
     return new KeyInfo(accountId, base, partOf(base));
   }
 
@@ -349,6 +368,17 @@ public final class Tgx101SettingsBackup {
   private static Map<Integer, Integer> accountMapping (JSONObject o) {
     Map<Integer, Integer> out = new HashMap<>();
     JSONObject users = o.optJSONObject("accounts");
+    // files made before the playlists' and shelves' accounts were written down: such an account stays under its number
+    JSONObject values = o.optJSONObject("values");
+    if (values != null) {
+      Iterator<String> all = values.keys();
+      while (all.hasNext()) {
+        KeyInfo info = describe(all.next());
+        if (info != null && info.tail != null && (users == null || !users.has(Integer.toString(info.accountId))) && userIdOf(info.accountId) != 0) {
+          out.put(info.accountId, info.accountId);
+        }
+      }
+    }
     if (users == null) return out;
     Iterator<String> keys = users.keys();
     while (keys.hasNext()) {
@@ -370,6 +400,7 @@ public final class Tgx101SettingsBackup {
 
   private static String keyHere (KeyInfo info, int accountHere) {
     if (info.accountId < 0) return info.base;
+    if (info.tail != null) return info.base + accountHere + info.tail;
     if (info.part == PART_SAVED) return SAVED_PREFIX + accountHere;
     return accountHere != 0 ? accountHere + "_" + info.base : info.base;
   }
