@@ -832,16 +832,17 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       long newest = post.messages.get(post.messages.size() - 1).id;
       tdlib.send(new TdApi.GetChatHistory(post.chatId, newest, -9, 19, false), (history, error) -> {
         if (history == null) return;
-        List<TdApi.Message> more = new ArrayList<>();
-        for (TdApi.Message m : history.messages) {
-          if (m.mediaAlbumId != albumId) continue;
-          boolean have = false;
-          for (TdApi.Message h : post.messages) if (h.id == m.id) have = true;
-          if (!have) more.add(m);
-        }
-        if (more.isEmpty()) return;
         UI.post(() -> {
           if (isDestroyed()) return;
+          // compared here, where the post's messages are changed: two answers for one album would add its parts twice
+          List<TdApi.Message> more = new ArrayList<>();
+          for (TdApi.Message m : history.messages) {
+            if (m == null || m.mediaAlbumId != albumId) continue;
+            boolean have = false;
+            for (TdApi.Message h : post.messages) if (h.id == m.id) have = true;
+            if (!have) more.add(m);
+          }
+          if (more.isEmpty()) return;
           post.messages.addAll(more);
           java.util.Collections.sort(post.messages, (a, b) -> Long.compare(a.id, b.id));
           int i = posts.indexOf(post);
