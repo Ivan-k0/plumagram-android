@@ -357,7 +357,50 @@ public final class Tgx101SettingsBackup {
 
   /** A string value as the database keeps it: UTF-16 code units, little end first (Android's byte order) */
   private static String decodeString (String base64) {
-    byte[] bytes = Base64.decode(base64, Base64.NO_WRAP);
+    return stringOf(Base64.decode(base64, Base64.NO_WRAP));
+  }
+
+  /** the last sync's folders, their items and tags, without what the restored ones don't have; null — nothing to compare with */
+  private static @Nullable String commonBase (@Nullable String base, @Nullable String restored) {
+    if (base == null || restored == null) return null;
+    try {
+      JSONObject b = new JSONObject(base), r = new JSONObject(restored);
+      Map<Long, JSONObject> known = new HashMap<>();
+      JSONArray rf = r.optJSONArray("folders"), bf = b.optJSONArray("folders");
+      if (rf != null) for (int i = 0; i < rf.length(); i++) known.put(rf.getJSONObject(i).optLong("id"), rf.getJSONObject(i));
+      JSONArray folders = new JSONArray();
+      if (bf != null) for (int i = 0; i < bf.length(); i++) {
+        JSONObject folder = bf.getJSONObject(i), same = known.get(folder.optLong("id"));
+        if (same == null) continue;
+        folder.put("ids", commonItems(folder.optJSONArray("ids"), same.optJSONArray("ids")));
+        folders.put(folder);
+      }
+      b.put("folders", folders);
+      JSONObject bt = b.optJSONObject("tags"), rt = r.optJSONObject("tags"), tags = new JSONObject();
+      if (bt != null && rt != null) {
+        for (Iterator<String> it = bt.keys(); it.hasNext(); ) {
+          String tag = it.next();
+          if (rt.has(tag)) tags.put(tag, commonItems(bt.optJSONArray(tag), rt.optJSONArray(tag)));
+        }
+      }
+      b.put("tags", tags);
+      b.put("homeTags", commonItems(b.optJSONArray("homeTags"), r.optJSONArray("homeTags")));
+      return b.toString();
+    } catch (Throwable t) {
+      return null;
+    }
+  }
+
+  private static JSONArray commonItems (@Nullable JSONArray a, @Nullable JSONArray b) {
+    JSONArray out = new JSONArray();
+    if (a == null || b == null) return out;
+    Set<String> there = new HashSet<>();
+    for (int i = 0; i < b.length(); i++) there.add(String.valueOf(b.opt(i)));
+    for (int i = 0; i < a.length(); i++) if (there.contains(String.valueOf(a.opt(i)))) out.put(a.opt(i));
+    return out;
+  }
+
+  private static String stringOf (byte[] bytes) {
     char[] chars = new char[bytes.length / 2];
     for (int i = 0; i < chars.length; i++) {
       chars[i] = (char) ((bytes[i * 2] & 0xff) | ((bytes[i * 2 + 1] & 0xff) << 8));
@@ -424,6 +467,7 @@ public final class Tgx101SettingsBackup {
     Map<Integer, Integer> mapping = accountMapping(o);
     JSONObject values = o.optJSONObject("values");
     LevelDB pmc = Settings.instance().pmc();
+    Map<Integer, String> cloudBases = new HashMap<>();
     // 1. what this phone has for the same parts (and the accounts the file has) goes
     List<String> remove = new ArrayList<>();
     Set<Integer> accountsHere = new HashSet<>(mapping.values()), written = new HashSet<>(writtenAccounts(o).values());
@@ -436,10 +480,11 @@ public final class Tgx101SettingsBackup {
       remove.add(key);
     }
     if ((b.parts & PART_SAVED) != 0) {
-      // the folders are replaced: compared with the last sync, those made after the copy would count as deleted and go from
-      // the cloud too. Without it the two sides are put together
+      // the folders are replaced: compared with the last sync, what was made after the copy would count as deleted and go from
+      // the cloud too. Of the last sync only what the copy knows is kept: a renamed folder gets its name back, a new one stays
       for (int account : written) {
-        for (String what : new String[] {"base", "baseMsg", "local", "localAt"}) remove.add("tgx101_storage_cloud_" + what + "_" + account);
+        remove.add("tgx101_storage_cloud_local_" + account);
+        cloudBases.put(account, pmc.getString("tgx101_storage_cloud_base_" + account, null));
       }
     }
     // 2. the file's values, all read before the database is opened for writing: a broken file throws here, and an edit()
@@ -462,8 +507,17 @@ public final class Tgx101SettingsBackup {
         write.put(keyHere(info, accountHere), bytes);
       }
     }
+    for (Map.Entry<Integer, String> entry : cloudBases.entrySet()) {
+      byte[] store = write.get(SAVED_PREFIX + entry.getKey());
+      entry.setValue(commonBase(entry.getValue(), store != null && store.length > 0 ? stringOf(store) : null));
+    }
     pmc.edit();
     for (String key : remove) pmc.remove(key);
+    for (Map.Entry<Integer, String> entry : cloudBases.entrySet()) {
+      final String base = "tgx101_storage_cloud_base_" + entry.getKey();
+      if (entry.getValue() != null) pmc.putString(base, entry.getValue()); else pmc.remove(base);
+      pmc.putLong("tgx101_storage_cloud_localAt_" + entry.getKey(), System.currentTimeMillis()); // where both differ, the copy wins
+    }
     for (Map.Entry<String, byte[]> entry : write.entrySet()) {
       if (entry.getValue().length == 0) {
         pmc.putVoid(entry.getKey());
