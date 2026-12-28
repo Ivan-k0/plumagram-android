@@ -345,6 +345,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
       .setSelectUndeterminedTextLanguage(true)
       .build());
     if (!on && tgx101CueSink != null) tgx101CueSink.runWithData(null);
+    tgx101SubKick();
   }
 
   // An external subtitle file is parsed here (SRT / VTT timings) and shown by the playback position — no extra media
@@ -368,9 +369,15 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
         tgx101SubShown = text;
         if (tgx101CueSink != null) tgx101CueSink.runWithData(text);
       }
-      seekHandler.postDelayed(this, 150);
+      if (isPlaying) seekHandler.postDelayed(this, 150); // a paused video's line changes only by a seek: tgx101SubKick()
     }
   };
+
+  private void tgx101SubKick () {
+    if (tgx101SubTimes.isEmpty()) return;
+    seekHandler.removeCallbacks(tgx101SubTick);
+    seekHandler.post(tgx101SubTick);
+  }
 
   private static long tgx101ParseTime (String t) {
     // 00:01:02,345 or 01:02.345
@@ -1717,6 +1724,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
   private long lastPosition;
 
   private void updateTimes () {
+    if (!isPlaying) tgx101SubKick(); // after a seek
     if (callback != null && player != null && player.getDuration() != C.TIME_UNSET) {
       lastPosition = player.getCurrentPosition();
       callback.onPlayProgress(player.getDuration(), lastPosition);
@@ -1743,6 +1751,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     }
     if (this.isPlaying != isPlaying) {
       this.isPlaying = isPlaying;
+      tgx101SubKick();
       if (isPlaying) {
         org.thunderdog.challegram.player.Tgx101Cast.onViewerPlays(tgx101CastSource); // the next video in the viewer goes to the TV too
         updateTimes();
