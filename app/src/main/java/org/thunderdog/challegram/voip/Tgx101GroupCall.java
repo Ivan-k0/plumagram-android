@@ -1057,7 +1057,8 @@ public final class Tgx101GroupCall implements GroupCallListener {
   private volatile int route = ROUTE_PHONE;
   private volatile boolean phoneChosen; // the speaker was asked for with a car or a headset connected: until the next one connects
   private boolean audioActive; // Tgx101Audio's thread only
-  private @Nullable Object deviceCallback;
+  private @Nullable Object deviceCallback, modeListener;
+  private boolean soundTaken; // by a phone call; Tgx101Audio's thread only
 
   // TGx101 (user 2026-12-28, the car connected during a voice chat: the sound stayed on the phone's speaker and took the
   // music there too): as an ordinary call, it goes to a car or a headset, and moves there when one connects on the way
@@ -1155,6 +1156,31 @@ public final class Tgx101GroupCall implements GroupCallListener {
     } else if (!watch && deviceCallback != null) {
       audio.unregisterAudioDeviceCallback((android.media.AudioDeviceCallback) deviceCallback);
       deviceCallback = null;
+    }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+    if (watch && modeListener == null) {
+      // (user 2026-12-28, a phone call came as the car connected): a phone call takes the sound, and after it Android gives
+      // it back to the phone's speaker instead of the car
+      AudioManager.OnModeChangedListener listener = mode -> {
+        if (mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL) {
+          soundTaken = true;
+        } else if (soundTaken) {
+          soundTaken = false;
+          // the call's own channel to the car closes a moment later, and takes ours with it
+          UI.post(() -> Tgx101Audio.run(() -> {
+            if (!audioActive || soundTaken) return;
+            org.thunderdog.challegram.Tgx101Diag.mark("voice chat: the sound is back after a phone call, mode " + audio.getMode());
+            if (audio.getMode() != AudioManager.MODE_IN_COMMUNICATION) audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            applyRoute(audio);
+          }), 1500);
+        }
+      };
+      audio.addOnModeChangedListener(Tgx101Audio::run, listener);
+      modeListener = listener;
+    } else if (!watch && modeListener != null) {
+      audio.removeOnModeChangedListener((AudioManager.OnModeChangedListener) modeListener);
+      modeListener = null;
+      soundTaken = false;
     }
   }
 
