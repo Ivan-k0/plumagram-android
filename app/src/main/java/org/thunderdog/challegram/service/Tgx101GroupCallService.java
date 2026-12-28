@@ -58,8 +58,8 @@ public class Tgx101GroupCallService extends Service {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < 34) { // before Android 14 the microphone's service isn't refused from there
         try {
           awaited = true; // set first: the service may answer at once
-          context.startForegroundService(intent);
-          startedAway = true;
+          startedAway = context.startForegroundService(intent) != null;
+          if (!startedAway) awaited = false; // the phone forbids the app any work in the background
         } catch (Throwable ignored) {
           awaited = false;
         }
