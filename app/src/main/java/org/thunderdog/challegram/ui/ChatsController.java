@@ -139,7 +139,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
   View.OnClickListener, View.OnLongClickListener, ChatsRecyclerView.LoadMoreCallback,
   ChatListener, ConnectionListener, MessageListener, MessageEditListener, NotificationSettingsListener,
   TdlibCache.SupergroupDataChangeListener, TdlibCache.BasicGroupDataChangeListener, TdlibCache.UserDataChangeListener, TdlibCache.SecretChatDataChangeListener,
-  ChatListListener,
+  ChatListListener, org.thunderdog.challegram.telegram.TdlibOptionListener,
   RecyclerViewProvider,
   TGLegacyManager.EmojiLoadListener,
   ViewPagerController.ScrollToTopDelegate, BaseView.ActionListProvider,
@@ -728,7 +728,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
                 if (firstVisiblePosition == 0) {
                   setArchiveCollapsed(false);
                   View view = manager.findViewByPosition(firstVisiblePosition);
-                  int top = view != null ? -manager.getDecoratedTop(view) : 0;
+                  int top = view != null ? recyclerView.getPaddingTop() - manager.getDecoratedTop(view) : 0; // from under the birthdays' bar
                   int itemHeight = ChatsViewHolder.measureHeightForType(ChatsAdapter.VIEW_TYPE_CHAT);
                   // (group 2026-11-29 17:15 someone's video «интерфейс подпрыгивает», reproduced here 22:09: a list just a
                   // little taller than the screen) the snap to the archive's top couldn't move the list: it came to rest
@@ -843,6 +843,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     initializationTime = SystemClock.uptimeMillis();
 
     tgx101AddStoriesStrip(context);
+    tgx101CheckBirthdays();
     // TGx101 (user 2026-10-21 «птичка должна быть на всех списках чатов»): a list of its own (archive etc.) has the bird
     // too; the folders of the main screen share the main screen's one
     if (tgx101IsOwnList()) {
@@ -964,7 +965,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     int count = adapter.getItemCount();
     for (int position = adapter.getArchiveItemPosition() + 1 + (adapter.tgx101HasStoriesRow() ? 1 : 0); position < count; position++) {
       View view = manager.findViewByPosition(position);
-      if (view == null || manager.getDecoratedTop(view) < 0) return false;
+      if (view == null || manager.getDecoratedTop(view) < rv.getPaddingTop()) return false;
       if (manager.getDecoratedMeasuredHeight(view) > 0) return true;
     }
     return false;
@@ -1508,7 +1509,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
 
       View firstView = manager.findViewByPosition(firstVisiblePosition);
       if (firstView != null) {
-        totalScrollBy -= manager.getDecoratedTop(firstView); // firstView.getTop();
+        totalScrollBy -= manager.getDecoratedTop(firstView) - chatsView.getPaddingTop(); // firstView.getTop();
       }
       chatsView.smoothScrollBy(0, -totalScrollBy);
     }
@@ -1766,7 +1767,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     boolean visible = tgx101StoriesStrip != null && tgx101StoriesStrip.getVisibility() == View.VISIBLE;
     RecyclerView.LayoutManager plm = chatsView.getLayoutManager();
     boolean scrolledAway = plm != null && plm.findViewByPosition(0) == null && chatsView.canScrollVertically(-1);
-    int newPadding = tgx101Inset + (visible && !scrolledAway ? tgx101StripHeight : 0); // no padding for a strip that's scrolled far away
+    int newPadding = tgx101Inset + tgx101BirthdayRoom + (visible && !scrolledAway ? tgx101StripHeight : 0); // no padding for a strip that's scrolled far away
     if (chatsView.getPaddingTop() != newPadding) {
       // user video 2026-10-08 22:01 «список прыгает… и так постоянно, в каналах тоже»: the strip folding away off screen (or
       // laid out again on coming back to a folder) changed the list's top padding — scrolled down, every chat jumped by
@@ -1880,6 +1881,96 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     tgx101StripMini.setVisibility(tgx101StripExpand >= 1f ? View.INVISIBLE : View.VISIBLE);
     tgx101StripMini.bringToFront();
     tgx101StoriesStrip.bringToFront();
+  }
+
+  // TGx101 (user 2026-11-19, mockup «Дни рождения»): the bar over all the chats. It isn't a row (the archive, the live
+  // location and the suggestions all count from the first one): it rides above the first row, in the list's top padding
+
+  private Tgx101BirthdayBar tgx101BirthdayBar;
+  private int tgx101BirthdayRoom;
+  private boolean tgx101BirthdayShown;
+  private android.animation.ValueAnimator tgx101BirthdayAnimator;
+
+  @Override
+  public void onContactCloseBirthdayUsersChanged (TdApi.CloseBirthdayUser[] birthdayUsers) {
+    runOnUiThreadOptional(this::tgx101CheckBirthdays);
+  }
+
+  void tgx101CheckBirthdays () {
+    if (chatsView == null || isDestroyed()) return;
+    for (int i = 0; i < chatsView.getChildCount(); i++) chatsView.getChildAt(i).invalidate(); // the cakes at the avatars
+    int listType = chatList().getConstructor();
+    if (listType != TdApi.ChatListMain.CONSTRUCTOR && listType != TdApi.ChatListFolder.CONSTRUCTOR || isInForceTouchMode() || pickerDelegate != null) return;
+    java.util.List<TdApi.CloseBirthdayUser> today = org.thunderdog.challegram.data.Tgx101Birthdays.forBar(tdlib);
+    boolean show = !today.isEmpty();
+    if (show) {
+      if (tgx101BirthdayBar == null) {
+        tgx101BirthdayBar = new Tgx101BirthdayBar(this, this::tgx101PlaceBirthdayBar, () -> {
+          org.thunderdog.challegram.data.Tgx101Birthdays.hideBar(tdlib);
+          if (parentController != null) parentController.tgx101CheckBirthdays(); else tgx101CheckBirthdays();
+          UI.showToast(R.string.Tgx101BirthdayLater, android.widget.Toast.LENGTH_LONG);
+        });
+        contentView.addView(tgx101BirthdayBar, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(Tgx101BirthdayBar.HEIGHT_DP), Gravity.TOP));
+      }
+      tgx101BirthdayBar.bind(today);
+    }
+    if (tgx101BirthdayShown == show) return;
+    tgx101BirthdayShown = show;
+    if (tgx101BirthdayAnimator != null) tgx101BirthdayAnimator.cancel();
+    int to = show ? Screen.dp(Tgx101BirthdayBar.HEIGHT_DP) : 0;
+    chatsView.setClipToPadding(false);
+    if (show) tgx101BirthdayBar.setVisibility(View.VISIBLE);
+    boolean atTop = !chatsView.canScrollVertically(-1) || tgx101FirstVisibleIsTop();
+    if (!atTop || !isFocused() && (parentController == null || !parentController.isFocused()) || chatsView.getChildCount() == 0) {
+      tgx101SetBirthdayRoom(to, atTop);
+      if (!show) tgx101RemoveBirthdayBar();
+      return;
+    }
+    tgx101BirthdayAnimator = android.animation.ValueAnimator.ofInt(tgx101BirthdayRoom, to);
+    tgx101BirthdayAnimator.setDuration(200);
+    tgx101BirthdayAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+    tgx101BirthdayAnimator.addUpdateListener(a -> tgx101SetBirthdayRoom((int) a.getAnimatedValue(), true));
+    tgx101BirthdayAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (!tgx101BirthdayShown) tgx101RemoveBirthdayBar();
+      }
+    });
+    tgx101BirthdayAnimator.start();
+  }
+
+  private void tgx101RemoveBirthdayBar () {
+    if (tgx101BirthdayBar == null) return;
+    tgx101BirthdayBar.destroy();
+    contentView.removeView(tgx101BirthdayBar);
+    tgx101BirthdayBar = null;
+  }
+
+  private void tgx101SetBirthdayRoom (int room, boolean stayAtTop) {
+    if (chatsView == null || tgx101BirthdayRoom == room) return;
+    int padding = chatsView.getPaddingTop() - tgx101BirthdayRoom + room;
+    tgx101BirthdayRoom = room;
+    if (stayAtTop) {
+      chatsView.setPadding(chatsView.getPaddingLeft(), padding, chatsView.getPaddingRight(), chatsView.getPaddingBottom());
+      ((LinearLayoutManager) chatsView.getLayoutManager()).scrollToPositionWithOffset(0, 0);
+    } else {
+      tgx101SetListPaddingKeepingPlace(padding);
+    }
+  }
+
+  /** before every frame: right above the first row, wherever the list is */
+  private void tgx101PlaceBirthdayBar () {
+    if (tgx101BirthdayBar == null || chatsView == null) return;
+    LinearLayoutManager manager = (LinearLayoutManager) chatsView.getLayoutManager();
+    View first = manager != null ? manager.findViewByPosition(0) : null;
+    int height = Screen.dp(Tgx101BirthdayBar.HEIGHT_DP);
+    float y;
+    if (first != null) {
+      y = Math.max(-height, manager.getDecoratedTop(first) - height);
+    } else {
+      y = chatsView.canScrollVertically(-1) ? -height : tgx101Inset + tgx101BirthdayRoom - height;
+    }
+    if (tgx101BirthdayBar.getTranslationY() != y) tgx101BirthdayBar.setTranslationY(y);
   }
 
   /** Changes the list's top padding so that the rows on screen stay exactly where they are */
@@ -4027,6 +4118,8 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     if (tgx101StoriesStrip != null) {
       tgx101StoriesStrip.destroy();
     }
+    if (tgx101BirthdayAnimator != null) tgx101BirthdayAnimator.cancel();
+    tgx101RemoveBirthdayBar();
     if (liveLocationHelper != null) {
       liveLocationHelper.destroy();
     }
@@ -4266,6 +4359,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
   public void onDateChanged () {
     if (!isDestroyed() && chatsView != null) {
       chatsView.updateRelativeDate();
+      tgx101CheckBirthdays();
     }
   }
 

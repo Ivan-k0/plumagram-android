@@ -383,7 +383,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private SendButton sendButton;
   private HapticMenuHelper sendMenu;
   private CameraAccessImageView mediaButton;
-  private InvisibleImageView cameraButton, scheduleButton;
+  private InvisibleImageView cameraButton, scheduleButton, tgx101GiftButton;
   private InvisibleImageView commandButton;
   private @Nullable SilentButton silentButton;
 
@@ -2310,6 +2310,39 @@ public class MessagesController extends ViewController<MessagesController.Argume
     Views.setClickable(commandButton);
     updateCommandButton(0);
 
+    // (user 2026-11-19, mockup «Дни рождения»): a gift in the field on the person's birthday, until it is opened
+    tgx101GiftButton = new InvisibleImageView(context) {
+      @Override
+      public void setVisibility (int visibility) {
+        super.setVisibility(tgx101InputVisibility(this, visibility));
+        tgx101CheckInputCollapse();
+      }
+
+      @Override
+      public boolean setVisible (boolean visible) {
+        if (tgx101WantedVisible(this) != visible) {
+          setVisibility(visible ? VISIBLE : INVISIBLE);
+          return true;
+        }
+        return false;
+      }
+
+      @Override
+      public boolean isVisible () {
+        return tgx101WantedVisible(this);
+      }
+    };
+    tgx101GiftButton.setId(R.id.btn_tgx101BirthdayGift);
+    tgx101GiftButton.setScaleType(ImageView.ScaleType.CENTER);
+    tgx101GiftButton.setImageResource(R.drawable.baseline_gift_outline_24);
+    tgx101GiftButton.setColorFilter(Theme.getColor(ColorId.namePink));
+    addThemeFilterListener(tgx101GiftButton, ColorId.namePink);
+    tgx101GiftButton.setContentDescription(Lang.getString(R.string.Tgx101BirthdayGift));
+    tgx101GiftButton.setOnClickListener(v -> tgx101OpenBirthdayGift());
+    tgx101GiftButton.setVisibility(View.INVISIBLE);
+    tgx101GiftButton.setLayoutParams(new LinearLayout.LayoutParams(Screen.dp(ATTACH_BUTTONS_WIDTH), Screen.dp(49f)));
+    Views.setClickable(tgx101GiftButton);
+
     if (Config.NEED_SILENT_BROADCAST) {
       lp = new LinearLayout.LayoutParams(Screen.dp(ATTACH_BUTTONS_WIDTH), Screen.dp(49f));
 
@@ -2349,6 +2382,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // the keyboard moves the bar by a layout, or by an animation — that one ends in tgx101ApplyFieldShift (no 450 ms retry)
     contentView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> tgx101UpdateMicExclusion());
 
+    attachButtons.addView(tgx101GiftButton);
     attachButtons.addView(commandButton);
     if (silentButton != null) {
       attachButtons.addView(silentButton);
@@ -2378,7 +2412,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     attachButtons.addView(mediaButton);
     attachButtons.addView(recordButton);
     // what each button wants right now (its own code keeps setting it; while collapsed it's GONE on screen)
-    for (View v : new View[] {messageSenderButton, commandButton, silentButton, scheduleButton, cameraButton}) {
+    for (View v : new View[] {messageSenderButton, commandButton, silentButton, scheduleButton, cameraButton, tgx101GiftButton}) {
       if (v != null) tgx101InputWanted.put(v, v.getVisibility());
     }
     tgx101CheckInputCollapse();
@@ -4834,6 +4868,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       attachButtons.updatePivot();
     }
 
+    tgx101CheckBirthday();
+
     // Preloading data so profile will not jump when opening
     switch (chat.type.getConstructor()) {
       case TdApi.ChatTypePrivate.CONSTRUCTOR:
@@ -6391,6 +6427,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
     }
     resetOnFocus();
+    tgx101CheckBirthday();
     if (openKeyboard) {
       openKeyboard = false;
       Keyboard.show(inputView);
@@ -13354,6 +13391,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101InputWants(scheduleButton)) {
       items.add(new HapticMenuHelper.MenuItem(R.id.btn_viewScheduled, Lang.getString(R.string.Tgx101InputScheduled), R.drawable.baseline_date_range_24));
     }
+    if (tgx101InputWants(tgx101GiftButton)) {
+      items.add(new HapticMenuHelper.MenuItem(R.id.btn_tgx101BirthdayGift, Lang.getString(R.string.Tgx101BirthdayGift), R.drawable.baseline_gift_outline_24));
+    }
     if (tgx101InputWants(cameraButton)) {
       items.add(new HapticMenuHelper.MenuItem(R.id.btn_camera, Lang.getString(R.string.Tgx101InputCamera), R.drawable.deproko_baseline_camera_26));
     }
@@ -13373,6 +13413,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       onClick(scheduleButton);
     } else if (id == R.id.btn_camera && cameraButton != null) {
       onClick(cameraButton);
+    } else if (id == R.id.btn_tgx101BirthdayGift) {
+      tgx101OpenBirthdayGift();
     }
     return true;
   }
@@ -14844,6 +14886,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public boolean onKeyboardStateChanged (boolean visible) {
+    if (visible && tgx101BirthdayCard != null) tgx101BirthdayCard.hide(); // the field was tapped
     if (inputView != null) inputView.post(() -> tgx101SyncCursor(context().isKeyboardVisible())); // once the panels are settled
     if (tgx101MenuPill != null) tgx101MenuPill.post(this::tgx101CheckPillFold);
     updateBottomWrapOffset(); // TGx101: the 16dp gap under the input bar depends on the keyboard
@@ -17153,6 +17196,79 @@ public class MessagesController extends ViewController<MessagesController.Argume
     setInputInlineBot(0, "@" + tdlib.getAnimationSearchBotUsername());
   }
 
+  // TGx101 (user 2026-11-19, mockup «Дни рождения»; 2026-12-28 «поведение как в эталоне»): on the person's birthday the
+  // field has a gift until it is opened, and once a year a card stands over the field for eight seconds. Nothing is sent
+  // by itself. «Congratulate» brings the card again and it stays until something is done
+
+  private Tgx101BirthdayBar.Card tgx101BirthdayCard;
+  private final android.view.ViewTreeObserver.OnPreDrawListener tgx101BirthdayFollow = () -> {
+    tgx101PlaceBirthdayCard();
+    return true;
+  };
+
+  private void tgx101CheckBirthday () {
+    if (tgx101GiftButton == null || contentView == null) return;
+    long userId = chat != null && chat.type.getConstructor() == TdApi.ChatTypePrivate.CONSTRUCTOR ? TD.getUserId(chat) : 0;
+    TdApi.UserFullInfo info = userId != 0 ? tdlib.cache().userFull(userId) : null;
+    boolean today = userId != 0 && !tdlib.isSelfUserId(userId) && messageThread == null && !areScheduled && !inPreviewMode && !isInForceTouchMode()
+      && (!tdlib.isBotChat(chat) || org.thunderdog.challegram.data.Tgx101Birthdays.test)
+      && (org.thunderdog.challegram.data.Tgx101Birthdays.isToday(tdlib, userId) || info != null && org.thunderdog.challegram.data.Tgx101Birthdays.isToday(info.birthdate));
+    boolean gift = today && org.thunderdog.challegram.data.Tgx101Birthdays.takesPremium(info) && org.thunderdog.challegram.data.Tgx101Birthdays.needGift(tdlib, userId);
+    if (tgx101GiftButton.setVisible(gift)) attachButtons.updatePivot();
+    if (tgx101BirthdayCard != null && (!today || tgx101BirthdayCard.userId != userId)) tgx101BirthdayCard.remove(); // another chat
+    if (!today || !isFocused() || !canWriteMessages()) return;
+    boolean asked = org.thunderdog.challegram.data.Tgx101Birthdays.greetUserId == userId;
+    if (!asked && !org.thunderdog.challegram.data.Tgx101Birthdays.needCard(tdlib, userId)) return;
+    org.thunderdog.challegram.data.Tgx101Birthdays.greetUserId = 0;
+    if (tgx101BirthdayCard != null) return;
+    if (!asked && inputView != null && inputView.getText().length() > 0) return; // a message is being written already
+    org.thunderdog.challegram.data.Tgx101Birthdays.cardShown(tdlib, userId);
+    boolean low = contentView.getHeight() < Screen.dp(420f); // a phone on its side
+    tgx101BirthdayCard = new Tgx101BirthdayBar.Card(context(), tdlib.cache().userFirstName(userId), userId, low, asked, emoji -> {
+      if (!isDestroyed() && chat != null && TD.getUserId(chat) == userId) sendText(emoji, false, false, false, Td.newSendOptions());
+    }) {
+      @Override
+      protected void onAttachedToWindow () {
+        super.onAttachedToWindow();
+        getViewTreeObserver().addOnPreDrawListener(tgx101BirthdayFollow);
+      }
+
+      @Override
+      protected void onDetachedFromWindow () {
+        getViewTreeObserver().removeOnPreDrawListener(tgx101BirthdayFollow);
+        super.onDetachedFromWindow();
+      }
+
+      @Override
+      void remove () {
+        super.remove();
+        if (tgx101BirthdayCard == this) tgx101BirthdayCard = null;
+      }
+    };
+    RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(Math.min(contentView.getWidth() - Screen.dp(24f), Screen.dp(360f)), ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+    lp.addRule(RelativeLayout.CENTER_HORIZONTAL);
+    contentView.addView(tgx101BirthdayCard, lp);
+  }
+
+  private void tgx101PlaceBirthdayCard () {
+    if (tgx101BirthdayCard == null || bottomWrap == null) return;
+    int[] at = tgx101CalcAt, root = tgx101CalcRoot;
+    bottomWrap.getLocationOnScreen(at);
+    contentView.getLocationOnScreen(root);
+    float y = (at[1] - root[1]) - Screen.dp(8f) - contentView.getHeight();
+    if (tgx101BirthdayCard.getTranslationY() != y) tgx101BirthdayCard.setTranslationY(y);
+  }
+
+  private void tgx101OpenBirthdayGift () {
+    long userId = chat != null ? TD.getUserId(chat) : 0;
+    if (userId == 0) return;
+    org.thunderdog.challegram.data.Tgx101Birthdays.giftOpened(tdlib, userId);
+    if (tgx101BirthdayCard != null) tgx101BirthdayCard.hide();
+    Tgx101BirthdayBar.gift(this, userId);
+    tgx101CheckBirthday(); // opened once — it leaves the field, as in the reference
+  }
+
   private boolean tgx101TypingHidesArrow;
 
   /** TGx101: the finger scrolled the chat — the arrow is allowed again even with text in the field */
@@ -17265,6 +17381,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   public void onInputTextChange (CharSequence charSequence, boolean byUserAction) {
     tgx101UpdateCalc(charSequence);
+    if (byUserAction && tgx101BirthdayCard != null) tgx101BirthdayCard.hide();
     if (byUserAction && charSequence != null && charSequence.length() > 0 && !tgx101TypingHidesArrow) {
       tgx101TypingHidesArrow = true;
       if (manager != null) manager.checkScrollToBottomButton(); // TGx101: typing hides the arrow
@@ -19982,6 +20099,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tdlib.ui().post(() -> {
       if (chat != null && TD.getUserId(chat) == userId) {
         updateBottomBar(true);
+        tgx101CheckBirthday();
       }
     });
   }

@@ -2030,6 +2030,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
           card.setOnClickListener(ProfileController.this);
           return new SettingHolder(card);
         }
+        if (customViewType == TGX101_BIRTHDAY) {
+          return new SettingHolder(Tgx101BirthdayBar.profileButtons(ProfileController.this, () -> user != null ? user.id : 0L));
+        }
         return super.initCustom(parent, customViewType);
       }
 
@@ -2093,6 +2096,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
           view.setAllowMultiLineName(item.getId() == R.id.btn_username);
         }
         final int itemId = item.getId();
+        boolean birthday = itemId == R.id.btn_birthdate && tgx101IsBirthday();
+        view.tgx101SetTint(birthday ? 0x24e8578f : 0, birthday ? ColorId.namePink : ColorId.NONE);
         if (itemId == R.id.btn_useExplicitDice) {
           view.getToggler().setRadioEnabled(Settings.instance().getNewSetting(item.getLongId()), isUpdate);
         } else if (itemId == R.id.btn_tgx101NameColor) {
@@ -2122,7 +2127,13 @@ public class ProfileController extends ViewController<ProfileController.Args> im
         } else if (itemId == R.id.btn_birthdate) {
           view.setData(R.string.Birthdate);
           TdApi.Birthdate birthdate = userFull != null ? userFull.birthdate : null;
-          if (birthdate != null) {
+          if (birthday) {
+            int age = org.thunderdog.challegram.data.Tgx101Birthdays.age(birthdate);
+            String today = Lang.getString(R.string.Tgx101BirthdayProfile);
+            view.setName(age > 0 ? today + " · " + Lang.plural(R.string.age, age) : today);
+            view.setTextColorId(ColorId.namePink);
+            view.setData(Lang.getBirthdate(birthdate, false, tdlib.isSelfUserId(user.id)));
+          } else if (birthdate != null) {
             view.setName(Lang.getBirthdate(birthdate, true, tdlib.isSelfUserId(user.id)));
           } else {
             view.setName(Lang.getString(R.string.LoadingInformation));
@@ -2318,6 +2329,11 @@ public class ProfileController extends ViewController<ProfileController.Args> im
         }
       }
     };
+    baseAdapter.setOnLongClickListener(v -> {
+      if (v.getId() != R.id.btn_birthdate || !tgx101IsBirthday()) return false; // a tap throws confetti that day: the date is copied here
+      UI.copyText(Lang.getBirthdate(userFull.birthdate, false, tdlib.isSelfUserId(user.id)), R.string.CopiedText);
+      return true;
+    });
     topCellView.getRecyclerView().addOnScrollListener(new RecyclerView.OnScrollListener() {
       @Override
       public void onScrollStateChanged (@NonNull RecyclerView recyclerView, int newState) {
@@ -2846,7 +2862,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       final ListItem usernameItem = newUsernameItem();
       if (usernameItem != null) rows.add(usernameItem);
     }
-    if (userFull != null && userFull.birthdate != null) rows.add(newBirthdateItem());
+    if (tgx101IsBirthday()) {
+      rows.add(0, newBirthdateItem());
+      if (tgx101NeedBirthdayButtons()) rows.add(1, tgx101NewBirthdayButtons());
+    } else if (userFull != null && userFull.birthdate != null) rows.add(newBirthdateItem());
     if (userFull != null && tgx101CanHaveNote()) rows.add(tgx101NewNoteItem());
     if (Settings.instance().showPeerIds()) rows.add(newPeerIdItem());
     if (!TD.isBot(user) && mode == Mode.SECRET && TD.hasEncryptionKey(secretChat)) rows.add(newEncryptionKeyItem());
@@ -3006,14 +3025,51 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     R.id.btn_birthdate, R.id.btn_tgx101UserNote, R.id.btn_tgx101Posts, R.id.btn_peer_id
   };
 
-  private static int tgx101Rank (int id) {
-    for (int i = 0; i < TGX101_USER_ORDER.length; i++) if (TGX101_USER_ORDER[i] == id) return i;
+  /** on the day itself the birthday comes first, with its two buttons (user 2026-11-19) */
+  private static final int[] TGX101_BIRTHDAY_ORDER = {
+    R.id.btn_birthdate, R.id.btn_tgx101BirthdayButtons, R.id.btn_tgx101ProfileMusic, R.id.btn_tgx101PersonalChannel, R.id.btn_phone,
+    R.id.btn_description, R.id.btn_username, R.id.btn_tgx101UserNote, R.id.btn_tgx101Posts, R.id.btn_peer_id
+  };
+
+  private boolean tgx101IsBirthday () {
+    return user != null && userFull != null && org.thunderdog.challegram.data.Tgx101Birthdays.isToday(userFull.birthdate);
+  }
+
+  private boolean tgx101NeedBirthdayButtons () {
+    return tgx101IsBirthday() && !tdlib.isSelfUserId(user.id) && (!TD.isBot(user) || org.thunderdog.challegram.data.Tgx101Birthdays.test);
+  }
+
+  private static final int TGX101_BIRTHDAY = 2;
+
+  private ListItem tgx101NewBirthdayButtons () {
+    return new ListItem(ListItem.TYPE_CUSTOM - TGX101_BIRTHDAY, R.id.btn_tgx101BirthdayButtons);
+  }
+
+  private boolean tgx101ConfettiDone;
+
+  /** as in the reference: each time the profile is opened, and again on a tap on the row */
+  private void tgx101BirthdayConfetti (boolean again) {
+    if (!tgx101IsBirthday() || !again && (tgx101ConfettiDone || !isFocused() || isEditing())) return;
+    tgx101ConfettiDone = true;
+    int index = baseAdapter.indexOfViewById(R.id.btn_birthdate);
+    View row = index != -1 ? baseRecyclerView.getLayoutManager().findViewByPosition(index) : null;
+    View anchor = row != null ? row : baseRecyclerView;
+    context().performConfetti(anchor, anchor.getMeasuredWidth() / 2, row != null ? row.getMeasuredHeight() / 2 : anchor.getMeasuredHeight() / 3);
+  }
+
+  private int[] tgx101Order () {
+    return tgx101IsBirthday() ? TGX101_BIRTHDAY_ORDER : TGX101_USER_ORDER;
+  }
+
+  private int tgx101Rank (int id) {
+    int[] order = tgx101Order();
+    for (int i = 0; i < order.length; i++) if (order[i] == id) return i;
     return -1;
   }
 
   private int tgx101TopIndex (int id) {
     int rank = tgx101Rank(id), index = 0;
-    for (int i = 0; i < rank; i++) if (baseAdapter.indexOfViewById(TGX101_USER_ORDER[i]) != -1) index++;
+    for (int i = 0; i < rank; i++) if (baseAdapter.indexOfViewById(tgx101Order()[i]) != -1) index++;
     return index;
   }
 
@@ -3051,7 +3107,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       ListItem separator = items.get(i), above = items.get(i - 1);
       int vt = separator.getViewType();
       if (vt != ListItem.TYPE_SEPARATOR && vt != ListItem.TYPE_SEPARATOR_FULL && vt != ListItem.TYPE_PADDING) continue;
-      boolean gap = above.getId() == R.id.btn_tgx101ProfileMusic || above.getId() == R.id.btn_tgx101PersonalChannel;
+      boolean gap = above.getId() == R.id.btn_tgx101BirthdayButtons || above.getId() == R.id.btn_tgx101ProfileMusic || above.getId() == R.id.btn_tgx101PersonalChannel;
       int want = gap ? ListItem.TYPE_PADDING : ListItem.TYPE_SEPARATOR;
       if (vt != want && !(vt == ListItem.TYPE_SEPARATOR_FULL && !gap)) {
         separator.setViewType(want);
@@ -3205,6 +3261,12 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     } else if (hasBirthdate) {
       updateValuedItem(R.id.btn_birthdate);
     }
+    int buttons = baseAdapter.indexOfViewById(R.id.btn_tgx101BirthdayButtons);
+    if (tgx101NeedBirthdayButtons() != (buttons != -1)) {
+      if (buttons != -1) removeTopItem(buttons); else addTopItem(tgx101NewBirthdayButtons(), 1);
+    }
+    if (tgx101IsBirthday()) tgx101RestyleGaps(); // the rows built at once
+    if (tgx101IsBirthday() && !tgx101ConfettiDone) UI.post(() -> { if (!isDestroyed()) tgx101BirthdayConfetti(false); }, 250); // once the row stands in its place
   }
 
   // TGx101 (user 2026-10-19 «как у нас добавить личный канал?», mockup «Личный канал»): one's own profile has «Personal
@@ -5587,6 +5649,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       icons.append(R.drawable.baseline_forward_24);
 
       showOptions("@" + tdlib.chatUsername(chat.id), ids.get(), strings.get(), null, icons.get());
+    } else if (viewId == R.id.btn_birthdate && tgx101IsBirthday()) {
+      tgx101BirthdayConfetti(true); // the date is copied with a long press
     } else if (viewId == R.id.btn_birthdate) {
       TdApi.Birthdate birthdate = userFull != null ? userFull.birthdate : null;
       if (birthdate != null) {
@@ -5957,6 +6021,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   @Override
   public void onFocus () {
     super.onFocus();
+    if (tgx101IsBirthday() && !tgx101ConfettiDone) UI.post(() -> { if (!isDestroyed()) tgx101BirthdayConfetti(false); }, 100);
     if (!oneShot) {
       oneShot = true;
       pagerAdapter.notifyDataSetChanged();
@@ -6272,6 +6337,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     final int itemId = item.getId();
     if (item.getViewType() == ListItem.TYPE_PADDING) {
       return item.getHeight(); // TGx101: the gap under the music and the channel (crash 2026-11-20 00:57 «AssertionError: 35»)
+    }
+    if (item.getViewType() == ListItem.TYPE_CUSTOM - TGX101_BIRTHDAY) {
+      return Screen.dp(Tgx101BirthdayBar.BUTTONS_DP);
     }
     if (item.getViewType() == ListItem.TYPE_CUSTOM - TGX101_CARD) {
       if (itemId == R.id.btn_tgx101ProfileMusic && userFull != null && userFull.firstProfileAudio != null && org.thunderdog.challegram.player.Tgx101CoverTint.coverOf(userFull.firstProfileAudio) != null) {

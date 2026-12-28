@@ -472,8 +472,19 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
     }
   }
 
+  private boolean tgx101Cake;
+
+  /** the person's birthday is today: a cake after the name */
+  public void setTgx101Cake (boolean cake) {
+    if (this.tgx101Cake != cake) {
+      this.tgx101Cake = cake;
+      layoutTitle();
+      invalidate();
+    }
+  }
+
   private int tgx101BadgeWidth () {
-    return tgx101Badge != 0 ? Screen.dp(24f) : 0;
+    return (tgx101Badge != 0 ? Screen.dp(24f) : 0) + (tgx101Cake ? Screen.dp(24f) : 0);
   }
 
   private boolean tgx101OnBadge (float x, float y) {
@@ -1258,7 +1269,13 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
           float left = baseTextLeft + badgeLeft * textScaleFactor, top = baseTitleTop + badgeTop * textScaleFactor;
           float size = drawable.getMinimumWidth() * textScaleFactor;
           tgx101BadgeClickRect.set(left - Screen.dp(3f), top - Screen.dp(12f), left + size + Screen.dp(12f), top + size + Screen.dp(12f));
-          iconsAdded += tgx101BadgeWidth();
+          iconsAdded += Screen.dp(24f);
+        }
+
+        if (tgx101Cake) {
+          int cake = Screen.dp(18f);
+          org.thunderdog.challegram.data.Tgx101Birthdays.drawCake(c, (int) (baseIconLeft + iconsAdded + Screen.dp(5f)), (int) (iconTop + trimmedTitle.getHeight() / 2f - cake / 2f), cake);
+          iconsAdded += Screen.dp(24f);
         }
 
         if (showFake || showScam) {

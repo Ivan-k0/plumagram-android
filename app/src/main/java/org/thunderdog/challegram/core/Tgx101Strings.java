@@ -104,6 +104,17 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101TipContactsHold, "Что открывается, если удержать «Контакты» в нижнем меню.");
     RU.put(R.string.Tgx101TipDrawer, "Что есть в боковом меню и в каком порядке.");
     RU.put(R.string.Tgx101TipMenuOrder, "Что есть в меню сообщения, в каком порядке и что убрано под «Ещё».");
+    RU.put(R.string.Tgx101Birthdays, "Дни рождения");
+    RU.put(R.string.Tgx101BirthdayBar, "День рождения: %1$s");
+    RU.put(R.string.Tgx101BirthdayToday, "Сегодня день рождения: %1$s");
+    RU.put(R.string.Tgx101BirthdayTomorrow, "Сегодня · завтра: %1$s");
+    RU.put(R.string.Tgx101BirthdayTap, "Сегодня · сделать подарок");
+    RU.put(R.string.Tgx101BirthdayGreet, "Поздравить");
+    RU.put(R.string.Tgx101BirthdayGift, "Подарок");
+    RU.put(R.string.Tgx101BirthdayCardHint, "Отправьте одним нажатием или напишите сами");
+    RU.put(R.string.Tgx101BirthdayProfile, "Сегодня день рождения");
+    RU.put(R.string.Tgx101BirthdayLater, "Подарить Premium можно и позже: Настройки → Telegram Premium");
+    RU.put(R.string.Tgx101BirthdayNoGifts, "Этот человек не принимает подарки");
     RU.put(R.string.Tgx101TipChatMenu, "Что есть в меню ⋮ открытого чата и в каком порядке.");
     RU.put(R.string.Tgx101TipBlockIcons, "Какие значки стоят в нижнем ряду меню сообщения.");
     RU.put(R.string.Tgx101TipFormatMenu, "Полоска над выделенным текстом: какие в ней кнопки и в каком порядке.");

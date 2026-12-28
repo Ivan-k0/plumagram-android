@@ -507,6 +507,16 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
   }
 
+  /** The rate a video needs (mediaview/Tgx101VideoRate); {@link #tgx101AskHighRefreshRate} takes it back */
+  @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.M)
+  public void tgx101AskRefreshRate (android.view.Display.Mode mode) {
+    android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+    params.preferredDisplayModeId = mode.getModeId();
+    params.preferredRefreshRate = mode.getRefreshRate();
+    getWindow().setAttributes(params);
+    Tgx101Diag.mark("display: asked " + Math.round(mode.getRefreshRate()) + " Hz for the video (mode " + mode.getModeId() + ")");
+  }
+
   @Override
   public void onCreate (Bundle savedInstanceState) {
     UI.setContext(this);

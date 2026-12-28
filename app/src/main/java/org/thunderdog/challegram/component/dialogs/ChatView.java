@@ -631,6 +631,20 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
     c.drawCircle(avatarReceiver.centerX(), avatarReceiver.centerY(), radius, tgx101RingPaint);
   }
 
+  /** (user 2026-11-19, mockup «Дни рождения») a cake at the avatar all day; the online dot's place — its ring is green then */
+  private void tgx101DrawCake (Canvas c) {
+    if (chat == null || chat.isArchive()) return;
+    long userId = chat.getChatUserId();
+    if (userId == 0 || !org.thunderdog.challegram.data.Tgx101Birthdays.isToday(tdlib, userId)) return;
+    int size = Math.round(avatarReceiver.getWidth() * .4f), radius = size / 2;
+    int cx = avatarReceiver.getRight() - radius + Screen.dp(3f), cy = avatarReceiver.getBottom() - radius + Screen.dp(3f);
+    boolean online = tdlib.cache().isOnline(userId);
+    if (online) c.drawCircle(cx, cy, radius + Screen.dp(1.5f), Paints.fillingPaint(Theme.getColor(ColorId.online)));
+    c.drawCircle(cx, cy, radius, Paints.fillingPaint(Theme.fillingColor()));
+    int cake = Math.round(size * .68f);
+    org.thunderdog.challegram.data.Tgx101Birthdays.drawCake(c, cx - cake / 2, cy - cake / 2, cake);
+  }
+
   private boolean tgx101AvatarTouch, tgx101AvatarLongPressed;
   private float tgx101DownX, tgx101DownY;
   private final Runnable tgx101AvatarLongPress = () -> {
@@ -1186,6 +1200,7 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
       }
       avatarReceiver.draw(c);
       tgx101DrawStoryRing(c);
+      tgx101DrawCake(c);
     } else
     tgx101PeekAvatar.draw(c, avatarReceiver.getLeft() - spread, avatarReceiver.getTop() - spread, avatarReceiver.getRight() + spread, avatarReceiver.getBottom() + spread, peekAvatar, cc -> {
       if (avatarReceiver.needPlaceholder()) {
@@ -1195,6 +1210,7 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
       }
       avatarReceiver.draw(cc);
       tgx101DrawStoryRing(cc);
+      tgx101DrawCake(cc);
     }, cc -> {
       // the chat's letters on its colour, as a chat with no photo (user 2026-10-22 «буквы пусть будут»)
       tgx101PeekPlaceholder().draw(cc, avatarReceiver.centerX(), avatarReceiver.centerY(), 1f, avatarReceiver.getWidth() / 2f);

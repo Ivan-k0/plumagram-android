@@ -2158,4 +2158,6 @@
   <item name="btn_tgx101PipAudioOnly" type="id"/>
   <item name="controller_tgx101Support" type="id"/>
   <item name="btn_tgx101Support" type="id"/>
+  <item name="btn_tgx101BirthdayGift" type="id"/>
+  <item name="btn_tgx101BirthdayButtons" type="id"/>
 </resources>

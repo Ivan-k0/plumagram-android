@@ -2464,6 +2464,14 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   // screen anew — Settings 476/567 ms from the finger, Profile 405, Contacts 223 (journal «screen → … after the finger») —
   // and Chats destroyed it. The tab screens are kept ready: made once (ahead, in a pause), taken off the stack without
   // being destroyed, shown again as they were
+  /** the birthdays' bar was put away in one folder — in all of them */
+  void tgx101CheckBirthdays () {
+    androidx.collection.SparseArrayCompat<ViewController<?>> all = getAllCachedControllers();
+    if (all != null) for (int i = 0; i < all.size(); i++) {
+      if (all.valueAt(i) instanceof ChatsController) ((ChatsController) all.valueAt(i)).tgx101CheckBirthdays();
+    }
+  }
+
   private final android.util.SparseArray<ViewController<?>> tgx101TabScreens = new android.util.SparseArray<>();
 
   private @Nullable ViewController<?> tgx101KeptTab (int tab) {

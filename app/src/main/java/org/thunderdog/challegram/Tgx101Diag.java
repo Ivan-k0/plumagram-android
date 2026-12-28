@@ -416,6 +416,21 @@ public final class Tgx101Diag {
             org.thunderdog.challegram.unsorted.Settings.instance().setTgx101HideInputCommands(intent.getBooleanExtra("hideSlash", false));
             return;
           }
+          if (intent.hasExtra("birthdays")) { // "id,id;id;id" — today; tomorrow; yesterday
+            String[] days = intent.getStringExtra("birthdays").split(";");
+            java.util.List<org.drinkless.tdlib.TdApi.CloseBirthdayUser> users = new java.util.ArrayList<>();
+            int[] offsets = {0, 1, -1};
+            for (int i = 0; i < Math.min(3, days.length); i++) {
+              java.util.Calendar c = java.util.Calendar.getInstance();
+              c.add(java.util.Calendar.DAY_OF_YEAR, offsets[i]);
+              for (String id : days[i].split(",")) {
+                if (id.trim().isEmpty()) continue;
+                users.add(new org.drinkless.tdlib.TdApi.CloseBirthdayUser(Long.parseLong(id.trim()), new org.drinkless.tdlib.TdApi.Birthdate(c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.MONTH) + 1, 1996)));
+              }
+            }
+            org.thunderdog.challegram.telegram.TdlibManager.instance().current().tgx101TestBirthdays(users.toArray(new org.drinkless.tdlib.TdApi.CloseBirthdayUser[0]));
+            return;
+          }
           if (activity != null) activity.runOnUiThread(() -> {
             if (seconds > 0) watch(activity, seconds); else dump(activity, intent.getBooleanExtra("hidden", false));
           });

@@ -1886,6 +1886,10 @@ public class MediaCellView extends ViewGroup implements
     if (playerView != null) playerView.setPlaybackSpeed(speed);
   }
 
+  float tgx101ShownFrameRate () {
+    return playerView != null && isPlaying ? playerView.tgx101ShownFrameRate() : 0f;
+  }
+
   public void tgx101ApplyQuality () {
     if (playerView != null) playerView.tgx101ApplyQuality();
   }

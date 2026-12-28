@@ -10272,6 +10272,17 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     listeners().updateContactCloseBirthdayUsers(update); // TODO move to some SuggestionListener?
   }
 
+  /** TGx101: diagnostics builds only — the server's list can't be had on demand */
+  public void tgx101TestBirthdays (TdApi.CloseBirthdayUser[] users) {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return;
+    org.thunderdog.challegram.data.Tgx101Birthdays.test = true;
+    for (TdApi.CloseBirthdayUser user : users) {
+      TdApi.UserFullInfo info = cache().userFull(user.userId);
+      if (info != null) info.birthdate = user.birthdate;
+    }
+    updateContactCloseBirthdays(new TdApi.UpdateContactCloseBirthdays(users));
+  }
+
   @AnyThread
   public TdApi.CloseBirthdayUser[] closeBirthdayUsers () {
     synchronized (dataLock) {

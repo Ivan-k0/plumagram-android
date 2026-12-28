@@ -9006,4 +9006,15 @@
   <string name="Tgx101TipDrawer">What the side menu has and in what order.</string>
   <string name="Tgx101TipMenuOrder">What a message\'s menu has, in what order, and what goes under «More».</string>
   <string name="Tgx101TipChatMenu">What the ⋮ menu of an open chat has and in what order.</string>
+  <string name="Tgx101Birthdays">Birthdays</string>
+  <string name="Tgx101BirthdayBar">Birthday: %1$s</string>
+  <string name="Tgx101BirthdayToday">Birthday today: %1$s</string>
+  <string name="Tgx101BirthdayTomorrow">Today · tomorrow: %1$s</string>
+  <string name="Tgx101BirthdayTap">Today · give a gift</string>
+  <string name="Tgx101BirthdayGreet">Congratulate</string>
+  <string name="Tgx101BirthdayGift">Gift</string>
+  <string name="Tgx101BirthdayCardHint">Send a greeting with one tap or write your own</string>
+  <string name="Tgx101BirthdayProfile">Birthday today</string>
+  <string name="Tgx101BirthdayLater">You can gift Premium later in Settings → Telegram Premium</string>
+  <string name="Tgx101BirthdayNoGifts">This person doesn’t accept gifts</string>
 </resources>

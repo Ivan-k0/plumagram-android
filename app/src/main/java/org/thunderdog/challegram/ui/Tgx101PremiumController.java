@@ -171,7 +171,7 @@ public class Tgx101PremiumController extends RecyclerViewController<Void> implem
     navigateTo(picker);
   }
 
-  private static void showGiftOptions (ViewController<?> c, long userId) {
+  static void showGiftOptions (ViewController<?> c, long userId) {
     Tdlib tdlib = c.tdlib();
     tdlib.send(new TdApi.GetPremiumGiftPaymentOptions(), (result, error) -> {
       if (error != null) {

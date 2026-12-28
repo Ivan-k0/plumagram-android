@@ -1930,6 +1930,37 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
     }
   }
 
+  /** frames a second on the screen, the speed counted in; 0 while nothing plays or the file doesn't tell, NaN while it loads */
+  float tgx101ShownFrameRate () {
+    if (player == null || !isPlaying) return 0f;
+    if (!player.isPlaying()) return Float.NaN;
+    androidx.media3.common.Format format = player.getVideoFormat();
+    if (format == null) return Float.NaN;
+    return (format.frameRate > 0f ? format.frameRate : tgx101CountedFrameRate()) * getPlaybackSpeed();
+  }
+
+  // a stream's playlist doesn't tell the rate (2026-12-29): the frames that came between two looks tell it
+  private long tgx101CountedAt, tgx101CountedPosition;
+  private int tgx101CountedFrames;
+  private @Nullable Object tgx101CountedOf;
+
+  /** frames a second of the video itself; NaN until there are two looks 2–4 s apart with no jump between them */
+  private float tgx101CountedFrameRate () {
+    androidx.media3.exoplayer.DecoderCounters counters = player.getVideoDecoderCounters();
+    if (counters == null) return Float.NaN;
+    counters.ensureUpdated();
+    final long now = android.os.SystemClock.elapsedRealtime(), position = player.getCurrentPosition();
+    final int frames = counters.renderedOutputBufferCount + counters.droppedBufferCount;
+    final long passed = now - tgx101CountedAt, played = position - tgx101CountedPosition;
+    final boolean steady = tgx101CountedOf == counters && passed >= 2000 && passed <= 4000 && Math.abs(played - passed * getPlaybackSpeed()) < played * .1f;
+    final float rate = steady ? (frames - tgx101CountedFrames) * 1000f / played : Float.NaN;
+    tgx101CountedOf = counters;
+    tgx101CountedAt = now;
+    tgx101CountedPosition = position;
+    tgx101CountedFrames = frames;
+    return rate;
+  }
+
   public float getPlaybackSpeed () {
     return player != null ? player.getPlaybackParameters().speed : 1f;
   }

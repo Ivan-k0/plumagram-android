@@ -147,6 +147,7 @@ public class ChatHeaderView extends ComplexHeaderView {
   public void setEmojiStatus (TdApi.User user) {
     super.setEmojiStatus(user);
     setTgx101Badge(user != null ? org.thunderdog.challegram.data.Tgx101Badges.of(user.id) : org.thunderdog.challegram.data.Tgx101Badges.NONE, null);
+    setTgx101Cake(user != null && tdlib != null && org.thunderdog.challegram.data.Tgx101Birthdays.isToday(tdlib, user.id));
   }
 
   // Updates (new)

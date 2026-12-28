@@ -1160,6 +1160,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public boolean launchHideAnimation (PopupLayout popup, FactorAnimator ignored) {
+    tgx101VideoRate.stop();
     tgx101FullscreenDeferred = false;
     if (mediaView != null) mediaView.getBaseCell().tgx101HideButtonForClose();
     if (tgx101LandscapeWindow() || mode == MODE_MESSAGES || mode == MODE_SIMPLE) {
@@ -4335,6 +4336,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         throw new IllegalArgumentException();
 
       this.pipFactor = factor;
+      tgx101VideoRate.stir();
 
       updatePipLayout(mediaView.getMeasuredWidth(), mediaView.getMeasuredHeight(), false, false);
 
@@ -6433,11 +6435,16 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private @Nullable MediaItem tgx101SpeedItem;
 
+  // TGx101 (user 2026-12-28): the screen's rate follows a video that plays over the whole screen, untouched
+  private final Tgx101VideoRate tgx101VideoRate = new Tgx101VideoRate(context, () ->
+    pipFactor == 0f && !tgx101SysPip && !tgx101SysPipSoundOnly && mediaView != null ? mediaView.getBaseCell().tgx101ShownFrameRate() : 0f);
+
   @Override
   public void onPlayPause (MediaItem item, boolean isPlaying) {
     if (stack.getCurrent() != item) {
       return;
     }
+    tgx101VideoRate.stir();
     org.thunderdog.challegram.Tgx101Diag.mark("player: " + (isPlaying ? "playing" : "paused"));
     if (isPlaying && mode == MODE_MESSAGES && contentView != null) {
       tgx101ScheduleLockedHide();
@@ -8415,6 +8422,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     popupView.setActivityListener(new BaseActivity.ActivityListener() {
       @Override
       public void onActivityPause () {
+        tgx101VideoRate.stop();
         if (org.thunderdog.challegram.ui.Tgx101SystemPip.isOn(context()) || tgx101SysPipSoundOnly) {
           // TGx101 (user 2026-12-06): the app goes into the system's small window — the video plays on there
           org.thunderdog.challegram.Tgx101Diag.mark("pip: app paused for the system window — the video keeps playing");
@@ -8430,6 +8438,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       @Override
       public void onActivityResume () {
         mediaView.onMediaActivityResume();
+        tgx101VideoRate.stir();
         tgx101SoundOnlyOnReturn();
       }
 
@@ -8519,6 +8528,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       @Override
       public boolean dispatchTouchEvent (MotionEvent e) {
         tgx101TouchActivity(e); // TGx101: the controls hide 4 s after the last touch
+        tgx101VideoRate.stir();
         if (tgx101ZoomPull) {
           int action = e.getActionMasked();
           if (action == MotionEvent.ACTION_MOVE) {
@@ -9493,6 +9503,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   @Override
   public void destroy () {
+    tgx101VideoRate.close();
     if (tgx101SysPipSoundOnly) {
       tgx101SysPipSoundOnly = false;
       org.thunderdog.challegram.service.Tgx101VideoSoundService.stop(context);
