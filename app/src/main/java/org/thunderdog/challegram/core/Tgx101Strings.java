@@ -99,6 +99,12 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101TipNavBar, "Полоса под кнопками телефона внизу чата.");
     RU.put(R.string.Tgx101TipMenuView, "Меню по удержанию сообщения: кнопки блоками или простой список.");
     RU.put(R.string.Tgx101TipLeftHand, "Меню открывается у левого края, под левым большим пальцем.");
+    RU.put(R.string.Tgx101TipChatsHold, "Что открывается, если удержать «Чаты» в нижнем меню, и в каком порядке.");
+    RU.put(R.string.Tgx101TipSettingsHold, "Что открывается, если удержать «Настройки» в нижнем меню.");
+    RU.put(R.string.Tgx101TipContactsHold, "Что открывается, если удержать «Контакты» в нижнем меню.");
+    RU.put(R.string.Tgx101TipDrawer, "Что есть в боковом меню и в каком порядке.");
+    RU.put(R.string.Tgx101TipMenuOrder, "Что есть в меню сообщения, в каком порядке и что убрано под «Ещё».");
+    RU.put(R.string.Tgx101TipChatMenu, "Что есть в меню ⋮ открытого чата и в каком порядке.");
     RU.put(R.string.Tgx101TipBlockIcons, "Какие значки стоят в нижнем ряду меню сообщения.");
     RU.put(R.string.Tgx101TipFormatMenu, "Полоска над выделенным текстом: какие в ней кнопки и в каком порядке.");
     RU.put(R.string.Tgx101TipField, "Поле ввода: висит над чатом или стоит внизу во всю ширину.");

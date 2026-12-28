@@ -62,6 +62,10 @@ final class Tgx101MagixMap {
     {R.id.btn_tgx101HideCompose, R.string.Tgx101TipCompose},
     {R.id.btn_tgx101NavCapsule, R.string.Tgx101TipNav},
     {R.id.btn_tgx101CapsuleTabs, R.string.Tgx101TipCapsuleTabs},
+    {R.id.btn_tgx101ChatsHoldMenu, R.string.Tgx101TipChatsHold},
+    {R.id.btn_tgx101CapsuleMenu, R.string.Tgx101TipSettingsHold},
+    {R.id.btn_tgx101ContactsMenu, R.string.Tgx101TipContactsHold},
+    {R.id.btn_tgx101DrawerOrder, R.string.Tgx101TipDrawer},
     {R.id.btn_tgx101SolidControls, R.string.Tgx101TipGlass},
     {R.id.btn_tgx101StoriesMode, R.string.Tgx101TipStories},
     {R.id.btn_tgx101StoriesFolders, R.string.Tgx101TipStoriesFolders},
@@ -72,6 +76,8 @@ final class Tgx101MagixMap {
     {R.id.btn_tgx101DeleteStyle, R.string.Tgx101TipDelete},
     {R.id.btn_tgx101NavBarColor, R.string.Tgx101TipNavBar},
     {R.id.btn_tgx101MessageMenuBlocks, R.string.Tgx101TipMenuView},
+    {R.id.btn_tgx101MessageMenuOrder, R.string.Tgx101TipMenuOrder},
+    {R.id.btn_tgx101ChatMenuOrder, R.string.Tgx101TipChatMenu},
     {R.id.btn_tgx101MessageMenuHand, R.string.Tgx101TipLeftHand},
     {R.id.btn_tgx101MessageMenuBlockIcons, R.string.Tgx101TipBlockIcons},
     {R.id.btn_tgx101FormatMenu, R.string.Tgx101TipFormatMenu},
@@ -152,7 +158,7 @@ final class Tgx101MagixMap {
 
   static boolean isShown (int section, int id) {
     if (section == EARLIER) return isChanged(id);
-    if (id == R.id.btn_tgx101CapsuleTabs) return Settings.instance().tgx101NavCapsule(); // the bottom menu's own
+    if (id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101ChatsHoldMenu || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101ContactsMenu) return Settings.instance().tgx101NavCapsule(); // the bottom menu's own
     if (id == R.id.btn_tgx101MessageMenuBlockIcons) return Settings.instance().tgx101MessageMenuBlocks(); // only the «blocks» menu has them
     if (id == R.id.btn_tgx101KeepHighRate) return android.os.Build.VERSION.SDK_INT >= 35; // (user 2026-12-23): always in the menu, not only while it is on
     if (id == R.id.btn_tgx101TranslateModels) return Settings.instance().tgx101TranslateEngine() == Settings.TGX101_TRANSLATE_DEVICE;
@@ -161,9 +167,10 @@ final class Tgx101MagixMap {
   }
 
   private static final int[] LIST_ROWS = {R.id.btn_tgx101ChatsFlat, R.id.btn_tgx101ChatsTags, R.id.btn_tgx101HideCompose, 0,
-    R.id.btn_tgx101NavCapsule, R.id.btn_tgx101CapsuleTabs, R.id.btn_tgx101SolidControls, 0, R.id.btn_tgx101StoriesMode, R.id.btn_tgx101StoriesFolders};
+    R.id.btn_tgx101NavCapsule, R.id.btn_tgx101CapsuleTabs, R.id.btn_tgx101ChatsHoldMenu, R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu, R.id.btn_tgx101DrawerOrder, R.id.btn_tgx101SolidControls, 0, R.id.btn_tgx101StoriesMode, R.id.btn_tgx101StoriesFolders};
   private static final int[] CHAT_ROWS = {R.id.btn_tgx101PinnedHeader, R.id.btn_tgx101MessageOnline, R.id.btn_tgx101HideAllReactions, R.id.btn_tgx101TopicTabs, R.id.btn_tgx101DeleteStyle, R.id.btn_tgx101NavBarColor, 0,
-    R.id.btn_tgx101MessageMenuBlocks, R.id.btn_tgx101MessageMenuBlockIcons, R.id.btn_tgx101MessageMenuHand, R.id.btn_tgx101FormatMenu};
+    // (user 2026-12-28 «это всё нужно вернуть в настройки»): what is in the menus stands beside how they look
+    R.id.btn_tgx101MessageMenuBlocks, R.id.btn_tgx101MessageMenuOrder, R.id.btn_tgx101MessageMenuBlockIcons, R.id.btn_tgx101MessageMenuHand, R.id.btn_tgx101ChatMenuOrder, R.id.btn_tgx101FormatMenu};
   private static final int[] FIELD_ROWS = {R.id.btn_tgx101FloatingInput, R.id.btn_tgx101SendLook, R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideHeaderTyping, 0,
     R.id.btn_tgx101VoiceAnim, R.id.btn_tgx101VoiceMic, R.id.btn_tgx101VoiceQueue, PAUSE_MEDIA, 0, R.id.btn_tgx101RoundCamera, R.id.btn_roundVideoQuality};
   private static final int[] CHANNELS_ROWS = {R.id.btn_tgx101HideChannelReactions, R.id.btn_showCommentsButton, R.id.btn_separateChannelPosts, R.id.btn_tgx101HideSponsored, 0,
@@ -180,8 +187,7 @@ final class Tgx101MagixMap {
 
   /** the dropped ones, in the order they are listed in when changed */
   private static final int[] DROPPED = {
-    R.id.btn_tgx101MessageMenu, R.id.btn_tgx101MessageMenuOrder, R.id.btn_tgx101MenuOutlinedIcons, R.id.btn_tgx101EmojiEffects, R.id.btn_tgx101ChatMenuOrder, R.id.btn_tgx101DrawerOrder,
-    R.id.btn_tgx101ChatsHoldMenu, R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu,
+    R.id.btn_tgx101MessageMenu, R.id.btn_tgx101MenuOutlinedIcons, R.id.btn_tgx101EmojiEffects,
     R.id.btn_tgx101UiText, R.id.btn_tgx101HeaderIcons, R.id.btn_tgx101UiBold, R.id.btn_tgx101ChatListTextSize, R.id.btn_tgx101InputFontScale,
     R.id.btn_tgx101HideInputCommands, R.id.btn_tgx101InputSenderAvatar, R.id.btn_tgx101HideInputEmoji, R.id.btn_tgx101SwapClipEmoji, R.id.btn_tgx101FieldLine, R.id.btn_tgx101BottomGap,
     R.id.btn_roundStabilization, R.id.btn_showDiscussButton, R.id.btn_tgx101ChannelMuteBell, R.id.btn_hideSubscribeLink
@@ -304,30 +310,12 @@ final class Tgx101MagixMap {
     return n;
   }
 
-  private static boolean otherOrder (int bar, String... usual) {
-    return Tgx101BarOrder.isOwnOrder(bar, usual);
-  }
-
-  private static boolean nonEmpty (int[] ids) {
-    return ids != null && ids.length > 0;
-  }
-
   /** a dropped setting whose value is not the usual one of a new install */
   static boolean isChanged (int id) {
     Settings s = Settings.instance();
     if (id == R.id.btn_tgx101MessageMenu) return !s.useTgx101MessageMenu();
-    if (id == R.id.btn_tgx101MessageMenuOrder) {
-      if (nonEmpty(s.getTgx101MessageMenuOrder()) || s.getTgx101MessageMenuMore() != null) return true;
-      for (int hidden : s.getTgx101MessageMenuHidden()) if (hidden != R.id.btn_tgx101QuoteShare && hidden != R.id.btn_tgx101Summary) return true;
-      return false;
-    }
     if (id == R.id.btn_tgx101MenuOutlinedIcons) return !s.tgx101MenuOutlinedIcons();
     if (id == R.id.btn_tgx101EmojiEffects) return !s.tgx101EmojiEffects();
-    if (id == R.id.btn_tgx101ChatMenuOrder) return otherOrder(Tgx101BarOrder.BAR_CHAT_MENU, Tgx101BarOrder.CHAT_NEW_INSTALL, Settings.TGX101_CHAT_MENU_FRESH);
-    if (id == R.id.btn_tgx101DrawerOrder) return otherOrder(Tgx101BarOrder.BAR_DRAWER, Tgx101BarOrder.DRAWER_NEW_INSTALL);
-    if (id == R.id.btn_tgx101ChatsHoldMenu) return otherOrder(Tgx101BarOrder.BAR_CHATS_HOLD);
-    if (id == R.id.btn_tgx101CapsuleMenu) return s.tgx101CapsuleMenuChanged();
-    if (id == R.id.btn_tgx101ContactsMenu) return s.tgx101ContactsMenu() != 0x1F;
     if (id == R.id.btn_tgx101UiText) return s.tgx101UiTextSize() != 100 && s.tgx101UiTextSize() != uiText(size());
     if (id == R.id.btn_tgx101HeaderIcons) return s.tgx101HeaderIconSize() != 100;
     if (id == R.id.btn_tgx101UiBold) return s.tgx101UiBold();

@@ -9000,4 +9000,10 @@
   <string name="Tgx101AccForward">Forward</string>
   <string name="Tgx101AccReload">Reload</string>
   <string name="Tgx101AccMore">More options</string>
+  <string name="Tgx101TipChatsHold">Hold «Chats» in the bottom menu: what the little menu has and in what order.</string>
+  <string name="Tgx101TipSettingsHold">Hold «Settings» in the bottom menu: what the little menu has.</string>
+  <string name="Tgx101TipContactsHold">Hold «Contacts» in the bottom menu: what the little menu has.</string>
+  <string name="Tgx101TipDrawer">What the side menu has and in what order.</string>
+  <string name="Tgx101TipMenuOrder">What a message\'s menu has, in what order, and what goes under «More».</string>
+  <string name="Tgx101TipChatMenu">What the ⋮ menu of an open chat has and in what order.</string>
 </resources>
