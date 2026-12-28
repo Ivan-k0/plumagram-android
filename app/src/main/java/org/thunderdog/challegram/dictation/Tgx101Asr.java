@@ -333,7 +333,14 @@ public final class Tgx101Asr {
     for (int i = 1; i < probs.length; i++) if (probs[i] > probs[top]) top = i;
     boolean topAllowed = false;
     for (String a : allowed) if (lidIndex(a) == top) topAllowed = true;
-    if (!topAllowed && elsewhere != null && probs[top] > 0.6f) elsewhere[0] = lidLanguages[top];
+    java.util.Set<String> mine = userLanguages();
+    // (user 2026-12-28, a Russian voice offered the Belarusian pack): the same rule as below — a language the user doesn't
+    // use must be heard clearly, close ones are told apart badly
+    if (!topAllowed && elsewhere != null) {
+      final boolean offered = probs[top] > (mine.contains(lidLanguages[top].split("-")[0]) ? .6f : OTHER_LANGUAGE_SURE);
+      if (offered) elsewhere[0] = lidLanguages[top];
+      Tgx101Diag.mark("asr: sounds like " + lidLanguages[top] + " " + Math.round(probs[top] * 100) + "%, no pack for it" + (offered ? "" : ", not sure enough"));
+    }
     if (allowed.length < 2) return null;
     DictationLid.nativeRestrict(lid, probs, android.text.TextUtils.join(",", allowed));
     String best = null;
@@ -352,7 +359,6 @@ public final class Tgx101Asr {
     // ru 9 % uk 77 %, 09:13 a 9 s one ru 37 % uk 51 %) — close languages of one pack are told apart badly by a short voice.
     // The languages the user writes and speaks (the app's, the phone's, the keyboard's, the dictation's chosen one) are
     // taken unless another one is clearly heard
-    java.util.Set<String> mine = userLanguages();
     if (best != null && !mine.contains(best.split("-")[0]) && bestP < OTHER_LANGUAGE_SURE) {
       String own = null;
       float ownP = -1;
