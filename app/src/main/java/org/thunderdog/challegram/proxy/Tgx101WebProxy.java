@@ -76,6 +76,7 @@ public final class Tgx101WebProxy {
 
   private static @Nullable Tgx101WebCarrier carrier;
   private static int carrierProxyId;
+  private static @Nullable String carrierAddress; // the number stays when only the address was corrected
   private static boolean initialized;
   /** Called by Settings whenever the proxy changes. (0.2.934 on the user's phone 2026-11-12: a WEB proxy added and chosen,
    *  «now in use» written, the carrier never asked.) The listener held in a static field was dropped by R8 — a field only
@@ -113,7 +114,8 @@ public final class Tgx101WebProxy {
       }
       return;
     }
-    if (carrier != null && carrierProxyId == proxyId) {
+    String where = address.host + "|" + address.path + "|" + address.secretHex();
+    if (carrier != null && carrierProxyId == proxyId && where.equals(carrierAddress)) {
       diag("already carrying");
       return;
     }
@@ -126,6 +128,7 @@ public final class Tgx101WebProxy {
       return;
     }
     carrierProxyId = proxyId;
+    carrierAddress = where;
     carrier = new Tgx101WebCarrier(org.thunderdog.challegram.unsorted.AppContext.get(), address.host, address.path, address.secret, LOCAL_PORT, state -> {
       if (state == Tgx101WebCarrier.STATE_UNSUPPORTED) {
         UI.showToast(R.string.Tgx101WebProxyUnsupported, Toast.LENGTH_LONG);
