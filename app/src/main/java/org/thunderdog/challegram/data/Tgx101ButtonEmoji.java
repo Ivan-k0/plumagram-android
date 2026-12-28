@@ -79,7 +79,7 @@ public final class Tgx101ButtonEmoji {
           break;
         }
       }
-      tdlib.send(new TdApi.DownloadFile(file.id, 16, 0, 0, true), (downloaded, error2) -> {
+      tdlib.send(new TdApi.DownloadFile(file.id, 16, 0, 0, true), (downloaded, error2) -> org.thunderdog.challegram.core.Media.instance().post(() -> {
         Bitmap bitmap = null;
         if (downloaded != null && downloaded.local.isDownloadingCompleted) {
           String path = downloaded.local.path;
@@ -102,7 +102,7 @@ public final class Tgx101ButtonEmoji {
         }
         org.thunderdog.challegram.Tgx101Diag.mark("button emoji " + customEmojiId + ": " + (bitmap != null ? bitmap.getWidth() + "×" + bitmap.getHeight() : "not loaded") + ", format " + kind);
         finish(customEmojiId, bitmap);
-      });
+      }));
     });
     return null;
   }
