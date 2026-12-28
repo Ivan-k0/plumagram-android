@@ -424,9 +424,9 @@ public final class Tgx101SettingsBackup {
       if (info.accountId >= 0 && !accountsHere.contains(info.accountId)) continue;
       remove.add(key);
     }
-    pmc.edit();
-    for (String key : remove) pmc.remove(key);
-    // 2. the file's values
+    // 2. the file's values, all read before the database is opened for writing: a broken file throws here, and an edit()
+    // left without apply() would keep the settings locked until the app is killed
+    Map<String, byte[]> write = new LinkedHashMap<>();
     if (values != null) {
       Iterator<String> keys = values.keys();
       while (keys.hasNext()) {
@@ -441,12 +441,16 @@ public final class Tgx101SettingsBackup {
         }
         String raw = values.getString(key);
         byte[] bytes = raw.isEmpty() ? new byte[0] : Base64.decode(raw, Base64.NO_WRAP);
-        String target = keyHere(info, accountHere);
-        if (bytes.length == 0) {
-          pmc.putVoid(target);
-        } else {
-          pmc.putByteArray(target, bytes);
-        }
+        write.put(keyHere(info, accountHere), bytes);
+      }
+    }
+    pmc.edit();
+    for (String key : remove) pmc.remove(key);
+    for (Map.Entry<String, byte[]> entry : write.entrySet()) {
+      if (entry.getValue().length == 0) {
+        pmc.putVoid(entry.getKey());
+      } else {
+        pmc.putByteArray(entry.getKey(), entry.getValue());
       }
     }
     pmc.apply();
