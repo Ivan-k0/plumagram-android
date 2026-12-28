@@ -51,9 +51,14 @@ public class Tgx101GroupCallService extends Service {
       context.startService(intent);
       return;
     } catch (Throwable t) {
-      // in the background: Android gives no microphone to a service started there, and startForegroundService() would end in
+      // in the background: Android 14 gives no microphone to a service started there, and startForegroundService() would end in
       // that crash. ensure() brings the service up when the app is back
       org.thunderdog.challegram.Tgx101Diag.mark("voice chat service: not started — " + t.getClass().getSimpleName());
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < 34) { // before Android 14 the microphone's service isn't refused from there
+        try {
+          context.startForegroundService(intent);
+        } catch (Throwable ignored) { }
+      }
     }
   }
 
