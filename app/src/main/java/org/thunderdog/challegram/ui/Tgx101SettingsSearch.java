@@ -86,6 +86,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     final java.util.Set<String> titleStems = new java.util.HashSet<>();
     int rank; // for the query searched last
     final int screen, itemId;
+    long longId; // tells apart the rows that share one id (btn_toggleNewSetting)
 
     Entry (String title, String path, int screen, int itemId) {
       this(title, path, screen, itemId, "");
@@ -317,7 +318,9 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
         }
         if (item.getId() == 0 || item.getViewType() == ListItem.TYPE_DESCRIPTION) continue;
         if (t.length() > 80) t = t.substring(0, 80) + "…";
-        out.add(new Entry(t, section != null ? screen.path + " → " + section : screen.path, s, item.getId(), lookWords(item.getId())));
+        Entry entry = new Entry(t, section != null ? screen.path + " → " + section : screen.path, s, item.getId(), lookWords(item.getId()));
+        entry.longId = item.getLongId();
+        out.add(entry);
       }
     } catch (Throwable t) {
       org.thunderdog.challegram.Tgx101Diag.mark("settings search: skipped " + screen.path + " — " + t.getClass().getSimpleName());
@@ -521,16 +524,24 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     return s.replace('\t', ' ').replace('\n', ' ');
   }
 
+  private static long longIdOf (String[] item) {
+    try {
+      return item.length > 4 ? Long.parseLong(item[4]) : 0; // lines of earlier versions have none
+    } catch (NumberFormatException e) {
+      return 0;
+    }
+  }
+
   private void remember (Entry e) {
     if (!historyOn()) return;
     Screen_ screen = screens(context).get(e.screen);
-    String line = clean(e.title) + "\t" + clean(e.path) + "\t" + clean(screen.path) + "\t" + e.itemId;
+    String line = clean(e.title) + "\t" + clean(e.path) + "\t" + clean(screen.path) + "\t" + e.itemId + "\t" + e.longId;
     StringBuilder b = new StringBuilder(line);
     int n = 1;
     for (String[] old : history()) {
       if (n >= HISTORY_MAX) break;
-      if (old[2].equals(screen.path) && old[3].equals(String.valueOf(e.itemId))) continue;
-      b.append('\n').append(old[0]).append('\t').append(old[1]).append('\t').append(old[2]).append('\t').append(old[3]);
+      if (old[2].equals(screen.path) && old[3].equals(String.valueOf(e.itemId)) && longIdOf(old) == e.longId) continue;
+      b.append('\n').append(old[0]).append('\t').append(old[1]).append('\t').append(old[2]).append('\t').append(old[3]).append('\t').append(longIdOf(old));
       n++;
     }
     org.thunderdog.challegram.unsorted.Settings.instance().pmc().putString(KEY_HISTORY, b.toString());
@@ -622,7 +633,12 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       texts.addView(p);
       r.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       final String title2 = item[0], path2 = item[1];
-      r.setOnClickListener(v -> openEntry(new Entry(title2, path2, screen, itemId)));
+      final long longId = longIdOf(item);
+      r.setOnClickListener(v -> {
+        Entry entry = new Entry(title2, path2, screen, itemId);
+        entry.longId = longId;
+        openEntry(entry);
+      });
       card.addView(r);
     }
     if (card.getChildCount() > 0) results.addView(card, cp);
@@ -679,23 +695,26 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       ((SettingsDataController) c).setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(screen.section).setTgx101Reveal(e.itemId));
     }
     navigateTo(c);
-    UI.post(() -> highlight(c, e.itemId, 0), 420);
+    UI.post(() -> highlight(c, e.itemId, e.longId, 0), 420);
   }
 
-  private static void highlight (ViewController<?> c, int itemId, int attempt) {
+  private static void highlight (ViewController<?> c, int itemId, long longId, int attempt) {
     if (c.isDestroyed() || !(c instanceof RecyclerViewController)) return;
     RecyclerView rv = ((RecyclerViewController<?>) c).getRecyclerView();
     if (rv == null || !(rv.getAdapter() instanceof SettingsAdapter)) return;
-    int position = ((SettingsAdapter) rv.getAdapter()).indexOfViewById(itemId);
+    SettingsAdapter adapter = (SettingsAdapter) rv.getAdapter();
+    int position = longId != 0 ? adapter.indexOfView(item -> item.getId() == itemId && item.getLongId() == longId) : -1;
+    if (position < 0) position = adapter.indexOfViewById(itemId);
     if (position < 0) {
-      if (attempt < 5) UI.post(() -> highlight(c, itemId, attempt + 1), 200); // lists that fill in a moment
+      if (attempt < 5) UI.post(() -> highlight(c, itemId, longId, attempt + 1), 200); // lists that fill in a moment
       return;
     }
     if (rv.getLayoutManager() instanceof LinearLayoutManager) {
       ((LinearLayoutManager) rv.getLayoutManager()).scrollToPositionWithOffset(position, rv.getHeight() / 3);
     }
+    final int row = position;
     rv.postDelayed(() -> {
-      RecyclerView.ViewHolder h = rv.findViewHolderForAdapterPosition(position);
+      RecyclerView.ViewHolder h = rv.findViewHolderForAdapterPosition(row);
       if (h == null) return;
       View v = h.itemView;
       v.setPressed(true);
