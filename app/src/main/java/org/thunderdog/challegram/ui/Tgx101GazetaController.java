@@ -4010,6 +4010,22 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     }
   };
 
+  @Override
+  public void onActivityPause () {
+    super.onActivityPause();
+    if (list != null) list.removeCallbacks(autoTick); // unseen posts were scrolled past and marked read
+  }
+
+  @Override
+  public void onActivityResume () {
+    super.onActivityResume();
+    if (autoScroll && list != null) {
+      autoLastFrame = 0;
+      list.removeCallbacks(autoTick);
+      list.postOnAnimation(autoTick);
+    }
+  }
+
   private static int autoIcon (boolean on) {
     return on ? R.drawable.baseline_pause_24 : R.drawable.tgx101_autoscroll_24;
   }
