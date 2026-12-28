@@ -303,7 +303,8 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
 
   // The chat list's line of a group's latest topics (as in the official app): «⁉️ НЕПОЛАДКИ   # ПОЛЕМИКА   💰 КУПЛЮ», the last
   // message's topic first; by account and group, rebuilt when the group's last message changes
-  private static final java.util.Map<String, Object[]> recentLines = new java.util.concurrent.ConcurrentHashMap<>(); // {lastMessageId, line, the leading topic}
+  private static final java.util.Map<String, Object[]> recentLines = new java.util.concurrent.ConcurrentHashMap<>(); // {lastMessageId, line, the leading topic, when it was asked for}
+  private static final long RECENT_LINE_MS = 5 * 60_000L; // a topic renamed or removed shows by then
   private static final java.util.Set<String> recentLoading = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
   public static @Nullable String recentTopicsLine (Tdlib tdlib, TdApi.Chat chat, @Nullable Runnable onLoaded) {
@@ -316,9 +317,9 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     final int lastTopicId = lastTopic instanceof TdApi.MessageTopicForum ? ((TdApi.MessageTopicForum) lastTopic).forumTopicId : 0;
     // one more message in the topic that leads already: the line is the same, the server isn't asked (a busy group asked it
     // on every message). A renamed topic comes as a message of its own
-    if (entry != null && lastTopicId != 0 && lastId > (Long) entry[0] && lastTopicId == (Integer) entry[2] &&
+    if (entry != null && lastTopicId != 0 && lastId > (Long) entry[0] && lastTopicId == (Integer) entry[2] && android.os.SystemClock.elapsedRealtime() - (Long) entry[3] < RECENT_LINE_MS &&
         chat.lastMessage.content != null && chat.lastMessage.content.getConstructor() != TdApi.MessageForumTopicEdited.CONSTRUCTOR) {
-      recentLines.put(key, new Object[] {lastId, entry[1], entry[2]});
+      recentLines.put(key, new Object[] {lastId, entry[1], entry[2], entry[3]});
       return (String) entry[1];
     }
     if (recentLoading.add(key)) {
@@ -345,7 +346,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
             String emoji = info.icon != null && info.icon.customEmojiId != 0 ? iconEmoji.get(info.icon.customEmojiId) : null;
             b.append(emoji != null ? emoji : "#").append(' ').append(info.name);
           }
-          recentLines.put(key, new Object[] {lastId, b.toString(), lastTopicId});
+          recentLines.put(key, new Object[] {lastId, b.toString(), lastTopicId, android.os.SystemClock.elapsedRealtime()});
           if (onLoaded != null) UI.post(onLoaded);
         };
         // their emoji first, so the line is built once
