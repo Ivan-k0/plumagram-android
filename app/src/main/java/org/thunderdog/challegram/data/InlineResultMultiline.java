@@ -92,7 +92,7 @@ public class InlineResultMultiline extends InlineResult<TdApi.InlineQueryResult>
 
     setMessage(message);
 
-    TdApi.FormattedText text = Td.textOrCaption(message.content);
+    TdApi.FormattedText text = Tgx101RichMessage.isRichMessage(message) ? Tgx101RichMessage.toText(((TdApi.MessageRichMessage) message.content).message) : Td.textOrCaption(message.content);
     TdApi.LinkPreview linkPreview = Td.isText(message.content) ? ((TdApi.MessageText) message.content).linkPreview : null;
 
     if (linkPreview != null) {

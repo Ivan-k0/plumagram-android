@@ -32,6 +32,8 @@ import org.thunderdog.challegram.component.chat.MessagesManager;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.loader.ComplexReceiver;
+import org.thunderdog.challegram.loader.ImageReceiver;
+import org.thunderdog.challegram.loader.DoubleImageReceiver;
 import org.thunderdog.challegram.mediaview.MediaViewController;
 import org.thunderdog.challegram.mediaview.MediaViewDelegate;
 import org.thunderdog.challegram.mediaview.MediaViewThumbLocation;
@@ -76,6 +78,7 @@ import tgx.td.Td;
  */
 public class TGMessageRich extends TGMessage {
   private static final int MAX_TEXT = 4000;
+  private static final long FILE_KEYS = 10_000L; // the pictures of the files go after the post's own
   private static final long TEXT_KEYS = 1_000_000L; // the emoji of each text have their own range of keys
 
   private static final float GAP = 9f, GAP_HEADING = 13f, GAP_MEDIA = 10f, GAP_PLATES = 6f;
@@ -86,6 +89,7 @@ public class TGMessageRich extends TGMessage {
   private Column blocks; // the post
   private @Nullable Column flat; // its media and one text: a translation or a summary
   private final List<Media> media = new ArrayList<>();
+  private final List<FileBlock> files = new ArrayList<>(); // songs, files, voices
   private int textLength;
   private boolean hasHidden;
 
@@ -140,6 +144,7 @@ public class TGMessageRich extends TGMessage {
       blocks = null;
     }
     media.clear();
+    files.clear();
     opened = null;
   }
 
@@ -208,6 +213,18 @@ public class TGMessageRich extends TGMessage {
           List<Media> single = new ArrayList<>(1);
           single.add(item);
           out.add(new Gallery(single));
+        }
+        caption(captionOf(block), out);
+        return;
+      }
+      case TdApi.PageBlockAudio.CONSTRUCTOR:
+      case TdApi.PageBlockDocument.CONSTRUCTOR:
+      case TdApi.PageBlockVoiceNote.CONSTRUCTOR: {
+        TdApi.Message file = Tgx101RichMessage.fileMessage(msg, block);
+        if (file != null) {
+          FileBlock item = new FileBlock(files.size(), file);
+          files.add(item);
+          out.add(item);
         }
         caption(captionOf(block), out);
         return;
@@ -323,6 +340,9 @@ public class TGMessageRich extends TGMessage {
         case TdApi.PageBlockPhoto.CONSTRUCTOR:
         case TdApi.PageBlockVideo.CONSTRUCTOR:
         case TdApi.PageBlockAnimation.CONSTRUCTOR:
+        case TdApi.PageBlockAudio.CONSTRUCTOR:
+        case TdApi.PageBlockDocument.CONSTRUCTOR:
+        case TdApi.PageBlockVoiceNote.CONSTRUCTOR:
         case TdApi.PageBlockCollage.CONSTRUCTOR:
         case TdApi.PageBlockSlideshow.CONSTRUCTOR:
         case TdApi.PageBlockTable.CONSTRUCTOR:
@@ -408,6 +428,9 @@ public class TGMessageRich extends TGMessage {
       case TdApi.PageBlockPhoto.CONSTRUCTOR: return ((TdApi.PageBlockPhoto) block).caption;
       case TdApi.PageBlockVideo.CONSTRUCTOR: return ((TdApi.PageBlockVideo) block).caption;
       case TdApi.PageBlockAnimation.CONSTRUCTOR: return ((TdApi.PageBlockAnimation) block).caption;
+      case TdApi.PageBlockAudio.CONSTRUCTOR: return ((TdApi.PageBlockAudio) block).caption;
+      case TdApi.PageBlockDocument.CONSTRUCTOR: return ((TdApi.PageBlockDocument) block).caption;
+      case TdApi.PageBlockVoiceNote.CONSTRUCTOR: return ((TdApi.PageBlockVoiceNote) block).caption;
     }
     return null;
   }
@@ -498,7 +521,7 @@ public class TGMessageRich extends TGMessage {
 
   private int textOffset () {
     Column shown = shown();
-    return shown.items.isEmpty() || shown.items.get(0).isMedia() ? 0 : getTextTopOffset();
+    return shown.items.isEmpty() || shown.items.get(0).isMedia() || shown.items.get(0) instanceof FileBlock ? 0 : getTextTopOffset();
   }
 
   @Override
@@ -533,6 +556,7 @@ public class TGMessageRich extends TGMessage {
   protected int getBottomLineContentWidth () {
     List<Block> items = shown().items;
     Block last = items.isEmpty() ? null : items.get(items.size() - 1);
+    if (last instanceof FileBlock) return ((FileBlock) last).component.getLastLineWidth();
     if (!(last instanceof Words) || ((Words) last).style == Words.TABLE_CAPTION) return BOTTOM_LINE_EXPAND_HEIGHT;
     TextWrapper wrapper = ((Words) last).wrapper;
     if (Lang.rtl() == wrapper.getLastLineIsRtl() &&
@@ -601,7 +625,9 @@ public class TGMessageRich extends TGMessage {
         receiver.clearReceivers(item.index);
       }
     }
-    receiver.clearReceiversWithHigherKey(media.size());
+    receiver.clearReceiversRange(media.size(), FILE_KEYS);
+    for (FileBlock file : files) file.requestMedia(receiver);
+    receiver.clearReceiversWithHigherKey(FILE_KEYS + files.size());
   }
 
   private List<Words> allWords (boolean onlyShown) {
@@ -631,6 +657,7 @@ public class TGMessageRich extends TGMessage {
     for (Media item : media) {
       item.wrapper.getFileProgress().downloadAutomatically(type);
     }
+    for (FileBlock file : files) file.component.getFileProgress().downloadAutomatically(type);
   }
 
   @Override
@@ -638,12 +665,17 @@ public class TGMessageRich extends TGMessage {
     for (Media item : media) {
       item.wrapper.getFileProgress().notifyInvalidateTargetsChanged();
     }
+    for (FileBlock file : files) file.component.getFileProgress().notifyInvalidateTargetsChanged();
   }
 
   @Override
   protected void onMessageIdChanged (long oldMessageId, long newMessageId, boolean success) {
     for (Media item : media) {
       item.wrapper.updateMessageId(oldMessageId, newMessageId, success);
+    }
+    for (FileBlock file : files) {
+      file.message.id = newMessageId;
+      file.component.getFileProgress().updateMessageId(oldMessageId, newMessageId, success);
     }
     blocks.updateMessageId(oldMessageId, newMessageId);
   }
@@ -800,7 +832,7 @@ public class TGMessageRich extends TGMessage {
     if (shown == null) return;
     Column column = new Column();
     for (Block block : blocks.items) {
-      if (block.isMedia()) column.add(block);
+      if (block.isMedia() || block instanceof FileBlock) column.add(block);
     }
     column.add(new Words(shown, Words.BODY));
     flat = column;
@@ -1261,6 +1293,84 @@ public class TGMessageRich extends TGMessage {
     @Override
     void draw (MessageView view, Canvas c, int x, int y, int width, ComplexReceiver receiver, float alpha) {
       c.drawRect(x, y, x + width, y + height(), Paints.fillingPaint(getBlockLineColor()));
+    }
+  }
+
+  // Songs, files, voices: as in a message of their own
+
+  private final class FileBlock extends Block {
+    final int index;
+    final TdApi.Message message;
+    final FileComponent component;
+
+    FileBlock (int index, TdApi.Message message) {
+      this.index = index;
+      this.message = message;
+      switch (message.content.getConstructor()) {
+        case TdApi.MessageAudio.CONSTRUCTOR:
+          component = new FileComponent(TGMessageRich.this, message, ((TdApi.MessageAudio) message.content).audio, message, manager);
+          break;
+        case TdApi.MessageVoiceNote.CONSTRUCTOR:
+          component = new FileComponent(TGMessageRich.this, message, ((TdApi.MessageVoiceNote) message.content).voiceNote, message, manager);
+          break;
+        case TdApi.MessageDocument.CONSTRUCTOR:
+          component = new FileComponent(TGMessageRich.this, message, ((TdApi.MessageDocument) message.content).document);
+          break;
+        default:
+          throw new IllegalArgumentException(message.content.toString());
+      }
+      component.setViewProvider(currentViews);
+    }
+
+    void requestMedia (ComplexReceiver receiver) {
+      DoubleImageReceiver preview = receiver.getPreviewReceiver(FILE_KEYS + index);
+      ImageReceiver image = receiver.getImageReceiver(FILE_KEYS + index);
+      int radius = component.getContentRadius(0);
+      preview.setRadius(radius);
+      image.setRadius(radius);
+      component.requestPreview(preview);
+      component.requestContent(image);
+    }
+
+    @Override
+    void build (int width, int bleed) {
+      component.buildLayout(width);
+    }
+
+    @Override
+    int height () {
+      return component.getHeight();
+    }
+
+    @Override
+    int width () {
+      return component.getWidth();
+    }
+
+    @Override
+    boolean isWide () {
+      return false;
+    }
+
+    @Override
+    void draw (MessageView view, Canvas c, int x, int y, int width, ComplexReceiver receiver, float alpha) {
+      component.draw(view, c, x, y, receiver.getPreviewReceiver(FILE_KEYS + index), receiver.getImageReceiver(FILE_KEYS + index), getContentBackgroundColor(), getContentReplaceColor(), alpha, 0f);
+    }
+
+    @Override
+    boolean onTouch (MessageView view, MotionEvent e) {
+      return component.onTouchEvent(view, e);
+    }
+
+    @Override
+    boolean onLongPress (View view) {
+      component.clearTouch();
+      return false;
+    }
+
+    @Override
+    void destroy () {
+      component.performDestroy();
     }
   }
 

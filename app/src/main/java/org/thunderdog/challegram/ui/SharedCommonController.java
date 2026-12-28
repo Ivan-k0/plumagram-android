@@ -25,6 +25,7 @@ import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.InlineResult;
 import org.thunderdog.challegram.data.InlineResultCommon;
 import org.thunderdog.challegram.data.InlineResultMultiline;
+import org.thunderdog.challegram.data.Tgx101RichMessage;
 import org.thunderdog.challegram.mediaview.MediaViewThumbLocation;
 import org.thunderdog.challegram.mediaview.data.MediaItem;
 import org.thunderdog.challegram.player.TGPlayerController;
@@ -164,6 +165,42 @@ public class SharedCommonController extends SharedBaseController<InlineResult<?>
       }
     }
     return result;
+  }
+
+  private int tgx101FileType () {
+    switch (filter.getConstructor()) {
+      case TdApi.SearchMessagesFilterAudio.CONSTRUCTOR: return TdApi.MessageAudio.CONSTRUCTOR;
+      case TdApi.SearchMessagesFilterDocument.CONSTRUCTOR: return TdApi.MessageDocument.CONSTRUCTOR;
+      case TdApi.SearchMessagesFilterVoiceNote.CONSTRUCTOR: return TdApi.MessageVoiceNote.CONSTRUCTOR;
+    }
+    return 0;
+  }
+
+  /** a post made of blocks gives a row for each of its songs, files or voices: the last one first, as the list goes */
+  @Override
+  protected void tgx101ParseMessage (TdApi.Message message, List<InlineResult<?>> out) {
+    int type = Tgx101RichMessage.isRichMessage(message) ? tgx101FileType() : 0;
+    if (type == 0) {
+      super.tgx101ParseMessage(message, out);
+      return;
+    }
+    List<TdApi.Message> files = Tgx101RichMessage.filesOf(message, type);
+    for (int i = files.size() - 1, row = 0; i >= 0; i--) {
+      InlineResult<?> result = parseObject(files.get(i));
+      if (result != null) {
+        result.tgx101SetRow(row++);
+        out.add(result);
+      }
+    }
+  }
+
+  @Override
+  protected void tgx101WholePosts (@Nullable TdApi.Message[] messages, Runnable after) {
+    if (tgx101FileType() != 0) {
+      Tgx101RichMessage.complete(tdlib, messages, after);
+    } else {
+      after.run();
+    }
   }
 
   @Override

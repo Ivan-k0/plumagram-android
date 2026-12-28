@@ -77,7 +77,7 @@ public final class Tgx101RichMessage {
     List<TdApi.PageBlock> out = new ArrayList<>();
     if (isRichMessage(message)) {
       TdApi.RichMessage rich = ((TdApi.MessageRichMessage) message.content).message;
-      if (rich != null) collectMedia(rich.blocks, out, 0);
+      if (rich != null) collect(rich.blocks, false, out, 0);
     }
     return out;
   }
@@ -143,45 +143,123 @@ public final class Tgx101RichMessage {
     return tdlib.id() + "_" + message.chatId + "_" + message.id + "_" + message.editDate;
   }
 
-  private static void collectMedia (@Nullable TdApi.PageBlock[] blocks, List<TdApi.PageBlock> out, int depth) {
+  /** {@code files} — songs, files and voices, otherwise photos, videos and GIFs */
+  private static void collect (@Nullable TdApi.PageBlock[] blocks, boolean files, List<TdApi.PageBlock> out, int depth) {
     if (blocks == null || depth > 16) return;
     for (TdApi.PageBlock block : blocks) {
       if (block == null) continue;
       switch (block.getConstructor()) {
         case TdApi.PageBlockPhoto.CONSTRUCTOR: {
           TdApi.Photo photo = ((TdApi.PageBlockPhoto) block).photo;
-          if (photo != null && photo.sizes.length > 0) out.add(block);
+          if (!files && photo != null && photo.sizes.length > 0) out.add(block);
           break;
         }
         case TdApi.PageBlockVideo.CONSTRUCTOR:
-          if (((TdApi.PageBlockVideo) block).video != null) out.add(block);
+          if (!files && ((TdApi.PageBlockVideo) block).video != null) out.add(block);
           break;
         case TdApi.PageBlockAnimation.CONSTRUCTOR:
-          if (((TdApi.PageBlockAnimation) block).animation != null) out.add(block);
+          if (!files && ((TdApi.PageBlockAnimation) block).animation != null) out.add(block);
+          break;
+        case TdApi.PageBlockAudio.CONSTRUCTOR:
+        case TdApi.PageBlockDocument.CONSTRUCTOR:
+        case TdApi.PageBlockVoiceNote.CONSTRUCTOR:
+          if (files && fileContent(block) != null) out.add(block);
           break;
         case TdApi.PageBlockCover.CONSTRUCTOR:
-          collectMedia(new TdApi.PageBlock[] {((TdApi.PageBlockCover) block).cover}, out, depth + 1);
+          collect(new TdApi.PageBlock[] {((TdApi.PageBlockCover) block).cover}, files, out, depth + 1);
           break;
         case TdApi.PageBlockSlideshow.CONSTRUCTOR:
-          collectMedia(((TdApi.PageBlockSlideshow) block).blocks, out, depth + 1);
+          collect(((TdApi.PageBlockSlideshow) block).blocks, files, out, depth + 1);
           break;
         case TdApi.PageBlockCollage.CONSTRUCTOR:
-          collectMedia(((TdApi.PageBlockCollage) block).blocks, out, depth + 1);
+          collect(((TdApi.PageBlockCollage) block).blocks, files, out, depth + 1);
           break;
         case TdApi.PageBlockDetails.CONSTRUCTOR:
-          collectMedia(((TdApi.PageBlockDetails) block).blocks, out, depth + 1);
+          collect(((TdApi.PageBlockDetails) block).blocks, files, out, depth + 1);
           break;
         case TdApi.PageBlockBlockQuote.CONSTRUCTOR:
-          collectMedia(((TdApi.PageBlockBlockQuote) block).blocks, out, depth + 1);
+          collect(((TdApi.PageBlockBlockQuote) block).blocks, files, out, depth + 1);
           break;
         case TdApi.PageBlockExpandableBlockQuote.CONSTRUCTOR:
-          collectMedia(((TdApi.PageBlockExpandableBlockQuote) block).blocks, out, depth + 1);
+          collect(((TdApi.PageBlockExpandableBlockQuote) block).blocks, files, out, depth + 1);
           break;
         case TdApi.PageBlockList.CONSTRUCTOR:
-          for (TdApi.PageBlockListItem item : ((TdApi.PageBlockList) block).items) collectMedia(item.blocks, out, depth + 1);
+          for (TdApi.PageBlockListItem item : ((TdApi.PageBlockList) block).items) collect(item.blocks, files, out, depth + 1);
           break;
       }
     }
+  }
+
+  /** what the block would be as a message of its own; null — it isn't a song, a file or a voice */
+  private static @Nullable TdApi.MessageContent fileContent (TdApi.PageBlock block) {
+    switch (block.getConstructor()) {
+      case TdApi.PageBlockAudio.CONSTRUCTOR: {
+        TdApi.PageBlockAudio audio = (TdApi.PageBlockAudio) block;
+        return audio.audio != null ? new TdApi.MessageAudio(audio.audio, captionText(audio.caption)) : null;
+      }
+      case TdApi.PageBlockDocument.CONSTRUCTOR: {
+        TdApi.PageBlockDocument document = (TdApi.PageBlockDocument) block;
+        return document.document != null ? new TdApi.MessageDocument(document.document, captionText(document.caption)) : null;
+      }
+      case TdApi.PageBlockVoiceNote.CONSTRUCTOR: {
+        TdApi.PageBlockVoiceNote voice = (TdApi.PageBlockVoiceNote) block;
+        return voice.voiceNote != null ? new TdApi.MessageVoiceNote(voice.voiceNote, captionText(voice.caption), true) : null;
+      }
+    }
+    return null;
+  }
+
+  private static TdApi.FormattedText captionText (@Nullable TdApi.PageBlockCaption caption) {
+    return toText(caption != null ? caption.text : null);
+  }
+
+  /** the post's message with this song, file or voice in place of the whole post: the player and the lists know such ones */
+  static @Nullable TdApi.Message fileMessage (TdApi.Message message, TdApi.PageBlock block) {
+    TdApi.MessageContent content = fileContent(block);
+    return content != null ? withContent(message, content) : null;
+  }
+
+  public static @Nullable TdApi.Message withContent (TdApi.Message message, TdApi.MessageContent content) {
+    TdApi.Message copy = Tgx101Stars.copyOf(message);
+    if (copy != null) copy.content = content;
+    return copy;
+  }
+
+  /**
+   * the post's songs, files or voices, each as a message of its own, in the order they are read. The same file twice is
+   * given once: the player tells the tracks of one message apart by their files
+   *
+   * @param contentType constructor of MessageAudio, MessageDocument or MessageVoiceNote
+   */
+  public static List<TdApi.Message> filesOf (@Nullable TdApi.Message message, int contentType) {
+    List<TdApi.Message> out = new ArrayList<>();
+    if (!isRichMessage(message)) return out;
+    TdApi.RichMessage rich = ((TdApi.MessageRichMessage) message.content).message;
+    if (rich == null) return out;
+    List<TdApi.PageBlock> blocks = new ArrayList<>();
+    collect(rich.blocks, true, blocks, 0);
+    java.util.Set<Integer> known = new java.util.HashSet<>();
+    for (TdApi.PageBlock block : blocks) {
+      TdApi.MessageContent content = fileContent(block);
+      if (content == null || content.getConstructor() != contentType) continue;
+      TdApi.Message file = fileMessage(message, block);
+      if (file != null && known.add(TD.getFileId(file))) out.add(file);
+    }
+    return out;
+  }
+
+  /** a link among the words */
+  public static boolean hasLink (@Nullable TdApi.Message message) {
+    if (!isRichMessage(message)) return false;
+    for (TdApi.TextEntity entity : toText(((TdApi.MessageRichMessage) message.content).message).entities) {
+      switch (entity.type.getConstructor()) {
+        case TdApi.TextEntityTypeTextUrl.CONSTRUCTOR:
+        case TdApi.TextEntityTypeUrl.CONSTRUCTOR:
+        case TdApi.TextEntityTypeEmailAddress.CONSTRUCTOR:
+          return true;
+      }
+    }
+    return false;
   }
 
   private static int findMediaType (@Nullable TdApi.PageBlock[] blocks, int depth) {

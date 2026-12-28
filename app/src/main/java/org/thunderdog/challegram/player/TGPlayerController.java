@@ -34,6 +34,8 @@ import org.thunderdog.challegram.telegram.TdlibManager;
 import org.thunderdog.challegram.ui.PlaybackController;
 import org.thunderdog.challegram.unsorted.Settings;
 
+import org.thunderdog.challegram.data.Tgx101RichMessage;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -1651,7 +1653,29 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
     return ctr == contentType || ((ctr == TdApi.MessageVoiceNote.CONSTRUCTOR || ctr == TdApi.MessageVideoNote.CONSTRUCTOR) && (contentType == TdApi.MessageVoiceNote.CONSTRUCTOR || contentType == TdApi.MessageVideoNote.CONSTRUCTOR));
   }
 
+  /** the message itself, or the songs or voices inside of a post made of blocks */
+  private static List<TdApi.Message> tracksOf (TdApi.Message message, @TdApi.MessageContent.Constructors int contentType) {
+    if (Tgx101RichMessage.isRichMessage(message)) {
+      return Tgx101RichMessage.filesOf(message, contentType == TdApi.MessageVideoNote.CONSTRUCTOR ? TdApi.MessageVoiceNote.CONSTRUCTOR : contentType);
+    }
+    return java.util.Collections.singletonList(message);
+  }
+
   private Client.ResultHandler newStackHandler (final int contextId, final boolean areNew, final Tdlib tdlib, final long chatId, final int contentType, final long maxMessageId, final long minMessageId) {
+    final Client.ResultHandler handler = newStackHandlerImpl(contextId, areNew, tdlib, chatId, contentType, maxMessageId, minMessageId);
+    return object -> {
+      final TdApi.Message[] messages;
+      switch (object.getConstructor()) {
+        case TdApi.FoundMessages.CONSTRUCTOR: messages = ((TdApi.FoundMessages) object).messages; break;
+        case TdApi.FoundChatMessages.CONSTRUCTOR: messages = ((TdApi.FoundChatMessages) object).messages; break;
+        case TdApi.Messages.CONSTRUCTOR: messages = ((TdApi.Messages) object).messages; break;
+        default: messages = null; break;
+      }
+      Tgx101RichMessage.complete(tdlib, messages, () -> handler.onResult(object)); // a long post may have its songs further on
+    };
+  }
+
+  private Client.ResultHandler newStackHandlerImpl (final int contextId, final boolean areNew, final Tdlib tdlib, final long chatId, final int contentType, final long maxMessageId, final long minMessageId) {
     return object -> {
       final List<TdApi.Message> moreMessages;
       switch (object.getConstructor()) {
@@ -1695,7 +1719,7 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
             for (int i = array.length - 1; i >= 0; i--) {
               TdApi.Message message = array[i];
               if (message == null || message.chatId != chatId ||
-                !matchesFilter(message.content, contentType) ||
+                !(matchesFilter(message.content, contentType) || Tgx101RichMessage.isRichMessage(message)) ||
                 TD.isSelfDestructTypeImmediately(message)) {
                 continue;
               }
@@ -1708,7 +1732,7 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
                   break;
                 }
               }
-              moreMessages.add(message);
+              moreMessages.addAll(tracksOf(message, contentType));
             }
             ArrayUtils.trimToSize(moreMessages);
           }
@@ -2001,8 +2025,8 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
   public void onNewMessage (Tdlib tdlib, TdApi.Message message) {
     final long chatId = getChatId();
     final @TdApi.MessageContent.Constructors int contentType = getContentType();
-    if (chatId != 0 && contentType != 0 && message.chatId == chatId && message.content.getConstructor() == contentType && message.sendingState == null) {
-      addNewMessage(tdlib, message);
+    if (chatId != 0 && contentType != 0) {
+      addNewTracks(tdlib, message, chatId, contentType);
     }
   }
 
@@ -2012,10 +2036,15 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
     final @TdApi.MessageContent.Constructors int contentType = getContentType();
     if (chatId != 0 && contentType != 0) {
       for (TdApi.Message message : messages) {
-        if (message.chatId == chatId && message.content.getConstructor() == contentType && message.sendingState == null) {
-          addNewMessage(tdlib, message);
-        }
+        addNewTracks(tdlib, message, chatId, contentType);
       }
+    }
+  }
+
+  private void addNewTracks (Tdlib tdlib, TdApi.Message message, long chatId, @TdApi.MessageContent.Constructors int contentType) {
+    if (message.chatId != chatId || message.sendingState != null) return;
+    for (TdApi.Message track : tracksOf(message, contentType)) {
+      if (track.content.getConstructor() == contentType) addNewMessage(tdlib, track);
     }
   }
 
@@ -2059,6 +2088,28 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
     }
   }
 
+  /** a post made of blocks was edited: its tracks that are still in it go on, the ones taken out leave the list */
+  private void updatePostTracks (long chatId, long messageId, TdApi.MessageRichMessage content) {
+    if (content.message == null || !content.message.isFull) return; // the rest of the post isn't known
+    for (int i = messageList.size() - 1; i >= 0; i--) {
+      TdApi.Message track = messageList.get(i);
+      if (track.chatId != chatId || track.id != messageId) continue;
+      TdApi.Message post = Tgx101RichMessage.withContent(track, content);
+      boolean found = post == null;
+      if (!found) {
+        for (TdApi.Message now : Tgx101RichMessage.filesOf(post, trackContents.get(track).getConstructor())) {
+          found |= compareTracks(now, track);
+        }
+      }
+      if (found) continue;
+      if (compareTracks(track, message)) {
+        stopPlaybackImpl(false);
+        return;
+      }
+      removeTrackImpl(track, i, false);
+    }
+  }
+
   private void updateTrackContent (
     Tdlib tdlib,
     long chatId,
@@ -2067,6 +2118,10 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
   ) {
     synchronized (this) {
       if (message == null || playState == STATE_NONE || this.tdlib != tdlib) {
+        return;
+      }
+      if (content.getConstructor() == TdApi.MessageRichMessage.CONSTRUCTOR) {
+        updatePostTracks(chatId, messageId, (TdApi.MessageRichMessage) content);
         return;
       }
       int position = -1;

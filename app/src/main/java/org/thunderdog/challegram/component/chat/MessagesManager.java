@@ -1320,7 +1320,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     final int count = adapter.getMessageCount();
 
     RunnableData<TdApi.Message> messageCallback = message -> {
-      if (filterMedia(message, contentType)) {
+      if (org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(message)) { // the songs inside of the post
+        if (!tdlib.messageSending(message)) out.addAll(org.thunderdog.challegram.data.Tgx101RichMessage.filesOf(message, contentType));
+      } else if (filterMedia(message, contentType)) {
         out.add(message);
       }
     };
@@ -1336,13 +1338,22 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     // Grab current songs
     AtomicInteger originIndex = new AtomicInteger(-1);
     mainContainer.iterate(message -> {
-      if (message.id == fromMessage.id) {
-        originIndex.set(out.size());
-      }
+      int start = out.size();
       messageCallback.runWithData(message);
+      if (message.id == fromMessage.id) {
+        if (org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(message)) {
+          for (int i = start; i < out.size(); i++) {
+            if (TGPlayerController.compareTracks(out.get(i), fromMessage)) originIndex.set(i);
+          }
+        } else {
+          originIndex.set(start);
+        }
+      }
     }, false);
-    if (originIndex.get() == -1)
+    if (originIndex.get() == -1) {
+      if (org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(mainContainer.getMessage())) return null; // edited meanwhile: plays alone
       throw new IllegalStateException();
+    }
 
     // Grab all next songs
 

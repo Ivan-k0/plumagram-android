@@ -165,7 +165,7 @@ public final class Tgx101Stars {
     return false;
   }
 
-  private static @Nullable TdApi.Message copyOf (TdApi.Message msg) {
+  static @Nullable TdApi.Message copyOf (TdApi.Message msg) {
     TdApi.Message copy = new TdApi.Message();
     try {
       for (Field field : TdApi.Message.class.getFields()) {

@@ -1411,7 +1411,12 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
 
     TdApi.SearchMessagesFilter filter = provideSearchFilter();
 
-    if (filter == null || (!Td.matchesFilter(message, filter) && !org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(message))) {
+    if (filter == null) {
+      return;
+    }
+    if (org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(message)) { // it gives no rows when it has nothing for this list
+      if (filter.getConstructor() == TdApi.SearchMessagesFilterUrl.CONSTRUCTOR && !org.thunderdog.challegram.data.Tgx101RichMessage.hasLink(message)) return;
+    } else if (!Td.matchesFilter(message, filter)) {
       return;
     }
 
@@ -1606,8 +1611,20 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
     }
 
     int index = indexOfMessage(messageId);
-    if (index != -1) {
-      data.get(index).getMessage().content = content;
+    if (index == -1) {
+      return;
+    }
+    TdApi.Message message = data.get(index).getMessage();
+    if (content.getConstructor() == TdApi.MessageRichMessage.CONSTRUCTOR) { // the post's rows are made anew, their number may be another
+      TdApi.Message post = org.thunderdog.challegram.data.Tgx101RichMessage.withContent(message, content);
+      if (post == null) return;
+      tgx101WholePosts(new TdApi.Message[] {post}, () -> tdlib.uiExecute(() -> {
+        if (isDestroyed() || indexOfMessage(messageId) == -1) return;
+        removeMessages(new long[] {messageId});
+        addMessageImpl(post);
+      }));
+    } else {
+      message.content = content;
     }
   }
 

@@ -188,6 +188,17 @@ public abstract class InlineResult <T> implements MessageSourceProvider {
     return queryId;
   }
 
+  private int tgx101Row; // which of its message's rows this is
+
+  public final void tgx101SetRow (int row) {
+    this.tgx101Row = row;
+  }
+
+  @Override
+  public final long tgx101ListId () {
+    return tgx101Row == 0 ? queryId : -(queryId + tgx101Row); // as MediaItem's
+  }
+
 
   // List stuff
 
