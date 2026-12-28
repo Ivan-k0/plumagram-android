@@ -439,9 +439,13 @@ public class Tgx101StoryViewer extends Dialog {
       if (onClosed != null) onClosed.run();
       closeOpened();
       root.removeCallbacks(ticker);
+      org.thunderdog.challegram.BaseActivity host = org.thunderdog.challegram.tool.UI.getContext(getContext());
+      if (host != null) host.removeActivityListener(activityListener);
       videoView.stopPlayback();
       setAudioFocus(false);
     });
+    org.thunderdog.challegram.BaseActivity host = org.thunderdog.challegram.tool.UI.getContext(getContext());
+    if (host != null) host.addActivityListener(activityListener);
     startPerson(personIndex, true);
     animateOpen();
   }
@@ -760,7 +764,37 @@ public class Tgx101StoryViewer extends Dialog {
 
   private boolean tgx101ImeShown;
 
+  // The app is away or the screen is off: the stories stood on their own window and went on, each marked as seen
+  private boolean away, resumeWhenBack;
+  private final org.thunderdog.challegram.BaseActivity.ActivityListener activityListener = new org.thunderdog.challegram.BaseActivity.ActivityListener() {
+    @Override
+    public void onActivityPause () {
+      if (away) return;
+      boolean played = !paused;
+      setPaused(true);
+      away = true;
+      resumeWhenBack = played;
+    }
+
+    @Override
+    public void onActivityResume () {
+      if (!away) return;
+      away = false;
+      if (resumeWhenBack && !closing) setPaused(false);
+    }
+
+    @Override
+    public void onActivityDestroy () { }
+
+    @Override
+    public void onActivityPermissionResult (int code, boolean granted) { }
+  };
+
   private void setPaused (boolean paused) {
+    if (away) { // a finger lifted by the screen going off, a card closing: only remembered until the app is back
+      resumeWhenBack = !paused;
+      return;
+    }
     // typing a reply: the story waits — only while the keyboard is up (where it can be seen), so a field left focused never holds it
     if (!paused && replyView != null && replyView.hasFocus() && android.os.Build.VERSION.SDK_INT >= 30 && tgx101ImeShown) return;
     if (this.paused == paused) return;
