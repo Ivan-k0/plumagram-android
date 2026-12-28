@@ -198,7 +198,8 @@ public class SharedCommonController extends SharedBaseController<InlineResult<?>
   @Override
   protected void tgx101OnFound (String query, TdApi.Object object) {
     if (!Tgx101RichMessage.isFileFilter(filter) || !me.vkryl.core.StringUtils.isEmpty(query) || object.getConstructor() != TdApi.FoundChatMessages.CONSTRUCTOR) return;
-    int count = ((TdApi.FoundChatMessages) object).totalCount;
+    TdApi.FoundChatMessages found = (TdApi.FoundChatMessages) object;
+    int count = Math.max(found.totalCount, found.messages.length); // the server's total is without the posts made of blocks
     tdlib.uiExecute(() -> {
       if (!isDestroyed() && parent != null && count > 0) parent.tgx101SetMediaCount(filter, count);
     });
