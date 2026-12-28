@@ -22,7 +22,6 @@ import androidx.annotation.Nullable;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.emoji.Emoji;
 import org.thunderdog.challegram.telegram.Tdlib;
-import org.thunderdog.challegram.theme.Theme;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -162,16 +161,13 @@ public final class Tgx101Birthdays {
     prefs().edit().putInt(yearly(KEY_CARD, tdlib, userId), year()).apply();
   }
 
-  /** Premium can be given to this person: some take no gifts at all */
-  public static boolean takesPremium (@Nullable TdApi.UserFullInfo info) {
-    return info == null || info.giftSettings == null || info.giftSettings.acceptedGiftTypes == null || info.giftSettings.acceptedGiftTypes.premiumSubscription;
+  /** something can be given to this person: some take no gifts at all */
+  public static boolean takesGifts (@Nullable TdApi.UserFullInfo info) {
+    TdApi.AcceptedGiftTypes types = info != null && info.giftSettings != null ? info.giftSettings.acceptedGiftTypes : null;
+    return types == null || types.premiumSubscription || types.unlimitedGifts || types.limitedGifts;
   }
 
   // Look
-
-  public static int softColor () {
-    return Theme.isDark() ? 0xff3a1f2b : 0xfffde8f0;
-  }
 
   private static final Rect cakeRect = new Rect();
 

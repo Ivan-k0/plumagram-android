@@ -194,16 +194,55 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     return navigationController != null ? navigationController.getCurrentStackItem() : null;
   }
 
+  private interface ScreenColor {
+    int over (@Nullable ViewController<?> screen);
+  }
+
   private int tgx101ScreenFill () {
-    ViewController<?> screen = tgx101Screen();
-    int custom = screen != null ? screen.tgx101HeaderColor() : 0;
-    if (custom == 0 && tgx101PlayerOnHeader()) return Theme.headerColor();
-    return custom;
+    return tgx101BetweenScreens(this::tgx101FillOver);
   }
 
   private int tgx101ScreenText () {
-    ViewController<?> screen = tgx101Screen();
+    return tgx101BetweenScreens(this::tgx101TextOver);
+  }
+
+  /**
+   * TGx101 (user's video 2026-12-28 18:00): on the way back from a profile of its own colour the bar kept that colour to the
+   * very end and then jumped to the list's. Between two screens it now goes from one to the other together with the header
+   */
+  private int tgx101BetweenScreens (ScreenColor color) {
+    ViewController<?> left = navigationController != null ? navigationController.tgx101TransitionSide(false) : null;
+    ViewController<?> right = navigationController != null ? navigationController.tgx101TransitionSide(true) : null;
+    if (left == null || right == null) return color.over(tgx101Screen());
+    float factor = MathUtils.clamp(navigationController.tgx101TransitionFactor());
+    int from = color.over(right), to = color.over(left);
+    if (from == 0 || to == 0) return factor < .5f ? from : to; // 0: the bar's own colours, there's nothing to mix
+    return ColorUtils.fromToArgb(from, to, factor);
+  }
+
+  private int tgx101FillOver (@Nullable ViewController<?> screen) {
     int custom = screen != null ? screen.tgx101HeaderColor() : 0;
+    if (tgx101HeaderChanged(screen, custom)) {
+      return headerView != null && headerView.tgx101Transforms() ? color : HeaderView.getHeaderColor(screen, true);
+    }
+    if (custom == 0) return tgx101PlayerOnHeader() ? Theme.headerColor() : tgx101Tint.background(Theme.fillingColor());
+    return custom;
+  }
+
+  /**
+   * TGx101 (a user's screenshot 2026-12-29): over the search the header takes the search's colour, and the bar in the header's
+   * colour stayed as it was, a red row under a dark header. It goes with the header, over the selection too
+   */
+  private boolean tgx101HeaderChanged (@Nullable ViewController<?> screen, int custom) {
+    return screen != null && (custom != 0 || tgx101PlayerOnHeader()) && (screen.inSearchMode() || screen.inSelectMode() || (headerView != null && headerView.tgx101Transforms()));
+  }
+
+  private int tgx101TextOver (@Nullable ViewController<?> screen) {
+    int custom = screen != null ? screen.tgx101HeaderColor() : 0;
+    if (tgx101HeaderChanged(screen, custom)) {
+      int changed = HeaderView.getHeaderTextColor(screen, true);
+      return headerView != null && headerView.tgx101Transforms() ? ColorUtils.fromToArgb(HeaderView.getHeaderTextColor(screen, false), changed, MathUtils.clamp(headerView.tgx101TransformShare())) : changed;
+    }
     if (custom != 0) return screen.tgx101HeaderTextColor();
     return tgx101PlayerOnHeader() ? Theme.headerTextColor() : 0;
   }
@@ -218,8 +257,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   }
 
   private int tgx101BarFill () {
-    int custom = tgx101ScreenFill();
-    return custom != 0 ? custom : tgx101Tint.background(Theme.fillingColor());
+    return tgx101ScreenFill();
   }
 
   private int tgx101BarIcon () {
@@ -1508,8 +1546,9 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
 
   private void drawOngoingCall (Canvas c, int playerTop, float rectWidth, int playerBottom) {
     final boolean onHeader = tgx101CallOnHeader();
-    final int backgroundColor = onHeader ? Theme.headerColor() : ColorUtils.fromToArgb(Theme.getColor(ColorId.headerBarCallMuted), ColorUtils.fromToArgb(Theme.getColor(ColorId.headerBarCallActive), Theme.getColor(ColorId.headerBarCallIncoming), callIncomingFactor), (1f - callMuteFactor) * callActiveFactor);
-    final int fg = onHeader ? Theme.headerTextColor() : 0xffffffff;
+    final int backgroundColor = onHeader ? tgx101ScreenFill() : ColorUtils.fromToArgb(Theme.getColor(ColorId.headerBarCallMuted), ColorUtils.fromToArgb(Theme.getColor(ColorId.headerBarCallActive), Theme.getColor(ColorId.headerBarCallIncoming), callIncomingFactor), (1f - callMuteFactor) * callActiveFactor);
+    final int customText = onHeader ? tgx101ScreenText() : 0;
+    final int fg = !onHeader ? 0xffffffff : customText != 0 ? customText : Theme.headerTextColor();
     if (restoreRect && restorePixels > 0) {
       c.drawRect(rectWidth, playerTop, width, playerBottom, Paints.fillingPaint(backgroundColor));
     }

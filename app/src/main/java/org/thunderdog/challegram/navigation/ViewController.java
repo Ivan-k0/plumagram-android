@@ -966,12 +966,17 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     return R.string.Search;
   }
 
+  /** TGx101 (user 2026-11-29): with «Закреп в цвет шапки» selecting keeps the header's colours, on the screens that say so */
+  protected boolean tgx101SelectInHeaderColor () {
+    return false;
+  }
+
   protected int getSelectHeaderColorId () {
-    return ColorId.headerLightBackground;
+    return tgx101SelectInHeaderColor() ? ColorId.headerBackground : ColorId.headerLightBackground;
   }
 
   protected @ColorId int getSelectTextColorId () {
-    return ColorId.headerLightText;
+    return tgx101SelectInHeaderColor() ? ColorId.headerText : ColorId.headerLightText;
   }
 
   protected void updateCustomButtonColorFactor (View view, int menuId, float colorFactor) {
@@ -1036,7 +1041,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
   }
 
   protected @ColorId int getSelectHeaderIconColorId () {
-    return ColorId.headerLightIcon;
+    return tgx101SelectInHeaderColor() ? ColorId.headerIcon : ColorId.headerLightIcon;
   }
 
   /*protected int getSelectStatusBarColor () {

@@ -224,6 +224,7 @@ public abstract class TelegramViewController<T> extends ViewController<T> {
       isSearchContentVisible = true;
     }
     chatSearchView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    tgx101ShiftSearchUnderPlayer();
 
     final BaseView.ActionListProvider previewProvider = (v, context, ids, icons, strings, target) -> {
       final ListItem item = (ListItem) v.getTag();
@@ -911,6 +912,28 @@ public abstract class TelegramViewController<T> extends ViewController<T> {
   }
 
   private boolean isSearchContentVisible;
+
+  private float tgx101PlayerTop;
+  private boolean tgx101SearchShifted;
+
+  // TGx101 (a user's screenshot 2026-12-29: the first person found stood half under the player's bar): the screen's list moves
+  // down under the bar, and the search's list, which lies over it, stayed where it was — the archive, the contacts
+  @Override
+  protected boolean applyPlayerOffset (float factor, float top) {
+    boolean result = super.applyPlayerOffset(factor, top);
+    tgx101PlayerTop = top;
+    tgx101ShiftSearchUnderPlayer();
+    return result;
+  }
+
+  private void tgx101ShiftSearchUnderPlayer () {
+    if (chatSearchView == null || (tgx101PlayerTop == 0f && !tgx101SearchShifted)) return;
+    View moved = getViewForApplyingOffsets();
+    if (moved == null || moved == chatSearchView || moved == chatSearchView.getParent()) return; // it doesn't move, or moves the search too
+    tgx101SearchShifted = tgx101PlayerTop != 0f;
+    chatSearchView.setTranslationY(tgx101PlayerTop);
+    org.thunderdog.challegram.tool.Views.setBottomMargin(chatSearchView, (int) tgx101PlayerTop);
+  }
 
   private void setSearchContentVisible (boolean isVisible) {
     if (this.isSearchContentVisible != isVisible) {

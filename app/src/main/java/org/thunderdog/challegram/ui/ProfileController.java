@@ -1534,6 +1534,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     int color = tgx101ProfileColor();
     if (headerCell != null) {
       headerCell.setTgx101Pattern(color != 0 ? tgx101ProfileEmojiId() : 0);
+      headerCell.setTgx101OwnColor(isTransformed() ? 0 : color);
       headerCell.setTextColor(ColorUtils.fromToArgb(tgx101OnHeader(Theme.headerTextColor()), Theme.textAccentColor(), getTransformFactor()));
     }
     if (headerView != null && !isTransformed()) {
@@ -2097,7 +2098,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
         }
         final int itemId = item.getId();
         boolean birthday = itemId == R.id.btn_birthdate && tgx101IsBirthday();
-        view.tgx101SetTint(birthday ? 0x24e8578f : 0, birthday ? ColorId.namePink : ColorId.NONE);
+        view.setIconColorId(birthday ? ColorId.iconActive : ColorId.NONE);
         if (itemId == R.id.btn_useExplicitDice) {
           view.getToggler().setRadioEnabled(Settings.instance().getNewSetting(item.getLongId()), isUpdate);
         } else if (itemId == R.id.btn_tgx101NameColor) {
@@ -2129,10 +2130,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
           TdApi.Birthdate birthdate = userFull != null ? userFull.birthdate : null;
           if (birthday) {
             int age = org.thunderdog.challegram.data.Tgx101Birthdays.age(birthdate);
-            String today = Lang.getString(R.string.Tgx101BirthdayProfile);
-            view.setName(age > 0 ? today + " · " + Lang.plural(R.string.age, age) : today);
-            view.setTextColorId(ColorId.namePink);
-            view.setData(Lang.getBirthdate(birthdate, false, tdlib.isSelfUserId(user.id)));
+            view.setName(Lang.getString(R.string.Tgx101BirthdayProfile));
+            String date = Lang.getBirthdate(birthdate, false, tdlib.isSelfUserId(user.id)).toString();
+            view.setData(age > 0 ? date + " · " + Lang.plural(R.string.age, age) : date); // beside the date: a large font cut it above
           } else if (birthdate != null) {
             view.setName(Lang.getBirthdate(birthdate, true, tdlib.isSelfUserId(user.id)));
           } else {
@@ -3054,7 +3054,16 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     int index = baseAdapter.indexOfViewById(R.id.btn_birthdate);
     View row = index != -1 ? baseRecyclerView.getLayoutManager().findViewByPosition(index) : null;
     View anchor = row != null ? row : baseRecyclerView;
-    context().performConfetti(anchor, anchor.getMeasuredWidth() / 2, row != null ? row.getMeasuredHeight() / 2 : anchor.getMeasuredHeight() / 3);
+    Runnable confetti = () -> context().performConfetti(anchor, anchor.getMeasuredWidth() / 2, row != null ? row.getMeasuredHeight() / 2 : anchor.getMeasuredHeight() / 3);
+    if (Settings.instance().tgx101NoAnimation()) {
+      confetti.run();
+      return;
+    }
+    Tgx101BirthdayEffect.show(this, org.thunderdog.challegram.data.Tgx101Birthdays.age(userFull.birthdate), () -> {
+      int[] at = org.thunderdog.challegram.tool.Views.getLocationInWindow(anchor);
+      float x = at[0] + Screen.dp(72f), y = at[1] + (row != null ? row.getMeasuredHeight() / 2f : anchor.getMeasuredHeight() / 3f);
+      return new android.graphics.PointF(x, y);
+    }, confetti);
   }
 
   private int[] tgx101Order () {
@@ -6034,6 +6043,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   @Override
   public void onBlur () {
     super.onBlur();
+    Tgx101BirthdayEffect.stop();
     if (translationPopup != null) {
       translationPopup.hidePopupWindow(true);
     }

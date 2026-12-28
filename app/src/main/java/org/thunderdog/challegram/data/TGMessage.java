@@ -4117,7 +4117,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     }
 
     if (!(tdlib.isSelfChat(chat) && forwardInfo != null) && !hasBot && !isForward && sender.isUser()) {
-      hAuthorEmojiStatus = EmojiStatusHelper.makeDrawable(null, tdlib, tdlib.cache().user(sender.getUserId()), colorTheme, (text1, specificMedia) -> invalidateEmojiStatusReceiver(), EmojiStatusHelper.TGX101_BADGE_SHARED);
+      hAuthorEmojiStatus = EmojiStatusHelper.makeDrawable(null, tdlib, tdlib.cache().user(sender.getUserId()), tgx101StatusColors(colorTheme), (text1, specificMedia) -> invalidateEmojiStatusReceiver(), EmojiStatusHelper.TGX101_BADGE_SHARED);
       hAuthorEmojiStatus.invalidateTextMedia();
       maxWidth -= hAuthorEmojiStatus.getWidth(Screen.dp(3));
     }
@@ -9256,6 +9256,18 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
       pick(TextColorSets.Regular.MESSAGE_AUTHOR, TextColorSets.BubbleOut.MESSAGE_AUTHOR, TextColorSets.BubbleIn.MESSAGE_AUTHOR),
       false
     );
+  }
+
+  /** TGx101: the status by the author's name is of the name's colour, quieter than the name itself, as in the reference */
+  private static TextColorSet tgx101StatusColors (TextColorSet name) {
+    return new TextColorSetOverride(name) {
+      @Override
+      public long mediaTextComplexColor () {
+        long color = super.mediaTextComplexColor();
+        int value = Theme.extractColorValue(color);
+        return Theme.newComplexColor(false, ColorUtils.alphaColor(.45f, Theme.isColorId(color) ? Theme.getColor(value) : value));
+      }
+    };
   }
 
   public final TextColorSet getChatAuthorPsaColorSet () {

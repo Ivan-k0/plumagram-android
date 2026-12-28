@@ -257,6 +257,11 @@ public class NavigationController implements Future<View>, ThemeChangeListener, 
     return isAnimating ? right ? currentRight : currentLeft : null;
   }
 
+  /** TGx101: how far the transition is: 0 the right screen is in view, 1 the left one */
+  public float tgx101TransitionFactor () {
+    return translationFactor;
+  }
+
   /** TGx101: the screen sliding over {@code c} now (coming in or going away), null when nothing covers it that way */
   public @Nullable ViewController<?> tgx101SlidingOver (ViewController<?> c) {
     return isAnimating && currentLeft == c && translationMode == TRANSLATION_HORIZONTAL ? currentRight : null;

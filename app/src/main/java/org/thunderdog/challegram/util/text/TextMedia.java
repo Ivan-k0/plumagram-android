@@ -36,6 +36,7 @@ import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.Views;
+import org.thunderdog.challegram.util.EmojiStatusHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -132,6 +133,21 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
 
   private boolean isEmojiStatus;
 
+  // TGx101 (user 2026-12-29 «нужно как в эталоне, не хуже»): the status by a name was stretched 1.2 times from a picture of
+  // 80 px, so it was bigger than meant, with a rough edge, and sat above the letters. Now it has a square of its own, a
+  // picture of that very size, and stands by the middle of the capitals
+  private int tgx101StatusSize;
+
+  public void tgx101SetStatusSize (int size) {
+    tgx101StatusSize = size;
+    if (gifFile != null) tgx101StatusPicture();
+  }
+
+  private void tgx101StatusPicture () {
+    gifFile.setRequestedSize(Math.round(tgx101StatusSize * 1.15f)); // the header's name grows a little
+    gifFile.tgx101SetExactSize();
+  }
+
   // TGx101 (vivo and emulator 2026-12-20 07:51, «redraw: 96 frames in 3000 ms» in a chat at rest: a reply's background
   // pattern — the sender's animated custom emoji — played at 30 frames a second without end): a still media shows its
   // first frame only, as a pattern should
@@ -177,11 +193,12 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
         if (isEmojiStatus) {
           this.gifFile.setRepeatCount(2);
         }
+        if (tgx101StatusSize != 0) tgx101StatusPicture();
         break;
       }
       case TdApi.StickerFormatWebp.CONSTRUCTOR: {
         this.imageFile = new ImageFile(tdlib, sticker.sticker);
-        this.imageFile.setSize(Math.max(width, height));
+        this.imageFile.setSize(Math.max(Math.max(width, height), Math.round(tgx101StatusSize * 1.15f)));
         this.imageFile.setScaleType(ImageFile.FIT_CENTER);
         this.imageFile.setNoBlur();
         break;
@@ -308,8 +325,14 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
 
     final boolean needRepainting = needsRepainting();
 
+    if (tgx101StatusSize != 0) {
+      left = (left + right - tgx101StatusSize) / 2;
+      top = (top + bottom - tgx101StatusSize) / 2 + Screen.dp(EmojiStatusHelper.TGX101_LOWER);
+      right = left + tgx101StatusSize;
+      bottom = top + tgx101StatusSize;
+    }
     //noinspection ConstantConditions
-    float scale = customEmoji != null && !customEmoji.isNotFound() ? getScale(customEmoji.value, (right - left)) : 1f;
+    float scale = tgx101StatusSize == 0 && customEmoji != null && !customEmoji.isNotFound() ? getScale(customEmoji.value, (right - left)) : 1f;
     boolean needScaleUp = scale != 1f;
     int restoreToCount;
     if (needScaleUp) {

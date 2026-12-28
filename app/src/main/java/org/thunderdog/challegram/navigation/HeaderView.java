@@ -2271,6 +2271,16 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
 
   private int transformMode;
 
+  /** TGx101: the header turns into the one of the search or of the selection now, or back */
+  boolean tgx101Transforms () {
+    return transformMode == TRANSFORM_MODE_SEARCH || transformMode == TRANSFORM_MODE_SELECT;
+  }
+
+  /** how far that is: 0 the screen's own header, 1 the search's or the selection's */
+  float tgx101TransformShare () {
+    return translateForward ? translationFactor : 1f - translationFactor;
+  }
+
   private void transform (final ViewController<?> controller, final int mode, int arg, final boolean open, boolean animated, final Runnable after) {
     transform(controller, mode, arg, open, animated, after, true);
   }

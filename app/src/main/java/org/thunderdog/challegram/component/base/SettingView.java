@@ -861,16 +861,6 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
     }
   }
 
-  private int tgx101Tint;
-
-  /** TGx101: the whole row on a soft colour (a birthday in the profile), 0 — none */
-  public void tgx101SetTint (int color, @PorterDuffColorId int iconColorId) {
-    if (tgx101Tint == color) return;
-    tgx101Tint = color;
-    setIconColorId(iconColorId);
-    invalidate();
-  }
-
   public void setIconColorId (@PorterDuffColorId int colorId) {
     if (this.iconColorId != colorId) {
       this.iconColorId = colorId;
@@ -974,7 +964,6 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
 
   @Override
   protected void onDraw (Canvas c) {
-    if (tgx101Tint != 0) c.drawColor(tgx101Tint);
     if (drawModifiers != null) {
       for (DrawModifier modifier : drawModifiers) {
         modifier.beforeDraw(this, c);

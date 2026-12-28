@@ -208,6 +208,30 @@ public class EmojiStatusHelper implements Destroyable {
     void invalidateEmojiStatusReceiver (Text text, @Nullable TextMedia specificMedia);
   }
 
+  /** how much lower than a line's own emoji the status stands: by the middle of the capitals */
+  public static final float TGX101_LOWER = .8f;
+
+  /** a list's name is bigger than 15, the size the status counts from: this much lower, to stand by the middle of it */
+  public static int tgx101LowerFor (float nameSize) {
+    return Math.round(Screen.dpf((nameSize - 15f) * .6f));
+  }
+
+  /** the square of an emoji status by a name of this text size: 15 by the names in lists, 18 in the header */
+  public static int tgx101StatusSize (int textSize) {
+    return Screen.dp(textSize + 6f);
+  }
+
+  /**
+   * TGx101: a status of one colour takes the theme's accent, as in the lists, and not the colour of the name. On a header
+   * where the accent can't be seen, the name's colour, softened
+   */
+  public static int tgx101StatusColor (int background, int nameColor) {
+    int accent = Theme.getColor(ColorId.iconActive);
+    double a = androidx.core.graphics.ColorUtils.calculateLuminance(accent), b = androidx.core.graphics.ColorUtils.calculateLuminance(background);
+    double contrast = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    return contrast >= 3. ? accent : ColorUtils.compositeColor(background, ColorUtils.alphaColor(.78f, nameColor));
+  }
+
   public static int emojiSizeToTextSize (int emojiSize) {
     return emojiSize - 3;
   }
@@ -315,6 +339,8 @@ public class EmojiStatusHelper implements Destroyable {
           gifFile.setScaleType(GifFile.FIT_CENTER);
           gifFile.setOptimizationMode(GifFile.OptimizationMode.EMOJI);
           gifFile.setRepeatCount(2);
+          gifFile.setRequestedSize(tgx101StatusSize(textSize));
+          gifFile.tgx101SetExactSize();
           gifFile.setPlayOnceId(sharedUsageId);
           gifReceiver.requestFile(gifFile);
         } else {
@@ -357,9 +383,9 @@ public class EmojiStatusHelper implements Destroyable {
 
     public int getWidth () {
       if (imageReceiver != null) {
-        return Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize));
+        return tgx101StatusSize(textSize);
       } else if (emojiStatus != null) {
-        return emojiStatus.getWidth() + tgx101SecondWidth();
+        return tgx101StatusSize(textSize) + tgx101SecondWidth();
       } else if (needDrawEmojiStatus) {
         return Screen.dp(18);
       }
@@ -368,9 +394,9 @@ public class EmojiStatusHelper implements Destroyable {
 
     public int getWidth (int offset) {
       if (imageReceiver != null) {
-        return Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize)) + offset;
+        return tgx101StatusSize(textSize) + offset;
       } else if (emojiStatus != null) {
-        return emojiStatus.getWidth() + tgx101SecondWidth() + offset;
+        return tgx101StatusSize(textSize) + tgx101SecondWidth() + offset;
       } else if (needDrawEmojiStatus) {
         return Screen.dp(18) + offset;
       }
@@ -481,9 +507,12 @@ public class EmojiStatusHelper implements Destroyable {
           imageReceiver.setThemedPorterDuffColorId(ColorId.icon);
           preview.setThemedPorterDuffColorId(ColorId.icon);
         }
-        imageReceiver.setBounds(startX, startY, startX + Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize)), startY + Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize)));
-        preview.setBounds(startX, startY, startX + Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize)), startY + Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize)));
-        gifReceiver.setBounds(startX, startY, startX + Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize)), startY + Screen.dp(EmojiStatusHelper.textSizeToEmojiSize(textSize)));
+        int size = tgx101StatusSize(textSize);
+        // where the line's own emoji would be, as with an account that is loaded
+        int top = startY + (org.thunderdog.challegram.util.text.Text.getLineHeight(Paints.robotoStyleProvider(textSize), true) - size) / 2 - Screen.dp(1.5f) + Screen.dp(TGX101_LOWER);
+        imageReceiver.setBounds(startX, top, startX + size, top + size);
+        preview.setBounds(startX, top, startX + size, top + size);
+        gifReceiver.setBounds(startX, top, startX + size, top + size);
         if (!gifReceiver.isEmpty()) {
           if (gifReceiver.needPlaceholder()) {
             preview.draw(c);
@@ -496,9 +525,9 @@ public class EmojiStatusHelper implements Destroyable {
           imageReceiver.draw(c);
         }
       } else if (emojiStatus != null) {
-        emojiStatus.draw(c, startX, startY, null, alpha, emojiStatusReceiver);
+        emojiStatus.draw(c, startX + (tgx101StatusSize(textSize) - emojiStatus.getWidth()) / 2, startY, null, alpha, emojiStatusReceiver);
         if (tgx101Badge != Tgx101Badges.NONE) {
-          tgx101DrawBadge(c, startX + emojiStatus.getWidth() + Screen.dp(3f), startY, alpha);
+          tgx101DrawBadge(c, startX + tgx101StatusSize(textSize) + Screen.dp(3f), startY, alpha);
         }
       } else if (tgx101Badge != Tgx101Badges.NONE) {
         tgx101DrawBadge(c, startX, startY, alpha);
@@ -544,6 +573,7 @@ public class EmojiStatusHelper implements Destroyable {
     TextMedia part = result.getTextMediaFromLastPart();
     if (part != null) {
       part.setIsEmojiStatus(sharedUsageId);
+      part.tgx101SetStatusSize(tgx101StatusSize(textSize));
     }
 
     return result;

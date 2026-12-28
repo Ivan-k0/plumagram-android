@@ -3036,6 +3036,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     if (tgx101StoriesStrip != null) {
       tgx101StoriesStrip.tgx101ApplyTheme(); // TGx101: the strip took its colours once
     }
+    if (tgx101BirthdayBar != null) tgx101BirthdayBar.updateColors();
   }
 
   @Override
@@ -3103,6 +3104,12 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
   @Override
   protected View getSearchAntagonistView () {
     return chatsView;
+  }
+
+  // TGx101: selecting chats keeps the header's colours, as selecting messages does — the bars under it are in that colour
+  @Override
+  protected boolean tgx101SelectInHeaderColor () {
+    return org.thunderdog.challegram.unsorted.Settings.instance().tgx101PinnedHeader();
   }
 
   @Override

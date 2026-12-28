@@ -2335,8 +2335,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101GiftButton.setId(R.id.btn_tgx101BirthdayGift);
     tgx101GiftButton.setScaleType(ImageView.ScaleType.CENTER);
     tgx101GiftButton.setImageResource(R.drawable.baseline_gift_outline_24);
-    tgx101GiftButton.setColorFilter(Theme.getColor(ColorId.namePink));
-    addThemeFilterListener(tgx101GiftButton, ColorId.namePink);
+    tgx101GiftButton.setColorFilter(Theme.getColor(ColorId.iconActive));
+    addThemeFilterListener(tgx101GiftButton, ColorId.iconActive);
     tgx101GiftButton.setContentDescription(Lang.getString(R.string.Tgx101BirthdayGift));
     tgx101GiftButton.setOnClickListener(v -> tgx101OpenBirthdayGift());
     tgx101GiftButton.setVisibility(View.INVISIBLE);
@@ -17213,7 +17213,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     boolean today = userId != 0 && !tdlib.isSelfUserId(userId) && messageThread == null && !areScheduled && !inPreviewMode && !isInForceTouchMode()
       && (!tdlib.isBotChat(chat) || org.thunderdog.challegram.data.Tgx101Birthdays.test)
       && (org.thunderdog.challegram.data.Tgx101Birthdays.isToday(tdlib, userId) || info != null && org.thunderdog.challegram.data.Tgx101Birthdays.isToday(info.birthdate));
-    boolean gift = today && org.thunderdog.challegram.data.Tgx101Birthdays.takesPremium(info) && org.thunderdog.challegram.data.Tgx101Birthdays.needGift(tdlib, userId);
+    boolean gift = today && org.thunderdog.challegram.data.Tgx101Birthdays.takesGifts(info) && org.thunderdog.challegram.data.Tgx101Birthdays.needGift(tdlib, userId);
     if (tgx101GiftButton.setVisible(gift)) attachButtons.updatePivot();
     if (tgx101BirthdayCard != null && (!today || tgx101BirthdayCard.userId != userId)) tgx101BirthdayCard.remove(); // another chat
     if (!today || !isFocused() || !canWriteMessages()) return;
@@ -17224,7 +17224,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (!asked && inputView != null && inputView.getText().length() > 0) return; // a message is being written already
     org.thunderdog.challegram.data.Tgx101Birthdays.cardShown(tdlib, userId);
     boolean low = contentView.getHeight() < Screen.dp(420f); // a phone on its side
-    tgx101BirthdayCard = new Tgx101BirthdayBar.Card(context(), tdlib.cache().userFirstName(userId), userId, low, asked, emoji -> {
+    tgx101BirthdayCard = new Tgx101BirthdayBar.Card(context(), tdlib, tdlib.cache().userFirstName(userId), userId, low, asked, emoji -> {
       if (!isDestroyed() && chat != null && TD.getUserId(chat) == userId) sendText(emoji, false, false, false, Td.newSendOptions());
     }) {
       @Override
@@ -20839,7 +20839,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   // TGx101 (user 2026-11-29 10:46–10:47, photo: «при подобных выделениях шапка не должна перекрашиваться в белый, а оставаться
   // в цвет шапки… только если включен режим „Закреп в цвет шапки“»): selecting keeps the chat header's colours
-  private boolean tgx101SelectInHeaderColor () {
+  @Override
+  protected boolean tgx101SelectInHeaderColor () {
     return Settings.instance().tgx101PinnedHeader();
   }
 

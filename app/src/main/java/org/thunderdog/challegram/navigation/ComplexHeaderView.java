@@ -620,6 +620,13 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
   private final Tdlib tgx101Tdlib;
   private final org.thunderdog.challegram.loader.ComplexReceiver tgx101PatternReceiver;
   private Text tgx101Pattern;
+  private int tgx101OwnColor;
+
+  /** the header's own colour (a profile's), 0 when it's the theme's */
+  public void setTgx101OwnColor (int color) {
+    tgx101OwnColor = color;
+  }
+
   private long tgx101PatternEmojiId;
   // ring radius in photo radii, count, size dp, alpha, angle offset
   private static final float[][] TGX101_RINGS = {
@@ -881,7 +888,8 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
         if (getAvatarExpandFactor() == 1f) {
           return Theme.newComplexColor(true, ColorId.white);
         } else {
-          return Theme.newComplexColor(false, getTitleColor());
+          int color = titleColor == Theme.headerTextColor() || tgx101OwnColor != 0 ? EmojiStatusHelper.tgx101StatusColor(tgx101OwnColor != 0 ? tgx101OwnColor : Theme.headerColor(), titleColor) : ColorUtils.alphaColor(.78f, titleColor);
+          return Theme.newComplexColor(false, ColorUtils.fromToArgb(color, Color.WHITE, getAvatarExpandFactor()));
         }
       }
     };
@@ -1293,13 +1301,13 @@ public class ComplexHeaderView extends BaseView implements RtlCheckListener, Sti
         }
 
         c.restore();
-        int statusDrawLeft = (int) (baseTextLeft + (trimmedTitle.getWidth() + Screen.dp(6)) * textScaleFactor) + (showLock ? Screen.dp(16f) : 0);
+        int statusDrawLeft = (int) (baseTextLeft + (trimmedTitle.getWidth() + Screen.dp(4)) * textScaleFactor) + (showLock ? Screen.dp(16f) : 0);
         int statusDrawTop = (int) baseTitleTop;
         if (trimmedTitleExpanded != null && avatarExpandFactor > 0f) {
           if (avatarExpandFactor < 1f) {
             emojiStatusHelper.draw(c, statusDrawLeft, statusDrawTop, 1f - avatarExpandFactor, textScaleFactor);
           }
-          int statusDrawLeft2 = (int) (baseTextLeft + (trimmedTitleExpanded.getLastLineWidth() + Screen.dp(6)) * textScaleFactor) + (showLock ? Screen.dp(16f) : 0);
+          int statusDrawLeft2 = (int) (baseTextLeft + (trimmedTitleExpanded.getLastLineWidth() + Screen.dp(4)) * textScaleFactor) + (showLock ? Screen.dp(16f) : 0);
           int statusDrawTop2 = (int) (baseTitleTop + (trimmedTitleExpanded.getNextLineHeight() - trimmedTitleExpanded.getLineHeight(trimmedTitleExpanded.getLineCount() - 1)) * textScaleFactor);
           emojiStatusHelper.draw(c, statusDrawLeft2, statusDrawTop2, avatarExpandFactor, textScaleFactor);
         } else {

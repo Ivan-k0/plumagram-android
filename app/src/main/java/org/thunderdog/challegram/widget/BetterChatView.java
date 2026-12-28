@@ -432,7 +432,7 @@ public class BetterChatView extends BaseView implements Destroyable, RemoveHelpe
       displayTitle.draw(c, titleLeft, titleTop);
       titleLeft += displayTitle.getWidth();
     }
-    emojiStatusHelper.draw(c, titleLeft + Screen.dp(6), titleTop);
+    emojiStatusHelper.draw(c, titleLeft + Screen.dp(6), titleTop + EmojiStatusHelper.tgx101LowerFor(17f));
     if (!noSubtitle) {
       int subtitleOffset = -Screen.dp(1f);
       if (displaySubtitle != null) {

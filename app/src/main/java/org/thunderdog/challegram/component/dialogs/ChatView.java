@@ -1079,7 +1079,7 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
 
     EmojiStatusHelper.EmojiStatusDrawable emojiStatus = chat.getEmojiStatus();
     if (emojiStatus != null) {
-      emojiStatus.draw(c, chat.getEmojiStatusLeft(), getTitleTop2(chatListMode), 1f, emojiStatusReceiver);
+      emojiStatus.draw(c, chat.getEmojiStatusLeft(), getTitleTop2(chatListMode) + EmojiStatusHelper.tgx101LowerFor((chatListMode == Settings.CHAT_MODE_3LINE ? 16f : 17f) * textScale()), 1f, emojiStatusReceiver);
     }
 
     if (chat.showVerify()) {

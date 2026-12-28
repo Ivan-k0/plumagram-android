@@ -163,7 +163,7 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
     if (factor == 1f) {
       return Theme.newComplexColor(true, ColorId.white);
     } else {
-      return Theme.newComplexColor(false, getTextColor(factor));
+      return TGX101_LIGHT ? Theme.newComplexColor(true, ColorId.iconActive) : Theme.newComplexColor(false, getTextColor(factor));
     }
   }
 
@@ -353,7 +353,7 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
 
       this.emojiStatusHelper = statusHelper;
       if (statusHelper != null) {
-        statusHelper.updateEmoji(account, this, R.drawable.baseline_premium_star_24, EmojiStatusHelper.emojiSizeToTextSize(24));
+        statusHelper.updateEmoji(account, this, R.drawable.baseline_premium_star_16, 16);
       }
 
       userId = account.getKnownUserId();
@@ -491,7 +491,7 @@ public class DrawerHeaderView extends View implements Destroyable, GlobalAccount
         if (emojiStatusHelper != null) {
           if (TGX101_ROUND) {
             int nameEnd = contentLeft + leftPadding + (trimmedName != null ? trimmedName.getWidth() : 0);
-            emojiStatusHelper.draw(c, nameEnd + Screen.dp(6f), Screen.dp(94f) + HeaderView.getTopOffset(), (equalFlags & FLAG_EQUAL_STATUSES) != 0 ? (drawEqual ? 1f : 0f) : factor);
+            emojiStatusHelper.draw(c, nameEnd + Screen.dp(5f), Screen.dp(97f) + HeaderView.getTopOffset(), (equalFlags & FLAG_EQUAL_STATUSES) != 0 ? (drawEqual ? 1f : 0f) : factor);
           } else {
             emojiStatusHelper.draw(c, rtl ? Screen.dp(16 + 24 * 2) : viewWidth - Screen.dp(88), viewHeight - Screen.dp(18 + 24), (equalFlags & FLAG_EQUAL_STATUSES) != 0 ? (drawEqual ? 1f : 0f) : factor);
           }

@@ -428,7 +428,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
         default:
           throw new UnsupportedOperationException();
       }
-      width = height = file.getRequestedSize() != 0 ? Math.min(file.getRequestedSize(), resolution) : resolution;
+      width = height = file.tgx101ExactSize() ? file.getRequestedSize() : file.getRequestedSize() != 0 ? Math.min(file.getRequestedSize(), resolution) : resolution;
       error = totalFrameCount <= 0 || frameRate <= 0 || (durationSeconds <= 0 && totalFrameCount > 1);
       if (totalFrameCount == 1) {
         file.setIsStill(true);
@@ -791,7 +791,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
       if (isLottie) {
         switch (lottieCacheState) {
           case LOTTIE_CACHE_NONE: {
-            lottieCacheFile = LottieCache.getCacheFile(
+            lottieCacheFile = file.tgx101IsLive() ? null : LottieCache.getCacheFile(
               file,
               file.isOneTimeCache(),
               lottieCacheFileSize = Math.max(free.getWidth(), free.getHeight()),
@@ -859,6 +859,13 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
               case LottieCacheStatus.ERROR:
               default: {
                 lottieCacheState = LOTTIE_CACHE_ERROR;
+                // This very frame is drawn without the cache too, else nobody asks for the next one and the picture stands still
+                synchronized (nativeSync) {
+                  if (nativePtr != 0) {
+                    N.getLottieFrame(nativePtr, free.bitmap, free.no = (long) (lastFrameNo = nextFrameNo));
+                    success = true;
+                  }
+                }
                 break;
               }
             }

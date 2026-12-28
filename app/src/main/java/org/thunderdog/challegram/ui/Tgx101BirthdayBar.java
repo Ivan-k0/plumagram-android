@@ -13,6 +13,9 @@
 package org.thunderdog.challegram.ui;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.SweepGradient;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -43,15 +46,18 @@ import org.thunderdog.challegram.widget.EmojiTextView;
 import java.util.List;
 
 /** TGx101 (user 2026-11-19, mockup «Дни рождения»): the bar over the chats, the window with the people and the way to a gift or the chat */
+/* (user 2026-12-29 «почему плашка красная», variant А): a calm tone of the theme; with «the pinned and the player in the
+ * header's colour» — the header's own colour between two quiet lines */
 final class Tgx101BirthdayBar extends LinearLayout {
-  static final float HEIGHT_DP = 54f;
+  static final float HEIGHT_DP = 62f;
 
   private final ViewController<?> controller;
   private final Tdlib tdlib;
   private final Runnable follow;
-  private final LinearLayout avatars;
+  private final Ring avatars;
   private final EmojiTextView title;
   private final TextView subtitle;
+  private final Tgx101LiveSticker present;
   private final ImageView close;
   private final android.view.ViewTreeObserver.OnPreDrawListener preDraw;
 
@@ -69,8 +75,9 @@ final class Tgx101BirthdayBar extends LinearLayout {
     setOrientation(HORIZONTAL);
     setGravity(Gravity.CENTER_VERTICAL);
     setPadding(Screen.dp(12f), 0, 0, 0);
-    avatars = new LinearLayout(context);
-    addView(avatars, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(32f)));
+    setWillNotDraw(false);
+    avatars = new Ring(context);
+    addView(avatars, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(46f)));
     LinearLayout texts = new LinearLayout(context);
     texts.setOrientation(VERTICAL);
     title = new EmojiTextView(context);
@@ -82,6 +89,8 @@ final class Tgx101BirthdayBar extends LinearLayout {
     LayoutParams lp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     lp.leftMargin = Screen.dp(10f);
     addView(texts, lp);
+    present = new Tgx101LiveSticker(context);
+    addView(present, new LayoutParams(Screen.dp(34f), Screen.dp(34f)));
     close = new ImageView(context);
     close.setScaleType(ImageView.ScaleType.CENTER);
     close.setImageResource(R.drawable.baseline_close_18);
@@ -102,17 +111,82 @@ final class Tgx101BirthdayBar extends LinearLayout {
   }
 
   void updateColors () {
-    setBackgroundColor(Tgx101Birthdays.softColor());
-    title.setTextColor(Theme.textAccentColor());
-    subtitle.setTextColor(Theme.textDecentColor());
-    close.setColorFilter(Theme.iconColor());
+    int list = Theme.fillingColor(), header = Theme.getColor(ColorId.headerBackground);
+    oneColor = org.thunderdog.challegram.unsorted.Settings.instance().tgx101PinnedHeader() || list == header; // as the player's bar and the pinned one
+    int text = oneColor ? Theme.headerTextColor() : Theme.textAccentColor(); // a light theme's header is dark
+    line.setColor(me.vkryl.core.ColorUtils.alphaColor(.12f, text));
+    setBackgroundColor(oneColor ? header : me.vkryl.core.ColorUtils.compositeColor(list, me.vkryl.core.ColorUtils.alphaColor(.06f, Theme.textAccentColor())));
+    title.setTextColor(text);
+    int second = oneColor ? me.vkryl.core.ColorUtils.alphaColor(.7f, text) : Theme.textDecentColor();
+    subtitle.setTextColor(second);
+    close.setColorFilter(oneColor ? second : Theme.iconColor());
+  }
+
+  private boolean oneColor;
+  private final Paint line = new Paint();
+
+  @Override
+  protected void onDraw (Canvas c) {
+    super.onDraw(c);
+    if (!oneColor) return;
+    int thick = Math.max(1, Screen.dp(.5f));
+    c.drawRect(0, 0, getWidth(), thick, line);
+    c.drawRect(0, getHeight() - thick, getWidth(), getHeight(), line);
+  }
+
+  /** the festive ring around one person's avatar: turns once when it comes, then stands still */
+  private static final class Ring extends LinearLayout {
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF oval = new android.graphics.RectF();
+    private float turn;
+    private android.animation.ValueAnimator animator;
+
+    Ring (Context context) {
+      super(context);
+      setGravity(Gravity.CENTER_VERTICAL);
+      setWillNotDraw(false);
+      paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeWidth(Screen.dp(2f));
+      paint.setShader(new SweepGradient(0, 0, new int[] {0xff62aef5, 0xffa58bf2, 0xfff2c879, 0xff62aef5}, null));
+    }
+
+    void turnOnce () {
+      if (animator != null) animator.cancel();
+      animator = android.animation.ValueAnimator.ofFloat(0f, 360f);
+      animator.setDuration(1600);
+      animator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+      animator.addUpdateListener(a -> {
+        turn = (float) a.getAnimatedValue();
+        invalidate();
+      });
+      animator.start();
+    }
+
+    @Override
+    protected void onDetachedFromWindow () {
+      super.onDetachedFromWindow();
+      if (animator != null) animator.cancel();
+    }
+
+    @Override
+    protected void onDraw (Canvas c) {
+      super.onDraw(c);
+      if (getChildCount() != 1) return;
+      float radius = getHeight() / 2f - Screen.dp(1f);
+      c.save();
+      c.translate(getWidth() / 2f, getHeight() / 2f);
+      c.rotate(turn);
+      oval.set(-radius, -radius, radius, radius);
+      c.drawOval(oval, paint);
+      c.restore();
+    }
   }
 
   private String shown = "";
 
   void bind (List<TdApi.CloseBirthdayUser> today) {
     List<TdApi.CloseBirthdayUser> tomorrow = Tgx101Birthdays.on(tdlib, 1);
-    title.setText(Tgx101Birthdays.CAKE + " " + Lang.getString(R.string.Tgx101BirthdayBar, names(today)));
+    title.setText(Lang.getString(R.string.Tgx101BirthdayBar, names(today)));
     subtitle.setText(tomorrow.isEmpty() ? Lang.getString(R.string.Tgx101BirthdayTap) : Lang.getString(R.string.Tgx101BirthdayTomorrow, names(tomorrow)));
     StringBuilder ids = new StringBuilder();
     for (TdApi.CloseBirthdayUser user : today) ids.append(user.userId).append(',');
@@ -121,10 +195,14 @@ final class Tgx101BirthdayBar extends LinearLayout {
     clearAvatars();
     int count = Math.min(3, today.size());
     for (int i = 0; i < count; i++) {
-      LayoutParams lp = new LayoutParams(Screen.dp(32f), Screen.dp(32f));
-      if (i > 0) lp.leftMargin = -Screen.dp(9f);
-      avatars.addView(avatar(getContext(), tdlib, today.get(i).userId, 13f), lp);
+      int side = Screen.dp(count == 1 ? 38f : 34f);
+      LayoutParams lp = new LayoutParams(side, side);
+      if (count == 1) lp.leftMargin = lp.rightMargin = Screen.dp(4f); // the ring's room
+      else if (i > 0) lp.leftMargin = -Screen.dp(10f);
+      avatars.addView(avatar(getContext(), tdlib, today.get(i).userId, 14f), lp);
     }
+    avatars.turnOnce();
+    present.setEmoji(tdlib, "\uD83C\uDF81", 2);
   }
 
   private String names (List<TdApi.CloseBirthdayUser> users) {
@@ -169,13 +247,13 @@ final class Tgx101BirthdayBar extends LinearLayout {
     if (today.isEmpty()) return;
     long userId = today.get(0).userId;
     if (today.size() > 1) showPeople(controller);
-    else if (Tgx101Birthdays.takesPremium(tdlib.cache().userFull(userId))) Tgx101PremiumController.showGiftOptions(controller, userId);
-    else greet(controller, userId); // takes no Premium — can still be congratulated
+    else if (Tgx101Birthdays.takesGifts(tdlib.cache().userFull(userId))) Tgx101GiftSheet.open(controller, userId);
+    else greet(controller, userId); // takes no gifts — can still be congratulated
   }
 
   static void gift (ViewController<?> c, long userId) {
-    if (Tgx101Birthdays.takesPremium(c.tdlib().cache().userFull(userId))) {
-      Tgx101PremiumController.showGiftOptions(c, userId);
+    if (Tgx101Birthdays.takesGifts(c.tdlib().cache().userFull(userId))) {
+      Tgx101GiftSheet.open(c, userId);
     } else {
       UI.showToast(R.string.Tgx101BirthdayNoGifts, Toast.LENGTH_SHORT);
     }
@@ -283,7 +361,7 @@ final class Tgx101BirthdayBar extends LinearLayout {
     return view;
   }
 
-  /** the two buttons under the pink row of a profile */
+  /** the two buttons under the birthday row of a profile */
   static View profileButtons (ViewController<?> c, me.vkryl.core.lambda.Future<Long> userId) {
     Context context = c.context();
     LinearLayout row = new LinearLayout(context);
@@ -313,7 +391,7 @@ final class Tgx101BirthdayBar extends LinearLayout {
     private boolean hiding;
     private final Runnable hide = this::hide;
 
-    Card (Context context, String name, long userId, boolean low, boolean stays, me.vkryl.core.lambda.RunnableData<String> send) {
+    Card (Context context, Tdlib tdlib, String name, long userId, boolean low, boolean stays, me.vkryl.core.lambda.RunnableData<String> send) {
       super(context);
       this.userId = userId;
       this.stays = stays;
@@ -324,11 +402,16 @@ final class Tgx101BirthdayBar extends LinearLayout {
       GradientDrawable bg = new GradientDrawable();
       bg.setColor(Theme.tgx101WindowColor());
       bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.tgx101WindowEdge(Theme.isDark()));
-      bg.setCornerRadius(Screen.dp(16f));
+      bg.setCornerRadius(Screen.dp(22f));
       setBackgroundDrawable(bg);
-      if (!low) addView(emoji(context, Tgx101Birthdays.CAKE, 34f));
+      Tgx101LiveSticker cake = low ? null : new Tgx101LiveSticker(context).setEmoji(tdlib, Tgx101Birthdays.CAKE, 2);
+      if (cake != null) {
+        cake.setOnClickListener(v -> cake.play());
+        addView(cake, new LayoutParams(Screen.dp(84f), Screen.dp(84f)));
+        pop(cake, 60, .3f, -14f);
+      }
       EmojiTextView title = new EmojiTextView(context);
-      text(title, 15f, true);
+      text(title, 17f, true);
       title.setText(Lang.getString(R.string.Tgx101BirthdayToday, name));
       title.setTextColor(Theme.textAccentColor());
       title.setSingleLine(false); // a long name goes on
@@ -345,41 +428,45 @@ final class Tgx101BirthdayBar extends LinearLayout {
       hint.setTextColor(Theme.textDecentColor());
       addView(hint, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       LinearLayout row = new LinearLayout(context);
-      row.setPadding(0, Screen.dp(8f), 0, 0);
+      row.setPadding(0, Screen.dp(12f), 0, 0);
+      row.setClipToPadding(false);
+      row.setClipChildren(false);
+      setClipChildren(false);
+      int order = 0;
       for (String emoji : new String[] {"\uD83C\uDF89", Tgx101Birthdays.CAKE, "\uD83E\uDD73", "\uD83C\uDF81"}) {
-        View view = emoji(context, emoji, 26f);
-        GradientDrawable cell = new GradientDrawable();
-        cell.setColor(Tgx101Birthdays.softColor());
-        cell.setCornerRadius(Screen.dp(12f));
-        view.setBackgroundDrawable(cell);
+        Tgx101LiveSticker view = new Tgx101LiveSticker(context).setEmoji(tdlib, emoji, 1);
+        view.setContentDescription(emoji);
+        view.setBackgroundDrawable(Tgx101GiftSheet.plate(18f));
+        view.setPadding(Screen.dp(9f), Screen.dp(9f), Screen.dp(9f), Screen.dp(9f)); // after the background: it brings its own
+        pop(view, 140 + 60 * order++, 0f, 0f);
         Views.setClickable(view);
         view.setOnClickListener(v -> {
           if (hiding) return; // a second tap on its way out would send one more
           hide();
           send.runWithData(emoji);
         });
-        LayoutParams lp = new LayoutParams(Screen.dp(48f), Screen.dp(48f));
-        lp.leftMargin = lp.rightMargin = Screen.dp(4f);
+        LayoutParams lp = new LayoutParams(Screen.dp(54f), Screen.dp(54f));
+        lp.leftMargin = lp.rightMargin = Screen.dp(5f);
         row.addView(view, lp);
       }
       addView(row, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       setAlpha(0f);
-      animate().alpha(1f).setDuration(180);
+      setScaleX(.94f);
+      setScaleY(.94f);
+      animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f));
+    }
+
+    private static void pop (View view, long delay, float from, float turn) {
+      view.setScaleX(from);
+      view.setScaleY(from);
+      view.setRotation(turn);
+      view.animate().scaleX(1f).scaleY(1f).rotation(0f).setStartDelay(delay).setDuration(340).setInterpolator(new android.view.animation.OvershootInterpolator(1.8f));
     }
 
     @Override
     protected void onAttachedToWindow () {
       super.onAttachedToWindow();
       if (!stays && !hiding) postDelayed(hide, SHOW_MS);
-    }
-
-    private static EmojiTextView emoji (Context context, String emoji, float size) {
-      EmojiTextView view = new EmojiTextView(context);
-      view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
-      view.setText(emoji);
-      view.setTextColor(Theme.textAccentColor());
-      view.setGravity(Gravity.CENTER);
-      return view;
     }
 
     void hide () {

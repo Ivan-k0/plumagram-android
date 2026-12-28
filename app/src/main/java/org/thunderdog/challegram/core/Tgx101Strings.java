@@ -115,6 +115,12 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101BirthdayProfile, "Сегодня день рождения");
     RU.put(R.string.Tgx101BirthdayLater, "Подарить Premium можно и позже: Настройки → Telegram Premium");
     RU.put(R.string.Tgx101BirthdayNoGifts, "Этот человек не принимает подарки");
+    RU.put(R.string.Tgx101GiftFor, "Подарок: %1$s");
+    RU.put(R.string.Tgx101GiftBalance, "На балансе %1$s");
+    RU.put(R.string.Tgx101GiftTabBirthday, "На день рождения");
+    RU.put(R.string.Tgx101GiftTabAll, "Все");
+    RU.put(R.string.Tgx101GiftSend, "Подарить за %1$s");
+    RU.put(R.string.Tgx101GiftDone, "Подарок отправлен");
     RU.put(R.string.Tgx101TipChatMenu, "Что есть в меню ⋮ открытого чата и в каком порядке.");
     RU.put(R.string.Tgx101TipBlockIcons, "Какие значки стоят в нижнем ряду меню сообщения.");
     RU.put(R.string.Tgx101TipFormatMenu, "Полоска над выделенным текстом: какие в ней кнопки и в каком порядке.");
@@ -790,9 +796,7 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101PremiumGiftStars, "Подарить Premium за звёзды");
     RU.put(R.string.Tgx101PremiumGiftHint, "За звёзды Premium можно только подарить другому человеку, себе купить нельзя.");
     RU.put(R.string.Tgx101PremiumGiftPickUser, "Выберите чат с человеком");
-    RU.put(R.string.Tgx101PremiumGiftConfirm, "Подарить Telegram Premium: %1$s.\nНа балансе: %2$s");
     RU.put(R.string.Tgx101PremiumGiftUnavailable, "Подарить Premium за звёзды сейчас нельзя");
-    RU.put(R.string.Tgx101PremiumGiftSent, "Premium подарен");
     RU.put(R.string.Tgx101CallsSection, "Звонки");
     RU.put(R.string.Tgx101CallPhoto, "Фото собеседника");
     RU.put(R.string.Tgx101CallCard, "Плашка входящего звонка");

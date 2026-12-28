@@ -159,7 +159,7 @@ public class Tgx101PremiumController extends RecyclerViewController<Void> implem
           UI.showToast(R.string.Tgx101PremiumGiftPickUser, Toast.LENGTH_SHORT);
           return false;
         }
-        showGiftOptions(Tgx101PremiumController.this, userId);
+        Tgx101GiftSheet.open(Tgx101PremiumController.this, userId);
         return true;
       }
 
@@ -169,62 +169,5 @@ public class Tgx101PremiumController extends RecyclerViewController<Void> implem
       }
     }));
     navigateTo(picker);
-  }
-
-  static void showGiftOptions (ViewController<?> c, long userId) {
-    Tdlib tdlib = c.tdlib();
-    tdlib.send(new TdApi.GetPremiumGiftPaymentOptions(), (result, error) -> {
-      if (error != null) {
-        UI.post(() -> UI.showError(error));
-        return;
-      }
-      ArrayList<TdApi.PremiumGiftPaymentOption> options = new ArrayList<>();
-      for (TdApi.PremiumGiftPaymentOption option : result.options) {
-        if (option.starCount > 0) {
-          options.add(option);
-        }
-      }
-      Tgx101Stars.requestBalance(tdlib, balance -> {
-        if (c.isDestroyed()) return;
-        if (options.isEmpty()) {
-          UI.showToast(R.string.Tgx101PremiumGiftUnavailable, Toast.LENGTH_LONG);
-          return;
-        }
-        int[] ids = new int[options.size() + 1];
-        String[] titles = new String[ids.length];
-        int[] colors = new int[ids.length];
-        int[] icons = new int[ids.length];
-        for (int i = 0; i < options.size(); i++) {
-          TdApi.PremiumGiftPaymentOption option = options.get(i);
-          ids[i] = i + 1;
-          titles[i] = Lang.plural(R.string.xMonths, option.monthCount) + " — " + Tgx101Stars.formatStars(option.starCount);
-          colors[i] = ViewController.OptionColor.NORMAL;
-          icons[i] = R.drawable.baseline_star_24;
-        }
-        ids[ids.length - 1] = R.id.btn_cancel;
-        titles[ids.length - 1] = Lang.getString(R.string.Cancel);
-        colors[ids.length - 1] = ViewController.OptionColor.NORMAL;
-        icons[ids.length - 1] = R.drawable.baseline_cancel_24;
-        String info = Lang.getString(R.string.Tgx101PremiumGiftConfirm, tdlib.cache().userName(userId), balance >= 0 ? Tgx101Stars.formatStars(balance) : "?");
-        c.showOptions(info, ids, titles, colors, icons, (itemView, id) -> {
-          if (id == R.id.btn_cancel || id < 1 || id > options.size()) {
-            return true;
-          }
-          TdApi.PremiumGiftPaymentOption option = options.get(id - 1);
-          if (balance >= 0 && option.starCount > balance) {
-            UI.showToast(Lang.getString(R.string.StarsNotEnough, Tgx101Stars.formatStars(option.starCount), Tgx101Stars.formatStars(balance)), Toast.LENGTH_LONG);
-            return true;
-          }
-          tdlib.send(new TdApi.GiftPremiumWithStars(userId, option.starCount, option.monthCount, new TdApi.FormattedText("", new TdApi.TextEntity[0])), (ok, giftError) -> UI.post(() -> {
-            if (giftError != null) {
-              UI.showToast(Lang.getString(R.string.StarsPayFailed, TD.toErrorString(giftError)), Toast.LENGTH_LONG);
-            } else {
-              UI.showToast(R.string.Tgx101PremiumGiftSent, Toast.LENGTH_SHORT);
-            }
-          }));
-          return true;
-        });
-      });
-    });
   }
 }

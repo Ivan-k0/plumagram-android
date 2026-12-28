@@ -174,6 +174,12 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     super(context, tdlib);
   }
 
+  // TGx101: selecting chats keeps the header's colours, as selecting messages does — the bars under it are in that colour
+  @Override
+  protected boolean tgx101SelectInHeaderColor () {
+    return org.thunderdog.challegram.unsorted.Settings.instance().tgx101PinnedHeader();
+  }
+
   @Override
   public int getId () {
     return R.id.controller_main;

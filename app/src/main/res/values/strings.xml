@@ -6383,9 +6383,7 @@
   <string name="Tgx101PremiumGiftStars">Gift Premium for Stars</string>
   <string name="Tgx101PremiumGiftHint">Premium for Stars can only be gifted to another user, not bought for yourself.</string>
   <string name="Tgx101PremiumGiftPickUser">Choose a chat with a person</string>
-  <string name="Tgx101PremiumGiftConfirm">Gift Telegram Premium to %1$s.\nBalance: %2$s</string>
   <string name="Tgx101PremiumGiftUnavailable">Gifting Premium for Stars is not available now</string>
-  <string name="Tgx101PremiumGiftSent">Premium gifted</string>
   <string name="Tgx101CallsSection">Calls</string>
   <string name="Tgx101CallPhoto">Photo</string>
   <string name="Tgx101CallCard">Incoming call card</string>
@@ -9017,4 +9015,10 @@
   <string name="Tgx101BirthdayProfile">Birthday today</string>
   <string name="Tgx101BirthdayLater">You can gift Premium later in Settings → Telegram Premium</string>
   <string name="Tgx101BirthdayNoGifts">This person doesn’t accept gifts</string>
+  <string name="Tgx101GiftFor">Gift for %1$s</string>
+  <string name="Tgx101GiftBalance">Balance: %1$s</string>
+  <string name="Tgx101GiftTabBirthday">For a birthday</string>
+  <string name="Tgx101GiftTabAll">All</string>
+  <string name="Tgx101GiftSend">Give for %1$s</string>
+  <string name="Tgx101GiftDone">Gift sent</string>
 </resources>

@@ -351,6 +351,26 @@ public class GifFile {
   }
 
   private int requestedSize;
+  private boolean tgx101ExactSize, tgx101Live;
+
+  /** shown once and right away: frames are drawn as they are needed, not after the whole animation is written to a file */
+  public void tgx101SetLive () {
+    tgx101Live = true;
+  }
+
+  public boolean tgx101IsLive () {
+    return tgx101Live;
+  }
+
+  /** the requested size is the size it's drawn at: not lowered to the one meant for emoji inside a text */
+  public void tgx101SetExactSize () {
+    tgx101ExactSize = true;
+  }
+
+  public boolean tgx101ExactSize () {
+    return tgx101ExactSize;
+  }
+
 
   public void setRequestedSize (int size) {
     this.requestedSize = size;
