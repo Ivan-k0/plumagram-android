@@ -251,7 +251,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     } else {
       progress.setBackgroundColorId(context.isOutgoingBubble() ? ColorId.bubbleOut_file : ColorId.file);
     }
-    this.progress.setPlayPauseFile(playPauseFile != null ? playPauseFile : TD.newFakeMessage(audio), playListBuilder);
+    this.progress.setPlayPauseFile(playPauseFile != null ? playPauseFile : TD.newFakeMessage(audio), playListBuilder, this);
     if (viewProvider != null) {
       this.progress.setViewProvider(viewProvider);
     }

@@ -1343,6 +1343,11 @@ public class TGMessageRich extends TGMessage {
     }
 
     @Override
+    float gapAfter (Block next) {
+      return component.isAudio() ? 16f : super.gapAfter(next); // a song's third row goes a little below its height, where the time stands
+    }
+
+    @Override
     int width () {
       return component.getWidth();
     }
