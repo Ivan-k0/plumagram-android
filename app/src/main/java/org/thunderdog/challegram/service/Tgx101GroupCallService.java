@@ -45,8 +45,15 @@ public class Tgx101GroupCallService extends Service {
   private static final int NOTIFICATION_ID = 0x7101;
 
   public static void start (Context context) {
+    Intent intent = new Intent(context, Tgx101GroupCallService.class);
     try {
-      ContextCompat.startForegroundService(context, new Intent(context, Tgx101GroupCallService.class));
+      // While the app may start services at all, a plain start is used: if Android then refuses the microphone, the service
+      // can just stop; after startForegroundService() that is a crash («did not then call startForeground»)
+      context.startService(intent);
+      return;
+    } catch (Throwable ignored) { } // in the background
+    try {
+      ContextCompat.startForegroundService(context, intent);
     } catch (Throwable ignored) { }
   }
 
@@ -115,7 +122,13 @@ public class Tgx101GroupCallService extends Service {
       } catch (Throwable t) {
         // (screen sharing) the projection type is refused without a granted projection: keep the microphone at least
         org.thunderdog.challegram.Tgx101Diag.mark("voice chat service: type " + type + " refused — " + t.getClass().getSimpleName());
-        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        try {
+          startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        } catch (Throwable t2) {
+          // no microphone permission, or the app is away: the voice chat goes on without the service
+          org.thunderdog.challegram.Tgx101Diag.mark("voice chat service: the microphone refused — " + t2.getClass().getSimpleName());
+          stopSelf();
+        }
       }
     } else {
       startForeground(NOTIFICATION_ID, notification);
