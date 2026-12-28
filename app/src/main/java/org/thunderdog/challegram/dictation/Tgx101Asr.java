@@ -317,7 +317,7 @@ public final class Tgx101Asr {
   /**
    * (11.12: a Russian voice message went Ukrainian halfway with all three languages allowed) the spoken language among
    * {@code allowed}, as the reference does before recognizing; null without the model. With {@code elsewhere}: [0] is
-   * set to a language not in {@code allowed} that is clearly the one spoken (over 60%), for its pack to be offered.
+   * set to a language not in {@code allowed} that is clearly the one spoken (over 60%, or 93% if the user doesn't use it), for its pack to be offered.
    */
   @Nullable
   /** how sure the last {@link #detect} was of its pick, 0…1 */

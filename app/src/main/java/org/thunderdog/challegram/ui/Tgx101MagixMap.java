@@ -159,6 +159,7 @@ final class Tgx101MagixMap {
   static boolean isShown (int section, int id) {
     if (section == EARLIER) return isChanged(id);
     if (id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101ChatsHoldMenu || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101ContactsMenu) return Settings.instance().tgx101NavCapsule(); // the bottom menu's own
+    if (id == R.id.btn_tgx101DrawerOrder) return !Settings.instance().tgx101NavCapsule(); // with the bottom menu there is no side one
     if (id == R.id.btn_tgx101MessageMenuBlockIcons) return Settings.instance().tgx101MessageMenuBlocks(); // only the «blocks» menu has them
     if (id == R.id.btn_tgx101KeepHighRate) return android.os.Build.VERSION.SDK_INT >= 35; // (user 2026-12-23): always in the menu, not only while it is on
     if (id == R.id.btn_tgx101TranslateModels) return Settings.instance().tgx101TranslateEngine() == Settings.TGX101_TRANSLATE_DEVICE;
