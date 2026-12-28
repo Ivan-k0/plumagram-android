@@ -14,6 +14,7 @@ package org.thunderdog.challegram.voip;
 
 import android.content.Context;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.SystemClock;
 import android.widget.Toast;
 
@@ -103,7 +104,8 @@ public final class Tgx101GroupCall implements GroupCallListener {
 
   private long ptr;
   private int state = STATE_CONNECTING;
-  private boolean muted = true, speaker = true, joinRequested;
+  private boolean muted = true, joinRequested;
+  private volatile boolean speaker = true; // read on Tgx101Audio's thread too
   private int mySsrc;
   private @Nullable TdApi.GroupCall groupCall;
   private final LinkedHashMap<String, TdApi.GroupCallParticipant> participants = new LinkedHashMap<>();
@@ -179,12 +181,11 @@ public final class Tgx101GroupCall implements GroupCallListener {
     // (review) the 1:1 call's service resets the audio mode to normal ~5 s after it ends — take the call mode back then
     UI.post(() -> {
       if (current == call && call.state != STATE_ENDED) {
-        final boolean on = call.speaker;
         Tgx101Audio.run(() -> {
           AudioManager audio = audioManager();
           if (audio != null) {
             audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            audio.setSpeakerphoneOn(on);
+            call.applyRoute(audio);
           }
         });
       }
@@ -874,8 +875,15 @@ public final class Tgx101GroupCall implements GroupCallListener {
     return muted;
   }
 
+  public static final int ROUTE_PHONE = 0, ROUTE_BLUETOOTH = 1, ROUTE_HEADSET = 2;
+
+  /** where the sound goes: the phone itself, a car or a headset over Bluetooth, a wired headset */
+  public int getRoute () {
+    return route;
+  }
+
   public boolean isSpeakerOn () {
-    return speaker;
+    return speaker && route == ROUTE_PHONE;
   }
 
   public int getState () {
@@ -967,11 +975,16 @@ public final class Tgx101GroupCall implements GroupCallListener {
   }
 
   public void toggleSpeaker () {
-    speaker = !speaker;
-    final boolean on = speaker;
+    if (route != ROUTE_PHONE) {
+      speaker = phoneChosen = true; // from the car or the headset to the phone's speaker
+    } else if (phoneChosen) {
+      phoneChosen = false; // and back
+    } else {
+      speaker = !speaker;
+    }
     Tgx101Audio.run(() -> {
       AudioManager audio = audioManager();
-      if (audio != null) audio.setSpeakerphoneOn(on);
+      if (audio != null) applyRoute(audio);
     });
     for (Listener listener : listeners) listener.onGroupCallStateChanged(this);
     notifyGlobal();
@@ -1041,6 +1054,109 @@ public final class Tgx101GroupCall implements GroupCallListener {
 
   private int previousAudioMode = AudioManager.MODE_NORMAL;
   private boolean previousSpeaker;
+  private volatile int route = ROUTE_PHONE;
+  private volatile boolean phoneChosen; // the speaker was asked for with a car or a headset connected: until the next one connects
+  private boolean audioActive; // Tgx101Audio's thread only
+  private @Nullable Object deviceCallback;
+
+  // TGx101 (user 2026-12-28, the car connected during a voice chat: the sound stayed on the phone's speaker and took the
+  // music there too): as an ordinary call, it goes to a car or a headset, and moves there when one connects on the way
+
+  private static int routeOf (int deviceType) {
+    return switch (deviceType) {
+      case android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_HEARING_AID -> ROUTE_BLUETOOTH;
+      case android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> ROUTE_HEADSET;
+      default -> ROUTE_PHONE;
+    };
+  }
+
+  private void applyRoute (AudioManager audio) {
+    if (!audioActive) return;
+    int newRoute = ROUTE_PHONE;
+    String name = "phone";
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      android.media.AudioDeviceInfo picked = null;
+      if (!phoneChosen) {
+        for (android.media.AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
+          int to = routeOf(device.getType());
+          if (to != ROUTE_PHONE && (picked == null || to < newRoute)) { // Bluetooth before a wire, as in a call
+            picked = device;
+            newRoute = to;
+          }
+        }
+      }
+      if (picked != null && !audio.setCommunicationDevice(picked)) {
+        picked = null;
+        newRoute = ROUTE_PHONE;
+      }
+      if (picked != null) {
+        name = picked.getType() + ":" + picked.getProductName();
+      } else {
+        audio.clearCommunicationDevice();
+        audio.setSpeakerphoneOn(speaker);
+      }
+    } else {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !phoneChosen) {
+        for (android.media.AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+          int to = routeOf(device.getType());
+          if (to != ROUTE_PHONE && (newRoute == ROUTE_PHONE || to < newRoute)) {
+            newRoute = to;
+            name = device.getType() + ":" + device.getProductName();
+          }
+        }
+      }
+      if (newRoute == ROUTE_BLUETOOTH) {
+        audio.setSpeakerphoneOn(false);
+        if (route != ROUTE_BLUETOOTH) audio.startBluetoothSco();
+        audio.setBluetoothScoOn(true);
+      } else {
+        if (route == ROUTE_BLUETOOTH) closeSco(audio);
+        audio.setSpeakerphoneOn(newRoute == ROUTE_PHONE && speaker);
+      }
+    }
+    if (route != newRoute) {
+      route = newRoute;
+      UI.post(() -> {
+        for (Listener listener : listeners) listener.onGroupCallStateChanged(this);
+      });
+    }
+    org.thunderdog.challegram.Tgx101Diag.mark("voice chat: sound to " + name + (newRoute == ROUTE_PHONE ? ", speaker " + speaker : ""));
+  }
+
+  private static void closeSco (AudioManager audio) {
+    audio.setBluetoothScoOn(false);
+    audio.stopBluetoothSco();
+  }
+
+  private void watchDevices (AudioManager audio, boolean watch) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+    if (watch && deviceCallback == null) {
+      android.media.AudioDeviceCallback callback = new android.media.AudioDeviceCallback() {
+        @Override
+        public void onAudioDevicesAdded (android.media.AudioDeviceInfo[] devices) {
+          changed(devices, true);
+        }
+
+        @Override
+        public void onAudioDevicesRemoved (android.media.AudioDeviceInfo[] devices) {
+          changed(devices, false);
+        }
+
+        private void changed (android.media.AudioDeviceInfo[] devices, boolean added) {
+          boolean ours = false;
+          for (android.media.AudioDeviceInfo device : devices) ours |= routeOf(device.getType()) != ROUTE_PHONE;
+          if (!ours) return;
+          if (added) phoneChosen = false;
+          Tgx101Audio.run(() -> applyRoute(audio));
+        }
+      };
+      audio.registerAudioDeviceCallback(callback, new android.os.Handler(android.os.Looper.getMainLooper()));
+      deviceCallback = callback;
+    } else if (!watch && deviceCallback != null) {
+      audio.unregisterAudioDeviceCallback((android.media.AudioDeviceCallback) deviceCallback);
+      deviceCallback = null;
+    }
+  }
 
   private static @Nullable AudioManager audioManager () {
     return (AudioManager) org.thunderdog.challegram.unsorted.AppContext.get().getSystemService(Context.AUDIO_SERVICE);
@@ -1060,11 +1176,20 @@ public final class Tgx101GroupCall implements GroupCallListener {
         previousAudioMode = mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_IN_CALL ? AudioManager.MODE_NORMAL : mode;
         previousSpeaker = audio.isSpeakerphoneOn();
         audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
-        audio.setSpeakerphoneOn(speaker);
+        audioActive = true;
+        applyRoute(audio);
+        watchDevices(audio, true);
         audio.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
       } else {
+        audioActive = false;
+        watchDevices(audio, false);
         audio.abandonAudioFocus(null);
-        audio.setSpeakerphoneOn(previousSpeaker);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          audio.clearCommunicationDevice(); // the car's call channel is closed with the voice chat
+        } else {
+          if (route == ROUTE_BLUETOOTH) closeSco(audio);
+          audio.setSpeakerphoneOn(previousSpeaker);
+        }
         audio.setMode(previousAudioMode);
       }
     } catch (Throwable ignored) { }

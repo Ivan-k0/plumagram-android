@@ -167,6 +167,7 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
 
   private @Nullable Tgx101GroupCall call;
   private TextView titleView, statusView, keysView, micLabel, messageBadge;
+  private TextView speakerLabel;
   private ImageView micButton, speakerButton, cameraButton, micLock, messageLock;
   private ParticipantsAdapter adapter;
   private @Nullable LinearLayout openMessages;
@@ -232,7 +233,7 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
 
     speakerButton = addButton(context, buttons, R.drawable.baseline_volume_up_24, 52, R.string.Tgx101VoiceChatSpeaker, v -> {
       if (call != null) call.toggleSpeaker();
-    }, null, null);
+    }, label -> speakerLabel = label, null);
     // my camera (group call video, step 2; mockup: Speaker · Camera · the big microphone · Message · Leave): a tap turns
     // it on / off, a hold switches the front and the back camera
     cameraButton = addButton(context, buttons, R.drawable.baseline_videocam_24, 52, R.string.Tgx101VoiceChatCamera, v -> onCameraClick(), null, null);
@@ -389,7 +390,7 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
     boolean admin = groupCall != null && (groupCall.canBeManaged || groupCall.canToggleMuteNewParticipants || groupCall.canToggleAreMessagesAllowed);
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
     h[0] = Tgx101Sheet.show(this, null, body -> {
-      body.addView(Tgx101Sheet.row(context, R.drawable.baseline_volume_up_24, 0, Lang.getString(R.string.Tgx101VoiceChatSound), Lang.getString(call.isSpeakerOn() ? R.string.Tgx101VoiceChatSpeaker : R.string.Tgx101VoiceChatEarpiece), false, v -> {
+      body.addView(Tgx101Sheet.row(context, soundIcon(), 0, Lang.getString(R.string.Tgx101VoiceChatSound), Lang.getString(soundName()), false, v -> {
         h[0].dismiss();
         call.toggleSpeaker();
       }));
@@ -702,11 +703,32 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
     }
     micButton.setBackground(circle(call.isMuted() ? 0x33ffffff : COLOR_ACCENT));
     micButton.setAlpha(call.isMuted() ? .8f : 1f);
-    speakerButton.setBackground(circle(call.isSpeakerOn() ? 0x55ffffff : 0x22ffffff));
+    speakerButton.setImageResource(soundIcon());
+    speakerButton.setBackground(circle(call.isSpeakerOn() || call.getRoute() != Tgx101GroupCall.ROUTE_PHONE ? 0x55ffffff : 0x22ffffff));
+    String sound = Lang.getString(call.getRoute() == Tgx101GroupCall.ROUTE_PHONE ? R.string.Tgx101VoiceChatSpeaker : soundName());
+    if (!sound.contentEquals(speakerLabel.getText())) speakerLabel.setText(sound);
+    speakerButton.setContentDescription(sound);
     cameraButton.setBackground(circle(call.isCameraOn() ? 0x55ffffff : 0x22ffffff));
     adapter.setItems(call.getParticipants());
     updateLocks();
     updateBadge();
+  }
+
+  // a car or a headset instead of the phone, as on the call's screen
+  private int soundIcon () {
+    return switch (call.getRoute()) {
+      case Tgx101GroupCall.ROUTE_BLUETOOTH -> R.drawable.baseline_bluetooth_24;
+      case Tgx101GroupCall.ROUTE_HEADSET -> R.drawable.baseline_headset_24;
+      default -> R.drawable.baseline_volume_up_24;
+    };
+  }
+
+  private int soundName () {
+    return switch (call.getRoute()) {
+      case Tgx101GroupCall.ROUTE_BLUETOOTH -> R.string.Tgx101AudioBluetooth;
+      case Tgx101GroupCall.ROUTE_HEADSET -> R.string.Tgx101AudioHeadset;
+      default -> call.isSpeakerOn() ? R.string.Tgx101VoiceChatSpeaker : R.string.Tgx101VoiceChatEarpiece;
+    };
   }
 
   /** what an admin forbade: a lock on the button, and the microphone becomes «raise the hand» */
