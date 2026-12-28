@@ -871,6 +871,7 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     else if (getTokenState() != TokenState.OK) keep = "push doesn't work (token " + getTokenState() + ")";
     else if (player().isPlayingMusic()) keep = "music plays";
     else if (org.thunderdog.challegram.service.TGCallService.currentInstance() != null) keep = "a call";
+    else if (org.thunderdog.challegram.voip.Tgx101GroupCall.current() != null) keep = "a voice chat";
     else {
       for (TdlibAccount account : accounts) {
         if (account.hasTdlib(false)) {
