@@ -1454,6 +1454,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     return org.thunderdog.challegram.unsorted.Settings.instance().tgx101PinnedHeader();
   }
 
+  private static final float TGX101_HANG_WIDTH = 40f, TGX101_HANG_MARGIN = 10f;
   private static final int TGX101_HANG_RED = 0xffe5484d, TGX101_ANSWER_GREEN = 0xff2f9e54;
 
   /** whether a text of this colour is read on the header */
@@ -1545,9 +1546,12 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     }
     circleColor = ColorUtils.fromToArgb(ColorUtils.fromToArgb(backgroundColor, fg, .25f), circleColor, callActiveFactor);
     handsetColor = ColorUtils.fromToArgb(fg, handsetColor, callActiveFactor);
-    final float hangX = width - Screen.dp(12f) - hangIcon.getMinimumWidth() / 2f;
-    final float hangY = playerTop + Screen.dp(6f) + hangIcon.getMinimumHeight() / 2f;
-    c.drawCircle(hangX, hangY, Screen.dp(13f), Paints.fillingPaint(ColorUtils.alphaColor(dropShadowAlpha, circleColor)));
+    // (user 2026-12-28 «кружочек сильно близко к полосе… может, его капсулкой сделать»): lower and wider, in the middle
+    // between the bar's top and the line under it
+    final float hangHalfWidth = Screen.dp(TGX101_HANG_WIDTH) / 2f, hangHalfHeight = Screen.dp(22f) / 2f;
+    final float hangX = width - Screen.dp(TGX101_HANG_MARGIN) - hangHalfWidth;
+    final float hangY = (playerTop + playerBottom - (onHeader ? Math.max(2, Screen.dp(1.5f)) : 0)) / 2f;
+    c.drawRoundRect(Paints.getRectF(hangX - hangHalfWidth, hangY - hangHalfHeight, hangX + hangHalfWidth, hangY + hangHalfHeight), hangHalfHeight, hangHalfHeight, Paints.fillingPaint(ColorUtils.alphaColor(dropShadowAlpha, circleColor)));
     iconPaint = Paints.getPorterDuffPaint(handsetColor);
     iconPaint.setAlpha((int) (255f * dropShadowAlpha));
     c.save();
@@ -1563,7 +1567,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     final boolean micOff = tgx101RemoteMicOff && call != null;
     final int signSize = Screen.dp(16f), signRoom = micOff ? signSize + Screen.dp(3f) : 0; // the subtitle starts with two spaces: the sign stands in them
     int textWidth = getTitleWidth() + signRoom + (trimmedSubtitle != null ? trimmedSubtitle.getWidth() : 0);
-    int rightLimit = width - Screen.dp(12f) - hangIcon.getMinimumWidth() - Screen.dp(8f);
+    int rightLimit = width - Screen.dp(TGX101_HANG_MARGIN + TGX101_HANG_WIDTH + 8f);
     int centeredLeft = (int) ((rectWidth - textWidth) / 2f);
     int callTextLeft = Math.max(textLeft, Math.min(centeredLeft, rightLimit - textWidth));
     TextColorSet textTheme = onHeader ? (TextColorSet) () -> fg : TextColorSets.WHITE;
