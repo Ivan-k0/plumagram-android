@@ -904,6 +904,10 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   public void onActivityResume () {
     super.onActivityResume();
     UI.startNotificationService();
+    if (getValue() != null && isFocused()) {
+      getValue().removeCallbacks(tgx101RefreshStorage);
+      getValue().postDelayed(tgx101RefreshStorage, 900);
+    }
     showAnnoyingAlertsForCompliance(true);
   }
 
@@ -1865,7 +1869,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   private final Runnable tgx101RefreshStorage = new Runnable() {
     @Override
     public void run () {
-      if (isDestroyed() || !isFocused() || getValue() == null) return;
+      if (isDestroyed() || !isFocused() || getValue() == null || !UI.isResumed()) return; // onActivityResume starts it again
       if (tgx101PreparedStorage != null) tgx101PreparedStorage.tgx101RefreshAhead();
       getValue().postDelayed(tgx101MeasureLater, 1500); // after what the refresh loads
       getValue().postDelayed(this, 90000);
