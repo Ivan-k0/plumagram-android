@@ -20,4 +20,9 @@ public interface MessageSourceProvider {
   int getSourceDate ();
   long getSourceMessageId ();
   TdApi.Message getMessage();
+
+  /** TGx101: the row's id in the profile's lists — a message may have several rows there (a post made of blocks) */
+  default long tgx101ListId () {
+    return getSourceMessageId();
+  }
 }

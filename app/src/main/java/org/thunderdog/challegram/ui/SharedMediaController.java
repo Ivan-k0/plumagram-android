@@ -715,16 +715,27 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
       return null;
     }
     MediaItem item = MediaItem.valueOf(context(), tdlib, message);
-    if (item != null) {
-      if (item.isVideo() && Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE && (filter.getConstructor() == TdApi.SearchMessagesFilterVideo.CONSTRUCTOR || filter.getConstructor() == TdApi.SearchMessagesFilterPhotoAndVideo.CONSTRUCTOR)) {
-        item.getFileProgress().setHideDownloadedIcon(true);
-        item.getFileProgress().setVideoStreaming(true);
-      }
+    return item != null ? tgx101AsTile(item) : null;
+  }
 
-      item.setScaleType(ImageFile.CENTER_CROP);
-      item.setSize(Screen.dp(124f, 3f));
-      item.setNeedSquare(true);
+  @Override
+  protected void tgx101ParseMessage (TdApi.Message message, List<MediaItem> out) {
+    if (Td.isSecret(message.content)) return;
+    for (MediaItem item : MediaItem.tgx101ValuesOf(context(), tdlib, message, provideSearchFilter())) {
+      out.add(tgx101AsTile(item));
     }
+  }
+
+  private MediaItem tgx101AsTile (MediaItem item) {
+    int constructor = provideSearchFilter().getConstructor();
+    if (item.isVideo() && Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE && (constructor == TdApi.SearchMessagesFilterVideo.CONSTRUCTOR || constructor == TdApi.SearchMessagesFilterPhotoAndVideo.CONSTRUCTOR)) {
+      item.getFileProgress().setHideDownloadedIcon(true);
+      item.getFileProgress().setVideoStreaming(true);
+    }
+
+    item.setScaleType(ImageFile.CENTER_CROP);
+    item.setSize(Screen.dp(124f, 3f));
+    item.setNeedSquare(true);
     return item;
   }
 

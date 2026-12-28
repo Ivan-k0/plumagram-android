@@ -264,6 +264,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     private boolean forceThumbs, forceOpenIn;
     /** TGx101 (user 2026-11-30 «мини-карточки не нужны только в галерее профиля»): opened from the profile's «Media» */
     public boolean tgx101NoThumbs;
+    /** TGx101: the photos and videos of posts made of blocks are here too, as in the list it was opened from */
+    public boolean tgx101Blocks;
 
     private String copyLink;
 
@@ -3839,9 +3841,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       switch (mode) {
         case MODE_MESSAGES: {
           if (reverseMode) {
-            stack.setEstimatedSize(0, totalCount - stack.getCurrentSize());
+            stack.setEstimatedSize(0, Math.max(0, totalCount - stack.getCurrentSize())); // a post made of blocks counts as one, but has many
           } else {
-            stack.setEstimatedSize(totalCount - stack.getCurrentSize(), 0);
+            stack.setEstimatedSize(Math.max(0, totalCount - stack.getCurrentSize()), 0);
           }
           break;
         }
@@ -3867,22 +3869,26 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       if (Td.isSecret(msg.content)) // skip self-destructing images
         continue;
 
-      MediaItem item = MediaItem.valueOf(context(), tdlib, msg);
-      if (item == null) {
-        continue;
-      }
-
-      if (reverseMode) {
-        if (mode == MODE_MESSAGES) {
-          items.add(item);
-        } else {
-          items.add(0, item);
-        }
+      List<MediaItem> parsed;
+      if (getArgumentsStrict().tgx101Blocks) {
+        parsed = MediaItem.tgx101ValuesOf(context(), tdlib, msg, searchFilter());
       } else {
-        if (mode == MODE_MESSAGES) {
-          items.add(0, item);
+        MediaItem single = MediaItem.valueOf(context(), tdlib, msg);
+        parsed = single != null ? java.util.Collections.singletonList(single) : java.util.Collections.emptyList();
+      }
+      for (MediaItem item : parsed) {
+        if (reverseMode) {
+          if (mode == MODE_MESSAGES) {
+            items.add(item);
+          } else {
+            items.add(0, item);
+          }
         } else {
-          items.add(item);
+          if (mode == MODE_MESSAGES) {
+            items.add(0, item);
+          } else {
+            items.add(item);
+          }
         }
       }
     }
@@ -3923,6 +3929,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         MediaItem oldItem = stack.get(index);
         TdApi.Message message = oldItem.getMessage();
         message.content = newContent;
+        if (org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(message)) return; // edited: what is open stays, the list shows the rest
         MediaItem newItem = MediaItem.valueOf(context(), tdlib, message);
         if (newItem != null) {
           replaceMedia(index, oldItem, newItem);
@@ -3944,14 +3951,14 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   public void onMessagesDeleted (long chatId, long[] messageIds) {
     runOnUiThreadOptional(() -> {
       List<MediaItem> items = stack.getAll();
-      int remainingCount = messageIds.length;
-      for (int index = items.size() - 1; index >= 0 && remainingCount > 0; index--) {
+      final MediaItem current = stack.getCurrent();
+      for (int index = items.size() - 1; index >= 0; index--) {
         MediaItem item = items.get(index);
         if (item.getSourceChatId() == chatId && item.getSourceMessageId() != 0 && ArrayUtils.indexOf(messageIds, item.getSourceMessageId()) != -1) {
-          remainingCount--;
-          if (stack.getCurrentIndex() == index) {
+          if (item == current) {
             forceClose();
-          } else {
+          } else if (current == null || current.getSourceMessageId() != item.getSourceMessageId()) { // the rest of the post being closed stays
+
             deleteMedia(index, item);
           }
         }
@@ -12700,6 +12707,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
     if (context instanceof MediaCollectorDelegate) {
       stack = ((MediaCollectorDelegate) context).collectMedias(item.getSourceMessageId(), false, filter);
+      if (stack != null && org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(item.getMessage())) stack.tgx101SetCurrent(item);
     }
 
     if (stack == null) {

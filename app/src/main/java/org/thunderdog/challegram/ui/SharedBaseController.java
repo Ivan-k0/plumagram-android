@@ -472,7 +472,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
           reuse.add(new ListItem(ListItem.TYPE_SEPARATOR));
         }
       }
-      reuse.add(new ListItem(viewType).setData(item).setLongId(item.getSourceMessageId()));
+      reuse.add(new ListItem(viewType).setData(item).setLongId(item.tgx101ListId()));
     }
 
     if (offset == 0) {
@@ -670,7 +670,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
     tgx101TargetDate = -1;
     tgx101TargetMessageId = 0;
     tgx101TargetOffset = -1;
-    int i = adapter.indexOfViewByLongId(found.getSourceMessageId());
+    int i = adapter.indexOfViewByLongId(found.tgx101ListId());
     if (i != -1) {
       if (toMessage && parent != null) {
         parent.tgx101CollapseHeader(); // or the profile puts the list back to its top
@@ -757,6 +757,14 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
 
   protected abstract T parseObject (TdApi.Object object);
 
+  /** TGx101: a message may give several rows, see {@link MediaItem#tgx101ValuesOf} */
+  protected void tgx101ParseMessage (TdApi.Message message, List<T> out) {
+    T parsedItem = parseObject(message);
+    if (parsedItem != null) {
+      out.add(parsedItem);
+    }
+  }
+
   protected final long getCurrentOffset (long emptyValue) {
     return getCurrentOffset(isSearching() ? this.searchData : this.data, emptyValue);
   }
@@ -778,10 +786,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
             continue;
           }
           nextOffset = message.id;
-          T parsedItem = parseObject(message);
-          if (parsedItem != null) {
-            items.add(parsedItem);
-          }
+          tgx101ParseMessage(message, items);
         }
         nextSearchOffset = messages.nextOffset;
         modifyResultIfNeeded(items, true);
@@ -795,10 +800,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
           if (message == null) {
             continue;
           }
-          T parsedItem = parseObject(message);
-          if (parsedItem != null) {
-            items.add(parsedItem);
-          }
+          tgx101ParseMessage(message, items);
         }
         modifyResultIfNeeded(items, true);
         break;
@@ -811,10 +813,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
             continue;
           }
           nextOffset = message.id;
-          T parsedItem = parseObject(message);
-          if (parsedItem != null) {
-            items.add(parsedItem);
-          }
+          tgx101ParseMessage(message, items);
         }
         modifyResultIfNeeded(items, true);
         break;
@@ -954,7 +953,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
             target.add(newIndex, item);
 
             ListItem separatorItem = new ListItem(ListItem.TYPE_SEPARATOR);
-            ListItem contentItem = new ListItem(provideViewType()).setData(item).setLongId(item.getSourceMessageId());
+            ListItem contentItem = new ListItem(provideViewType()).setData(item).setLongId(item.tgx101ListId());
 
             if (newIndex == 0) {
               adapter.getItems().add(2, separatorItem);
@@ -1220,11 +1219,13 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
           alternateParent.updateSelectButtons();
         }
       }
-      item.setSelected(!isSelected);
-
-      int i = adapter.indexOfViewByLongId(messageId);
-      if (i != -1) {
-        adapter.setIsSelected(i, !isSelected, -1);
+      List<ListItem> rows = adapter.getItems();
+      for (int i = 0; i < rows.size(); i++) { // all the rows of the message: it is chosen as a whole
+        ListItem row = rows.get(i);
+        if (row == item || (row.getViewType() == item.getViewType() && row.getData() instanceof MessageSourceProvider && ((MessageSourceProvider) row.getData()).getSourceMessageId() == message.id)) {
+          row.setSelected(!isSelected);
+          adapter.setIsSelected(i, !isSelected, -1);
+        }
       }
     }));
   }
@@ -1384,7 +1385,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
 
     TdApi.SearchMessagesFilter filter = provideSearchFilter();
 
-    if (filter == null || !Td.matchesFilter(message, filter)) {
+    if (filter == null || (!Td.matchesFilter(message, filter) && !org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(message))) {
       return;
     }
 
@@ -1397,11 +1398,14 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
       return;
     }
 
-    final T addedItem = parseObject(message);
-    if (addedItem == null) {
-      return;
+    final List<T> addedItems = new ArrayList<>(1);
+    tgx101ParseMessage(message, addedItems);
+    for (T addedItem : addedItems) { // each goes after the previous one of the same message
+      tgx101AddRow(message, addedItem);
     }
+  }
 
+  private void tgx101AddRow (TdApi.Message message, T addedItem) {
     final int bestIndex = findBestIndexForId(message.id);
     if (bestIndex == -1) {
       return;
@@ -1430,9 +1434,9 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
     }
 
     final List<ListItem> items = adapter.getItems();
-    final ListItem itemToInsert = new ListItem(provideViewType()).setData(addedItem).setLongId(addedItem.getSourceMessageId());
+    final ListItem itemToInsert = new ListItem(provideViewType()).setData(addedItem).setLongId(addedItem.tgx101ListId());
     if (previousItem != null) {
-      int previousItemIndex = adapter.indexOfViewByLongId(previousItem.getSourceMessageId());
+      int previousItemIndex = adapter.indexOfViewByLongId(previousItem.tgx101ListId());
       if (previousItemIndex == -1) {
         return;
       }
@@ -1457,7 +1461,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
 
       onItemsHeightProbablyChanged();
     } else if (nextItem != null) {
-      int nextItemIndex = adapter.indexOfViewByLongId(nextItem.getSourceMessageId());
+      int nextItemIndex = adapter.indexOfViewByLongId(nextItem.tgx101ListId());
       if (nextItemIndex == -1) {
         return;
       }
@@ -1491,7 +1495,11 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
   public final void removeMessages (long[] messageIds) {
     if (supportsMessageContent()) {
       for (long messageId : messageIds) {
-        removeMessage(messageId);
+        int rows = 0;
+        if (data != null) {
+          for (T item : data) if (item.getSourceMessageId() == messageId) rows++;
+        }
+        for (; rows > 0; rows--) removeMessage(messageId);
       }
     }
   }
@@ -1539,7 +1547,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
       (previousItem == null || TD.getAnchorMode(previousItem.getSourceDate()) != removedAnchorMode || TD.shouldSplitDatesByMonth(removedAnchorMode, previousItem.getSourceDate(), removedDate)) &&
       (nextItem == null || TD.getAnchorMode(nextItem.getSourceDate()) != removedAnchorMode || TD.shouldSplitDatesByMonth(removedAnchorMode, removedDate, nextItem.getSourceDate()));
 
-    final int itemIndex = adapter.indexOfViewByLongId(messageId);
+    final int itemIndex = adapter.indexOfViewByLongId(removingItem.tgx101ListId());
     if (itemIndex == -1) {
       return;
     }
@@ -1764,6 +1772,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
   @Override
   public void modifyMediaArguments (Object cause, MediaViewController.Args args) {
     args.delegate = this;
+    args.tgx101Blocks = true;
     args.tgx101NoThumbs = true; // the profile's gallery: no strip of thumbs in the viewer (user 2026-11-30)
   }
 
@@ -1776,7 +1785,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
   @Override
   public void tgx101OnMediaFocused (int index, MediaItem item) {
     if (recyclerView == null || adapter == null) return;
-    int i = adapter.indexOfViewByLongId(item.getSourceMessageId());
+    int i = adapter.indexOfViewByLongId(item.tgx101ListId());
     if (i == -1) return;
     LinearLayoutManager manager = (LinearLayoutManager) recyclerView.getLayoutManager();
     View view = manager.findViewByPosition(i);
@@ -1786,7 +1795,7 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
 
   @Override
   public MediaViewThumbLocation getTargetLocation (int indexInStack, MediaItem item) {
-    int i = adapter.indexOfViewByLongId(item.getSourceMessageId());
+    int i = adapter.indexOfViewByLongId(item.tgx101ListId());
     if (i == -1) {
       return null;
     }

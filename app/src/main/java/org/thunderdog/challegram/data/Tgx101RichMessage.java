@@ -72,6 +72,57 @@ public final class Tgx101RichMessage {
     return new ContentPreview(text, true);
   }
 
+  /** every photo, video and GIF of the post, in the order they are read */
+  public static List<TdApi.PageBlock> mediaBlocks (@Nullable TdApi.Message message) {
+    List<TdApi.PageBlock> out = new ArrayList<>();
+    if (isRichMessage(message)) {
+      TdApi.RichMessage rich = ((TdApi.MessageRichMessage) message.content).message;
+      if (rich != null) collectMedia(rich.blocks, out, 0);
+    }
+    return out;
+  }
+
+  private static void collectMedia (@Nullable TdApi.PageBlock[] blocks, List<TdApi.PageBlock> out, int depth) {
+    if (blocks == null || depth > 16) return;
+    for (TdApi.PageBlock block : blocks) {
+      if (block == null) continue;
+      switch (block.getConstructor()) {
+        case TdApi.PageBlockPhoto.CONSTRUCTOR: {
+          TdApi.Photo photo = ((TdApi.PageBlockPhoto) block).photo;
+          if (photo != null && photo.sizes.length > 0) out.add(block);
+          break;
+        }
+        case TdApi.PageBlockVideo.CONSTRUCTOR:
+          if (((TdApi.PageBlockVideo) block).video != null) out.add(block);
+          break;
+        case TdApi.PageBlockAnimation.CONSTRUCTOR:
+          if (((TdApi.PageBlockAnimation) block).animation != null) out.add(block);
+          break;
+        case TdApi.PageBlockCover.CONSTRUCTOR:
+          collectMedia(new TdApi.PageBlock[] {((TdApi.PageBlockCover) block).cover}, out, depth + 1);
+          break;
+        case TdApi.PageBlockSlideshow.CONSTRUCTOR:
+          collectMedia(((TdApi.PageBlockSlideshow) block).blocks, out, depth + 1);
+          break;
+        case TdApi.PageBlockCollage.CONSTRUCTOR:
+          collectMedia(((TdApi.PageBlockCollage) block).blocks, out, depth + 1);
+          break;
+        case TdApi.PageBlockDetails.CONSTRUCTOR:
+          collectMedia(((TdApi.PageBlockDetails) block).blocks, out, depth + 1);
+          break;
+        case TdApi.PageBlockBlockQuote.CONSTRUCTOR:
+          collectMedia(((TdApi.PageBlockBlockQuote) block).blocks, out, depth + 1);
+          break;
+        case TdApi.PageBlockExpandableBlockQuote.CONSTRUCTOR:
+          collectMedia(((TdApi.PageBlockExpandableBlockQuote) block).blocks, out, depth + 1);
+          break;
+        case TdApi.PageBlockList.CONSTRUCTOR:
+          for (TdApi.PageBlockListItem item : ((TdApi.PageBlockList) block).items) collectMedia(item.blocks, out, depth + 1);
+          break;
+      }
+    }
+  }
+
   private static int findMediaType (@Nullable TdApi.PageBlock[] blocks, int depth) {
     if (blocks == null || depth > 3) {
       return 0;
@@ -524,7 +575,7 @@ public final class Tgx101RichMessage {
     return text.isEmpty() ? null : new TdApi.RichTextPlain(text);
   }
 
-  static TdApi.FormattedText toText (@Nullable TdApi.RichText richText) {
+  public static TdApi.FormattedText toText (@Nullable TdApi.RichText richText) {
     Builder b = new Builder();
     b.rich(richText);
     return b.build();

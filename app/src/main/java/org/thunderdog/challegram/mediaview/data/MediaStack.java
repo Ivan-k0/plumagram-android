@@ -171,6 +171,16 @@ public class MediaStack {
     return -1;
   }
 
+  /** TGx101: the very photo of a post made of blocks, not the first one of its message */
+  public void tgx101SetCurrent (MediaItem item) {
+    for (int i = 0; i < getCurrentSize(); i++) {
+      if (items.get(i).getSourceChatId() == item.getSourceChatId() && items.get(i).tgx101ListId() == item.tgx101ListId()) {
+        currentIndex = i;
+        return;
+      }
+    }
+  }
+
   public MediaItem get (int index) {
     return index >= 0 && index < items.size() ? items.get(index) : null;
   }

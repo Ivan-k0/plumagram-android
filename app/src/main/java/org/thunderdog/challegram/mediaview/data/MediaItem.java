@@ -1039,6 +1039,67 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
     return null;
   }
 
+  /**
+   * TGx101 (user 2026-12-28, a report in the group: photos of posts made of blocks weren't in the channel's «Media»):
+   * what the message gives to a list with this filter, the last first, as an album's messages go there. An ordinary
+   * message gives one item, a post made of blocks — every photo and video it has
+   */
+  public static java.util.List<MediaItem> tgx101ValuesOf (BaseActivity context, Tdlib tdlib, TdApi.Message msg, @Nullable TdApi.SearchMessagesFilter filter) {
+    if (!org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(msg)) {
+      MediaItem item = valueOf(context, tdlib, msg);
+      return item != null ? java.util.Collections.singletonList(item) : java.util.Collections.emptyList();
+    }
+    java.util.List<TdApi.PageBlock> blocks = org.thunderdog.challegram.data.Tgx101RichMessage.mediaBlocks(msg);
+    java.util.List<MediaItem> items = new java.util.ArrayList<>(blocks.size());
+    for (int i = blocks.size() - 1; i >= 0; i--) {
+      MediaItem item = tgx101ValueOf(context, tdlib, msg, blocks.get(i), filter != null ? filter.getConstructor() : TdApi.SearchMessagesFilterPhotoAndVideo.CONSTRUCTOR);
+      if (item != null) {
+        item.setMessage(msg);
+        item.tgx101Row = items.size();
+        items.add(item);
+      }
+    }
+    return items;
+  }
+
+  private static @Nullable MediaItem tgx101ValueOf (BaseActivity context, Tdlib tdlib, TdApi.Message msg, TdApi.PageBlock block, int filter) {
+    final boolean both = filter == TdApi.SearchMessagesFilterPhotoAndVideo.CONSTRUCTOR;
+    switch (block.getConstructor()) {
+      case TdApi.PageBlockPhoto.CONSTRUCTOR: {
+        if (!both && filter != TdApi.SearchMessagesFilterPhoto.CONSTRUCTOR) return null;
+        TdApi.PageBlockPhoto photo = (TdApi.PageBlockPhoto) block;
+        return new MediaItem(context, tdlib, msg.chatId, msg.id, msg.senderId, msg.date, new TdApi.MessagePhoto(photo.photo, null, tgx101Words(photo.caption), false, photo.hasSpoiler, false));
+      }
+      case TdApi.PageBlockVideo.CONSTRUCTOR: {
+        if (!both && filter != TdApi.SearchMessagesFilterVideo.CONSTRUCTOR) return null;
+        TdApi.PageBlockVideo video = (TdApi.PageBlockVideo) block;
+        MediaItem item = new MediaItem(context, tdlib, msg.chatId, msg.id, msg.senderId, msg.date, video.video, null, null, tgx101Words(video.caption), true);
+        item.setHasSpoiler(video.hasSpoiler);
+        return item;
+      }
+      case TdApi.PageBlockAnimation.CONSTRUCTOR: {
+        if (filter != TdApi.SearchMessagesFilterAnimation.CONSTRUCTOR) return null;
+        TdApi.PageBlockAnimation animation = (TdApi.PageBlockAnimation) block;
+        MediaItem item = new MediaItem(context, tdlib, msg.chatId, msg.id, msg.senderId, msg.date, animation.animation, tgx101Words(animation.caption));
+        item.setHasSpoiler(animation.hasSpoiler);
+        return item;
+      }
+    }
+    return null;
+  }
+
+  private static @Nullable TdApi.FormattedText tgx101Words (@Nullable TdApi.PageBlockCaption caption) {
+    TdApi.FormattedText words = caption != null ? org.thunderdog.challegram.data.Tgx101RichMessage.toText(caption.text) : null;
+    return Td.isEmpty(words) ? null : words;
+  }
+
+  private int tgx101Row; // which of its message's rows this is
+
+  @Override
+  public long tgx101ListId () {
+    return tgx101Row == 0 ? sourceMessageId : -(sourceMessageId + tgx101Row); // a server message's id has 20 empty bits at the end
+  }
+
   public static MediaItem valueOf (BaseActivity context, Tdlib tdlib, TdApi.Message msg) {
     if (msg == null) {
       return null;
@@ -1986,5 +2047,6 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
   private void copyOptions (MediaItem from) {
     setShowCaptionAboveMedia(from.showCaptionAboveMedia);
     setHasSpoiler(from.hasSpoiler);
+    tgx101Row = from.tgx101Row;
   }
 }
