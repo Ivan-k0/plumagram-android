@@ -1705,7 +1705,7 @@ public class CallController extends ViewController<CallController.Arguments> imp
 
   private void updateFlashing () {
     hadFocus = isFocused() || hadFocus;
-    setFlashing(TD.getCallNeedsFlashing(call) && hadFocus);
+    setFlashing(TD.getCallNeedsFlashing(call) && hadFocus && !isDestroyed());
   }
 
   @Override
@@ -1954,6 +1954,12 @@ public class CallController extends ViewController<CallController.Arguments> imp
     org.thunderdog.challegram.voip.Tgx101RemoteMute.removeListener(tgx101RemoteMuteChanged);
     context().tgx101RestoreOverlaysAfterCall();
     super.destroy();
+    // (measured 2026-12-28 on vivo: 120 wake-ups a second with the screen off) the blinking restarts itself from its own end and the
+    // call's updates no longer reach a closed screen — collapsed before the answer, it went on until the app was restarted
+    isFlashing = false;
+    if (flashAnimator != null) {
+      flashAnimator.forceFactor(0f);
+    }
     Screen.removeStatusBarHeightListener(this);
     tdlib.cache().unsubscribeFromCallUpdates(call.id, this);
     tdlib.cache().removeUserDataListener(call.userId, this);
