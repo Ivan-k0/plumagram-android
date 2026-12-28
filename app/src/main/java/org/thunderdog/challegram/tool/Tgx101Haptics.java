@@ -50,6 +50,11 @@ public final class Tgx101Haptics {
     return vibrator;
   }
 
+  /** The system's own feedback, under the same switch: with vibration off the menu, the bird and dragging still buzzed */
+  public static void feedback (android.view.View view, int constant) {
+    if (view != null && Settings.instance().tgx101Haptics()) view.performHapticFeedback(constant);
+  }
+
   public static void play (int kind) {
     if (!Settings.instance().tgx101Haptics()) return;
     if (kind == TICK) {

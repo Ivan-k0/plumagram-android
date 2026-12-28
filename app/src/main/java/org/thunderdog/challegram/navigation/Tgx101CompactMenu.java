@@ -137,7 +137,7 @@ public final class Tgx101CompactMenu {
       } else {
         highlight.hide();
       }
-      if (v != null) v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+      if (v != null) org.thunderdog.challegram.tool.Tgx101Haptics.feedback(v, android.view.HapticFeedbackConstants.CLOCK_TICK);
     }
   }
 
@@ -713,7 +713,7 @@ public final class Tgx101CompactMenu {
       });
       animator.start();
       setChevron(moreRow, open, forcedTheme);
-      moreRow.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(moreRow, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
     void setChevron (TextView row, boolean open, @Nullable ThemeDelegate forcedTheme) {

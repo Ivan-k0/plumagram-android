@@ -156,7 +156,7 @@ public final class Tgx101DragOrder {
       public void onSelectedChanged (RecyclerView.ViewHolder holder, int actionState) {
         super.onSelectedChanged(holder, actionState);
         if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
-          holder.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+          org.thunderdog.challegram.tool.Tgx101Haptics.feedback(holder.itemView, HapticFeedbackConstants.LONG_PRESS);
           holder.itemView.setAlpha(.92f);
           org.thunderdog.challegram.Tgx101Diag.mark("order: drag started at " + holder.getBindingAdapterPosition());
           ListItem item = itemAt(holder);
@@ -194,7 +194,7 @@ public final class Tgx101DragOrder {
             ListItem item = closing;
             closing = null;
             if (adapter.indexOfView(item) != -1) {
-              rv.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+              org.thunderdog.challegram.tool.Tgx101Haptics.feedback(rv, HapticFeedbackConstants.VIRTUAL_KEY);
               org.thunderdog.challegram.Tgx101Diag.mark("order: ✕ tapped at " + adapter.indexOfView(item));
               callback.onSwipedAway(item);
             }

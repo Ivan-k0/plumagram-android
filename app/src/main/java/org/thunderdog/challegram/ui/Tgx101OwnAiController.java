@@ -299,13 +299,13 @@ public class Tgx101OwnAiController extends RecyclerViewController<Void> implemen
               row.setScaleX(1f); row.setScaleY(1f);
               row.animate().scaleX(1.035f).scaleY(1.035f).setDuration(120).withEndAction(() ->
                 row.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(new android.view.animation.OvershootInterpolator(2.5f)).start()).start();
-              row.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
+              org.thunderdog.challegram.tool.Tgx101Haptics.feedback(row, android.view.HapticFeedbackConstants.CONFIRM);
             } else {
               // doesn't: a short shake, as a wrong code does
               android.animation.ObjectAnimator shake = android.animation.ObjectAnimator.ofFloat(row, View.TRANSLATION_X, 0, -Screen.dp(10f), Screen.dp(10f), -Screen.dp(7f), Screen.dp(7f), -Screen.dp(3f), 0);
               shake.setDuration(420);
               shake.start();
-              row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+              org.thunderdog.challegram.tool.Tgx101Haptics.feedback(row, android.view.HapticFeedbackConstants.LONG_PRESS);
             }
           }
         }, wait);

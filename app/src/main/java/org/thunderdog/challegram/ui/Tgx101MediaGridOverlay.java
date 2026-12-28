@@ -776,7 +776,7 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
         rv.stopScroll();
         if (rv.getParent() != null) rv.getParent().requestDisallowInterceptTouchEvent(true);
         list.removeCallbacks(hideThumb);
-        rv.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        org.thunderdog.challegram.tool.Tgx101Haptics.feedback(rv, HapticFeedbackConstants.VIRTUAL_KEY);
         Tgx101Diag.mark("media thumb: grabbed");
         list.invalidate();
       }
@@ -839,14 +839,14 @@ final class Tgx101MediaGridOverlay extends RecyclerView.ItemDecoration implement
         float segWidth = (segmentRect.width() - inset * 2) / 3f;
         int mode = (int) Math.max(0, Math.min(2, Math.floor((x - segmentRect.left - inset) / segWidth)));
         if (mode != host.filterMode()) {
-          list.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+          org.thunderdog.challegram.tool.Tgx101Haptics.feedback(list, HapticFeedbackConstants.VIRTUAL_KEY);
           host.setFilterMode(mode); // it moves the white thumb, see onFilterChanged
         }
         break;
       }
       case TARGET_COLUMNS:
         if (x >= columnsRect.left - Screen.dp(GAP / 2f) && x <= columnsRect.right + Screen.dp(GAP / 2f)) {
-          list.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+          org.thunderdog.challegram.tool.Tgx101Haptics.feedback(list, HapticFeedbackConstants.VIRTUAL_KEY);
           host.nextColumns();
         }
         break;

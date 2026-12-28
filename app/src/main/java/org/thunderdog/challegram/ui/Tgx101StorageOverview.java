@@ -488,7 +488,7 @@ public class Tgx101StorageOverview extends View {
       if (t != tab && t >= 0 && t < TAB_COUNT) {
         tab = t;
         loadTicks(); // this tab's own ticks
-        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.CLOCK_TICK);
         requestLayout();
         invalidate();
       }
@@ -515,7 +515,7 @@ public class Tgx101StorageOverview extends View {
         }
       }
       saveTicks();
-      performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.CLOCK_TICK);
       invalidate();
     } else if (y >= buttonTop() && y < buttonTop() + buttonHeight() && !busy && sizes != null && callback != null) {
       long selected = selected();

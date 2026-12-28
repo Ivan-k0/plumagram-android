@@ -429,7 +429,7 @@ public class Tgx101MenuOrderController extends RecyclerViewController<Tgx101Menu
   public boolean onLongClick (View v) {
     int id = v.getId();
     if (id == R.id.btn_tgx101DrawerAddGap || id == R.id.btn_tgx101DrawerAddLine) {
-      v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(v, android.view.HapticFeedbackConstants.LONG_PRESS);
       UI.showToast(id == R.id.btn_tgx101DrawerAddGap ? R.string.Tgx101DrawerGapHold : R.string.Tgx101DrawerLineHold, android.widget.Toast.LENGTH_LONG);
       return true;
     }

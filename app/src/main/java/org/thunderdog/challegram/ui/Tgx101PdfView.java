@@ -869,7 +869,7 @@ public final class Tgx101PdfView extends View {
       return;
     }
     Point p = toPage(page, x, y);
-    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.LONG_PRESS);
     select(page, p, p, true);
   }
 

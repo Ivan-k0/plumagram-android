@@ -236,7 +236,7 @@ public class Tgx101GesturesController extends RecyclerViewController<Void> imple
           adapter.processToggle(view);
           count--;
           UI.showToast(R.string.Tgx101BirdRingMax, android.widget.Toast.LENGTH_SHORT);
-          view.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30 ? android.view.HapticFeedbackConstants.REJECT : android.view.HapticFeedbackConstants.LONG_PRESS);
+          org.thunderdog.challegram.tool.Tgx101Haptics.feedback(view, android.os.Build.VERSION.SDK_INT >= 30 ? android.view.HapticFeedbackConstants.REJECT : android.view.HapticFeedbackConstants.LONG_PRESS);
         }
         if (doneButton != null) { String t = Lang.getString(R.string.Done) + " · " + count + "/" + Tgx101Bird.MAX; doneButton.setText(window != null && doneButton.getText().toString().equals(doneButton.getText().toString().toUpperCase()) ? Lang.uppercase(t) : t); }
       })

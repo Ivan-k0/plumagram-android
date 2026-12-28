@@ -678,7 +678,7 @@ public class Tgx101WebAppController extends ViewController<Tgx101WebAppControlle
           break;
         }
         case "web_app_trigger_haptic_feedback":
-          if (webView != null) webView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+          if (webView != null) org.thunderdog.challegram.tool.Tgx101Haptics.feedback(webView, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
           break;
         default:
           break; // web_app_ready, web_app_expand, colours, swipes: nothing to do

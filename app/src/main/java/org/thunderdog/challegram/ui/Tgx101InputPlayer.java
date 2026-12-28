@@ -472,7 +472,7 @@ public final class Tgx101InputPlayer implements TGPlayerController.TrackChangeLi
       heart.setScaleY(1f);
       heart.animate().scaleX(1.25f).scaleY(1.25f).setDuration(110).withEndAction(() ->
         heart.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start()).start();
-      heart.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(heart, android.view.HapticFeedbackConstants.CONTEXT_CLICK);
     }
   }
 

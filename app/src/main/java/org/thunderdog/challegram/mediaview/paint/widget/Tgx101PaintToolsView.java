@@ -80,7 +80,7 @@ public class Tgx101PaintToolsView extends View {
       public void onLongPress (@NonNull MotionEvent e) {
         int i = indexAt(e.getX());
         if (i == TOOL_SHAPE && listener != null) {
-          performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+          org.thunderdog.challegram.tool.Tgx101Haptics.feedback(Tgx101PaintToolsView.this, android.view.HapticFeedbackConstants.LONG_PRESS);
           if (selected != TOOL_SHAPE) select(TOOL_SHAPE, true); // already the shape: the shape just drawn stays picked (for «Fill»)
           listener.onShapePickerRequested(Tgx101PaintToolsView.this);
         }

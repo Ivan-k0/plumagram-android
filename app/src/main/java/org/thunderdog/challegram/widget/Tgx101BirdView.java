@@ -873,7 +873,7 @@ public class Tgx101BirdView extends View {
           if (doubleTap && now - tgx101LastTap < TGX101_DOUBLE_TAP_MS) {
             tgx101LastTap = 0;
             tgx101CancelPendingTap();
-            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.VIRTUAL_KEY);
             callback.onBirdDoubleTap();
             return true;
           }
@@ -994,7 +994,7 @@ public class Tgx101BirdView extends View {
 
   private void pick (int index) {
     if (closeTarget >= 0 && closeTarget == index && items[index].id >= org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP) {
-      performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.VIRTUAL_KEY);
       int id = items[index].id;
       // (user 2026-12-09 «если я закрываю одну ссылку крестиком, барабан не должен закрываться»): the ring stays, waiting
       // for a tap, with that one gone
@@ -1010,7 +1010,7 @@ public class Tgx101BirdView extends View {
       return;
     }
     Item item = items[index];
-    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.VIRTUAL_KEY);
     if (accountsRing) {
       closeRing(false);
       // (user video 2026-10-27 17:14): the first account's id is 0 — it was taken for «Add account»; that is the item -1
@@ -1059,7 +1059,7 @@ public class Tgx101BirdView extends View {
       int was = closeTarget;
       closeTarget = on ? highlighted : -1;
       if (on) {
-        if (was != closeTarget) { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); invalidate(); }
+        if (was != closeTarget) { org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.CLOCK_TICK); invalidate(); }
         return;
       } else if (was >= 0) invalidate();
     } else if (closeTarget >= 0) {
@@ -1079,7 +1079,7 @@ public class Tgx101BirdView extends View {
     }
     if (best != highlighted) {
       highlighted = best;
-      if (best >= 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+      if (best >= 0) org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.CLOCK_TICK);
       invalidate();
     }
   }

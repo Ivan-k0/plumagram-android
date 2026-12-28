@@ -343,7 +343,7 @@ public class Tgx101IncomingControls extends FrameLayout {
         past = nowPast;
         animateGreen(nowPast);
         if (nowPast) {
-          knob.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+          org.thunderdog.challegram.tool.Tgx101Haptics.feedback(knob, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
           animatePop();
         }
       }

@@ -203,7 +203,7 @@ public class Tgx101NavCapsule extends View {
       invalidate();
     });
     collapseAnimator.start();
-    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.KEYBOARD_TAP);
     if (callback != null) callback.onCollapsedChanged(collapse);
   }
 
@@ -289,7 +289,7 @@ public class Tgx101NavCapsule extends View {
     if (pressedTab != -1) menuSlot = pressedTab;
     if (pressedTab != -1 && callback != null && callback.onTabLongClick(tabs[pressedTab])) {
       longPressed = true;
-      performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.LONG_PRESS);
     }
   };
 
@@ -555,7 +555,7 @@ public class Tgx101NavCapsule extends View {
     if (menuHighlight != i) {
       menuHighlight = i;
       if (i != -1) {
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.KEYBOARD_TAP);
       }
       invalidate();
     }
@@ -664,7 +664,7 @@ public class Tgx101NavCapsule extends View {
           int near = Math.round(tab);
           if (near != dragNearest) {
             dragNearest = near;
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.CLOCK_TICK);
           }
           popTab = -1;
           selected = tab;
