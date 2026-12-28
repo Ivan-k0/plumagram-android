@@ -342,6 +342,13 @@ public class Tgx101SendAwake extends Service {
     }
   }
 
+  /** the network is back: what waits for it goes on with the CPU held, also with the screen off */
+  public static void onNetwork () {
+    synchronized (sync) {
+      if (!active.isEmpty()) acquire();
+    }
+  }
+
   // State
 
   private static Handler handler () {

@@ -808,6 +808,7 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     synchronized (networkTypeLock) {
       this.networkType = networkType;
     }
+    if (networkType != null && networkType.getConstructor() != TdApi.NetworkTypeNone.CONSTRUCTOR) org.thunderdog.challegram.service.Tgx101SendAwake.onNetwork();
     tgx101ApplyNetwork();
   }
 
@@ -909,6 +910,7 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   }
 
   void onConnectionStateChanged (Tdlib tdlib, @ConnectionState int newState) {
+    if (newState == ConnectionState.CONNECTED) org.thunderdog.challegram.service.Tgx101SendAwake.onNetwork();
     if (newState != ConnectionState.UNKNOWN) {
       handler.sendMessage(Message.obtain(handler, ACTION_DISPATCH_NETWORK_STATE, tdlib.id(), newState, tdlib));
     }
