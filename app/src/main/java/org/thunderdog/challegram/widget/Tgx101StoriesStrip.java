@@ -65,6 +65,13 @@ public class Tgx101StoriesStrip extends HorizontalScrollView implements SortedLi
     storyList.initializeList(null, this, list -> UI.post(() -> scheduleItems(list)), 50, null);
   }
 
+  private boolean orderOnly;
+
+  /** Never shown, only asked for {@link #ordered()}: no circles are made (dozens of views in every folder) */
+  public void setOrderOnly () {
+    orderOnly = true;
+  }
+
   // TGx101 (user 2026-10-07 23:08 «истории всё равно прыгают… сделай заглушку с пустыми кружками»): the list arrives in a
   // burst (75 rebuilds in a second on 0.1.553) — take the last one after a short pause; until then empty circles hold the place
   private @Nullable List<TdApi.ChatActiveStories> pendingItems;
@@ -84,7 +91,7 @@ public class Tgx101StoriesStrip extends HorizontalScrollView implements SortedLi
 
   /** Empty circles in place of the stories that were here last time, until the real ones load */
   public void showPlaceholders (int count) {
-    if (row.getChildCount() > 0 || count <= 0) return;
+    if (orderOnly || row.getChildCount() > 0 || count <= 0) return;
     builtKey = PLACEHOLDER_KEY;
     for (int i = 0; i < count; i++) {
       LinearLayout item = new LinearLayout(getContext());
@@ -164,7 +171,7 @@ public class Tgx101StoriesStrip extends HorizontalScrollView implements SortedLi
     // TGx101 (user 2026-10-05 «истории мигают при каждом показе»): the same chats in the same order with the
     // same read state — keep the views, rebuilding reloads every avatar and blinks
     String key = tgx101Key(newOrdered);
-    if (key.equals(builtKey) && row.getChildCount() == newOrdered.size() + 1) {
+    if (orderOnly || (key.equals(builtKey) && row.getChildCount() == newOrdered.size() + 1)) {
       ordered = newOrdered;
       callback.onStripVisibilityChanged(!ordered.isEmpty());
       return;

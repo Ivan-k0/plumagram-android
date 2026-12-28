@@ -1659,6 +1659,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
       }
     });
     Tgx101Stories.handler = new java.lang.ref.WeakReference<>(tgx101StoriesHandler);
+    tgx101StoriesStrip.setOrderOnly(); // the circles are in the header's panel; Tgx101Stories.mode() never gives MODE_STRIP
     tgx101StoriesStrip.setVisibility(View.GONE);
     contentView.addView(tgx101StoriesStrip, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, tgx101StripFullHeight, Gravity.TOP));
     tgx101StripMini = new android.widget.LinearLayout(context);
