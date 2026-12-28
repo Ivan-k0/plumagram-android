@@ -55,6 +55,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   private final LinearLayout column;
   private final int fingerX;
   private boolean closing;
+  private boolean overFinger;
 
   private Tgx101ChoiceDrop (ViewController<?> c, View row) {
     this.c = c;
@@ -105,6 +106,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     drop.column.addView(name);
     if (!TextUtils.isEmpty(text)) drop.words(text, false);
     if (picture != null) drop.column.addView(picture);
+    drop.overFinger = true; // (user 2026-12-28): the finger is still on the row and covers what is under it
     drop.show(null, null);
   }
 
@@ -177,7 +179,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     popup.showAnimatedPopupView(root, this);
   }
 
-  /** under the row; over it when there is no room below; the finger in the middle of the width */
+  /** under the row; over it when there is no room below, and what a held row says — over it wherever it fits; the finger in the middle of the width */
   private void place () {
     if (closing || root.getHeight() == 0 || card.getHeight() == 0) return;
     int[] at = new int[2];
@@ -194,7 +196,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     final int height = card.getHeight() - shade * 2, width = card.getWidth() - shade * 2;
     int y = rowBottom - gap; // over the row's edge: it belongs to this row
     boolean above = false;
-    if (y + height > maxY) {
+    if (y + height > maxY || (overFinger && rowTop + gap - height >= minY)) {
       above = rowTop + gap - height >= minY;
       y = above ? rowTop + gap - height : maxY - height;
     }
