@@ -583,6 +583,16 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   // until the end is reached, the finger takes the chat up, or the next tap goes all the way
   private boolean tgx101ArrowHold;
 
+  /** the arrow's memory is one chat's own (user 2026-12-28 «висит стрелка, хотя чат в самом низу», journal 13:38–13:40: the hold
+   *  for the next step was left by another chat, and the arrow stood in every chat opened after it) */
+  private void tgx101ResetArrow () {
+    tgx101ArrowHold = false;
+    tgx101ScrollingDown = true; // the next chat opens with the arrow in view
+    tgx101ScrollDistance = 0;
+    tgx101AutoScrolling = false;
+    tgx101UserScrolledSinceJump = true;
+  }
+
   public void tgx101SetArrowHold (boolean hold) {
     if (tgx101ArrowHold != hold) {
       tgx101ArrowHold = hold;
@@ -709,8 +719,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     tdlib.settings().removePinnedMessageDismissListener(this);
     highlightMessageId = null;
     hasScrolled = false;
-    tgx101ScrollingDown = true; // the next chat opens with the arrow in view
-    tgx101ScrollDistance = 0;
+    tgx101ResetArrow();
     lastViewedMentionMessageId = 0;
     lastViewedReactionMessageId = 0;
     chatAdmins = null;
