@@ -805,11 +805,11 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   private TdApi.NetworkType networkType;
 
   public void setNetworkType (TdApi.NetworkType networkType) {
+    final boolean available = networkType == null || networkType.getConstructor() != TdApi.NetworkTypeNone.CONSTRUCTOR;
     synchronized (networkTypeLock) {
       this.networkType = networkType;
+      org.thunderdog.challegram.proxy.Tgx101WebNetwork.onNetwork(available); // under the lock: the last word is the same as TDLib's
     }
-    final boolean available = networkType == null || networkType.getConstructor() != TdApi.NetworkTypeNone.CONSTRUCTOR;
-    org.thunderdog.challegram.proxy.Tgx101WebNetwork.onNetwork(available);
     if (networkType != null && available) org.thunderdog.challegram.service.Tgx101SendAwake.onNetwork();
     tgx101ApplyNetwork();
   }
