@@ -571,13 +571,16 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
       return;
     }
     final int generation = tgx101Generation;
-    tdlib.client().send(function, object -> {
+    org.thunderdog.challegram.data.Tgx101RichMessage.search(tdlib, function, object -> {
       if (generation != tgx101Generation) return; // TGx101: an answer for the previous filter is dropped
+      tgx101OnFound(query, object);
       tgx101WholePosts(tgx101MessagesOf(object), () -> {
         if (generation == tgx101Generation) processData(query, offset, object, limit);
       });
     });
   }
+
+  protected void tgx101OnFound (String query, TdApi.Object object) { }
 
   /** TGx101: a list that shows what is inside of posts waits for them to be whole */
   protected void tgx101WholePosts (@Nullable TdApi.Message[] messages, Runnable after) {

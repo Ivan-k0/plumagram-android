@@ -1941,7 +1941,7 @@ public class TGPlayerController implements GlobalMessageListener, ProximityManag
       } else {
         messageListStateFlags |= LIST_STATE_LOADING_OLDER;
       }
-      tdlib.client().send(function, newStackHandler(contextId, areNew, tdlib, chatId, contentType, maxMessageId, minMessageId));
+      Tgx101RichMessage.search(tdlib, function, newStackHandler(contextId, areNew, tdlib, chatId, contentType, maxMessageId, minMessageId));
     }
   }
 

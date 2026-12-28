@@ -82,6 +82,36 @@ public final class Tgx101RichMessage {
     return out;
   }
 
+  /**
+   * Sends a search in a chat. Telegram's server gives no posts made of blocks when songs are searched, TDLib's own database
+   * does: it is asked when the server has answered for the same place once. So songs are asked for twice, and the
+   * second answer has the server's songs and the ones of the posts this device has seen
+   */
+  public static void search (Tdlib tdlib, TdApi.Function<?> function, org.drinkless.tdlib.Client.ResultHandler handler) {
+    if (!isMusicSearch(function)) {
+      tdlib.client().send(function, handler);
+      return;
+    }
+    tdlib.client().send(function, first -> {
+      if (first.getConstructor() != TdApi.FoundChatMessages.CONSTRUCTOR) {
+        handler.onResult(first);
+        return;
+      }
+      tdlib.client().send(function, second -> {
+        boolean more = second.getConstructor() == TdApi.FoundChatMessages.CONSTRUCTOR
+          && ((TdApi.FoundChatMessages) second).messages.length >= ((TdApi.FoundChatMessages) first).messages.length;
+        handler.onResult(more ? second : first);
+      });
+    });
+  }
+
+  private static boolean isMusicSearch (TdApi.Function<?> function) {
+    if (function.getConstructor() != TdApi.SearchChatMessages.CONSTRUCTOR) return false;
+    TdApi.SearchChatMessages search = (TdApi.SearchChatMessages) function;
+    return search.filter != null && search.filter.getConstructor() == TdApi.SearchMessagesFilterAudio.CONSTRUCTOR
+      && (search.query == null || search.query.isEmpty()) && search.senderId == null && search.topicId == null;
+  }
+
   private static final long FULL_WAIT_MS = 5000;
   private static final android.util.LruCache<String, TdApi.RichMessage> fullPosts = new android.util.LruCache<>(100);
 

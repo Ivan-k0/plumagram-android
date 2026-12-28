@@ -6874,6 +6874,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     });
   }
 
+  void tgx101SetMediaCount (TdApi.SearchMessagesFilter filter, int count) {
+    if (count != getMediaCount(filter.getConstructor())) setMediaCount(filter, count);
+  }
+
   private void getMessageCount (TdApi.SearchMessagesFilter filter, boolean returnLocal) {
     tdlib.send(new TdApi.GetChatMessageCount(getChatId(), getTopicId(), filter, returnLocal), (messageCount, error) -> {
       int count;
@@ -6882,6 +6886,13 @@ public class ProfileController extends ViewController<ProfileController.Args> im
         count = -1;
       } else {
         count = messageCount.count;
+      }
+      if (count == 0 && filter.getConstructor() == TdApi.SearchMessagesFilterAudio.CONSTRUCTOR) {
+        // no songs by the server's count: they may be inside of posts made of blocks
+        org.thunderdog.challegram.data.Tgx101RichMessage.search(tdlib, new TdApi.SearchChatMessages(getChatId(), getTopicId(), "", null, 0, 0, 100, filter), object -> {
+          int found = object.getConstructor() == TdApi.FoundChatMessages.CONSTRUCTOR ? ((TdApi.FoundChatMessages) object).messages.length : 0;
+          if (found > 0) runOnUiThreadOptional(() -> tgx101SetMediaCount(filter, found));
+        });
       }
       runOnUiThreadOptional(() -> {
         setMediaCount(filter, count);
