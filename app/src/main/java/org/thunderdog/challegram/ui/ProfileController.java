@@ -6887,8 +6887,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       } else {
         count = messageCount.count;
       }
-      if (count == 0 && filter.getConstructor() == TdApi.SearchMessagesFilterAudio.CONSTRUCTOR) {
-        // no songs by the server's count: they may be inside of posts made of blocks
+      if (count == 0 && org.thunderdog.challegram.data.Tgx101RichMessage.isFileFilter(filter)) {
+        // none by the server's count: they may be inside of posts made of blocks
         org.thunderdog.challegram.data.Tgx101RichMessage.search(tdlib, new TdApi.SearchChatMessages(getChatId(), getTopicId(), "", null, 0, 0, 100, filter), object -> {
           int found = object.getConstructor() == TdApi.FoundChatMessages.CONSTRUCTOR ? ((TdApi.FoundChatMessages) object).messages.length : 0;
           if (found > 0) runOnUiThreadOptional(() -> tgx101SetMediaCount(filter, found));

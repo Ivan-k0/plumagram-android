@@ -194,10 +194,10 @@ public class SharedCommonController extends SharedBaseController<InlineResult<?>
     }
   }
 
-  /** the number of songs in the profile's header: the server's doesn't have the ones inside of posts made of blocks */
+  /** the number of songs or files in the profile's header: the server's doesn't have the ones inside of posts made of blocks */
   @Override
   protected void tgx101OnFound (String query, TdApi.Object object) {
-    if (filter.getConstructor() != TdApi.SearchMessagesFilterAudio.CONSTRUCTOR || !me.vkryl.core.StringUtils.isEmpty(query) || object.getConstructor() != TdApi.FoundChatMessages.CONSTRUCTOR) return;
+    if (!Tgx101RichMessage.isFileFilter(filter) || !me.vkryl.core.StringUtils.isEmpty(query) || object.getConstructor() != TdApi.FoundChatMessages.CONSTRUCTOR) return;
     int count = ((TdApi.FoundChatMessages) object).totalCount;
     tdlib.uiExecute(() -> {
       if (!isDestroyed() && parent != null && count > 0) parent.tgx101SetMediaCount(filter, count);

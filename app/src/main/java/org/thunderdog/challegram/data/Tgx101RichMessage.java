@@ -83,12 +83,12 @@ public final class Tgx101RichMessage {
   }
 
   /**
-   * Sends a search in a chat. Telegram's server gives no posts made of blocks when songs are searched, TDLib's own database
-   * does: it is asked when the server has answered for the same place once. So songs are asked for twice, and the
-   * second answer has the server's songs and the ones of the posts this device has seen
+   * Sends a search in a chat. Telegram's server gives no posts made of blocks when songs or files are searched, TDLib's own database
+   * does: it is asked when the server has answered for the same place once. So these are asked for twice, and the
+   * second answer has the server's messages and the ones of the posts this device has seen
    */
   public static void search (Tdlib tdlib, TdApi.Function<?> function, org.drinkless.tdlib.Client.ResultHandler handler) {
-    if (!isMusicSearch(function)) {
+    if (!isFileSearch(function)) {
       tdlib.client().send(function, handler);
       return;
     }
@@ -105,10 +105,23 @@ public final class Tgx101RichMessage {
     });
   }
 
-  private static boolean isMusicSearch (TdApi.Function<?> function) {
+  /** songs, files and voices: what the server's search leaves out when it's inside of a post made of blocks */
+  public static boolean isFileFilter (TdApi.SearchMessagesFilter filter) {
+    if (filter == null) return false;
+    switch (filter.getConstructor()) {
+      case TdApi.SearchMessagesFilterAudio.CONSTRUCTOR:
+      case TdApi.SearchMessagesFilterDocument.CONSTRUCTOR:
+      case TdApi.SearchMessagesFilterVoiceNote.CONSTRUCTOR:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private static boolean isFileSearch (TdApi.Function<?> function) {
     if (function.getConstructor() != TdApi.SearchChatMessages.CONSTRUCTOR) return false;
     TdApi.SearchChatMessages search = (TdApi.SearchChatMessages) function;
-    return search.filter != null && search.filter.getConstructor() == TdApi.SearchMessagesFilterAudio.CONSTRUCTOR
+    return isFileFilter(search.filter)
       && (search.query == null || search.query.isEmpty()) && search.senderId == null && search.topicId == null;
   }
 
