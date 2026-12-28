@@ -217,12 +217,11 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       return c;
     }).icon(R.drawable.tgx101_magix_24));
     list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Backup), Tgx101BackupController::new).icon(R.drawable.baseline_import_export_24));
-    // where each of our screens is opened from (2026-12-22: MagiX keeps six rows, the rest is in the ordinary sections)
-    String[] from = {magix, magix, magix, settings + " → " + Lang.getString(R.string.Calls), settings + " → " + Lang.getString(R.string.Notifications),
-      settings + " → " + Lang.getString(R.string.Language), magix, settings + " → " + Lang.getString(R.string.Calls), magix};
-    for (int k = 0; k < from.length; k++) {
-      final int section = Tgx101MagixMap.LOOK + k;
-      list.add(new Screen_(from[k] + " → " + Lang.getString(Tgx101MagixMap.title(section)), (ctx, tdlib) -> {
+    final int[] sections = {Tgx101MagixMap.LIST, Tgx101MagixMap.CHAT, Tgx101MagixMap.FIELD, Tgx101MagixMap.CHANNELS, Tgx101MagixMap.MEDIA, Tgx101MagixMap.CALLS, Tgx101MagixMap.TEXT,
+      Tgx101MagixMap.GESTURES, Tgx101MagixMap.FEATURES, Tgx101MagixMap.LANGUAGE, Tgx101MagixMap.NOTIFICATIONS, Tgx101MagixMap.REPLIES, Tgx101MagixMap.EARLIER};
+    for (final int section : sections) {
+      final String from = section == Tgx101MagixMap.REPLIES ? magix + " → " + Lang.getString(Tgx101MagixMap.title(Tgx101MagixMap.CALLS)) : magix;
+      list.add(new Screen_(from + " → " + Lang.getString(Tgx101MagixMap.title(section)), (ctx, tdlib) -> {
         SettingsDataController c = new SettingsDataController(ctx, tdlib);
         c.setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(section)
           .setTgx101Reveal(section == Tgx101MagixMap.EARLIER ? Tgx101MagixMap.REVEAL_ALL : 0)); // the settings taken off the menus are still found
@@ -236,17 +235,13 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     return list;
   }
 
-  /** what is chosen on the picture has no rows of its own */
-  private static void addLook (List<Entry> out, String path, int screen) {
-    for (Tgx101Look.Item item : Tgx101Look.items()) {
-      if (item.id == R.id.btn_tgx101TextWeight || item.id == R.id.btn_bigEmojiSize || item.id == R.id.btn_tgx101TopicTabs) continue; // these have
-      StringBuilder words = new StringBuilder();
-      for (int name : item.names) words.append(Lang.getString(name)).append(' ');
-      out.add(new Entry(Lang.getString(item.title), path + " → " + Lang.getString(Tgx101Look.TABS[Tgx101Look.tabOf(item.id)]), screen, item.id, words.toString()));
-    }
-    for (int id : Tgx101Look.ACTIONS) {
-      out.add(new Entry(Lang.getString(Tgx101Look.actionTitle(id)), path + " → " + Lang.getString(Tgx101Look.TABS[Tgx101Look.tabOf(id)]), screen, id));
-    }
+  /** the choices of a setting and its fuller name: found by them too */
+  private static String lookWords (int itemId) {
+    final Tgx101Look.Item item = Tgx101Look.item(itemId);
+    if (item == null) return "";
+    StringBuilder words = new StringBuilder(Lang.getString(item.title));
+    for (int name : item.names) words.append(' ').append(Lang.getString(name));
+    return words.toString();
   }
 
   /** reads each screen's own list once (and again after a language change) */
@@ -298,7 +293,6 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   }
 
   private void indexScreen (List<Entry> out, Screen_ screen, int s) {
-    if (screen.section == Tgx101MagixMap.LOOK) addLook(out, screen.path, s);
     ViewController<?> c = null;
     try {
       c = screen.factory.make(context, tdlib);
@@ -321,7 +315,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
         }
         if (item.getId() == 0 || item.getViewType() == ListItem.TYPE_DESCRIPTION) continue;
         if (t.length() > 80) t = t.substring(0, 80) + "…";
-        out.add(new Entry(t, section != null ? screen.path + " → " + section : screen.path, s, item.getId()));
+        out.add(new Entry(t, section != null ? screen.path + " → " + section : screen.path, s, item.getId(), lookWords(item.getId())));
       }
     } catch (Throwable t) {
       org.thunderdog.challegram.Tgx101Diag.mark("settings search: skipped " + screen.path + " — " + t.getClass().getSimpleName());
@@ -692,7 +686,6 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     if (rv == null || !(rv.getAdapter() instanceof SettingsAdapter)) return;
     int position = ((SettingsAdapter) rv.getAdapter()).indexOfViewById(itemId);
     if (position < 0) {
-      if (c instanceof SettingsDataController && ((SettingsDataController) c).tgx101OpenLook(itemId)) return;
       if (attempt < 5) UI.post(() -> highlight(c, itemId, attempt + 1), 200); // lists that fill in a moment
       return;
     }

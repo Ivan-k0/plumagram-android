@@ -213,28 +213,11 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         if (customViewType == TGX101_APP_ICON_PICKER) {
           return new SettingHolder(new Tgx101AppIconPicker(context));
         }
-        if (customViewType == TGX101_LOOK_BOARD) {
-          return new SettingHolder(new Tgx101Look.Board(context));
-        }
-        if (customViewType == TGX101_LOOK_ROW) {
-          Tgx101Look.PictureRow row = new Tgx101Look.PictureRow(context);
-          row.setOnClickListener(SettingsDataController.this);
-          return new SettingHolder(row);
-        }
         return super.initCustom(parent, customViewType);
       }
 
       @Override
       protected void modifyCustom (SettingHolder holder, int position, ListItem item, int customViewType, View view, boolean isUpdate) {
-        if (view instanceof Tgx101Look.Board) {
-          tgx101Board = (Tgx101Look.Board) view;
-          tgx101Board.bind(tgx101LookTab, tab -> tgx101LookTab = tab, SettingsDataController.this::tgx101ShowLook);
-        }
-        if (view instanceof Tgx101Look.PictureRow) {
-          view.setId(item.getId());
-          view.setTag(item);
-          ((Tgx101Look.PictureRow) view).bind(item.getId(), item.getString().toString());
-        }
         if (view instanceof Tgx101AppIconPicker) {
           ((Tgx101AppIconPicker) view).updateColors();
           ((Tgx101AppIconPicker) view).update();
@@ -244,20 +227,26 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       @Override
       public void setValuedSetting (ListItem item, SettingView view, boolean isUpdate) {
         final int itemId = item.getId();
+        // (user 2026-12-28 «кратко и понятно»): a switch's long name goes on to a second line instead of «…»
+        view.setAllowMultiLineName(item.getViewType() == ListItem.TYPE_RADIO_SETTING);
         if (mode == MODE_TGX101) {
-          // TGx101: hold to read a title cut with "…"; tap only toggles
-          view.setOnLongClickListener(v -> {
-            int hint = tgx101HoldHint(itemId);
-            if (hint != 0) {
-              context().tooltipManager().builder(v).show(tdlib, Lang.getString(hint)).hideDelayed();
-              return true;
+          // (user 2026-12-28 «по удержанию короткое описание, что случится, или небольшой макет»); without one — a title cut with "…"
+          view.setOnLongClickListener(v -> tgx101Explain(item, (SettingView) v));
+          view.setDataColorId(Tgx101MagixMap.sectionOfRow(itemId) != -1 && itemId != R.id.btn_tgx101QuickReplies ? ColorId.NONE : ColorId.textNeutral); // a value in the accent, a hint plain
+          final Tgx101Look.Item look = Tgx101Look.item(itemId);
+          if (look != null) {
+            final int on = Tgx101Look.onValue(itemId);
+            if (on == -1) {
+              view.setData(Tgx101Look.valueName(look));
+            } else {
+              view.getToggler().setRadioEnabled(Tgx101Look.value(itemId) == on, isUpdate);
             }
-            if (((SettingView) v).isNameEllipsized()) {
-              context().tooltipManager().builder(v).show(tdlib, ((SettingView) v).getName().toString()).hideDelayed();
-              return true;
-            }
-            return false;
-          });
+            return;
+          }
+          if (itemId == R.id.btn_tgx101StoriesFolders) {
+            view.setData(tgx101StoriesFoldersValue());
+            return;
+          }
         }
         if (itemId == R.id.btn_tgx101Backup) {
           view.setData(Tgx101BackupController.lastBackupText());
@@ -534,7 +523,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       protected void onSliderValueChanged (ListItem item, org.thunderdog.challegram.widget.SliderWrapView view, int value, int oldValue) {
         if (item.getId() == R.id.btn_tgx101TextSize) {
           Tgx101MagixMap.setTextSize(Settings.CHAT_FONT_SIZES[value]);
-          tgx101RefreshBoard();
         }
       }
     };
@@ -1092,31 +1080,33 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     }, true);
   }
 
-  /** TGx101: what holding a setting explains — the explanation lives here, not in the title (user 2026-11-08) */
-  private static int tgx101HoldHint (int id) {
-    if (id == R.id.btn_tgx101SaveFolder) return R.string.Tgx101SaveFolderHint;
-    if (id == R.id.btn_tgx101KeepHighRate) return R.string.Tgx101KeepHighRateHint;
-    if (id == R.id.btn_tgx101IdleCut) return R.string.Tgx101IdleCutHint;
-    return 0;
+  /** what the held setting does and how it looks each way */
+  private boolean tgx101Explain (ListItem item, SettingView view) {
+    final int tip = Tgx101MagixMap.tip(item.getId(), item.getLongId());
+    if (tip != 0) {
+      Tgx101ChoiceDrop.explain(this, view, view.getName(), Lang.getString(tip), Tgx101Look.samples(context, item.getId()));
+      return true;
+    }
+    if (view.isNameEllipsized()) {
+      context().tooltipManager().builder(view).show(tdlib, view.getName().toString()).hideDelayed();
+      return true;
+    }
+    return false;
   }
 
-  private static final int TGX101_APP_ICON_PICKER = 1, TGX101_LOOK_BOARD = 2, TGX101_LOOK_ROW = 3;
-
-  /** the picture of «Look» and the tab it is on */
-  private Tgx101Look.Board tgx101Board;
-  private int tgx101LookTab;
-
-  private void tgx101RefreshBoard () {
-    if (tgx101Board != null) tgx101Board.refresh();
+  @Override
+  protected @Nullable CharSequence tgx101ChoiceHint (int settingId) {
+    final int tip = mode == MODE_TGX101 ? Tgx101MagixMap.tip(settingId, 0) : 0;
+    return tip != 0 ? Lang.getString(tip) : null;
   }
+
+  private static final int TGX101_APP_ICON_PICKER = 1;
 
   // TGx101 (user 2026-11-23, approved mockup «Значки внизу меню»): the row of icons as in the menu; a tap on an icon
   // opens the list of actions — the ones already in the row greyed out, the current one ticked; the 5th place may be empty
   private void tgx101ShowBlockIcons () {
     final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
-    h[0] = Tgx101Sheet.show(this, () -> {
-      tgx101RefreshBoard();
-    }, body -> tgx101FillBlockIcons(body));
+    h[0] = Tgx101Sheet.show(this, null, body -> tgx101FillBlockIcons(body));
   }
 
   private static int tgx101Place (int itemId) {
@@ -1305,6 +1295,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
   private ListItem tgx101Row (int id) {
     if (id == R.id.btn_tgx101QuickReplies) return new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, id, 0, R.string.Tgx101QuickReplies);
+    if (Tgx101Look.item(id) != null) return new ListItem(Tgx101Look.onValue(id) != -1 ? ListItem.TYPE_RADIO_SETTING : ListItem.TYPE_VALUED_SETTING_COMPACT, id, 0, Tgx101Look.rowTitle(id));
+    if (id == R.id.btn_tgx101StoriesFolders) return new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, id, 0, Tgx101Look.actionTitle(id));
+    if (Tgx101Look.actionTitle(id) != 0) return new ListItem(ListItem.TYPE_SETTING, id, 0, Tgx101Look.actionTitle(id));
+    if (id == R.id.btn_tgx101FormatMenu) return new ListItem(ListItem.TYPE_SETTING, id, 0, R.string.Tgx101SelectionMenu);
     long flag = id < 0 ? Tgx101MagixMap.flagOf(id) : 0;
     for (ListItem item : tgx101Rows) {
       if (id < 0 ? item.getId() == R.id.btn_toggleNewSetting && item.getLongId() == flag : item.getId() == id) return item;
@@ -1312,8 +1306,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     return null;
   }
 
-  private void tgx101AddBlock (List<ListItem> out, List<ListItem> rows, int separator, int note) {
+  private void tgx101AddBlock (List<ListItem> out, List<ListItem> rows, int separator, int header, int note) {
     if (rows.isEmpty()) return;
+    if (header != 0) out.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, header));
+    else if (out.isEmpty()) out.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
     out.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
     for (int k = 0; k < rows.size(); k++) {
       if (k > 0) out.add(new ListItem(separator));
@@ -1328,27 +1324,17 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   private void tgx101ApplySection () {
     tgx101ChangedShown = Tgx101MagixMap.changedCount();
     List<ListItem> out = new ArrayList<>(), rows = new ArrayList<>();
-    out.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
     if (tgx101Section < 0) {
-      rows.add(Tgx101MagixMap.row(R.id.btn_tgx101Look));
-      rows.add(Tgx101MagixMap.row(R.id.btn_tgx101Functions));
-      rows.add(Tgx101MagixMap.row(R.id.btn_tgx101GesturesAll));
-      rows.add(Tgx101MagixMap.row(R.id.btn_tgx101MoreMedia)); // (user 2026-12-23): here, not in «Data and storage»
+      for (int id : new int[] {R.id.btn_tgx101SecList, R.id.btn_tgx101SecChat, R.id.btn_tgx101SecField, R.id.btn_tgx101SecChannels, R.id.btn_tgx101MoreMedia, R.id.btn_tgx101MoreCalls, R.id.btn_tgx101SecText}) rows.add(Tgx101MagixMap.row(id));
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101GroupScreens, 0);
+      for (int id : new int[] {R.id.btn_tgx101GesturesAll, R.id.btn_tgx101Functions, R.id.btn_tgx101MoreLanguage, R.id.btn_tgx101MoreNotifications}) rows.add(Tgx101MagixMap.row(id));
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101GroupWork, 0);
       rows.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101SectionConfirm, R.drawable.baseline_playlist_add_check_24, R.string.Tgx101Confirm));
       rows.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101Backup, R.drawable.baseline_import_export_24, R.string.Tgx101Backup));
-      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101MagixRest);
-      if (Tgx101MagixMap.changedCount() > 0) {
-        rows.add(Tgx101MagixMap.row(R.id.btn_tgx101ChangedEarlier));
-        tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101ChangedEarlierHint);
-      }
-    } else if (tgx101Section == Tgx101MagixMap.LOOK) {
-      out.clear(); // the picture has its own margins
-      out.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_LOOK_BOARD, R.id.btn_tgx101LookBoard));
-      out.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Chats));
-      rows.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_LOOK_ROW, R.id.btn_tgx101TopicTabs, 0, R.string.Tgx101TopicsView));
-      rows.add(new ListItem(ListItem.TYPE_CUSTOM - TGX101_LOOK_ROW, R.id.btn_tgx101FormatMenu, 0, R.string.Tgx101SelectionMenu));
-      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, 0);
-      out.add(new ListItem(ListItem.TYPE_HEADER, 0, 0, R.string.Tgx101TextSection));
+      final boolean changed = Tgx101MagixMap.changedCount() > 0;
+      if (changed) rows.add(Tgx101MagixMap.row(R.id.btn_tgx101ChangedEarlier));
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101GroupRest, changed ? R.string.Tgx101ChangedEarlierHint : 0);
+    } else if (tgx101Section == Tgx101MagixMap.TEXT) {
       String[] sizes = new String[Settings.CHAT_FONT_SIZES.length];
       int current = 0;
       for (int k = 0; k < sizes.length; k++) {
@@ -1359,21 +1345,21 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       rows.add(tgx101Row(R.id.btn_tgx101Font));
       rows.add(tgx101Row(R.id.btn_tgx101TextWeight));
       rows.add(tgx101Row(R.id.btn_bigEmojiSize));
-      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, 0);
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, R.string.Tgx101TextSection, 0);
       rows.add(tgx101Row(R.id.btn_tgx101AppIcon));
-      out.add(new ListItem(ListItem.TYPE_EMPTY_OFFSET_SMALL));
-      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, 0);
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, R.string.Tgx101AppIcon, 0);
     } else {
       int block = 0;
       for (int id : Tgx101MagixMap.rows(tgx101Section)) {
         if (id == 0) {
-          tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, Tgx101MagixMap.note(tgx101Section, block++));
+          tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, Tgx101MagixMap.header(tgx101Section, block), Tgx101MagixMap.note(tgx101Section, block));
+          block++;
         } else if (Tgx101MagixMap.isShown(tgx101Section, id, tgx101Reveal)) {
           ListItem item = tgx101Row(id);
           if (item != null) rows.add(item);
         }
       }
-      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, Tgx101MagixMap.note(tgx101Section, block));
+      tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR_FULL, Tgx101MagixMap.header(tgx101Section, block), Tgx101MagixMap.note(tgx101Section, block));
       if (tgx101Section == Tgx101MagixMap.EARLIER && tgx101ChangedShown == 0 && tgx101Reveal == 0) out.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101ChangedEarlierNone));
     }
     adapter.setItems(out.toArray(new ListItem[0]), false);
@@ -1389,8 +1375,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       context.tgx101RefreshNavBar();
     }
     org.thunderdog.challegram.Tgx101Diag.mark("look: " + context.getResources().getResourceEntryName(id) + " = " + value);
-    if (id == R.id.btn_tgx101TopicTabs) adapter.updateItemById(id); else adapter.updateValuedSettingById(id);
-    tgx101RefreshBoard();
+    adapter.updateValuedSettingById(id);
+    if (id == R.id.btn_tgx101MessageMenuBlocks || id == R.id.btn_tgx101NavCapsule) tgx101ApplySection(); // a row of their own goes with them
   }
 
   private void tgx101OpenLookAction (int id) {
@@ -1405,77 +1391,25 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     }
   }
 
-  /** the choices of a part of the picture; a restart, when one is needed, is asked about once — when they close */
-  private void tgx101ShowLook (int[] items, int[] actions) {
-    tgx101ShowLook(items, actions, 0);
-  }
-
-  private void tgx101ShowLook (int[] items, int[] actions, int firstId) {
-    final int[] before = new int[items.length];
-    for (int k = 0; k < items.length; k++) before[k] = Tgx101Look.value(items[k]);
-    final Runnable[] next = {null};
-    final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
-    h[0] = Tgx101Sheet.show(this, () -> {
-      if (isDestroyed()) return;
-      boolean restart = false;
-      for (int k = 0; k < items.length; k++) {
-        Tgx101Look.Item item = Tgx101Look.item(items[k]);
-        if (item != null && item.restart && Tgx101Look.value(items[k]) != before[k]) restart = true;
-      }
-      if (next[0] != null) {
-        if (restart) UI.showToast(R.string.Tgx101AppliesAfterRestart, android.widget.Toast.LENGTH_SHORT);
-        next[0].run();
-      } else if (restart) {
-        tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
-      }
-    }, body -> {
-      final View[] blockIcons = {null};
-      final java.util.Map<Integer, android.widget.LinearLayout> pages = new java.util.LinkedHashMap<>();
-      for (int id : items) {
-        Tgx101Look.Item item = Tgx101Look.item(id);
-        if (item != null) pages.put(id, Tgx101Look.choices(context, item, items.length == 1, value -> {
-          tgx101ApplyLook(id, value);
-          if (id == R.id.btn_tgx101MessageMenuBlocks && blockIcons[0] != null) blockIcons[0].setVisibility(value != 0 ? View.VISIBLE : View.INVISIBLE);
-        }));
-      }
-      if (pages.isEmpty()) return;
-      final android.widget.LinearLayout main = pages.values().iterator().next(); // the rows belong to the first setting of every part
-      for (int id : actions) {
-        String value = id == R.id.btn_tgx101StoriesFolders ? tgx101StoriesFoldersValue() : null;
-        View row = Tgx101Sheet.button(context, Lang.getString(Tgx101Look.actionTitle(id)), value, v -> {
-          next[0] = () -> tgx101OpenLookAction(id);
-          h[0].dismiss();
-        });
-        main.addView(row);
-        if (id == R.id.btn_tgx101MessageMenuBlockIcons) { // only the «blocks» menu has these icons
-          blockIcons[0] = row;
-          row.setVisibility(Settings.instance().tgx101MessageMenuBlocks() ? View.VISIBLE : View.INVISIBLE);
-        }
-      }
-      if (items.length == 1) {
-        body.addView(main);
-      } else {
-        int first = 0;
-        for (int k = 0; k < items.length; k++) if (items[k] == firstId) first = k;
-        body.addView(Tgx101Look.tabs(context, items, first, new java.util.HashMap<>(pages)));
-      }
-    });
-  }
-
-  /** from the settings search: the picture's tab with this setting, and its choices */
-  boolean tgx101OpenLook (int id) {
-    if (mode != MODE_TGX101 || tgx101Section != Tgx101MagixMap.LOOK) return false;
-    boolean action = Tgx101Look.actionTitle(id) != 0;
-    if (!action && Tgx101Look.item(id) == null) return false;
-    tgx101LookTab = Tgx101Look.tabOf(id);
-    adapter.updateItemById(R.id.btn_tgx101LookBoard);
-    if (action) {
-      tgx101OpenLookAction(id);
-    } else {
-      int[][] part = Tgx101Look.together(id);
-      tgx101ShowLook(part[0], part[1], id);
+  /** a row of the look was tapped: a switch is turned, the others give their choices */
+  private void tgx101PickLook (Tgx101Look.Item item, View row, boolean toggled) {
+    final int on = Tgx101Look.onValue(item.id);
+    final me.vkryl.core.lambda.RunnableInt pick = value -> {
+      if (value == Tgx101Look.value(item.id)) return;
+      tgx101ApplyLook(item.id, value);
+      if (item.restart) tgx101AskRestart(item.id, R.string.Tgx101AppliesAfterRestart);
+    };
+    if (on != -1) {
+      pick.runWithInt(toggled ? on : Tgx101Look.offValue(item));
+      return;
     }
-    return true;
+    final CharSequence[] names = new CharSequence[item.values.length];
+    int selected = -1;
+    for (int k = 0; k < names.length; k++) {
+      names[k] = Lang.getString(item.names[k]);
+      if (item.values[k] == Tgx101Look.value(item.id)) selected = k;
+    }
+    Tgx101ChoiceDrop.choose(this, row, tgx101ChoiceHint(item.id), names, null, selected, k -> pick.runWithInt(item.values[k]));
   }
 
   @Override
@@ -1486,6 +1420,15 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     final int section = Tgx101MagixMap.sectionOfRow(id);
     if (section != -1) {
       Tgx101MagixMap.open(this, section);
+      return;
+    }
+    final Tgx101Look.Item look = mode == MODE_TGX101 ? Tgx101Look.item(id) : null;
+    if (look != null) {
+      tgx101PickLook(look, v, toggleResult);
+      return;
+    }
+    if (Tgx101Look.actionTitle(id) != 0) {
+      tgx101OpenLookAction(id);
       return;
     }
     if (id == R.id.btn_tgx101SectionConfirm) {
@@ -1572,8 +1515,6 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       }).setIntDelegate(this));
     } else if (id == R.id.btn_tgx101BottomGap) {
       Settings.instance().setBottomGapEnabled(toggleResult); // the view was already toggled above
-    } else if (id == R.id.btn_tgx101TopicTabs) {
-      tgx101ShowLook(new int[] {id}, new int[0]);
     } else if (id == R.id.btn_tgx101HideHeaderTyping) {
       Settings.instance().setTgx101HideHeaderTyping(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101SwipeKeyboard) {
@@ -1582,13 +1523,12 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       navigateTo(new Tgx101FiltersController(context, tdlib));
     } else if (id == R.id.btn_pullToSearch) {
       // TGx101 (user 2026-10-12 14:54): what a pull down at the top of the chat list does
-      showOptions(Lang.getString(R.string.Tgx101PullAction), new int[] {R.id.btn_search, R.id.btn_tgx101NewStory, R.id.btn_disabled},
-        new String[] {Lang.getString(R.string.Tgx101PullSearch), Lang.getString(R.string.Tgx101PullStories), Lang.getString(R.string.Tgx101PullNothing)},
-        null, new int[] {R.drawable.baseline_search_24, R.drawable.baseline_camera_alt_24, R.drawable.baseline_block_24}, (optionView, optionId) -> {
-          int action = optionId == R.id.btn_tgx101NewStory ? Settings.TGX101_PULL_STORIES : optionId == R.id.btn_disabled ? Settings.TGX101_PULL_NOTHING : Settings.TGX101_PULL_SEARCH;
-          Settings.instance().setTgx101PullAction(action);
+      final int[] actions = {Settings.TGX101_PULL_SEARCH, Settings.TGX101_PULL_STORIES, Settings.TGX101_PULL_NOTHING};
+      final int current = Settings.instance().tgx101PullAction();
+      Tgx101ChoiceDrop.choose(this, v, tgx101ChoiceHint(id), new CharSequence[] {Lang.getString(R.string.Tgx101PullSearch), Lang.getString(R.string.Tgx101PullStories), Lang.getString(R.string.Tgx101PullNothing)}, null,
+        current == actions[1] ? 1 : current == actions[2] ? 2 : 0, k -> {
+          Settings.instance().setTgx101PullAction(actions[k]);
           adapter.updateValuedSettingById(R.id.btn_pullToSearch);
-          return true;
         });
     } else if (id == R.id.btn_showDiscussButton) {
       Settings.instance().setShowDiscussButton(toggleResult); // the view was already toggled above
@@ -1719,14 +1659,12 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     } else if (id == R.id.btn_tgx101MenuBlur) {
       Settings.instance().setTgx101MenuBlur(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101Haptics) {
-      showOptions(Lang.getString(R.string.Tgx101Haptics), new int[] {R.id.btn_disabled, R.id.btn_tgx101HapticLight, R.id.btn_tgx101HapticNormal, R.id.btn_tgx101HapticStrong},
-        new String[] {Lang.getString(R.string.Tgx101HapticOff), Lang.getString(R.string.Tgx101HapticLight), Lang.getString(R.string.Tgx101HapticNormal), Lang.getString(R.string.Tgx101HapticStrong)}, null, null, (optionView, optionId) -> {
-          boolean on = optionId != R.id.btn_disabled;
-          Settings.instance().setTgx101Haptics(on);
-          if (on) Settings.instance().setTgx101HapticStrength(optionId == R.id.btn_tgx101HapticLight ? 0 : optionId == R.id.btn_tgx101HapticStrong ? 2 : 1);
+      Tgx101ChoiceDrop.choose(this, v, tgx101ChoiceHint(id), new CharSequence[] {Lang.getString(R.string.Tgx101HapticOff), Lang.getString(R.string.Tgx101HapticLight), Lang.getString(R.string.Tgx101HapticNormal), Lang.getString(R.string.Tgx101HapticStrong)}, null,
+        Settings.instance().tgx101Haptics() ? 1 + Math.max(0, Math.min(2, Settings.instance().tgx101HapticStrength())) : 0, k -> {
+          Settings.instance().setTgx101Haptics(k > 0);
+          if (k > 0) Settings.instance().setTgx101HapticStrength(k - 1);
           adapter.updateValuedSettingById(R.id.btn_tgx101Haptics);
           org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK); // feel it at once
-          return true;
         });
     } else if (id == R.id.btn_tgx101IdleCut) {
       Settings.instance().setTgx101IdleCut(toggleResult);
@@ -1736,7 +1674,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       if (context() instanceof org.thunderdog.challegram.BaseActivity) ((org.thunderdog.challegram.BaseActivity) context()).tgx101AskHighRefreshRate(); // at once
     } else if (id == R.id.btn_tgx101CompactBubbles) {
       Settings.instance().setTgx101CompactBubbles(toggleResult);
-      tgx101AskRestart(R.string.Tgx101AppliesAfterRestart);
+      tgx101AskRestart(id, R.string.Tgx101AppliesAfterRestart);
     } else if (id == R.id.btn_tgx101MenuHidesKeyboard) {
       Settings.instance().setTgx101MenuHidesKeyboard(toggleResult);
     } else if (id == R.id.btn_tgx101MenuAtFinger) {
@@ -1968,12 +1906,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_tgx101ChatListTextSize120, 0, R.string.Tgx101ChatListTextSize120, id, size == 120),
         new ListItem(ListItem.TYPE_RADIO_OPTION, R.id.btn_tgx101ChatListTextSize130, 0, R.string.Tgx101ChatListTextSize130, id, size == 130)
       }).setIntDelegate(this));
-    } else if (id == R.id.btn_tgx101TextWeight) {
-      tgx101ShowLook(new int[] {id}, new int[0]);
     } else if (id == R.id.btn_tgx101Font) {
-      tgx101ShowFonts();
-    } else if (id == R.id.btn_bigEmojiSize) {
-      tgx101ShowLook(new int[] {id}, new int[0]);
+      tgx101ShowFonts(v);
     } else if (id == R.id.btn_proxy) {
       tdlib.ui().openProxySettings(this, true);
     } else if (id == R.id.btn_dataSaver) {
@@ -2125,25 +2059,25 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
 
   // (user 2026-11-05 «кнопка перезапуска»): what is read once, at start, applies by one tap: a new process with the main
   // screen on top, as after restoring a backup
-  private void tgx101AskRestart (int messageRes) {
-    final Tgx101Sheet.Handle[] handle = new Tgx101Sheet.Handle[1];
-    handle[0] = Tgx101Sheet.show(this, null, body -> {
-      body.addView(Tgx101Sheet.title(context, Lang.getString(messageRes)));
-      body.addView(Tgx101SavedActions.primaryButton(context, Lang.getString(R.string.Tgx101RestartNow), v -> {
-        handle[0].dismiss();
-        final org.thunderdog.challegram.BaseActivity activity = context();
-        UI.post(() -> {
-          android.content.Intent intent = android.content.Intent.makeRestartActivityTask(new android.content.ComponentName(activity, org.thunderdog.challegram.MainActivity.class));
-          activity.startActivity(intent);
-          Runtime.getRuntime().exit(0);
-        }, 300);
-      }));
-      body.addView(Tgx101Sheet.row(context, 0, 0, Lang.getString(R.string.Tgx101RestartLater), null, false, v -> handle[0].dismiss()));
+  private void tgx101AskRestart (int rowId, int messageRes) {
+    final View row = getRecyclerView().findViewById(rowId);
+    if (row == null) {
+      UI.showToast(messageRes, android.widget.Toast.LENGTH_SHORT);
+      return;
+    }
+    Tgx101ChoiceDrop.choose(this, row, Lang.getString(messageRes), new CharSequence[] {Lang.getString(R.string.Tgx101RestartNow), Lang.getString(R.string.Tgx101RestartLater)}, null, -1, k -> {
+      if (k != 0) return;
+      final org.thunderdog.challegram.BaseActivity activity = context();
+      UI.post(() -> {
+        android.content.Intent intent = android.content.Intent.makeRestartActivityTask(new android.content.ComponentName(activity, org.thunderdog.challegram.MainActivity.class));
+        activity.startActivity(intent);
+        Runtime.getRuntime().exit(0);
+      }, 300);
     });
   }
 
-  // (user 2026-11-05 «шрифты должны быть наглядны»): each name in its own font, with a sample beside it in the app's language
-  private void tgx101ShowFonts () {
+  // (user 2026-11-05 «шрифты должны быть наглядны»): each name in its own font
+  private void tgx101ShowFonts (View anchor) {
     final int[][] fonts = {
       {Settings.APP_FONT_MANROPE, R.string.Tgx101FontManrope},
       {Settings.APP_FONT_ROBOTO, R.string.Tgx101FontRoboto},
@@ -2156,59 +2090,19 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       {Settings.APP_FONT_GOLOS, R.string.Tgx101FontGolos},
       {Settings.APP_FONT_SYSTEM, R.string.Tgx101FontSystem}
     };
-    final Tgx101Sheet.Handle[] handle = new Tgx101Sheet.Handle[1];
-    handle[0] = Tgx101Sheet.show(this, null, body -> {
-      final int current = Settings.instance().getAppFont();
-      body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101Font)));
-      for (int[] font : fonts) {
-        final int value = font[0];
-        final android.graphics.Typeface face = org.thunderdog.challegram.tool.Fonts.tgx101PreviewFont(value);
-        android.widget.LinearLayout row = new android.widget.LinearLayout(context);
-        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(Screen.dp(20f), Screen.dp(9f), Screen.dp(20f), Screen.dp(9f));
-        org.thunderdog.challegram.tool.Views.setClickable(row);
-        org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(row);
-        android.widget.LinearLayout texts = new android.widget.LinearLayout(context);
-        texts.setOrientation(android.widget.LinearLayout.VERTICAL);
-        android.widget.TextView name = new android.widget.TextView(context);
-        name.setText(Lang.getString(font[1]));
-        name.setTypeface(face);
-        name.setTextColor(Theme.textAccentColor());
-        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f);
-        texts.addView(name);
-        android.widget.TextView sample = new android.widget.TextView(context);
-        sample.setText(Lang.getString(R.string.Tgx101FontSample));
-        sample.setTypeface(face);
-        sample.setTextColor(Theme.textDecentColor());
-        sample.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
-        sample.setSingleLine(true);
-        sample.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        texts.addView(sample);
-        row.addView(texts, new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (value == current) {
-          android.widget.ImageView check = new android.widget.ImageView(context);
-          check.setImageResource(R.drawable.baseline_check_24);
-          check.setColorFilter(Theme.getColor(org.thunderdog.challegram.theme.ColorId.iconActive));
-          row.addView(check);
-        }
-        row.setOnClickListener(v -> {
-          handle[0].dismiss();
-          if (value != Settings.instance().getAppFont()) {
-            Settings.instance().setAppFont(value);
-            adapter.updateValuedSettingById(R.id.btn_tgx101Font);
-            tgx101RefreshBoard();
-            tgx101AskRestart(R.string.Tgx101FontRestart);
-          }
-        });
-        body.addView(row);
-      }
-      android.widget.TextView hint = new android.widget.TextView(context);
-      hint.setText(Lang.getString(R.string.Tgx101FontHint));
-      hint.setTextColor(Theme.textDecentColor());
-      hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f);
-      hint.setPadding(Screen.dp(20f), Screen.dp(8f), Screen.dp(20f), Screen.dp(12f));
-      body.addView(hint);
+    final CharSequence[] names = new CharSequence[fonts.length];
+    final android.graphics.Typeface[] faces = new android.graphics.Typeface[fonts.length];
+    int selected = -1;
+    for (int k = 0; k < fonts.length; k++) {
+      names[k] = Lang.getString(fonts[k][1]);
+      faces[k] = org.thunderdog.challegram.tool.Fonts.tgx101PreviewFont(fonts[k][0]);
+      if (fonts[k][0] == Settings.instance().getAppFont()) selected = k;
+    }
+    Tgx101ChoiceDrop.choose(this, anchor, tgx101ChoiceHint(R.id.btn_tgx101Font), names, faces, selected, k -> {
+      if (fonts[k][0] == Settings.instance().getAppFont()) return;
+      Settings.instance().setAppFont(fonts[k][0]);
+      adapter.updateValuedSettingById(R.id.btn_tgx101Font);
+      tgx101AskRestart(R.id.btn_tgx101Font, R.string.Tgx101FontRestart);
     });
   }
 

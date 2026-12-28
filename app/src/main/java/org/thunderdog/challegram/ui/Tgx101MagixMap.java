@@ -17,14 +17,15 @@ import org.thunderdog.challegram.unsorted.Settings;
 
 /**
  * TGx101 (user 2026-12-22 «меню перегружено… разгрузить», the approved list «Разгрузка настроек»): where each of our settings
- * lives now. MagiX itself keeps six rows; the look is on one picture (Tgx101Look); the rest is in the ordinary sections.
+ * lives now. (user 2026-12-28, a review «ничего не найти», mockup «Настройки словами», variant А): sections by the screen a setting
+ * is seen on, plain rows with their values, what a setting does — by holding it (tip, Tgx101Look.samples).
  * A setting that was dropped keeps working with the value it has: while that value is not the usual one, it is listed under
  * «Changed earlier», where it can be put back.
  */
 final class Tgx101MagixMap {
   private Tgx101MagixMap () { }
 
-  static final int LOOK = 30, FEATURES = 31, GESTURES = 32, CALLS = 33, NOTIFICATIONS = 34, LANGUAGE = 35, MEDIA = 36, REPLIES = 37, EARLIER = 38;
+  static final int LIST = 30, FEATURES = 31, GESTURES = 32, CALLS = 33, NOTIFICATIONS = 34, LANGUAGE = 35, MEDIA = 36, REPLIES = 37, EARLIER = 38, CHAT = 39, FIELD = 40, CHANNELS = 41, TEXT = 42;
 
   /** in the lists below: 0 — a new block; the rows that share one id (switches of Telegram X's own) go by their flag */
   private static final int PAUSE_MEDIA = -1, HD_PHOTOS = -2, KEEP_ALIVE = -3;
@@ -32,6 +33,105 @@ final class Tgx101MagixMap {
   static long flagOf (int row) {
     return row == PAUSE_MEDIA ? Settings.SETTING_FLAG_PAUSE_MEDIA_ON_RECORD : row == HD_PHOTOS ? Settings.SETTING_FLAG_SEND_PHOTOS_IN_HD : Settings.SETTING_FLAG_KEEP_ALIVE_CONNECTION;
   }
+
+  /** the name over a block, 0 — none */
+  static int header (int section, int block) {
+    final int[] names;
+    switch (section) {
+      case LIST: names = new int[] {R.string.Tgx101GroupLook, R.string.Tgx101GroupBars, R.string.Tgx101GroupStories}; break;
+      case CHAT: names = new int[] {R.string.Tgx101GroupLook, R.string.Tgx101GroupMenu}; break;
+      case FIELD: names = new int[] {R.string.Tgx101GroupField, R.string.Tgx101GroupVoice, R.string.Tgx101GroupRound}; break;
+      case CHANNELS: names = new int[] {R.string.Tgx101GroupPosts, R.string.Tgx101GroupButtons}; break;
+      case MEDIA: names = new int[] {R.string.Tgx101GroupViewer, R.string.Tgx101GroupFiles}; break;
+      case CALLS: names = new int[] {R.string.Tgx101GroupCallScreen, R.string.Tgx101GroupRinging}; break;
+      default: return 0;
+    }
+    return block < names.length ? names[block] : 0;
+  }
+
+  /** what a setting does, in a sentence: by holding its row and over its choices; 0 — its name says it all */
+  static int tip (int id, long flag) {
+    if (id == R.id.btn_toggleNewSetting) return flag == Settings.SETTING_FLAG_PAUSE_MEDIA_ON_RECORD ? R.string.Tgx101TipPauseMedia : flag == Settings.SETTING_FLAG_SEND_PHOTOS_IN_HD ? R.string.Tgx101TipHd : flag == Settings.SETTING_FLAG_KEEP_ALIVE_CONNECTION ? R.string.Tgx101TipKeepAlive : 0;
+    for (int[] t : TIPS) if (t[0] == id) return t[1];
+    return 0;
+  }
+
+  private static final int[][] TIPS = {
+    {R.id.btn_tgx101ChatsFlat, R.string.Tgx101TipChatsFlat},
+    {R.id.btn_tgx101ChatsTags, R.string.Tgx101TipChatsTags},
+    {R.id.btn_tgx101HideCompose, R.string.Tgx101TipCompose},
+    {R.id.btn_tgx101NavCapsule, R.string.Tgx101TipNav},
+    {R.id.btn_tgx101CapsuleTabs, R.string.Tgx101TipCapsuleTabs},
+    {R.id.btn_tgx101SolidControls, R.string.Tgx101TipGlass},
+    {R.id.btn_tgx101StoriesMode, R.string.Tgx101TipStories},
+    {R.id.btn_tgx101StoriesFolders, R.string.Tgx101TipStoriesFolders},
+    {R.id.btn_tgx101PinnedHeader, R.string.Tgx101TipPin},
+    {R.id.btn_tgx101MessageOnline, R.string.Tgx101TipOnline},
+    {R.id.btn_tgx101HideAllReactions, R.string.Tgx101TipReactions},
+    {R.id.btn_tgx101TopicTabs, R.string.Tgx101TipTopics},
+    {R.id.btn_tgx101DeleteStyle, R.string.Tgx101TipDelete},
+    {R.id.btn_tgx101NavBarColor, R.string.Tgx101TipNavBar},
+    {R.id.btn_tgx101MessageMenuBlocks, R.string.Tgx101TipMenuView},
+    {R.id.btn_tgx101MessageMenuHand, R.string.Tgx101TipLeftHand},
+    {R.id.btn_tgx101MessageMenuBlockIcons, R.string.Tgx101TipBlockIcons},
+    {R.id.btn_tgx101FormatMenu, R.string.Tgx101TipFormatMenu},
+    {R.id.btn_tgx101FloatingInput, R.string.Tgx101TipField},
+    {R.id.btn_tgx101SendLook, R.string.Tgx101TipSend},
+    {R.id.btn_tgx101HideInputCamera, R.string.Tgx101TipCamera},
+    {R.id.btn_tgx101HideHeaderTyping, R.string.Tgx101TipHeaderTyping},
+    {R.id.btn_tgx101VoiceAnim, R.string.Tgx101TipVoiceAnim},
+    {R.id.btn_tgx101VoiceMic, R.string.Tgx101VoiceMicHint},
+    {R.id.btn_tgx101VoiceQueue, R.string.Tgx101TipVoiceQueue},
+    {R.id.btn_tgx101RoundCamera, R.string.Tgx101TipRoundCamera},
+    {R.id.btn_roundVideoQuality, R.string.Tgx101TipRoundQuality},
+    {R.id.btn_tgx101HideChannelReactions, R.string.Tgx101TipPostReactions},
+    {R.id.btn_showCommentsButton, R.string.Tgx101TipComments},
+    {R.id.btn_separateChannelPosts, R.string.Tgx101TipPosts},
+    {R.id.btn_tgx101HideSponsored, R.string.Tgx101TipAds},
+    {R.id.btn_showChannelMuteButton, R.string.Tgx101TipMute},
+    {R.id.btn_tgx101HideJoin, R.string.Tgx101TipJoin},
+    {R.id.btn_tgx101HideDirect, R.string.Tgx101TipDirect},
+    {R.id.btn_tgx101NextChannelSwipe, R.string.Tgx101TipNextChannel},
+    {R.id.btn_tgx101ViewerBar, R.string.Tgx101TipViewer},
+    {R.id.btn_tgx101MediaDots, R.string.Tgx101TipDots},
+    {R.id.btn_tgx101ViewerOrientation, R.string.Tgx101TipOrientation},
+    {R.id.btn_tgx101TypeMedia, R.string.Tgx101TipTypeMedia},
+    {R.id.btn_tgx101NoAnimation, R.string.Tgx101TipNoAnimation},
+    {R.id.btn_tgx101SaveFolder, R.string.Tgx101TipSaveFolder},
+    {R.id.btn_tgx101CallPhoto, R.string.Tgx101TipCallPhoto},
+    {R.id.btn_tgx101CallTheme, R.string.Tgx101TipCallTheme},
+    {R.id.btn_tgx101CallPattern, R.string.Tgx101TipFeathers},
+    {R.id.btn_tgx101CallNameColor, R.string.Tgx101TipCallColor},
+    {R.id.btn_tgx101CallCard, R.string.Tgx101TipCallCard},
+    {R.id.btn_tgx101QuickCalls, R.string.Tgx101TipQuickCalls},
+    {R.id.btn_tgx101QuickReplies, R.string.Tgx101TipQuickReplies},
+    {R.id.btn_tgx101CallBubble, R.string.Tgx101TipCallBubble},
+    {R.id.btn_tgx101RingRamp, R.string.Tgx101TipRingRamp},
+    {R.id.btn_tgx101RingStart, R.string.Tgx101TipRingStart},
+    {R.id.btn_tgx101Font, R.string.Tgx101TipFont},
+    {R.id.btn_tgx101TextWeight, R.string.Tgx101TipTextWeight},
+    {R.id.btn_bigEmojiSize, R.string.Tgx101TipEmoji},
+    {R.id.btn_tgx101Gestures, R.string.Tgx101TipGestures},
+    {R.id.btn_pullToSearch, R.string.Tgx101TipPull},
+    {R.id.btn_tgx101SwipeToStorage, R.string.Tgx101TipSwipeStorage},
+    {R.id.btn_tgx101SwipeKeyboard, R.string.Tgx101TipSwipeKeyboard},
+    {R.id.btn_tgx101Haptics, R.string.Tgx101TipHaptics},
+    {R.id.btn_tgx101SavedSettingsOpen, R.string.Tgx101TipSaved},
+    {R.id.btn_tgx101Peek, R.string.Tgx101TipPeek},
+    {R.id.btn_tgx101AiOpen, R.string.Tgx101TipAi},
+    {R.id.btn_tgx101BirdOpen, R.string.Tgx101TipBird},
+    {R.id.btn_tgx101Filters, R.string.Tgx101TipFilters},
+    {R.id.btn_tgx101ShowPeerIds, R.string.Tgx101TipPeerIds},
+    {R.id.btn_tgx101KeepHighRate, R.string.Tgx101TipHighRate},
+    {R.id.btn_tgx101Snooze, R.string.Tgx101TipSnooze},
+    {R.id.btn_tgx101ForegroundNotif, R.string.Tgx101TipForeground},
+    {R.id.btn_tgx101IdleCut, R.string.Tgx101TipIdleCut},
+    {R.id.btn_tgx101TranslateOnDevice, R.string.Tgx101TipTranslate},
+    {R.id.btn_tgx101TranslateModels, R.string.Tgx101TipTranslateModels},
+    {R.id.btn_tgx101SuggestChatTranslation, R.string.Tgx101TipSuggestTranslate},
+    {R.id.btn_tgx101SpeechEngine, R.string.Tgx101TipSpeech},
+    {R.id.btn_tgx101SpeechModel, R.string.Tgx101TipSpeechModel}
+  };
 
   /** the line under a block */
   static int note (int section, int block) {
@@ -52,19 +152,30 @@ final class Tgx101MagixMap {
 
   static boolean isShown (int section, int id) {
     if (section == EARLIER) return isChanged(id);
+    if (id == R.id.btn_tgx101CapsuleTabs) return Settings.instance().tgx101NavCapsule(); // the bottom menu's own
+    if (id == R.id.btn_tgx101MessageMenuBlockIcons) return Settings.instance().tgx101MessageMenuBlocks(); // only the «blocks» menu has them
     if (id == R.id.btn_tgx101KeepHighRate) return android.os.Build.VERSION.SDK_INT >= 35; // (user 2026-12-23): always in the menu, not only while it is on
     if (id == R.id.btn_tgx101TranslateModels) return Settings.instance().tgx101TranslateEngine() == Settings.TGX101_TRANSLATE_DEVICE;
     if (id == R.id.btn_tgx101SpeechModel) return Settings.instance().tgx101SpeechEngine() != Settings.TGX101_SPEECH_CLOUDFLARE; // the phone also steps in when Telegram can't
     return true;
   }
 
+  private static final int[] LIST_ROWS = {R.id.btn_tgx101ChatsFlat, R.id.btn_tgx101ChatsTags, R.id.btn_tgx101HideCompose, 0,
+    R.id.btn_tgx101NavCapsule, R.id.btn_tgx101CapsuleTabs, R.id.btn_tgx101SolidControls, 0, R.id.btn_tgx101StoriesMode, R.id.btn_tgx101StoriesFolders};
+  private static final int[] CHAT_ROWS = {R.id.btn_tgx101PinnedHeader, R.id.btn_tgx101MessageOnline, R.id.btn_tgx101HideAllReactions, R.id.btn_tgx101TopicTabs, R.id.btn_tgx101DeleteStyle, R.id.btn_tgx101NavBarColor, 0,
+    R.id.btn_tgx101MessageMenuBlocks, R.id.btn_tgx101MessageMenuBlockIcons, R.id.btn_tgx101MessageMenuHand, R.id.btn_tgx101FormatMenu};
+  private static final int[] FIELD_ROWS = {R.id.btn_tgx101FloatingInput, R.id.btn_tgx101SendLook, R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideHeaderTyping, 0,
+    R.id.btn_tgx101VoiceAnim, R.id.btn_tgx101VoiceMic, R.id.btn_tgx101VoiceQueue, PAUSE_MEDIA, 0, R.id.btn_tgx101RoundCamera, R.id.btn_roundVideoQuality};
+  private static final int[] CHANNELS_ROWS = {R.id.btn_tgx101HideChannelReactions, R.id.btn_showCommentsButton, R.id.btn_separateChannelPosts, R.id.btn_tgx101HideSponsored, 0,
+    R.id.btn_showChannelMuteButton, R.id.btn_tgx101HideJoin, R.id.btn_tgx101HideDirect, R.id.btn_tgx101NextChannelSwipe};
   private static final int[] FEATURES_ROWS = {R.id.btn_tgx101SavedSettingsOpen, R.id.btn_tgx101Peek, R.id.btn_tgx101AiOpen, R.id.btn_tgx101BirdOpen, R.id.btn_tgx101Filters, R.id.btn_tgx101ShowPeerIds, R.id.btn_tgx101KeepHighRate};
-  private static final int[] GESTURES_ROWS = {R.id.btn_tgx101Gestures, R.id.btn_pullToSearch, R.id.btn_tgx101SwipeToStorage, R.id.btn_tgx101NextChannelSwipe, R.id.btn_tgx101SwipeKeyboard, R.id.btn_tgx101HideHeaderTyping, R.id.btn_tgx101Haptics};
-  private static final int[] CALLS_ROWS = {R.id.btn_tgx101QuickCalls, R.id.btn_tgx101QuickReplies, R.id.btn_tgx101CallBubble, R.id.btn_tgx101RingRamp, R.id.btn_tgx101RingStart};
+  private static final int[] GESTURES_ROWS = {R.id.btn_tgx101Gestures, R.id.btn_pullToSearch, R.id.btn_tgx101SwipeToStorage, R.id.btn_tgx101SwipeKeyboard, R.id.btn_tgx101Haptics};
+  private static final int[] CALLS_ROWS = {R.id.btn_tgx101CallPhoto, R.id.btn_tgx101CallTheme, R.id.btn_tgx101CallPattern, R.id.btn_tgx101CallNameColor, R.id.btn_tgx101CallCard, 0,
+    R.id.btn_tgx101QuickCalls, R.id.btn_tgx101QuickReplies, R.id.btn_tgx101CallBubble, R.id.btn_tgx101RingRamp, R.id.btn_tgx101RingStart};
   private static final int[] NOTIFICATIONS_ROWS = {R.id.btn_tgx101Snooze, R.id.btn_tgx101ForegroundNotif, 0, KEEP_ALIVE, 0, R.id.btn_tgx101IdleCut};
   private static final int[] LANGUAGE_ROWS = {R.id.btn_tgx101TranslateOnDevice, R.id.btn_tgx101TranslateModels, R.id.btn_tgx101SuggestChatTranslation, 0, R.id.btn_tgx101SpeechEngine, R.id.btn_tgx101SpeechModel};
-  private static final int[] MEDIA_ROWS = {R.id.btn_tgx101VoiceMic, R.id.btn_tgx101VoiceQueue, PAUSE_MEDIA, 0, R.id.btn_tgx101RoundCamera, R.id.btn_roundVideoQuality, 0,
-    HD_PHOTOS, R.id.btn_tgx101ViewerOrientation, R.id.btn_tgx101TypeMedia, R.id.btn_tgx101NoAnimation, R.id.btn_tgx101SaveFolder};
+  private static final int[] MEDIA_ROWS = {R.id.btn_tgx101ViewerBar, R.id.btn_tgx101MediaDots, R.id.btn_tgx101ViewerOrientation, 0,
+    HD_PHOTOS, R.id.btn_tgx101TypeMedia, R.id.btn_tgx101NoAnimation, R.id.btn_tgx101SaveFolder};
   private static final int[] REPLIES_ROWS = {R.id.btn_tgx101QuickReply1, R.id.btn_tgx101QuickReply2, R.id.btn_tgx101QuickReply3, R.id.btn_tgx101QuickReply4, R.id.btn_tgx101QuickReply5};
 
   /** the dropped ones, in the order they are listed in when changed */
@@ -78,6 +189,10 @@ final class Tgx101MagixMap {
 
   static int[] rows (int section) {
     switch (section) {
+      case LIST: return LIST_ROWS;
+      case CHAT: return CHAT_ROWS;
+      case FIELD: return FIELD_ROWS;
+      case CHANNELS: return CHANNELS_ROWS;
       case FEATURES: return FEATURES_ROWS;
       case GESTURES: return GESTURES_ROWS;
       case CALLS: return CALLS_ROWS;
@@ -92,13 +207,17 @@ final class Tgx101MagixMap {
 
   static int title (int section) {
     switch (section) {
-      case LOOK: return R.string.Tgx101Look;
+      case LIST: return R.string.Tgx101SectionChatList;
+      case CHAT: return R.string.Tgx101SecChat;
+      case FIELD: return R.string.Tgx101SecField;
+      case CHANNELS: return R.string.Tgx101SecChannels;
+      case TEXT: return R.string.Tgx101SecText;
       case FEATURES: return R.string.Tgx101Functions;
       case GESTURES: return R.string.Tgx101GesturesAll;
-      case CALLS: return R.string.Tgx101MoreCalls;
-      case NOTIFICATIONS: return R.string.Tgx101MoreNotifications;
-      case LANGUAGE: return R.string.Tgx101MoreLanguage;
-      case MEDIA: return R.string.Tgx101MoreMedia;
+      case CALLS: return R.string.Tgx101SecCalls;
+      case NOTIFICATIONS: return R.string.Tgx101SecNotifications;
+      case LANGUAGE: return R.string.Tgx101SecLanguage;
+      case MEDIA: return R.string.Tgx101SecMedia;
       case REPLIES: return R.string.Tgx101QuickReplies;
       case EARLIER: return R.string.Tgx101ChangedEarlier;
       default: return 0;
@@ -107,20 +226,28 @@ final class Tgx101MagixMap {
 
   static int hint (int section) {
     switch (section) {
-      case LOOK: return R.string.Tgx101LookHint;
+      case LIST: return R.string.Tgx101SecListHint;
+      case CHAT: return R.string.Tgx101SecChatHint;
+      case FIELD: return R.string.Tgx101SecFieldHint;
+      case CHANNELS: return R.string.Tgx101SecChannelsHint;
+      case TEXT: return R.string.Tgx101SecTextHint;
       case FEATURES: return R.string.Tgx101FunctionsHint;
       case GESTURES: return R.string.Tgx101GesturesAllHint;
-      case CALLS: return R.string.Tgx101MoreCallsHint;
-      case NOTIFICATIONS: return R.string.Tgx101MoreNotificationsHint;
-      case LANGUAGE: return R.string.Tgx101MoreLanguageHint;
-      case MEDIA: return R.string.Tgx101MoreMediaHint;
+      case CALLS: return R.string.Tgx101SecCallsHint;
+      case NOTIFICATIONS: return R.string.Tgx101SecNotificationsHint;
+      case LANGUAGE: return R.string.Tgx101SecLanguageHint;
+      case MEDIA: return R.string.Tgx101SecMediaHint;
       default: return 0;
     }
   }
 
   static int icon (int section) {
     switch (section) {
-      case LOOK: return R.drawable.baseline_palette_24;
+      case LIST: return R.drawable.baseline_format_list_bulleted_type_24;
+      case CHAT: return R.drawable.baseline_chat_bubble_24;
+      case FIELD: return R.drawable.baseline_edit_24;
+      case CHANNELS: return R.drawable.baseline_bullhorn_24;
+      case TEXT: return R.drawable.baseline_format_text_24;
       case FEATURES: return R.drawable.baseline_stars_24;
       case GESTURES: return R.drawable.baseline_gesture_24;
       case CALLS: return R.drawable.baseline_call_24;
@@ -133,7 +260,11 @@ final class Tgx101MagixMap {
 
   /** the row that opens a section, in MagiX or in an ordinary screen; -1 — not such a row */
   static int sectionOfRow (int id) {
-    if (id == R.id.btn_tgx101Look) return LOOK;
+    if (id == R.id.btn_tgx101SecList) return LIST;
+    if (id == R.id.btn_tgx101SecChat) return CHAT;
+    if (id == R.id.btn_tgx101SecField) return FIELD;
+    if (id == R.id.btn_tgx101SecChannels) return CHANNELS;
+    if (id == R.id.btn_tgx101SecText) return TEXT;
     if (id == R.id.btn_tgx101Functions) return FEATURES;
     if (id == R.id.btn_tgx101GesturesAll) return GESTURES;
     if (id == R.id.btn_tgx101MoreCalls) return CALLS;
@@ -153,7 +284,8 @@ final class Tgx101MagixMap {
   /** the same in an ordinary screen of the settings: a plain row in a block of its own */
   static void addTo (java.util.List<ListItem> items, int id) {
     items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-    items.add(new ListItem(ListItem.TYPE_SETTING, id, 0, title(sectionOfRow(id))));
+    final int section = sectionOfRow(id); // named by what is in it: «Calls» inside «Calls» would say nothing
+    items.add(new ListItem(ListItem.TYPE_SETTING, id, 0, section == CALLS ? R.string.Tgx101MoreCalls : section == NOTIFICATIONS ? R.string.Tgx101MoreNotifications : title(section)));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, hint(sectionOfRow(id))));
   }

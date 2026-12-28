@@ -37,7 +37,7 @@ public final class Tgx101NewMarks {
   // here; the ones two versions old are taken away
   private static final String[] NAMES = {"topicTabs", "formatMenu", "hideHeaderTyping"};
   private static final int[] ROWS = {R.id.btn_tgx101TopicTabs, R.id.btn_tgx101FormatMenu, R.id.btn_tgx101HideHeaderTyping};
-  private static final int[] SECTIONS = {Tgx101MagixMap.LOOK, Tgx101MagixMap.LOOK, Tgx101MagixMap.GESTURES};
+  private static final int[] SECTIONS = {Tgx101MagixMap.CHAT, Tgx101MagixMap.CHAT, Tgx101MagixMap.FIELD};
 
   private static final long[] since = new long[NAMES.length]; // when the update brought it; 0 — seen
 
@@ -91,7 +91,6 @@ public final class Tgx101NewMarks {
         since[i] = 0;
         save(Settings.instance());
         if (row instanceof SettingView) ((SettingView) row).setTgx101Dot(false);
-        if (row instanceof Tgx101Look.PictureRow) ((Tgx101Look.PictureRow) row).updateDot();
       }
     }
   }
@@ -102,7 +101,6 @@ public final class Tgx101NewMarks {
     for (int i = 0; i < rows.getChildCount(); i++) {
       View row = rows.getChildAt(i);
       if (row instanceof SettingView) ((SettingView) row).setTgx101Dot(shows(row.getId()));
-      if (row instanceof Tgx101Look.PictureRow) ((Tgx101Look.PictureRow) row).updateDot();
     }
   }
 }

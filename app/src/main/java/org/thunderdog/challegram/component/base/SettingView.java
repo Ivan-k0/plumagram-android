@@ -405,6 +405,7 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
       this.itemName = !StringUtils.isEmpty(name) ? name : null;
       if (rebuild) {
         buildLayout();
+        if (allowMultiLineName) requestLayout(); // the row is as high as its name needs
         invalidate();
       }
     }
@@ -652,6 +653,7 @@ public class SettingView extends FrameLayoutFix implements FactorAnimator.Target
     if (this.allowMultiLineName != allowMultiLineName) {
       this.allowMultiLineName = allowMultiLineName;
       buildLayout();
+      requestLayout();
       invalidate();
     }
   }

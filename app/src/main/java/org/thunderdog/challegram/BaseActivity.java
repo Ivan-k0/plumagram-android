@@ -1405,6 +1405,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     // chat and sent the old chat's keyboard away, but the lock screen paused us again 30 ms later — the keyboard was still
     // counted as visible, the next resume brought it back into the new chat and the list rode up 1103 px a second later
     tgx101KeyboardAtPause = isKeyboardVisible && !tgx101KeyboardRestoreBlocked;
+    tgx101HoldRoomOverPause();
     tgx101NotePause();
     org.thunderdog.challegram.ui.Tgx101Proxies.onAppPaused();
     blockFocus();
@@ -1458,6 +1459,30 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   // that was open (Android restores it and the chat jumps); a quick lock/unlock keeps it
   private long tgx101PausedLockedAt;
   private boolean tgx101PausedWhileLocked;
+
+  // (user's video 2026-12-28 «там всё мигало, по несколько раз»; journal 01:52:42): «Translate» over the selected words → the phone asks
+  // whether the app may open the translator → «Cancel». The system took the keyboard away with that question, 0.27 s before our
+  // return: the field and the messages went down, then rode back up with a keyboard that came in two sizes, and the bar over the
+  // words went and came with them. What we opened ourselves over the chat leaves the keyboard its room until we are back
+  private long tgx101LaunchedAt;
+  private boolean tgx101PauseHold;
+
+  private void tgx101HoldRoomOverPause () {
+    if (!tgx101KeyboardAtPause || tgx101LaunchedAt == 0 || android.os.SystemClock.uptimeMillis() - tgx101LaunchedAt > 700 || !windows.isEmpty()) return;
+    ViewController<?> c = navigation != null ? navigation.getCurrentStackItem() : null;
+    View field = c != null ? c.getLockFocusView() : null;
+    if (field == null) return;
+    tgx101PauseHold = true;
+    tgx101HeldInput = new java.lang.ref.WeakReference<>(field);
+    tgx101HeldUntil = android.os.SystemClock.uptimeMillis() + 120000;
+    Tgx101Diag.mark("keyboard: its room kept under the window we opened");
+  }
+
+  private void tgx101EndPauseHold () {
+    if (!tgx101PauseHold) return;
+    tgx101PauseHold = false;
+    tgx101HeldInput = null;
+  }
 
   private void tgx101NotePause () {
     android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
@@ -1547,6 +1572,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   protected void onStop () {
     super.onStop();
+    tgx101EndPauseHold(); // out of sight: nothing to hold, the return has its own hold
     tgx101DropSplashExit();
     tgx101BackAfterNotification();
     // The dialog of the request only pauses the activity, so it's left once stopped, e.g. by Home
@@ -1577,6 +1603,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   public void startActivityForResult (@NonNull Intent intent, int requestCode, @Nullable Bundle options) {
     org.thunderdog.challegram.ui.Tgx101SystemPip.onOwnLaunch(this); // a share sheet or a link from our screens isn't «leaving»
+    tgx101LaunchedAt = android.os.SystemClock.uptimeMillis();
     super.startActivityForResult(intent, requestCode, options);
   }
 
@@ -1703,6 +1730,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     long idle = now - tgx101PausedLockedAt;
     tgx101PausedLockedAt = 0;
     boolean keyboard = tgx101KeyboardAtPause;
+    tgx101EndPauseHold(); // from here on by the rules of the return
     // the screen went off while we were away (or right as we left) — for how long
     boolean screenWentOff = tgx101ScreenOffAt != 0 && tgx101ScreenOffAt >= tgx101PausedAtForScreen - 1000;
     long offFor = !screenWentOff ? 0 : (tgx101ScreenOnAt > tgx101ScreenOffAt ? tgx101ScreenOnAt : now) - tgx101ScreenOffAt;
@@ -3382,6 +3410,12 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   // preview lives only while its finger is down. If the finger has lifted and the view that opened it did not close
   // it (it was recycled, or the preview came up late), it is closed from here
   private boolean tgx101FingerDown;
+  private int tgx101FingerX;
+
+  /** where on the screen the last touch began: a setting's choices open under it */
+  public int tgx101FingerDownX () {
+    return tgx101FingerX;
+  }
 
   /** every touch of the app's windows passes here — the activity's own and its popup windows' */
   public void tgx101TrackFinger (MotionEvent ev) {
@@ -3389,6 +3423,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     switch (ev.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
         tgx101FingerDown = true;
+        tgx101FingerX = Math.round(ev.getRawX());
         break;
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL:

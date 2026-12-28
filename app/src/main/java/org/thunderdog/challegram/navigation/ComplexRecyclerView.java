@@ -130,7 +130,6 @@ public class ComplexRecyclerView extends CustomRecyclerView implements Runnable 
       headerView.setScaleFactor(scrollFactor, scrollFactor, scrollFactor, true);
       target.tgx101OnScrollCollapse(scrollFactor);
       if (floatingButton != null && target.getFloatingButtonId() != 0) {
-        floatingButton.tgx101SetQuiet(true);
         floatingButton.tgx101FollowFinger(scrollFactor); // TGx101: with the finger, not a timed hide (see there)
       }
       if (updateFilling && target.headerView != null) {

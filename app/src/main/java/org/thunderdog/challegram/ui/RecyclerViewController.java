@@ -288,6 +288,43 @@ public abstract class RecyclerViewController<T> extends TelegramViewController<T
     return recyclerView;
   }
 
+  /** TGx101: the line over the choices of a setting, null — the window's own one */
+  protected @androidx.annotation.Nullable CharSequence tgx101ChoiceHint (int settingId) {
+    return null;
+  }
+
+  // (user 2026-12-28 «выпадающее меню снизу — нет»): one of several is picked by one tap in a card at the setting's row
+  @Override
+  protected boolean tgx101ChooseAtRow (org.thunderdog.challegram.navigation.SettingsWrapBuilder b) {
+    if (recyclerView == null || b.id == 0 || b.rawItems == null || b.rawItems.length < 2 || b.intDelegate == null || b.stringDelegate != null || b.onSettingItemClick != null ||
+      b.onActionButtonClick != null || b.settingProcessor != null || b.sizeValues != null || b.dismissListener != null || b.disableToggles || b.saveColorId != ColorId.textNeutral) return false;
+    final int checkId = b.rawItems[0].getCheckId();
+    if (checkId == 0) return false;
+    final CharSequence[] names = new CharSequence[b.rawItems.length];
+    int selected = -1;
+    for (int i = 0; i < names.length; i++) {
+      final ListItem item = b.rawItems[i];
+      if (item.getViewType() != ListItem.TYPE_RADIO_OPTION || item.getCheckId() != checkId || item.getString() == null) return false;
+      names[i] = item.getString();
+      if (item.isSelected()) selected = i;
+    }
+    CharSequence hint = tgx101ChoiceHint(b.id);
+    if (hint == null && b.headerItems != null) {
+      for (ListItem item : b.headerItems) {
+        if (item.getViewType() != ListItem.TYPE_INFO || hint != null) return false;
+        hint = item.getString();
+      }
+    }
+    final View row = recyclerView.findViewById(b.id);
+    if (row == null) return false;
+    Tgx101ChoiceDrop.choose(this, row, hint, names, null, selected, index -> {
+      final android.util.SparseIntArray result = new android.util.SparseIntArray(1);
+      result.put(checkId, b.rawItems[index].getId());
+      b.intDelegate.onApplySettings(b.id, result);
+    });
+    return true;
+  }
+
   public CustomRecyclerView getRecyclerView () {
     return recyclerView;
   }

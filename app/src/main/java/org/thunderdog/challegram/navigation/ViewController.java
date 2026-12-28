@@ -2271,12 +2271,18 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     }
   }
 
+  /** TGx101: a choice of one shown at the row it belongs to, no window; true — done */
+  protected boolean tgx101ChooseAtRow (SettingsWrapBuilder b) {
+    return false;
+  }
+
   @SuppressWarnings("deprecation")
   public final @Nullable SettingsWrap showSettings (final SettingsWrapBuilder b) {
     if (isStackLocked()) {
       Log.i("Ignoring showSettings because stack is locked");
       return null;
     }
+    if (tgx101ChooseAtRow(b)) return null;
 
     final ArrayList<ListItem> items = new ArrayList<>(b.rawItems.length * 2 + 1 + (b.headerItems != null && !b.headerItems.isEmpty() ? b.headerItems.size() + 1 : 0));
     boolean first = true;

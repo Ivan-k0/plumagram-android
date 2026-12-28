@@ -277,7 +277,7 @@ public final class Tgx101MessageTextSelection {
       View view = currentView();
       if (view != null) view.invalidate();
       overlay.dismissMagnifier();
-      bar.dismiss();
+      bar.dismissSmoothly();
       if (list != null) list.removeOnScrollListener(follow);
       if (!popup.isWindowHidden()) popup.hideWindow(true);
       controller.tgx101SetInputQuiet(false);

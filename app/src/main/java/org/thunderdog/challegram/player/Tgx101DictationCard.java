@@ -805,7 +805,7 @@ public final class Tgx101DictationCard extends LinearLayout {
           if (selectionMode == mode) selectionMode = null;
           if (bar != null) {
             bar.onHandleReleased(); // never left invisible
-            bar.dismiss();
+            bar.dismissSmoothly();
           }
         }
       });
@@ -836,7 +836,7 @@ public final class Tgx101DictationCard extends LinearLayout {
       super.onSelectionChanged(selStart, selEnd);
       if (bar == null) return;
       if (selStart == selEnd && selectionMode == null) {
-        bar.dismiss(); // the bar goes with the selection
+        bar.dismissSmoothly(); // the bar goes with the selection
       } else if (bar.isShowing()) {
         bar.onSelectionChanging(); // hidden while a handle is dragged (the magnifier), back above the selection after
       }

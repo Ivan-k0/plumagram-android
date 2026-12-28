@@ -507,7 +507,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     } else if (id == R.id.menu_btn_search) {
       ViewController<?> c = findCurrentCachedController();
       if (c != null && ((SharedBaseController<?>) c).canSearch()) {
-        openSearchMode();
+        tgx101OpenTabSearch();
       }
     } else if (id == R.id.menu_btn_clear) {
       clearSearchInput();
@@ -845,7 +845,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       if (index != -1) {
         onPagerItemClick(index);
         UI.post(() -> {
-          if (!isDestroyed() && !inSearchMode()) openSearchMode();
+          if (!isDestroyed() && !inSearchMode()) tgx101OpenTabSearch();
         }, 280);
       }
       return;
@@ -1302,9 +1302,30 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     if (this.isExpanded != isExpanded && needTabs()) {
       this.isExpanded = isExpanded;
       if (!isExpanded && inSearchMode()) {
-        closeSearchMode(null);
+        tgx101LeaveSearch.run();
       }
     }
+  }
+
+  // (a person's video 2026-12-28 «поиск иногда вылазит, аву багает»): search was opened with the header not folded all the way — the
+  // rule above, «the header opens — the search closes», had nothing to notice, and the profile pulled down had «Search» over its rows
+  // and neither photo nor name. The tabs go up to the header first
+  private void tgx101OpenTabSearch () {
+    if (needTabs() && !isExpanded) {
+      baseRecyclerView.stopScroll();
+      baseRecyclerView.scrollBy(0, Math.max(0, maxItemsScrollY() - calculateBaseScrollY()));
+    }
+    openSearchMode();
+  }
+
+  // the header takes no new state while it is still changing to the search: asked again until it does
+  private final Runnable tgx101LeaveSearch = this::tgx101LeaveSearchPulledDown;
+
+  private void tgx101LeaveSearchPulledDown () {
+    UI.removePendingRunnable(tgx101LeaveSearch);
+    if (isDestroyed() || isExpanded || !inSearchMode() || !isFocused()) return;
+    closeSearchMode(null);
+    UI.post(tgx101LeaveSearch, 60);
   }
 
   private float expandFactor;

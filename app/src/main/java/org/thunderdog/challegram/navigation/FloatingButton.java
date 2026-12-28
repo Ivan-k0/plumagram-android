@@ -145,6 +145,10 @@ public class FloatingButton extends View implements Destroyable, RootFrameLayout
   private float iconTop;
 
   public void setIcons (int leftIcon, int rightIcon) {
+    // (2026-12-28, vivo): quiet from the screen's opening — it was bright until the first swipe, and then stayed dark for the other
+    // screens' «done». The chat's sign is the profile's own
+    final int only = leftIcon == 0 || leftIcon == rightIcon ? rightIcon : rightIcon == 0 ? leftIcon : 0;
+    if (only != 0 || leftIcon != 0) tgx101SetQuiet(only == R.drawable.baseline_chat_bubble_24);
     if (leftIcon != 0 && rightIcon != 0 && leftIcon != rightIcon) {
       this.icon = null;
       this.iconTop = 0;

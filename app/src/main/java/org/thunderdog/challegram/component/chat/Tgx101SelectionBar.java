@@ -212,7 +212,72 @@ public final class Tgx101SelectionBar {
     reposition();
   }
 
+  // (user 2026-12-28 «проверь анимацию появления меню при выделении, она плавная?»; frames of the recording: the whole bar in one frame,
+  // gone in one frame): it comes and goes with the movement it already had around a dragged handle
+  private PopupWindow leaving;
+  private FrameLayout leavingContent;
+
+  private void endLeaving () {
+    PopupWindow window = leaving;
+    FrameLayout content = leavingContent;
+    leaving = null;
+    leavingContent = null;
+    if (window == null) return;
+    content.animate().cancel();
+    try { window.dismiss(); } catch (Throwable ignored) { }
+    content.setAlpha(1f);
+    content.setScaleX(1f);
+    content.setScaleY(1f);
+    content.setTranslationY(0f);
+  }
+
+  /** the selection is over with the chat staying: the bar fades away; {@link #dismiss()} takes it at once */
+  public void dismissSmoothly () {
+    final PopupWindow window = this.window;
+    final FrameLayout content = this.content;
+    if (window == null || content == null || content.getAlpha() == 0f || content.getVisibility() != View.VISIBLE || content.getHeight() == 0) {
+      dismiss();
+      return;
+    }
+    this.window = null; // the rest is put away as always, the window itself goes after the movement
+    endLeaving();
+    dismiss();
+    leaving = window;
+    leavingContent = content;
+    window.setTouchable(false);
+    try { window.update(); } catch (Throwable ignored) { }
+    content.animate().cancel();
+    content.setPivotX(content.getWidth() / 2f);
+    content.setPivotY(barUnder ? 0 : content.getHeight());
+    content.animate().alpha(0f).scaleX(.96f).scaleY(.96f).translationY(Screen.dp(barUnder ? -4f : 4f)).setInterpolator(AWAY).setDuration(HANDLE_FADE).withEndAction(() -> {
+      if (leavingContent == content) endLeaving();
+    }).start();
+  }
+
+  /** the new window's first frame: from there, not from its creation, which takes a few frames itself */
+  private void enter () {
+    if (hiddenWhileDragging || hiddenForScroll || moving) return;
+    final FrameLayout content = this.content;
+    content.animate().cancel();
+    content.setAlpha(0f);
+    content.setScaleX(.96f);
+    content.setScaleY(.96f);
+    content.setTranslationY(0f);
+    content.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+      @Override
+      public boolean onPreDraw () {
+        if (content.getViewTreeObserver().isAlive()) content.getViewTreeObserver().removeOnPreDrawListener(this);
+        if (Tgx101SelectionBar.this.content != content || window == null || hiddenWhileDragging || hiddenForScroll || moving) return true;
+        content.setPivotX(content.getWidth() / 2f);
+        content.setPivotY(barUnder ? 0 : content.getHeight());
+        content.animate().alpha(1f).scaleX(1f).scaleY(1f).setInterpolator(BACK).setDuration(HANDLE_BACK).withEndAction(null).start();
+        return true;
+      }
+    });
+  }
+
   public void dismiss () {
+    endLeaving();
     releasePlace();
     view.removeCallbacks(showAfterDrag);
     view.removeCallbacks(fadeForHandle);
@@ -248,7 +313,7 @@ public final class Tgx101SelectionBar {
     org.thunderdog.challegram.Tgx101Diag.mark("select: bar shown again");
     if (content != null && window != null && !hiddenForScroll) {
       reposition();
-      content.animate().alpha(1f).setDuration(120).start();
+      content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(120).start(); // its coming may have been cut short
     }
   };
 
@@ -487,7 +552,7 @@ public final class Tgx101SelectionBar {
     if (!moving) {
       moving = true;
       fadeList();
-      if (content != null) {
+      if (content != null && window != null) {
         content.animate().cancel();
         content.animate().alpha(0f).setDuration(80).start();
       }
@@ -521,7 +586,7 @@ public final class Tgx101SelectionBar {
     if (this.away == away || followSelection) return;
     this.away = away;
     org.thunderdog.challegram.Tgx101Diag.mark("select: bar " + (away ? "away — another window over the chat" : "back from another window"));
-    waitForField(350);
+    waitForField(500); // back: the keyboard and the selection settle within 0.35 s, the bar comes once, after them
   }
 
   private void onFormat (InputView input, int id, View v) {
@@ -1147,7 +1212,7 @@ public final class Tgx101SelectionBar {
       input.tgx101LinkOpen = false;
       if (!applied[0]) {
         input.requestFocus(); // the keyboard goes straight back to the message
-        input.setSelection(start, end);
+        input.tgx101SelectWithHandles(start, end);
       }
       if (input.hasSelection()) {
         reposition(); // the bar comes back to its place
@@ -1177,6 +1242,7 @@ public final class Tgx101SelectionBar {
       content.requestLayout();
       return;
     }
+    if (leavingContent == content) endLeaving(); // the same card again: its old window lets it go
     window = new PopupWindow(content, width, height, false);
     window.setTouchable(true);
     window.setOutsideTouchable(false);
@@ -1187,6 +1253,7 @@ public final class Tgx101SelectionBar {
     if (android.os.Build.VERSION.SDK_INT >= 21) window.setElevation(0f);
     try {
       window.showAtLocation(view, Gravity.TOP | Gravity.LEFT, x, y);
+      enter();
       watchField(true);
     } catch (Throwable t) {
       window = null;

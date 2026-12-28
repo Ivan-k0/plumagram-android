@@ -2094,6 +2094,11 @@
   <item name="btn_tgx101ConfirmCalls" type="id"/>
   <item name="btn_tgx101SectionConfirm" type="id"/>
   <item name="btn_tgx101Look" type="id"/>
+  <item name="btn_tgx101SecList" type="id"/>
+  <item name="btn_tgx101SecChat" type="id"/>
+  <item name="btn_tgx101SecField" type="id"/>
+  <item name="btn_tgx101SecChannels" type="id"/>
+  <item name="btn_tgx101SecText" type="id"/>
   <item name="btn_tgx101LookBoard" type="id"/>
   <item name="btn_tgx101Functions" type="id"/>
   <item name="btn_tgx101GesturesAll" type="id"/>

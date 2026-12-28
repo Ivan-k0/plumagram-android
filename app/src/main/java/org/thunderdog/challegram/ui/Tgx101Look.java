@@ -62,7 +62,6 @@ public final class Tgx101Look {
 
   public static final int SCENE_LIST = 0, SCENE_CHAT = 1, SCENE_CHANNEL = 2, SCENE_CALL = 3;
   private static final int SCENE_VIEWER = 4, SCENE_GROUP = 5; // not tabs of the picture
-  public static final int[] TABS = {R.string.Tgx101LookTabList, R.string.Tgx101LookTabChat, R.string.Tgx101LookTabChannel, R.string.Tgx101LookTabCall};
 
   /** one setting: its choices and the part of the picture that shows it (in the picture's own units) */
   public static final class Item {
@@ -128,83 +127,52 @@ public final class Tgx101Look {
     new Item(R.id.btn_tgx101CallCard, R.string.Tgx101CallCard, SCENE_CALL, new int[] {Settings.CALL_CARD_AUTO, Settings.CALL_CARD_SYSTEM, Settings.CALL_CARD_OWN}, new int[] {R.string.Tgx101CallCardAuto, R.string.Tgx101CallCardSystem, R.string.Tgx101CallCardOwn}, 0, 0, 340, 100, false),
   };
 
-  /** the rows a part of the picture has besides its choices: they open a screen or a list of their own */
-  private static final int[] NONE = {};
-
-  /** a part of the picture to tap */
-  static final class Region {
-    final int scene;
-    final int[] items, actions;
-    final RectF rect;
-
-    Region (int scene, float l, float t, float r, float b, int[] items, int[] actions) {
-      this.scene = scene;
-      this.rect = new RectF(l, t, r, b);
-      this.items = items;
-      this.actions = actions;
-    }
-  }
-
-  private static List<Region> regions (int scene, State s) {
-    List<Region> out = new ArrayList<>();
-    if (scene == SCENE_LIST) {
-      boolean bottom = s.get(R.id.btn_tgx101NavCapsule) != 0;
-      int[] nav = {R.id.btn_tgx101NavCapsule, R.id.btn_tgx101SolidControls};
-      int[] navActions = {R.id.btn_tgx101CapsuleTabs};
-      if (bottom) {
-        out.add(new Region(scene, 4, 360, 336, 406, nav, navActions));
-      } else {
-        out.add(new Region(scene, 4, 4, 46, 46, nav, NONE));
-      }
-      out.add(new Region(scene, bottom ? 4 : 50, 4, 336, 46, new int[] {R.id.btn_tgx101StoriesMode}, new int[] {R.id.btn_tgx101StoriesFolders}));
-      out.add(new Region(scene, 280, bottom ? 304 : 352, 332, bottom ? 356 : 404, new int[] {R.id.btn_tgx101HideCompose}, NONE));
-      out.add(new Region(scene, 4, 52, 336, 298, new int[] {R.id.btn_tgx101ChatsFlat, R.id.btn_tgx101ChatsTags}, NONE));
-    } else if (scene == SCENE_CHAT) {
-      boolean left = s.get(R.id.btn_tgx101MessageMenuHand) != 0;
-      out.add(new Region(scene, 4, 48, 336, 80, new int[] {R.id.btn_tgx101PinnedHeader}, NONE));
-      out.add(new Region(scene, 4, 84, 336, 168, new int[] {R.id.btn_tgx101MessageOnline, R.id.btn_tgx101HideAllReactions, R.id.btn_tgx101DeleteStyle}, NONE)); // (user 2026-12-22): the emoji size is in «Text» only
-      out.add(new Region(scene, left ? 8 : 162, 174, left ? 178 : 332, 354, new int[] {R.id.btn_tgx101MessageMenuBlocks, R.id.btn_tgx101MessageMenuHand}, new int[] {R.id.btn_tgx101MessageMenuBlockIcons}));
-      out.add(new Region(scene, left ? 210 : 8, 176, left ? 332 : 130, 272, new int[] {R.id.btn_tgx101ViewerBar, R.id.btn_tgx101MediaDots}, NONE));
-      out.add(new Region(scene, 4, 362, 336, 410, new int[] {R.id.btn_tgx101FloatingInput, R.id.btn_tgx101SendLook, R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101VoiceAnim}, NONE));
-      out.add(new Region(scene, 4, 412, 336, 429, new int[] {R.id.btn_tgx101NavBarColor}, NONE));
-    } else if (scene == SCENE_CHANNEL) {
-      out.add(new Region(scene, 4, 52, 336, 222, new int[] {R.id.btn_tgx101HideChannelReactions, R.id.btn_showCommentsButton}, NONE));
-      out.add(new Region(scene, 4, 226, 336, 290, new int[] {R.id.btn_separateChannelPosts}, NONE));
-      out.add(new Region(scene, 4, 294, 336, 368, new int[] {R.id.btn_tgx101HideSponsored}, NONE));
-      out.add(new Region(scene, 4, 372, 336, 410, new int[] {R.id.btn_showChannelMuteButton, R.id.btn_tgx101HideJoin, R.id.btn_tgx101HideDirect}, NONE));
-    } else if (scene == SCENE_CALL) {
-      out.add(new Region(scene, 4, 6, 336, 78, new int[] {R.id.btn_tgx101CallCard}, NONE));
-      // (user 2026-12-23): the photo has a part of its own, the ground around it — the feathers, the theme and the colour. A photo
-      // on the whole screen covers the ground
-      boolean full = s.get(R.id.btn_tgx101CallPhoto) == Settings.CALL_PHOTO_FULL_SCREEN;
-      if (!full) out.add(new Region(scene, 100, 106, 240, 246, new int[] {R.id.btn_tgx101CallPhoto}, NONE));
-      out.add(new Region(scene, 4, 84, 336, 426, full ? new int[] {R.id.btn_tgx101CallPhoto} : new int[] {R.id.btn_tgx101CallPattern, R.id.btn_tgx101CallTheme, R.id.btn_tgx101CallNameColor}, NONE));
-    }
-    return out;
-  }
-
   /** a row under the choices, 0 — not one */
   static int actionTitle (int id) {
     return id == R.id.btn_tgx101StoriesFolders ? R.string.Tgx101StoriesFolders : id == R.id.btn_tgx101CapsuleTabs ? R.string.Tgx101CapsuleTabs
       : id == R.id.btn_tgx101MessageMenuBlockIcons ? R.string.Tgx101MessageMenuBlockIcons : 0;
   }
 
-  static final int[] ACTIONS = {R.id.btn_tgx101StoriesFolders, R.id.btn_tgx101CapsuleTabs, R.id.btn_tgx101MessageMenuBlockIcons};
+  /** a setting that is a switch: its value when on; -1 — a choice of several */
+  static int onValue (int id) {
+    if (id == R.id.btn_tgx101ChatsFlat || id == R.id.btn_tgx101HideCompose || id == R.id.btn_tgx101SolidControls || id == R.id.btn_tgx101HideAllReactions || id == R.id.btn_tgx101HideInputCamera
+      || id == R.id.btn_tgx101HideChannelReactions || id == R.id.btn_tgx101HideSponsored || id == R.id.btn_tgx101HideJoin || id == R.id.btn_tgx101HideDirect) return 0;
+    if (id == R.id.btn_tgx101ChatsTags || id == R.id.btn_tgx101PinnedHeader || id == R.id.btn_tgx101MessageOnline || id == R.id.btn_tgx101MessageMenuHand || id == R.id.btn_showCommentsButton
+      || id == R.id.btn_separateChannelPosts || id == R.id.btn_showChannelMuteButton || id == R.id.btn_tgx101CallNameColor) return 1;
+    if (id == R.id.btn_tgx101CallPattern) return Settings.CALL_PATTERN_FEATHERS;
+    return -1;
+  }
+
+  static int offValue (Item item) {
+    return item.values[item.values[0] == onValue(item.id) ? 1 : 0];
+  }
+
+  /** the row's name: a switch says what it turns on */
+  static int rowTitle (int id) {
+    if (id == R.id.btn_tgx101ChatsFlat) return R.string.Tgx101SetLines;
+    if (id == R.id.btn_tgx101SolidControls) return R.string.Tgx101SetGlass;
+    if (id == R.id.btn_tgx101PinnedHeader) return R.string.Tgx101SetPin;
+    if (id == R.id.btn_tgx101HideAllReactions) return R.string.Tgx101SetReactions;
+    if (id == R.id.btn_tgx101MessageMenuHand) return R.string.Tgx101SetLeftHand;
+    if (id == R.id.btn_tgx101HideInputCamera) return R.string.Tgx101SetCamera;
+    if (id == R.id.btn_tgx101HideChannelReactions) return R.string.Tgx101SetPostReactions;
+    if (id == R.id.btn_separateChannelPosts) return R.string.Tgx101SetPostLine;
+    if (id == R.id.btn_tgx101HideSponsored) return R.string.Tgx101SetAds;
+    if (id == R.id.btn_tgx101CallPattern) return R.string.Tgx101SetFeathers;
+    if (id == R.id.btn_tgx101CallNameColor) return R.string.Tgx101SetCallColor;
+    return item(id).title;
+  }
+
+  /** the name of the value it has now */
+  static int valueName (Item item) {
+    final int now = value(item.id);
+    for (int i = 0; i < item.values.length; i++) if (item.values[i] == now) return item.names[i];
+    return item.names[0];
+  }
 
   public static Item item (int id) {
     for (Item i : ITEMS) if (i.id == id) return i;
     return null;
-  }
-
-  public static Item[] items () {
-    return ITEMS.clone();
-  }
-
-  /** the tab a setting is on: the photo viewer is opened from the chat */
-  public static int tabOf (int id) {
-    if (id == R.id.btn_tgx101StoriesFolders || id == R.id.btn_tgx101CapsuleTabs) return SCENE_LIST;
-    Item i = item(id);
-    return i == null || i.scene == SCENE_VIEWER || i.scene == SCENE_GROUP ? SCENE_CHAT : i.scene;
   }
 
   // Values
@@ -248,14 +216,8 @@ public final class Tgx101Look {
     return 0;
   }
 
-  /** (user 2026-12-23 «меняешь стрелочку на перо, в макете тоже должно оно меняться»): the big picture's field holds a typed
-   *  message with the chosen send icon — or, after a choice for the empty field's buttons, those buttons */
-  private static boolean fieldTyped = true;
-
   /** saves a choice; what the open screens must be told goes in {@code SettingsDataController} */
   static void save (int id, int v) {
-    if (id == R.id.btn_tgx101SendLook) fieldTyped = true;
-    else if (id == R.id.btn_tgx101HideInputCamera || id == R.id.btn_tgx101VoiceAnim) fieldTyped = false;
     Settings s = Settings.instance();
     boolean on = v != 0;
     if (id == R.id.btn_tgx101StoriesMode) Tgx101Stories.setMode(v);
@@ -718,7 +680,7 @@ public final class Tgx101Look {
         return;
       }
       icon(c, R.drawable.deproko_baseline_insert_emoticon_26, 28, cy, 24, ic);
-      if (s.moment == R.id.btn_tgx101SendLook || s.moment == 0 && fieldTyped) { // a typed message: the send button in its place
+      if (s.moment == R.id.btn_tgx101SendLook) { // a typed message: the send button in its place
         write(c, Lang.getString(R.string.Tgx101LookTyped), 50, cy + 5, 130, 15, false, Theme.textAccentColor());
         boolean plane = s.get(R.id.btn_tgx101SendLook) == Settings.TGX101_SEND_PLANE;
         icon(c, plane ? R.drawable.tgx101_send_plane_24 : R.drawable.tgx101_send_circle_24, W - 28, cy, plane ? 27 : 30, Theme.chatSendButtonColor());
@@ -1022,314 +984,6 @@ public final class Tgx101Look {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN_MR2) v.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
   }
 
-  public interface OnRegion {
-    void onRegion (int[] items, int[] actions);
-  }
-
-  /** the live picture; the parts that open are outlined */
-  private static final class Picture extends View {
-    private Runnable onPaint;
-    private final Painter painter;
-    private final State state = new State();
-    private final Path clip = new Path(), outline = new Path();
-    private final RectF rect = new RectF();
-    private final Paint dash = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private int scene;
-    private Region pressed;
-    private float downX, downY;
-    private OnRegion onRegion;
-
-    Picture (Context context) {
-      super(context);
-      painter = new Painter(context);
-      dash.setStyle(Paint.Style.STROKE);
-      prepare(this);
-    }
-
-    private float scale () {
-      return getWidth() / W;
-    }
-
-    @Override
-    protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
-      // (a person on 4PDA 2026-12-27, a tablet: the picture took the whole width and all the screen): no wider than on a phone
-      int w = Math.min(MeasureSpec.getSize(widthMeasureSpec), Screen.dp(400f));
-      setMeasuredDimension(w, Math.round(w * H / W));
-    }
-
-    @Override
-    protected void onDraw (Canvas c) {
-      if (onPaint != null) onPaint.run();
-      float k = scale();
-      c.save();
-      rect.set(0, 0, getWidth(), getHeight());
-      clipToRound(c, clip, rect, Screen.dp(18f));
-      c.scale(k, k);
-      painter.draw(c, scene, state);
-      final int callTheme = state.get(R.id.btn_tgx101CallTheme);
-      final boolean callLight = state.get(R.id.btn_tgx101CallPhoto) != Settings.CALL_PHOTO_FULL_SCREEN && (callTheme == Settings.CALL_THEME_AUTO ? !Theme.isDark() : callTheme == Settings.CALL_THEME_LIGHT);
-      final int usual = scene == SCENE_CALL ? callLight ? 0xff3c4650 : 0xffffffff : Theme.getColor(ColorId.iconActive);
-      dash.setStrokeWidth(1.6f);
-      dash.setPathEffect(new DashPathEffect(new float[] {5, 4}, 0));
-      float headerBottom = scene == SCENE_CALL || Theme.isDark() ? 0 : scene == SCENE_CHAT && state.get(R.id.btn_tgx101PinnedHeader) != 0 ? 84 : 48;
-      for (Region r : regions(scene, state)) {
-        int accent = r.rect.bottom <= headerBottom ? Theme.getColor(ColorId.headerText) : usual; // blue on the blue header can't be seen
-        outline.reset();
-        outline.addRoundRect(r.rect, Math.min(12, r.rect.height() / 2f), Math.min(12, r.rect.height() / 2f), Path.Direction.CW);
-        if (pressed != null && pressed.rect.equals(r.rect)) {
-          dash.setStyle(Paint.Style.FILL);
-          dash.setColor(ColorUtils.alphaColor(.2f, accent));
-          c.drawPath(outline, dash);
-          dash.setStyle(Paint.Style.STROKE);
-        }
-        dash.setColor(ColorUtils.alphaColor(.85f, accent));
-        c.drawPath(outline, dash);
-      }
-      c.restore();
-    }
-
-    private Region find (float x, float y) {
-      float k = scale();
-      List<Region> all = regions(scene, state);
-      for (Region r : all) if (r.rect.contains(x / k, y / k)) return r;
-      // a thin part (the system buttons' bar) takes a tap a little beside it too
-      for (Region r : all) if (x / k >= r.rect.left - 8 && x / k <= r.rect.right + 8 && y / k >= r.rect.top - 8 && y / k <= r.rect.bottom + 8) return r;
-      return null;
-    }
-
-    @Override
-    public boolean onTouchEvent (MotionEvent e) {
-      switch (e.getActionMasked()) {
-        case MotionEvent.ACTION_DOWN:
-          downX = e.getX();
-          downY = e.getY();
-          pressed = find(downX, downY);
-          invalidate();
-          return pressed != null;
-        case MotionEvent.ACTION_MOVE:
-          if (pressed != null && Math.max(Math.abs(e.getX() - downX), Math.abs(e.getY() - downY)) > Screen.getTouchSlop()) {
-            pressed = null;
-            invalidate();
-          }
-          return true;
-        case MotionEvent.ACTION_UP: {
-          Region r = pressed;
-          pressed = null;
-          invalidate();
-          if (r != null && onRegion != null) {
-            playSoundEffect(android.view.SoundEffectConstants.CLICK);
-            onRegion.onRegion(r.items, r.actions);
-          }
-          return true;
-        }
-        case MotionEvent.ACTION_CANCEL:
-          pressed = null;
-          invalidate();
-          return true;
-      }
-      return super.onTouchEvent(e);
-    }
-  }
-
-  /** (user 2026-12-28, mockup «Темы вкладками и меню при выделении», variant А): a row that shows what it is about */
-  public static final class PictureRow extends LinearLayout {
-    private final TextView title, value;
-    private final View mini;
-    private int id;
-    private String name = "";
-
-    public PictureRow (Context context) {
-      super(context);
-      setOrientation(HORIZONTAL);
-      setGravity(Gravity.CENTER_VERTICAL);
-      setMinimumHeight(Screen.dp(80f));
-      setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-      setPadding(Screen.dp(16f), Screen.dp(10f), Screen.dp(16f), Screen.dp(10f));
-      org.thunderdog.challegram.support.RippleSupport.setSimpleWhiteBackground(this);
-      Views.setClickable(this);
-      LinearLayout words = new LinearLayout(context);
-      words.setOrientation(VERTICAL);
-      title = new TextView(context);
-      title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
-      title.setTypeface(Fonts.getRobotoRegular());
-      words.addView(title);
-      value = new TextView(context);
-      value.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
-      value.setTypeface(Fonts.getRobotoRegular());
-      value.setPadding(0, Screen.dp(3f), 0, 0);
-      words.addView(value);
-      addView(words, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-      final Painter painter = new Painter(context);
-      mini = new View(context) {
-        private final Path clip = new Path();
-        private final RectF rect = new RectF();
-
-        @Override
-        protected void onDraw (Canvas c) {
-          updateColors(); // the theme may change while the page is open
-          c.save();
-          rect.set(0, 0, getWidth(), getHeight());
-          clipToRound(c, clip, rect, Screen.dp(10f));
-          c.scale(getWidth() / Painter.MINI_W, getHeight() / Painter.MINI_H);
-          painter.mini(c, PictureRow.this.id);
-          c.restore();
-        }
-      };
-      prepare(mini);
-      LayoutParams mp = new LayoutParams(Screen.dp(Painter.MINI_W), Screen.dp(Painter.MINI_H));
-      mp.leftMargin = Screen.dp(12f);
-      addView(mini, mp);
-    }
-
-    public void bind (int id, String name) {
-      this.id = id;
-      this.name = name;
-      Item item = item(id);
-      String line = Lang.getString(R.string.Tgx101SelectionMenuHint);
-      if (item != null) for (int i = 0; i < item.values.length; i++) if (item.values[i] == value(id)) line = Lang.getString(item.names[i]);
-      value.setText(line);
-      setContentDescription(name + ", " + line);
-      updateDot();
-      updateColors();
-      mini.invalidate();
-    }
-
-    void updateDot () {
-      if (!Tgx101NewMarks.shows(id)) {
-        title.setText(name);
-        return;
-      }
-      // right after the last word, as in the other rows, however wide the screen is
-      android.text.SpannableString text = new android.text.SpannableString(name + "\u00a0\u25cf");
-      text.setSpan(new Dot(), text.length() - 1, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      title.setText(text);
-    }
-
-    private static final class Dot extends android.text.style.ReplacementSpan {
-      @Override
-      public int getSize (Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
-        return Screen.dp(11f);
-      }
-
-      @Override
-      public void draw (Canvas c, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint paint) {
-        int color = paint.getColor();
-        paint.setColor(Theme.getColor(ColorId.iconActive));
-        c.drawCircle(x + Screen.dp(6f), y - Screen.dp(5.5f), Screen.dp(4f), paint);
-        paint.setColor(color);
-      }
-    }
-
-    private int painted;
-
-    private void updateColors () {
-      int now = Theme.textAccentColor() * 31 + Theme.textDecentColor() * 7 + Theme.getColor(ColorId.iconActive);
-      if (painted == now) return;
-      painted = now;
-      title.setTextColor(Theme.textAccentColor());
-      value.setTextColor(Theme.textDecentColor());
-      title.invalidate(); // the dot
-    }
-  }
-
-  /** the tabs, the picture and the line under it */
-  public static final class Board extends LinearLayout {
-    private final Picture picture;
-    private final LinearLayout tabs;
-    private final TextView hint;
-    private me.vkryl.core.lambda.RunnableInt onTab;
-
-    public Board (Context context) {
-      super(context);
-      setOrientation(VERTICAL);
-      setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-      setPadding(Screen.dp(14f), Screen.dp(12f), Screen.dp(14f), Screen.dp(10f));
-      tabs = new LinearLayout(context) { // as wide as the picture under them
-        @Override
-        protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
-          super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(widthMeasureSpec), Screen.dp(400f)), MeasureSpec.EXACTLY), heightMeasureSpec);
-        }
-      };
-      tabs.setOrientation(HORIZONTAL);
-      LayoutParams bp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(36f));
-      bp.gravity = Gravity.CENTER_HORIZONTAL;
-      addView(tabs, bp);
-      picture = new Picture(context);
-      // the theme changed while the page is open: the picture is drawn anew by itself, the tabs kept the old colours
-      picture.onPaint = () -> {
-        if (paintedText != Theme.textAccentColor() || paintedFilling != Theme.fillingColor()) post(this::paintTabs);
-      };
-      LayoutParams pp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      pp.topMargin = Screen.dp(12f);
-      pp.gravity = Gravity.CENTER_HORIZONTAL;
-      addView(picture, pp);
-      hint = new TextView(context);
-      hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
-      hint.setTypeface(Fonts.getRobotoRegular());
-      hint.setGravity(Gravity.CENTER);
-      hint.setPadding(0, Screen.dp(9f), 0, 0);
-      addView(hint, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    }
-
-    public void bind (int scene, me.vkryl.core.lambda.RunnableInt onTab, OnRegion onRegion) {
-      this.onTab = onTab;
-      picture.onRegion = onRegion;
-      hint.setText(Lang.getString(R.string.Tgx101LookTapHint));
-      hint.setTextColor(Theme.textDecentColor());
-      setScene(scene);
-    }
-
-    private void setScene (int scene) {
-      picture.scene = scene;
-      picture.pressed = null;
-      picture.invalidate();
-      tabs.removeAllViews();
-      for (int i = 0; i < TABS.length; i++) {
-        final int index = i;
-        boolean on = i == scene;
-        TextView t = new TextView(getContext());
-        t.setText(Lang.getString(TABS[i]));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
-        t.setTypeface(on ? Fonts.getRobotoMedium() : Fonts.getRobotoRegular());
-        t.setGravity(Gravity.CENTER);
-        t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(Screen.dp(18f));
-        t.setBackgroundDrawable(bg);
-        Views.setClickable(t);
-        t.setSelected(on);
-        t.setOnClickListener(v -> {
-          if (index == picture.scene) return;
-          setScene(index);
-          if (onTab != null) onTab.runWithInt(index);
-        });
-        LayoutParams p = new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        if (i > 0) p.leftMargin = Screen.dp(6f);
-        tabs.addView(t, p);
-      }
-      paintTabs();
-    }
-
-    private int paintedText, paintedFilling;
-
-    private void paintTabs () {
-      paintedText = Theme.textAccentColor();
-      paintedFilling = Theme.fillingColor();
-      hint.setTextColor(Theme.textDecentColor());
-      for (int i = 0; i < tabs.getChildCount(); i++) {
-        TextView t = (TextView) tabs.getChildAt(i);
-        boolean on = t.isSelected();
-        t.setTextColor(on ? Theme.getColor(ColorId.textNeutral) : paintedText);
-        ((GradientDrawable) t.getBackground()).setColor(on ? ColorUtils.alphaColor(.18f, Theme.getColor(ColorId.textNeutral)) : paintedFilling);
-      }
-    }
-
-    public void refresh () {
-      picture.invalidate();
-    }
-  }
-
   /** one choice: the part of the picture it changes, with this value in it */
   private static final class Card extends View {
     private final Painter painter;
@@ -1402,186 +1056,62 @@ public final class Tgx101Look {
     }
   }
 
-  /** a setting in the sheet: its name and the cards of its choices, up to three in a row */
-  /** what the tabs call the settings whose full names are too long for one; the others go by their own */
-  private static final int[][] SHORT = {
-    {R.id.btn_tgx101MessageOnline, R.string.Tgx101LookShortOnline},
-    {R.id.btn_tgx101HideAllReactions, R.string.Tgx101LookShortReactionsAll},
-    {R.id.btn_tgx101DeleteStyle, R.string.Tgx101LookShortDelete},
-    {R.id.btn_tgx101MessageMenuBlocks, R.string.Tgx101LookShortMenuView},
-    {R.id.btn_tgx101MessageMenuHand, R.string.Tgx101LookShortMenuHand},
-    {R.id.btn_tgx101ViewerBar, R.string.Tgx101LookShortViewer},
-    {R.id.btn_tgx101MediaDots, R.string.Tgx101LookShortDots},
-    {R.id.btn_tgx101FloatingInput, R.string.Tgx101LookShortField},
-    {R.id.btn_tgx101HideInputCamera, R.string.Tgx101LookShortCamera},
-    {R.id.btn_tgx101VoiceAnim, R.string.Tgx101LookShortVoice},
-    {R.id.btn_tgx101SendLook, R.string.Tgx101LookShortSend},
-    {R.id.btn_tgx101NavCapsule, R.string.Tgx101LookShortMenuPlace},
-    {R.id.btn_tgx101SolidControls, R.string.Tgx101LookShortGlass},
-    {R.id.btn_tgx101ChatsFlat, R.string.Tgx101LookShortLines},
-    {R.id.btn_tgx101ChatsTags, R.string.Tgx101LookShortTags},
-    {R.id.btn_showCommentsButton, R.string.Tgx101LookShortComments},
-    {R.id.btn_showChannelMuteButton, R.string.Tgx101LookShortMute},
-    {R.id.btn_tgx101HideJoin, R.string.Tgx101LookShortJoin},
-    {R.id.btn_tgx101HideDirect, R.string.Tgx101LookShortDirect},
-    {R.id.btn_tgx101HideChannelReactions, R.string.Tgx101LookShortReactionsAll},
-  };
-
-  private static int shortTitle (Item item) {
-    for (int[] s : SHORT) if (s[0] == item.id) return s[1];
-    return item.title;
-  }
-
-  /** the settings shown together with this one: those of the same part of the picture as it is now; {items, actions} */
-  static int[][] together (int id) {
-    Item item = item(id);
-    if (item != null) for (Region r : regions(tabOf(id), new State())) for (int other : r.items) if (other == id) return new int[][] {r.items, r.actions};
-    return new int[][] {{id}, NONE};
-  }
-
-  /** (user 2026-12-23 «не понятно, что ниже есть что-то ещё» → mockup 1): several settings of one part stand under tabs,
-   *  all named at once, instead of one under another. The tabs that don't fit go on to a second line, never out of sight */
-  static View tabs (Context context, int[] items, int first, java.util.Map<Integer, View> pages) {
-    final LinearLayout column = new LinearLayout(context);
-    column.setOrientation(LinearLayout.VERTICAL);
-    final android.widget.FrameLayout stack = new android.widget.FrameLayout(context);
-    final List<TextView> chips = new ArrayList<>();
-    final me.vkryl.core.lambda.RunnableInt show = index -> {
-      for (int i = 0; i < chips.size(); i++) {
-        boolean on = i == index;
-        TextView t = chips.get(i);
-        t.setSelected(on);
-        t.setTextColor(on ? Theme.getColor(ColorId.textNeutral) : Theme.textAccentColor());
-        ((GradientDrawable) t.getBackground()).setColor(ColorUtils.alphaColor(on ? .18f : .08f, on ? Theme.getColor(ColorId.textNeutral) : Theme.textAccentColor()));
-        View page = stack.getChildAt(i);
-        boolean was = page.getVisibility() == View.VISIBLE;
-        page.animate().cancel();
-        page.setAlpha(1f);
-        page.setVisibility(on ? View.VISIBLE : View.INVISIBLE); // the tallest keeps the height: the sheet doesn't jump
-        if (on && !was && androidx.core.view.ViewCompat.isAttachedToWindow(page)) {
-          page.setAlpha(0f);
-          page.animate().alpha(1f).setDuration(140).start();
-        }
-      }
-    };
-    final int gap = Screen.dp(8f), side = Screen.dp(20f), full = Screen.currentWidth() - Screen.dp(16f), across = Screen.currentWidth() > Screen.dp(480f) ? Screen.dp(440f) : full, room = across - side * 2; // over the cards on a wide screen
-    LinearLayout line = null;
-    int used = 0;
-    for (int id : items) {
-      Item item = item(id);
-      View page = pages.get(id);
-      if (item == null || page == null) continue;
-      final int index = chips.size();
-      TextView t = new TextView(context);
-      t.setText(Lang.getString(shortTitle(item)));
-      t.setContentDescription(Lang.getString(item.title));
-      t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
-      t.setTypeface(Fonts.getRobotoMedium());
-      t.setGravity(Gravity.CENTER);
-      t.setSingleLine(true);
-      t.setEllipsize(TextUtils.TruncateAt.END);
-      t.setPadding(Screen.dp(14f), 0, Screen.dp(14f), 0);
-      GradientDrawable bg = new GradientDrawable();
-      bg.setCornerRadius(Screen.dp(18f));
-      t.setBackgroundDrawable(bg);
-      Views.setClickable(t);
-      t.setOnClickListener(v -> show.runWithInt(index));
-      t.measure(View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-      int width = t.getMeasuredWidth();
-      if (line == null || used + gap + width > room) {
-        line = new LinearLayout(context);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(across < full ? room : ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(36f));
-        if (across < full) lp.gravity = Gravity.CENTER_HORIZONTAL; else lp.leftMargin = lp.rightMargin = side;
-        lp.topMargin = chips.isEmpty() ? Screen.dp(4f) : gap;
-        column.addView(line, lp);
-        used = -gap;
-      }
-      LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
-      if (line.getChildCount() > 0) cp.leftMargin = gap;
-      line.addView(t, cp);
-      used += gap + width;
-      chips.add(t);
-      page.setVisibility(View.INVISIBLE);
-      stack.addView(page, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    }
-    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    sp.topMargin = Screen.dp(12f);
-    column.addView(stack, sp);
-    show.runWithInt(Math.max(0, Math.min(chips.size() - 1, first)));
-    return column;
-  }
-
-  /** {@code named}: with its name over the cards; under a tab the tab names it */
-  static LinearLayout choices (Context context, Item item, boolean named, me.vkryl.core.lambda.RunnableInt onPick) {
-    final boolean wide = Screen.currentWidth() > Screen.dp(480f);
-    LinearLayout column = new LinearLayout(context);
-    column.setOrientation(LinearLayout.VERTICAL);
-    TextView title = new TextView(context);
-    title.setText(Lang.getString(item.title));
-    title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
-    title.setTypeface(Fonts.getRobotoMedium());
-    title.setTextColor(Theme.textAccentColor());
-    title.setPadding(Screen.dp(20f), Screen.dp(10f), Screen.dp(20f), Screen.dp(8f));
-    if (named) {
-      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(wide ? Screen.dp(440f) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); // over its cards
-      tp.gravity = Gravity.CENTER_HORIZONTAL;
-      column.addView(title, tp);
-    }
+  /** by holding a setting's row: how it looks each way, the one it has now ticked; null — nothing to show */
+  static View samples (Context context, int id) {
+    if (id == R.id.btn_tgx101FormatMenu) return mini(context, id);
+    final Item item = item(id);
+    if (item == null || item.values.length > 3) return null;
+    final LinearLayout row = new LinearLayout(context);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(Screen.dp(14f), Screen.dp(2f), Screen.dp(14f), 0);
     final Painter painter = new Painter(context);
-    final List<Card> cards = new ArrayList<>();
-    final List<TextView> labels = new ArrayList<>();
-    final Runnable mark = () -> {
-      int now = value(item.id);
-      for (int i = 0; i < cards.size(); i++) {
-        boolean on = item.values[i] == now;
-        cards.get(i).chosen = on;
-        cards.get(i).invalidate();
-        labels.get(i).setText((on ? "✓\u00a0" : "") + Lang.getString(item.names[i]));
-        labels.get(i).setTextColor(on ? Theme.getColor(ColorId.textNeutral) : Theme.textAccentColor());
-      }
-    };
-    // (user 2026-12-23 «максимальный размер… но чтобы это была одна полоса»): not over 128, so the picture behind stays in sight
-    float height = item.crop.height() > 160 ? wide && item.scene == SCENE_GROUP ? 156f : 128f : 88f;
-    LinearLayout row = null;
+    final int now = value(id), on = onValue(id);
+    final float height = item.crop.height() > 160 ? 128f : 84f;
     for (int i = 0; i < item.values.length; i++) {
-      if (i % 3 == 0) {
-        row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(Screen.dp(16f), 0, Screen.dp(16f), Screen.dp(4f));
-        // on a tablet the cards keep a phone's width too: stretched, they showed a strip of the picture
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(wide ? Screen.dp(440f) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.gravity = Gravity.CENTER_HORIZONTAL;
-        column.addView(row, rp);
-      }
-      final int value = item.values[i];
-      LinearLayout cell = new LinearLayout(context);
+      final boolean current = item.values[i] == now;
+      final LinearLayout cell = new LinearLayout(context);
       cell.setOrientation(LinearLayout.VERTICAL);
-      Card card = new Card(context, painter, item, value);
+      final Card card = new Card(context, painter, item, item.values[i]);
+      card.chosen = current;
       cell.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(height)));
-      TextView label = new Label(context);
+      final TextView label = new Label(context);
       label.setTypeface(Fonts.getRobotoRegular());
       label.setGravity(Gravity.CENTER);
       label.setMaxLines(3);
       label.setEllipsize(TextUtils.TruncateAt.END);
-      label.setPadding(Screen.dp(2f), Screen.dp(5f), Screen.dp(2f), Screen.dp(6f));
+      label.setPadding(Screen.dp(2f), Screen.dp(5f), Screen.dp(2f), Screen.dp(4f));
+      label.setText((current ? "✓\u00a0" : "") + Lang.getString(on == -1 ? item.names[i] : item.values[i] == on ? R.string.Tgx101StateOn : R.string.Tgx101StateOff));
+      label.setTextColor(current ? Theme.getColor(ColorId.textNeutral) : Theme.textAccentColor());
       cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-      cards.add(card);
-      labels.add(label);
-      Views.setClickable(cell);
-      cell.setOnClickListener(v -> {
-        if (value(item.id) == value) return;
-        onPick.runWithInt(value);
-        mark.run();
-      });
-      LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+      final LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
       cp.leftMargin = cp.rightMargin = Screen.dp(4f);
-      row.addView(cell, cp);
+      if (on != -1 && item.values[i] == on) row.addView(cell, 0, cp); else row.addView(cell, cp); // a switch: «on» first
     }
-    if (item.values.length > 3 && item.values.length % 3 != 0) { // the last row keeps the same width of cards
-      row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 3 - item.values.length % 3));
-    }
-    mark.run();
-    return column;
+    return row;
+  }
+
+  private static View mini (Context context, int id) {
+    final Painter painter = new Painter(context);
+    final View view = new View(context) {
+      private final Path clip = new Path();
+      private final RectF rect = new RectF();
+
+      @Override
+      protected void onDraw (Canvas c) {
+        c.save();
+        rect.set(0, 0, getWidth(), getHeight());
+        clipToRound(c, clip, rect, Screen.dp(12f));
+        c.scale(getWidth() / Painter.MINI_W, getHeight() / Painter.MINI_H);
+        painter.mini(c, id);
+        c.restore();
+      }
+    };
+    prepare(view);
+    final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Screen.dp(Painter.MINI_W * 1.8f), Screen.dp(Painter.MINI_H * 1.8f));
+    lp.gravity = Gravity.CENTER_HORIZONTAL;
+    lp.topMargin = Screen.dp(4f);
+    lp.bottomMargin = Screen.dp(8f);
+    view.setLayoutParams(lp);
+    return view;
   }
 }

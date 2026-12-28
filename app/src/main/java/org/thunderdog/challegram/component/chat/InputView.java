@@ -504,7 +504,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
       @Override
       public void onDestroyActionMode (ActionMode mode) {
-        org.thunderdog.challegram.Tgx101Diag.mark("input selection mode ended at " + getSelectionStart() + "-" + getSelectionEnd());
+        org.thunderdog.challegram.Tgx101Diag.mark("input selection mode ended at " + getSelectionStart() + "-" + getSelectionEnd() + tgx101By());
         if (currentActionMode == mode) {
           currentActionMode = null;
         }
@@ -513,8 +513,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
           // TGx101: a style / link / quote changes the text and Android ends its selection mode — the bar stays where it is
           if (hasSelection() && (isFocused() || tgx101LinkOpen) && tgx101UseOwnEditor()) {
             org.thunderdog.challegram.Tgx101Diag.mark("input selection bar kept");
+            removeCallbacks(tgx101HandlesBack);
+            postDelayed(tgx101HandlesBack, 100); // after whatever ended it has put the selection back
           } else {
-            tgx101SelectionBar.dismiss();
+            tgx101SelectionBar.dismissSmoothly();
           }
         }
       }
@@ -635,7 +637,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     Runnable restore = () -> {
       int length = length();
       if (end > start && getSelectionStart() == getSelectionEnd() && start <= length) {
-        setSelection(start, Math.min(end, length));
+        tgx101SelectWithHandles(start, Math.min(end, length));
       }
       if (tgx101SelectionBar != null && hasSelection()) {
         tgx101SelectionBar.reposition();
@@ -665,7 +667,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       start = keepStart;
       end = Math.min(keepEnd, length);
     }
-    setSelection(start, end);
+    tgx101SelectWithHandles(start, end);
     inlineContext.forceCheck();
     org.thunderdog.challegram.Tgx101Diag.mark("input undo: " + tgx101UndoStack.size() + " steps left");
     return true;
@@ -676,13 +678,57 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   private int tgx101AwayStart = -1, tgx101AwayEnd;
   private final Runnable tgx101AwayOver = () -> {
     tgx101AwayStart = -1;
-    if (tgx101SelectionBar != null && !hasSelection()) tgx101SelectionBar.dismiss();
+    if (tgx101SelectionBar != null && !hasSelection()) tgx101SelectionBar.dismissSmoothly();
   };
+
+  /**
+   * (user's video 2026-12-28: back from the translator's question the words were selected, the bar stood, and the blue handles were
+   * gone): setSelection() alone only paints the words — the handles belong to Android's selection mode, which ends when the text
+   * changes. The one public way to start that mode for given words is the one screen readers use
+   */
+  public void tgx101SelectWithHandles (int start, int end) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && end > start && end <= length() && isFocused() && tgx101UseOwnEditor() && !tgx101KeepsBareSelection()) {
+      if (getSelectionStart() == start && getSelectionEnd() == end) {
+        if (currentActionMode != null) return;
+        // the same words: Android starts nothing unless the selection changes
+        tgx101BarActionUntil = Math.max(tgx101BarActionUntil, android.os.SystemClock.uptimeMillis() + 600);
+        android.text.Selection.setSelection(getText(), end);
+      }
+      android.os.Bundle words = new android.os.Bundle();
+      words.putInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start);
+      words.putInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end);
+      if (performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_SELECTION, words) && getSelectionStart() == start && getSelectionEnd() == end) return;
+    }
+    setSelection(start, end);
+  }
+
+  // the mode ended and the words stayed selected with the bar over them: the handles come back too
+  private long tgx101HandlesBackAt;
+  private final Runnable tgx101HandlesBack = this::tgx101BringHandlesBack;
+
+  private void tgx101BringHandlesBack () {
+    if (currentActionMode != null || !hasSelection() || !isFocused() || !hasWindowFocus() || tgx101LinkOpen || tgx101InTouch) return;
+    if (tgx101SelectionBar == null || !tgx101SelectionBar.isShowing()) return;
+    long now = android.os.SystemClock.uptimeMillis();
+    if (now - tgx101HandlesBackAt < 1000) return; // whatever ends it again and again wins
+    tgx101HandlesBackAt = now;
+    org.thunderdog.challegram.Tgx101Diag.mark("input selection: handles brought back");
+    tgx101SelectWithHandles(Math.min(getSelectionStart(), getSelectionEnd()), Math.max(getSelectionStart(), getSelectionEnd()));
+  }
+
+  /** diagnostics builds: what in the system has done it */
+  private static String tgx101By () {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG) return "";
+    StringBuilder by = new StringBuilder(" by");
+    StackTraceElement[] stack = new Throwable().getStackTrace();
+    for (int i = 3; i < Math.min(stack.length, 15); i++) by.append(' ').append(stack[i].getClassName().substring(stack[i].getClassName().lastIndexOf('.') + 1)).append('.').append(stack[i].getMethodName());
+    return by.toString();
+  }
 
   private void tgx101RestoreAway () {
     int length = length();
     if (tgx101AwayStart == -1 || hasSelection() || tgx101AwayEnd > length || !isFocused()) return;
-    setSelection(tgx101AwayStart, tgx101AwayEnd);
+    tgx101SelectWithHandles(tgx101AwayStart, tgx101AwayEnd);
     org.thunderdog.challegram.Tgx101Diag.mark("input selection restored after another window");
     if (tgx101SelectionBar != null) tgx101SelectionBar.reposition();
   }
@@ -1400,7 +1446,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   protected void onSelectionChanged (int selStart, int selEnd) {
     super.onSelectionChanged(selStart, selEnd);
     if (selStart == selEnd && tgx101SelectionBar != null && currentActionMode == null && !tgx101LinkOpen && android.os.SystemClock.uptimeMillis() > tgx101BarActionUntil) {
-      tgx101SelectionBar.dismiss(); // the kept bar goes with the selection
+      tgx101SelectionBar.dismissSmoothly(); // the kept bar goes with the selection
     } else if (selStart != selEnd && tgx101SelectionBar != null) {
       tgx101SelectionBar.tgx101RefreshActive(); // the buttons of the styles in the new selection lit
     }
