@@ -116,7 +116,6 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   private final @Nullable Counter speedCounter;
 
   private int lastBarType;
-  private int textLeft;
   private int playerTop, playerBottom;
 
   private boolean needOffsets;
@@ -149,7 +148,6 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     this.forwardIcon = Drawables.get(parent.getResources(), R.drawable.baseline_fast_forward_24);
     this.speedIsActive = new BoolAnimator(0, (a, b, c, d) -> invalidate(), AnimatorUtils.DECELERATE_INTERPOLATOR, 180L);
 
-    this.textLeft = Screen.dp(72f);
 
     if (navigationController != null) {
       this.speedCounter = new Counter.Builder()
@@ -1048,6 +1046,13 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     if (width != 0) {
       final int availWidth = width - padding;
       this.trimmedTitle = !StringUtils.isEmpty(title) && availWidth > 0 ? new Text.Builder(title, availWidth, Paints.getTitleStyleProvider(), TextColorSets.Regular.NORMAL).singleLine().allBold().build() : null;
+      if (trimmedTitle != null && !StringUtils.isEmpty(subtitle) && isCurrentSection(SECTION_CALL)) {
+        // a long name gives way to the call's time or state, which was cut or gone beside it
+        final int statusWidth = new Text.Builder(subtitle, availWidth, Paints.getTitleStyleProvider(), TextColorSets.Regular.LIGHT).singleLine().build().getWidth();
+        if (trimmedTitle.getWidth() + statusWidth > availWidth) {
+          this.trimmedTitle = new Text.Builder(title, Math.max(availWidth - statusWidth, (int) (availWidth * .4f)), Paints.getTitleStyleProvider(), TextColorSets.Regular.NORMAL).singleLine().allBold().build();
+        }
+      }
     }
   }
 
@@ -1158,7 +1163,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     } else {
       status = Lang.getString(R.string.Tgx101VoiceChat);
     }
-    setText(gc.getTitle(), "  " + status, textLeft * 2);
+    setText(gc.getTitle(), "  " + status, tgx101CallTextPadding(true, false));
     setCallMuted(gc.isMuted(), isOngoingBarVisible());
     setCallActive(true, true, null);
     setCallIncoming(false, isOngoingBarVisible());
@@ -1227,7 +1232,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     if (!TD.isFinished(call) && org.thunderdog.challegram.voip.Tgx101RemoteMute.isReconnecting(call.id)) {
       callState = Lang.getString(R.string.Tgx101CallReconnecting); // (user 2026-12-11) instead of the timer while the connection is restored
     }
-    setText(TD.getUserName(user), "  " + callState, textLeft * 2);
+    setText(TD.getUserName(user), "  " + callState, tgx101CallTextPadding(!TD.isFinished(call), tgx101RemoteMicOff));
     if (!TD.isFinished(call)) {
       CallSettings settings = callTdlib.cache().getCallSettings(call.id);
       setCallMuted(settings != null && settings.isMicMuted(), isOngoingBarVisible());
@@ -1455,6 +1460,18 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   }
 
   private static final float TGX101_HANG_WIDTH = 40f, TGX101_HANG_MARGIN = 10f;
+  private static final float TGX101_CALL_TEXT_RIGHT = TGX101_HANG_MARGIN + TGX101_HANG_WIDTH + 8f, TGX101_CALL_SIGN_ROOM = 19f;
+
+  /** right after the microphone; it's gone once the call is over */
+  private static int tgx101CallTextLeft (boolean active) {
+    return Screen.dp(active ? 50f : 16f);
+  }
+
+  // (user 2026-12-28 «исправь»): «Call ended» was cut with free room on both sides — all of it, up to the buttons, is the text's
+  private static int tgx101CallTextPadding (boolean active, boolean withSign) {
+    return tgx101CallTextLeft(active) + Screen.dp(TGX101_CALL_TEXT_RIGHT) + (withSign ? Screen.dp(TGX101_CALL_SIGN_ROOM) : 0);
+  }
+
   private static final int TGX101_HANG_RED = 0xffe5484d, TGX101_ANSWER_GREEN = 0xff2f9e54;
 
   /** whether a text of this colour is read on the header */
@@ -1565,11 +1582,11 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     float textAlpha = ((float) 0xe0 / (float) 0xff) * (.775f + .225f * (float) Math.cos(2 * Math.PI * callFlashFactor));
     // TGx101 (user 2026-10-07 15:31 «по центру имя нужно отображать»): name and timer centred in the bar, never over the icons
     final boolean micOff = tgx101RemoteMicOff && call != null;
-    final int signSize = Screen.dp(16f), signRoom = micOff ? signSize + Screen.dp(3f) : 0; // the subtitle starts with two spaces: the sign stands in them
+    final int signSize = Screen.dp(16f), signRoom = micOff ? Screen.dp(TGX101_CALL_SIGN_ROOM) : 0; // the subtitle starts with two spaces: the sign stands in them
     int textWidth = getTitleWidth() + signRoom + (trimmedSubtitle != null ? trimmedSubtitle.getWidth() : 0);
-    int rightLimit = width - Screen.dp(TGX101_HANG_MARGIN + TGX101_HANG_WIDTH + 8f);
+    int rightLimit = width - Screen.dp(TGX101_CALL_TEXT_RIGHT);
     int centeredLeft = (int) ((rectWidth - textWidth) / 2f);
-    int callTextLeft = Math.max(textLeft, Math.min(centeredLeft, rightLimit - textWidth));
+    int callTextLeft = Math.max(tgx101CallTextLeft(isCallActive), Math.min(centeredLeft, rightLimit - textWidth));
     TextColorSet textTheme = onHeader ? (TextColorSet) () -> fg : TextColorSets.WHITE;
     final boolean talking = call != null ? isCallLooping && !org.thunderdog.challegram.voip.Tgx101RemoteMute.isReconnecting(call.id)
       : groupCall != null && groupCall.getState() != org.thunderdog.challegram.voip.Tgx101GroupCall.STATE_CONNECTING;
