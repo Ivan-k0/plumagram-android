@@ -97,7 +97,9 @@ public final class Tgx101PdfView extends View {
   private float zoom = 1f, scrollX, scrollY;
   private int currentPage = -1;
 
-  private final LruCache<Integer, Bitmap> pages = new LruCache<Integer, Bitmap>(96 * 1024 * 1024) {
+  private static final int PAGES_BYTES = 96 * 1024 * 1024;
+  private int pagesBytes = PAGES_BYTES;
+  private final LruCache<Integer, Bitmap> pages = new LruCache<Integer, Bitmap>(PAGES_BYTES) {
     @Override
     protected int sizeOf (Integer key, Bitmap value) {
       return value.getByteCount();
@@ -637,6 +639,44 @@ public final class Tgx101PdfView extends View {
     worker.postDelayed(detailRunnable, 120);
   }
 
+  private long pageBytes (int i) {
+    return 4L * Math.max(1, Math.round(pageW[i] * pageScale[i])) * Math.max(1, Math.round(pageH[i] * pageScale[i]));
+  }
+
+  /**
+   * Asks for the pages on screen and, when they fit beside them, for the ones a screen ahead and behind. Three pages of a wide
+   * 1440p screen take 170 MB: with 96 MB for all, each page pushed another out, that one was asked for again, and an open
+   * document was drawn anew without end.
+   */
+  private void requestPages (int viewH) {
+    long need = 0;
+    for (int i = 0; i < pageCount; i++) {
+      float top = pageTopOnScreen(i);
+      if (!isGone(i) && top + pageHeight(i) * zoom > 0 && top < viewH) need += pageBytes(i);
+    }
+    int limit = (int) Math.min(Integer.MAX_VALUE, Math.max(PAGES_BYTES, need));
+    if (limit != pagesBytes && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) { // there are no PDFs before it
+      pagesBytes = limit;
+      pages.resize(limit);
+    }
+    long room = pagesBytes - need;
+    for (int pass = 0; pass < 3; pass++) { // on screen, below, above
+      for (int i = 0; i < pageCount; i++) {
+        if (isGone(i)) continue;
+        float top = pageTopOnScreen(i), bottom = top + pageHeight(i) * zoom;
+        if (bottom < -viewH || top > viewH * 2) continue;
+        int where = bottom <= 0 ? 2 : top >= viewH ? 1 : 0;
+        if (where != pass) continue;
+        if (pass != 0) {
+          long bytes = pageBytes(i);
+          if (bytes > room) continue;
+          room -= bytes;
+        }
+        if (pages.get(i) == null) requestPage(i);
+      }
+    }
+  }
+
   private void requestPage (int i) {
     if (pending.contains(i) || closed) return;
     pending.add(i);
@@ -742,14 +782,12 @@ public final class Tgx101PdfView extends View {
     layoutPages();
     int viewH = getHeight();
     float left = pageLeft();
+    requestPages(viewH);
     for (int i = 0; i < pageCount; i++) {
       float top = pageTopOnScreen(i), h = pageHeight(i) * zoom, w = pageWidth * zoom;
       if (isGone(i)) continue;
-      if (top + h < -viewH || top > viewH * 2) continue; // a screen ahead and behind are made in advance
-      boolean seen = top + h > 0 && top < viewH;
+      if (top + h <= 0 || top >= viewH) continue;
       Bitmap bitmap = pages.get(i);
-      if (bitmap == null) requestPage(i);
-      if (!seen) continue;
       rect.set(left - 1, top - 1, left + w + 1, top + h + 2);
       c.drawRect(rect, shadowPaint);
       rect.set(left, top, left + w, top + h);
