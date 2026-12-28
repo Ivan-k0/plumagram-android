@@ -1574,7 +1574,6 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   protected void onStop () {
     super.onStop();
     tgx101EndPauseHold(); // out of sight: nothing to hold, the return has its own hold
-    tgx101DropSplashExit();
     tgx101BackAfterNotification();
     // The dialog of the request only pauses the activity, so it's left once stopped, e.g. by Home
     if (isRequestingMicForCall) {
@@ -1675,7 +1674,9 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
 
   // TGx101 (user 2026-12-24 «мигает открытие приложения во время поделиться»): with the listener left on, an intent that
   // brings the running app back (share, notification, link) held the system's empty splash-coloured window over the ready
-  // screen for 0.2 s more. It's for the launch only: gone after the first splash, or once the app has left the screen
+  // screen for 0.2 s more. It's for the launch only: gone after the first splash. Not at onStop (user 2026-12-28 «открыл через
+  // уведомление, и оно не открылось»): started under the lock screen the app gets its splash already stopped, and with no listener
+  // the bird covered the opened chat until the app was restarted
   private void tgx101DropSplashExit () {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
     try {
