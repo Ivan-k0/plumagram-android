@@ -3044,7 +3044,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     }
     @Nullable Tgx101Gazeta.Post post;
     int position;
-    int imageToken;
+    volatile int imageToken; // read by the thread that decodes the pictures
     @Nullable String loadedImageKey;
     final int pad = Screen.dp(14f);
     // (user 2026-12-04 mock-up «В»): posts of one channel in a row — a thread in the channel's colour down their left,
@@ -3794,16 +3794,26 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       if (file == null) return;
       tdlib.send(new TdApi.DownloadFile(file.id, 16, 0, 0, true), (f, error) -> {
         if (f == null || !f.local.isDownloadingCompleted) return;
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(f.local.path, bounds);
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inSampleSize = 1;
-        while (bounds.outWidth / (o.inSampleSize * 2) >= targetWidth) o.inSampleSize *= 2;
-        Bitmap b = BitmapFactory.decodeFile(f.local.path, o);
-        if (b == null) return;
-        UI.post(() -> {
-          if (imageToken == token) target.setImageBitmap(b);
+        // not here: this thread brings the updates of every account, and running out of memory on it ends the app
+        org.thunderdog.challegram.core.Media.instance().post(() -> {
+          if (imageToken != token) return; // the card shows another post by now
+          final Bitmap b;
+          try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.local.path, bounds);
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inSampleSize = 1;
+            while (bounds.outWidth / (o.inSampleSize * 2) >= targetWidth) o.inSampleSize *= 2;
+            b = BitmapFactory.decodeFile(f.local.path, o);
+          } catch (Throwable t) {
+            org.thunderdog.challegram.Tgx101Diag.mark("gazeta: picture not read — " + t.getClass().getSimpleName());
+            return;
+          }
+          if (b == null) return;
+          UI.post(() -> {
+            if (imageToken == token) target.setImageBitmap(b);
+          });
         });
       });
     }
