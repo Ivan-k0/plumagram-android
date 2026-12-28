@@ -358,6 +358,8 @@ public final class Tgx101Cast {
       UI.showToast(Lang.getString(R.string.Tgx101CastPlaying, deviceName != null ? deviceName : "TV"), Toast.LENGTH_SHORT);
     } else if (source != null) {
       // back after a lost connection: the mirroring stopped itself then, and nothing started it again
+      lastLocalPos = source.castPosition(); // paused or wound on the phone meanwhile: that isn't a seek, only play or pause is sent
+      lastTickAt = SystemClock.uptimeMillis();
       UI.cancel(tick);
       UI.post(tick);
     }
