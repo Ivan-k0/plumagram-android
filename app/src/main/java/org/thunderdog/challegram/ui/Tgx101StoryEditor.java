@@ -1803,6 +1803,14 @@ public final class Tgx101StoryEditor extends Dialog {
         UI.showToast(R.string.Tgx101StoryDraftSaved, Toast.LENGTH_SHORT);
       } catch (Throwable t) {
         Tgx101Diag.mark("story editor: draft save failed " + t.getClass().getSimpleName());
+        if (!new File(dir, "state.json").exists()) { // a new draft that didn't come out: nothing of it stays unseen on the disk
+          for (String name : new String[] {"photo.jpg", "thumb.jpg"}) {
+            //noinspection ResultOfMethodCallIgnored
+            new File(dir, name).delete();
+          }
+          //noinspection ResultOfMethodCallIgnored
+          dir.delete();
+        }
         UI.showToast(R.string.Tgx101StoryFailed, Toast.LENGTH_SHORT);
       }
       thumb.recycle();
