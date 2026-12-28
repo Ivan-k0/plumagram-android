@@ -690,6 +690,12 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     remember(e);
     org.thunderdog.challegram.tool.Keyboard.hide(field);
     Screen_ screen = screens(context).get(e.screen);
+    if (screen.section == Tgx101MagixMap.EARLIER) { // kept in the history from when the setting was still there
+      for (Screen_ other : screens(context)) {
+        if (other.section == Tgx101MagixMap.EARLIER) continue;
+        for (int id : Tgx101MagixMap.rows(other.section)) if (id == e.itemId) screen = other;
+      }
+    }
     ViewController<?> c = screen.factory.make(context, tdlib);
     if (screen.section == Tgx101MagixMap.EARLIER) { // only the one that was looked for, beside the changed ones
       ((SettingsDataController) c).setArguments(new SettingsDataController.Args(SettingsDataController.MODE_TGX101).setTgx101Section(screen.section).setTgx101Reveal(e.itemId));
