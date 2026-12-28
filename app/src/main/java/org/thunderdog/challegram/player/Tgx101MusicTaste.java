@@ -77,6 +77,8 @@ public final class Tgx101MusicTaste {
   // tracks were listened to and skipped
   private final Map<String, String> artistNames = new LinkedHashMap<>(); // lower case → as it's written
   private final Map<String, Long> likedAt = new LinkedHashMap<>(); // the track → when ♥
+  /** Those waiting for a copy to be sent: the lists of listeners hold them weakly, and a lost one left the ♥ stuck */
+  private final java.util.Set<org.thunderdog.challegram.telegram.MessageListener> sending = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
   private int listens, skips;
 
   private Tgx101MusicTaste (Tdlib tdlib) {
@@ -234,6 +236,7 @@ public final class Tgx101MusicTaste {
             }
             if (waiting.isEmpty()) {
               tdlib.listeners().unsubscribeFromMessageUpdates(selfChatId, listener[0]);
+              sending.remove(listener[0]);
               onCopySaved(message, key, copies, after);
             }
           });
@@ -244,10 +247,12 @@ public final class Tgx101MusicTaste {
           UI.post(() -> {
             if (!waiting.remove((Long) oldMessageId)) return;
             tdlib.listeners().unsubscribeFromMessageUpdates(selfChatId, listener[0]);
+            sending.remove(listener[0]);
             onCopyFailed(key, sendError);
           });
         }
       };
+      sending.add(listener[0]);
       tdlib.listeners().subscribeToMessageUpdates(selfChatId, listener[0]);
     });
   }
