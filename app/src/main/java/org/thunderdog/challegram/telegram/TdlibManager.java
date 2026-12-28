@@ -821,12 +821,19 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     }
   }
 
+  // the flag and what is sent by it change together: a push on its own thread and the check on the main one could leave
+  // TDLib without the network while the flag said it was there
+  private final Object tgx101IdleLock = new Object();
+  private int tgx101WakeCount;
+
   private void tgx101ApplyNetwork () {
-    TdApi.NetworkType type = tgx101Idle ? new TdApi.NetworkTypeNone() : networkType;
-    if (type == null) return;
-    for (TdlibAccount account : accounts) {
-      if (account.hasTdlib(false)) {
-        account.tdlib.setNetworkType(type);
+    synchronized (tgx101IdleLock) {
+      TdApi.NetworkType type = tgx101Idle ? new TdApi.NetworkTypeNone() : networkType;
+      if (type == null) return;
+      for (TdlibAccount account : accounts) {
+        if (account.hasTdlib(false)) {
+          account.tdlib.setNetworkType(type);
+        }
       }
     }
   }
@@ -853,10 +860,13 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   /** the network is needed now (push, a notification's action, the app on screen) */
   public void tgx101Wake (String why) {
     tgx101IdleHandler.removeCallbacks(tgx101IdleCheck);
-    if (tgx101Idle) {
-      tgx101Idle = false;
-      tgx101ApplyNetwork();
-      org.thunderdog.challegram.Tgx101Diag.WakeWatch.note("connection back: " + why);
+    synchronized (tgx101IdleLock) {
+      tgx101WakeCount++;
+      if (tgx101Idle) {
+        tgx101Idle = false;
+        tgx101ApplyNetwork();
+        org.thunderdog.challegram.Tgx101Diag.WakeWatch.note("connection back: " + why);
+      }
     }
     if (UI.getUiState() != UI.State.RESUMED) {
       tgx101ScheduleIdle(); // still away: cut again in 5 min
@@ -865,6 +875,10 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
 
   private void tgx101CheckIdle () {
     if (tgx101Idle || UI.getUiState() == UI.State.RESUMED) return;
+    final int wakes;
+    synchronized (tgx101IdleLock) {
+      wakes = tgx101WakeCount;
+    }
     String keep = null;
     if (!Settings.instance().tgx101IdleCut()) keep = "the cut is off in MagiX";
     else if (Settings.instance().getNewSetting(Settings.SETTING_FLAG_KEEP_ALIVE_CONNECTION)) keep = "the background connection is on";
@@ -886,8 +900,11 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
       tgx101ScheduleIdle();
       return;
     }
-    tgx101Idle = true;
-    tgx101ApplyNetwork();
+    synchronized (tgx101IdleLock) {
+      if (wakes != tgx101WakeCount) return; // a push came meanwhile and has set the next check itself
+      tgx101Idle = true;
+      tgx101ApplyNetwork();
+    }
     org.thunderdog.challegram.Tgx101Diag.WakeWatch.note("connection cut: the app away 5 min, push works");
   }
 
