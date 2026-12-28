@@ -356,6 +356,10 @@ public final class Tgx101Cast {
     if (pending != null) {
       attach(pending);
       UI.showToast(Lang.getString(R.string.Tgx101CastPlaying, deviceName != null ? deviceName : "TV"), Toast.LENGTH_SHORT);
+    } else if (source != null) {
+      // back after a lost connection: the mirroring stopped itself then, and nothing started it again
+      UI.cancel(tick);
+      UI.post(tick);
     }
   }
 
