@@ -176,9 +176,20 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
       tdlib.send(f, (result, error) -> runOnUiThreadOptional(() -> {
         if (gen != generation) return;
         loading = fresh = false;
-        TdApi.Story[] got = error != null || result == null ? new TdApi.Story[0] : result.stories;
+        if (error != null || result == null) {
+          // what is shown stays, and the end isn't reached: the next row that comes on screen asks again
+          org.thunderdog.challegram.Tgx101Diag.mark("posts: not loaded" + (error != null ? " — " + error.message : ""));
+          if (stories.isEmpty()) ended = true;
+          loaded = true;
+          checkEmpty();
+          Runnable then = onLoaded;
+          onLoaded = null;
+          if (then != null) then.run();
+          return;
+        }
+        TdApi.Story[] got = result.stories;
         Set<Integer> pins = new HashSet<>();
-        if (result != null && result.pinnedStoryIds != null) for (int id : result.pinnedStoryIds) pins.add(id);
+        if (result.pinnedStoryIds != null) for (int id : result.pinnedStoryIds) pins.add(id);
         if (first) {
           if (!loaded || !startsWith(got) || !pins.equals(pinned)) {
             stories.clear();
