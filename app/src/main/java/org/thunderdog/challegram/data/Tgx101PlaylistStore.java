@@ -243,11 +243,13 @@ public final class Tgx101PlaylistStore {
     }
     final long self = tdlib.selfChatId();
     tdlib.send(new TdApi.SearchChatMessages(self, null, "PlumaGram", null, 0, 0, 50, new TdApi.SearchMessagesFilterDocument()), (result, error) -> {
+      if (result == null) {
+        notRead("search failed" + (error != null ? " — " + error.message : ""), after);
+        return;
+      }
       TdApi.Message file = null;
-      if (result != null) {
-        for (TdApi.Message m : result.messages) {
-          if (isCloudFile(m) && !(m.sendingState instanceof TdApi.MessageSendingStateFailed) && (file == null || m.id > file.id)) file = m;
-        }
+      for (TdApi.Message m : result.messages) {
+        if (isCloudFile(m) && !(m.sendingState instanceof TdApi.MessageSendingStateFailed) && (file == null || m.id > file.id)) file = m;
       }
       final TdApi.Message message = file;
       if (message == null) {
@@ -256,7 +258,7 @@ public final class Tgx101PlaylistStore {
       }
       TdApi.File document = ((TdApi.MessageDocument) message.content).document.document;
       if (Math.max(document.size, document.expectedSize) > MAX_BYTES) {
-        merged(message, null, after);
+        notRead("the file is too large", after);
         return;
       }
       tdlib.send(new TdApi.DownloadFile(document.id, 16, 0, 0, true), (downloaded, downloadError) -> {
@@ -276,9 +278,23 @@ public final class Tgx101PlaylistStore {
             Tgx101Diag.mark("playlists cloud: unreadable file " + t.getClass().getSimpleName());
           }
         }
+        if (cloud == null) {
+          notRead("the file wasn't read" + (downloadError != null ? " — " + downloadError.message : ""), after);
+          return;
+        }
         merged(message, cloud, after);
       });
     });
+  }
+
+  /** The cloud file is there (or may be) but couldn't be read: it may hold playlists this phone hasn't seen, so nothing is
+   *  written over it. The next change or opening of the screen tries again. */
+  private void notRead (String why, @Nullable Runnable after) {
+    Tgx101Diag.mark("playlists cloud: left alone, " + why);
+    synchronized (this) {
+      syncing = syncAgain = false;
+    }
+    if (after != null) UI.post(after);
   }
 
   private void merged (@Nullable TdApi.Message message, @Nullable JSONObject cloud, @Nullable Runnable after) {
