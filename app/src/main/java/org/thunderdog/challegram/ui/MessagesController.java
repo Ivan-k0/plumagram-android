@@ -1772,7 +1772,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
         if (topBar != null && tgx101VoiceItem != null) topBar.setItemVisible(tgx101VoiceItem, visible, isFocused());
       }
     });
-    tgx101VoiceBar.setOnHeader(tgx101Veil); // TGx101 (mockup «Шапка как одно целое», 1): a row of the header's veil
+    if (tgx101Veil) {
+      tgx101VoiceBar.setOnHeader(true); // TGx101 (mockup «Шапка как одно целое», 1): a row of the header's veil
+    } else if (Settings.instance().tgx101PinnedHeader()) {
+      tgx101VoiceBar.setHeaderColored(); // as the pinned bar: one piece with the header
+    }
     tgx101VoiceBar.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(tgx101VoiceBar.heightDp())));
     addThemeInvalidateListener(tgx101VoiceBar);
     tgx101VoiceItem = new CollapseListView.ViewItem(tgx101VoiceBar, Screen.dp(tgx101VoiceBar.heightDp()));

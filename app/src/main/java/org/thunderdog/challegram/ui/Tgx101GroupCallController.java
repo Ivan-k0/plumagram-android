@@ -672,7 +672,7 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
 
   @Override
   public void onGroupCallSpeakingChanged (Tgx101GroupCall call) {
-    adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+    adapter.updateSpeaking();
   }
 
   @Override
@@ -833,11 +833,26 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
   private final class ParticipantsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private final List<TdApi.GroupCallParticipant> items = new ArrayList<>();
     private static final int TYPE_PERSON = 0, TYPE_ACTION = 1;
+    private static final String PAYLOAD_SPEAKING = "speaking";
 
     void setItems (List<TdApi.GroupCallParticipant> participants) {
       items.clear();
       items.addAll(participants);
       notifyDataSetChanged();
+    }
+
+    /** only the line under the name and the microphone, in place: a change without a payload cross-fades the whole row */
+    void updateSpeaking () {
+      if (!items.isEmpty()) notifyItemRangeChanged(0, items.size(), PAYLOAD_SPEAKING);
+    }
+
+    @Override
+    public void onBindViewHolder (@NonNull RecyclerView.ViewHolder holder, int position, @NonNull List<Object> payloads) {
+      if (!payloads.isEmpty() && holder instanceof Row) {
+        bindSpeaking((Row) holder, items.get(position));
+      } else {
+        onBindViewHolder(holder, position);
+      }
     }
 
     final class Row extends RecyclerView.ViewHolder {
@@ -912,10 +927,17 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
       }
       Row row = (Row) holder;
       TdApi.GroupCallParticipant participant = items.get(position);
+      if (position == items.size() - 1 && call != null) call.loadMoreParticipants();
       row.avatar.setMessageSender(tdlib, participant.participantId);
       String name = tdlib.senderName(participant.participantId);
       row.name.setText(participant.isCurrentUser ? Lang.getString(R.string.Tgx101VoiceChatYou, name) : name);
-      boolean speaking = call != null && call.isSpeaking(participant);
+      bindSpeaking(row, participant);
+      row.itemView.setOnClickListener(v -> showParticipant(participant));
+    }
+
+    private void bindSpeaking (Row row, TdApi.GroupCallParticipant participant) {
+      boolean off = participant.isMutedForAllUsers || (participant.isCurrentUser && call != null && call.isMuted());
+      boolean speaking = !off && call != null && call.isSpeaking(participant);
       boolean muted = participant.isMutedForAllUsers || participant.isMutedForCurrentUser || (participant.isCurrentUser && call != null && call.isMuted());
       if (speaking) {
         row.status.setText(Lang.getString(R.string.Tgx101VoiceChatSpeaking));
@@ -932,7 +954,6 @@ public class Tgx101GroupCallController extends ViewController<Void> implements T
       }
       row.mic.setImageResource(muted ? R.drawable.baseline_mic_off_24 : R.drawable.baseline_mic_24);
       row.mic.setColorFilter(speaking ? COLOR_SPEAKING : muted && participant.isMutedForAllUsers ? COLOR_END : COLOR_SECONDARY);
-      row.itemView.setOnClickListener(v -> showParticipant(participant));
     }
 
     @Override

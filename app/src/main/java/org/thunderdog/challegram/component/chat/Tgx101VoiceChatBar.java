@@ -70,6 +70,15 @@ public class Tgx101VoiceChatBar extends View implements GroupCallListener {
     invalidate();
   }
 
+  // TGx101 (user 2026-12-28): with «the pinned bar in the header's colour» this one is a row of the header too, as the
+  // pinned bar next to it (PinnedMessagesBar.tgx101SetHeaderColored) — it was white between the two
+  private boolean headerFill;
+
+  public void setHeaderColored () {
+    headerFill = true;
+    setOnHeader(true);
+  }
+
   public float heightDp () {
     return onHeader ? HEIGHT_ON_HEADER : HEIGHT;
   }
@@ -222,6 +231,11 @@ public class Tgx101VoiceChatBar extends View implements GroupCallListener {
     int width = getMeasuredWidth(), height = Screen.dp(HEIGHT_ON_HEADER);
     float cy = height / 2f;
     int text = Theme.headerTextColor();
+    int line = Math.max(1, Screen.dp(.5f));
+    if (headerFill) {
+      c.drawRect(0, 0, width, height, Paints.fillingPaint(Theme.headerColor()));
+      c.drawRect(0, 0, width, line, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(.16f, text))); // above, as the pinned bar's
+    }
     // green that reads on the header: darker on a light header, lighter on a dark or coloured one
     int green = androidx.core.graphics.ColorUtils.calculateLuminance(Theme.headerColor()) > .6 ? 0xff2e9e48 : 0xff8ee59a;
 
@@ -246,7 +260,9 @@ public class Tgx101VoiceChatBar extends View implements GroupCallListener {
       c.drawText(s, 0, s.length(), left, cy + Screen.dp(5f), subtitlePaint);
     }
 
-    c.drawRect(0, height - Math.max(1, Screen.dp(.5f)), width, height, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(.14f, text)));
+    if (!headerFill) {
+      c.drawRect(0, height - line, width, height, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(.14f, text)));
+    }
   }
 
   @Override

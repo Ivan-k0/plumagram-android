@@ -33,9 +33,11 @@ import org.thunderdog.challegram.tool.UI;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import me.vkryl.core.reference.ReferenceList;
@@ -108,6 +110,9 @@ public final class Tgx101GroupCall implements GroupCallListener {
   private final Set<Integer> speakingSsrcs = new HashSet<>();
   private boolean selfSpeaking;
   private long lastSpeakingDispatch;
+  private boolean speakingChanged; // not told to the listeners yet
+  private final Map<Integer, Long> voiceHeardAt = new HashMap<>();
+  private static final long SPEAKING_HOLD = 1000; // a pause between words isn't the end of the speech
   private final ReferenceList<Listener> listeners = new ReferenceList<>(true);
   // TGx101 (approved mockup «Групповой звонок», 2026-10-14): the call's own messages and the protection emojis
   private final List<TdApi.GroupCallMessage> messages = new ArrayList<>();
@@ -328,7 +333,7 @@ public final class Tgx101GroupCall implements GroupCallListener {
           return;
         }
         nativeSetJoinResponse(ptr, response.text);
-        tdlib.send(new TdApi.LoadGroupCallParticipants(groupCallId, 100), (ok, loadError) -> { });
+        loadParticipants(true);
       }));
     });
   }
@@ -380,7 +385,7 @@ public final class Tgx101GroupCall implements GroupCallListener {
         // the conference's link takes the other side of the 1:1 call along
         finishUpgrade(result != null && result.inviteLink != null && !result.inviteLink.isEmpty() ? result.inviteLink : null);
       }));
-      tdlib.send(new TdApi.LoadGroupCallParticipants(groupCallId, 100), (ok, loadError) -> { });
+      loadParticipants(true);
       for (long userId : inviteUserIds) {
         if (userId == upgradePeerUserId && upgradeCallId != 0) continue; // follows by the link
         inviteUser(userId);
@@ -450,18 +455,29 @@ public final class Tgx101GroupCall implements GroupCallListener {
   private void onNativeAudioLevels (int[] ssrcs, float[] levels, boolean[] voice) {
     UI.post(() -> {
       if (state == STATE_ENDED) return;
-      boolean changed = false;
+      long now = SystemClock.uptimeMillis();
       for (int i = 0; i < ssrcs.length; i++) {
         int ssrc = ssrcs[i] == 0 ? mySsrc : ssrcs[i]; // 0 is the current user
-        boolean speaking = voice[i] && levels[i] > .1f;
-        if (ssrcs[i] == 0 && speaking != selfSpeaking && !muted) {
-          selfSpeaking = speaking;
-          tdlib.send(new TdApi.SetGroupCallParticipantIsSpeaking(groupCallId, mySsrc, speaking), (ok, error) -> { });
+        if (voice[i] && levels[i] > .1f && !(ssrcs[i] == 0 && muted)) {
+          voiceHeardAt.put(ssrc, now);
+          speakingChanged |= speakingSsrcs.add(ssrc);
         }
-        changed |= speaking ? speakingSsrcs.add(ssrc) : speakingSsrcs.remove(ssrc);
       }
-      long now = SystemClock.uptimeMillis();
-      if (changed && now - lastSpeakingDispatch > 150) {
+      // by time, not by the levels that came: who has left the voice chat has none
+      for (java.util.Iterator<Map.Entry<Integer, Long>> it = voiceHeardAt.entrySet().iterator(); it.hasNext(); ) {
+        Map.Entry<Integer, Long> heard = it.next();
+        if (now - heard.getValue() >= SPEAKING_HOLD) {
+          speakingChanged |= speakingSsrcs.remove(heard.getKey());
+          it.remove();
+        }
+      }
+      boolean speaking = speakingSsrcs.contains(mySsrc);
+      if (speaking != selfSpeaking && !muted) {
+        selfSpeaking = speaking;
+        tdlib.send(new TdApi.SetGroupCallParticipantIsSpeaking(groupCallId, mySsrc, speaking), (ok, error) -> { });
+      }
+      if (speakingChanged && now - lastSpeakingDispatch > 150) { // too early: told with the next levels
+        speakingChanged = false;
         lastSpeakingDispatch = now;
         for (Listener listener : listeners) listener.onGroupCallSpeakingChanged(this);
       }
@@ -487,6 +503,7 @@ public final class Tgx101GroupCall implements GroupCallListener {
       if (groupCall.needRejoin) {
         requestJoin();
       }
+      loadParticipants(false);
       for (Listener listener : listeners) listener.onGroupCallStateChanged(this);
     notifyGlobal();
     });
@@ -499,7 +516,7 @@ public final class Tgx101GroupCall implements GroupCallListener {
       if (state == STATE_ENDED) return;
       String key = TD.makeSenderKey(participant.participantId);
       if (participant.order == null || participant.order.isEmpty()) {
-        participants.remove(key);
+        if (participants.remove(key) != null) loadParticipants(false);
       } else {
         participants.put(key, participant);
       }
@@ -898,6 +915,28 @@ public final class Tgx101GroupCall implements GroupCallListener {
     return true;
   }
 
+  private static final int PARTICIPANTS_PAGE = 100;
+  private int participantsWanted = PARTICIPANTS_PAGE;
+  private boolean loadingParticipants;
+
+  // TDLib hides everyone below the loaded part of the list, and who is silent for 5 minutes sinks there: with a single load
+  // they were gone from the screen while still in the voice chat, and heard. So it is loaded to its end, a big one as it is scrolled
+  private void loadParticipants (boolean first) {
+    if (loadingParticipants || state == STATE_ENDED || groupCallId == 0) return;
+    if (!first && (groupCall == null || !groupCall.isJoined || groupCall.loadedAllParticipants || participants.size() >= participantsWanted)) return;
+    loadingParticipants = true;
+    tdlib.send(new TdApi.LoadGroupCallParticipants(groupCallId, PARTICIPANTS_PAGE), (ok, error) -> UI.post(() -> {
+      loadingParticipants = false;
+      if (error == null) loadParticipants(false); // after an error: with the next update of the voice chat or of the list
+    }));
+  }
+
+  /** the end of the list is on screen */
+  public void loadMoreParticipants () {
+    participantsWanted = Math.max(participantsWanted, participants.size() + PARTICIPANTS_PAGE);
+    loadParticipants(false);
+  }
+
   private boolean canUnmuteSelf () {
     for (TdApi.GroupCallParticipant participant : participants.values()) {
       if (participant.isCurrentUser) {
@@ -912,6 +951,10 @@ public final class Tgx101GroupCall implements GroupCallListener {
     this.muted = muted;
     if (ptr != 0) {
       nativeSetMuted(ptr, muted);
+    }
+    if (muted) {
+      voiceHeardAt.remove(mySsrc);
+      speakingChanged |= speakingSsrcs.remove(mySsrc);
     }
     if (muted && selfSpeaking) {
       selfSpeaking = false;
