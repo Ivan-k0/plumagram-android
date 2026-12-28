@@ -120,12 +120,22 @@ public final class Tgx101ProxyPing extends View {
   private final Runnable loop = new Runnable() {
     @Override
     public void run () {
+      if (!attached || !windowShown) return;
       check();
-      if (attached) {
-        postDelayed(this, CHECK_MS);
-      }
+      postDelayed(this, CHECK_MS);
     }
   };
+
+  private boolean windowShown;
+
+  @Override
+  protected void onWindowVisibilityChanged (int visibility) {
+    super.onWindowVisibilityChanged(visibility);
+    // with the app away or the screen off the view stays attached, and the proxy was asked every 30 s for nobody
+    windowShown = visibility == View.VISIBLE;
+    removeCallbacks(loop);
+    if (windowShown) post(loop);
+  }
 
   @Override
   protected void onAttachedToWindow () {
