@@ -191,8 +191,18 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       adapter.updateValuedSettingById(R.id.btn_tgx101AiOpen);
       adapter.updateValuedSettingById(R.id.btn_tgx101BirdOpen);
       adapter.updateValuedSettingById(R.id.btn_tgx101ForegroundNotif);
+      adapter.updateValuedSettingById(R.id.btn_tgx101Filters);
+      adapter.updateValuedSettingById(R.id.btn_tgx101SectionConfirm);
+      adapter.updateValuedSettingById(R.id.btn_tgx101QuickReplies);
+      adapter.updateValuedSettingById(R.id.btn_tgx101SwipeToStorage);
       Tgx101NewMarks.refresh(getRecyclerView());
     }
+  }
+
+  @Override
+  public void onActivityResume () {
+    super.onActivityResume();
+    if (adapter != null && mode == MODE_TGX101) adapter.updateValuedSettingById(R.id.btn_tgx101CallBubble); // back from the phone's «Display over other apps»
   }
 
   private View headerCell;
