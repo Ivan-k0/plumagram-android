@@ -552,7 +552,13 @@ public class Tgx101StoryViewer extends Dialog {
     });
   }
 
+  private @androidx.annotation.Nullable TdApi.Story presentLater;
+
   private void present (TdApi.Story story) {
+    if (away) { // came after the app was left: opened, and marked as seen, on coming back
+      presentLater = story;
+      return;
+    }
     this.story = story;
     closeOpened();
     openedPosterChatId = story.posterChatId;
@@ -758,6 +764,7 @@ public class Tgx101StoryViewer extends Dialog {
   private void startTimer () {
     startedAt = SystemClock.uptimeMillis();
     pausedTotal = 0;
+    if (paused) pausedAt = startedAt; // loaded while paused: its time starts with the pause's end
     root.removeCallbacks(ticker);
     if (!paused) root.post(ticker);
   }
@@ -781,6 +788,9 @@ public class Tgx101StoryViewer extends Dialog {
       if (!away) return;
       away = false;
       if (resumeWhenBack && !closing) setPaused(false);
+      TdApi.Story later = presentLater;
+      presentLater = null;
+      if (later != null && !closing && isShowing()) present(later);
     }
 
     @Override
