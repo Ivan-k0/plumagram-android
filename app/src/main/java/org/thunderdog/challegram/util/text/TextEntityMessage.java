@@ -624,7 +624,7 @@ public class TextEntityMessage extends TextEntity {
       case TdApi.TextEntityTypePhoneNumber.CONSTRUCTOR: {
         String phoneNumber = Td.substring(text.getText(), clickableEntity);
         if (callback == null || !callback.onPhoneNumberClick(phoneNumber)) {
-          Intents.openNumber(phoneNumber);
+          Intents.openNumber(Tgx101Numbers.clean(phoneNumber));
         }
         break;
       }

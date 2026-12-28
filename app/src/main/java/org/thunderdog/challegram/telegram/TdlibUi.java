@@ -8009,7 +8009,7 @@ public class TdlibUi extends Handler {
       tgx101ShowCard(context, cardNumber, null);
     };
     UI.post(fallback, 500);
-    tdlib.client().send(new TdApi.GetBankCardInfo(cardNumber), result -> {
+    tdlib.client().send(new TdApi.GetBankCardInfo(org.thunderdog.challegram.util.text.Tgx101Numbers.clean(cardNumber)), result -> {
       if (result.getConstructor() == TdApi.BankCardInfo.CONSTRUCTOR) {
         TdApi.BankCardInfo info = (TdApi.BankCardInfo) result;
         tgx101BankCards.put(cardNumber, info);

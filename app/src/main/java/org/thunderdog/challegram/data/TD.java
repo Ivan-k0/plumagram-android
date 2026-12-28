@@ -474,7 +474,7 @@ public class TD {
           span = new CustomTypefaceSpan(defaultTypeface, ColorId.textLink)
             .setOnClickListener((view, span1, clickedText) -> {
               if (onClickListener == null || !onClickListener.onClick(view, span1, clickedText)) {
-                Intents.openNumber(phoneNumber);
+                Intents.openNumber(org.thunderdog.challegram.util.text.Tgx101Numbers.clean(phoneNumber));
               }
               return true;
             });

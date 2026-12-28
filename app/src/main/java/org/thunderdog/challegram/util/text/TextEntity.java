@@ -227,7 +227,8 @@ public abstract class TextEntity {
   }
 
   public static TextEntity[] valueOf (Tdlib tdlib, TdApi.FormattedText text, TdlibUi.UrlOpenParameters openParameters) {
-    return valueOf(tdlib, text.text, text.entities, openParameters);
+    // (user 2026-12-29) cards and phones in any writing; only where a tap on them works, not in previews
+    return valueOf(tdlib, text.text, openParameters != null ? Tgx101Numbers.with(text.text, text.entities) : text.entities, openParameters);
   }
 
   public static TextEntity valueOf (String text, Highlight.Part highlightPart, TextColorSet highlightedColorSet) {
