@@ -353,7 +353,9 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       if (secondsChanged) {
         setSubtitle(buildSubtitle());
       }
-      context.invalidate();
+      if (audio == null || secondsChanged || tgx101SliderPx != (int) (tgx101PlayedPart(false) * Math.max(0, tgx101SliderWidth() - Screen.dp(TGX101_KNOB) * 2))) {
+        context.invalidate();
+      }
     }
   }
 
@@ -362,7 +364,11 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       this.isPlaying = isPlaying;
       if (!isPlaying) {
         dropSeek();
+      } else if (audio != null) {
+        playPosition = -1; // played before: the knob doesn't start from the old place
+        desiredSeek = -1;
       }
+      tgx101UpdateSlider();
       setSubtitle(buildSubtitle());
       tgx101MusicPosSec = -1;
       tgx101UpdateMusicTime();
@@ -460,6 +466,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     long duration = audio.duration > 0 ? audio.duration : playDuration > 0 ? playDuration / 1000L : 0;
     if (duration <= 0) return null;
     long position = isPlaying && playPosition > 0 ? Math.min(duration, playPosition / 1000L) : 0;
+    if (isSeeking && desiredSeek >= 0 && playDuration > 0) position = Math.min(duration, (long) (playDuration * (double) desiredSeek) / 1000L); // the finger's place
     return Strings.buildDuration(position) + " / " + Strings.buildDuration(duration);
   }
 
@@ -482,6 +489,97 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       tgx101BuildMusicTime(lastMaxWidth - getPreviewOffset() - getPreviewSize());
       context.invalidate();
     }
+  }
+
+  // TGx101 (user 2026-12-28 «Везде»: a slider to seek with, as the reference has it): while a song plays or is paused, the
+  // artist's row turns into a line with a knob. A swipe along it seeks, a tap is still ▶/❚❚, as on a voice's wave
+  private static final float TGX101_SLIDER_TOP = 33f, TGX101_SLIDER_TOUCH = 13f, TGX101_KNOB = 5.5f;
+  private me.vkryl.android.animator.BoolAnimator tgx101SliderShown, tgx101KnobHeld;
+  private float seekStartY;
+  private int tgx101SliderPx = -1; // where the knob was drawn last
+
+  private int tgx101SliderLeft () {
+    return lastStartX + getPreviewSize() + getPreviewOffset();
+  }
+
+  private int tgx101SliderWidth () {
+    return Math.max(0, Math.max(getWidth(), tgx101ContentWidth) - getPreviewSize() - getPreviewOffset());
+  }
+
+  private boolean tgx101CanSeek () {
+    return audio != null && isPlaying && playDuration > 0 && tgx101SliderWidth() > 0 && TdlibManager.instance().audio().isSeekable();
+  }
+
+  /** the touch is on the slider of the song that plays */
+  public boolean tgx101IsOnSlider (float x, float y) {
+    if (!tgx101CanSeek()) return false;
+    float cy = tgx101SliderY();
+    int left = tgx101SliderLeft(), slop = Screen.dp(8f);
+    return Math.abs(y - cy) <= Screen.dp(TGX101_SLIDER_TOUCH) && x >= left - slop && x <= left + tgx101SliderWidth() + slop;
+  }
+
+  private float tgx101SliderY () {
+    return lastStartY - tgx101TitleExtraHeight() / 2 + tgx101TitleExtraHeight() + Screen.dp(TGX101_SLIDER_TOP);
+  }
+
+  private float tgx101SliderSeek (float x) {
+    float knob = Screen.dp(TGX101_KNOB);
+    return MathUtils.clamp((x - tgx101SliderLeft() - knob) / Math.max(1f, tgx101SliderWidth() - knob * 2));
+  }
+
+  /** the shown part of the song or voice that plays, 0..1 */
+  private float tgx101PlayedPart (boolean glide) {
+    if (desiredSeek != -1 && (isSeeking || (seekDesireTime != 0 && SystemClock.uptimeMillis() - seekDesireTime < 100))) return desiredSeek;
+    if (playDuration <= 0 || playPosition <= 0) return 0f;
+    long shown = playPosition;
+    if (glide && tgx101PosAt != 0 && tgx101PosRate > 0) {
+      long gap = SystemClock.uptimeMillis() - tgx101PosAt;
+      shown += (long) (Math.min(gap, 600) * tgx101PosRate); // at most ~0.6 s ahead if updates stall
+      context.invalidate(); // the next frame moves it on
+    }
+    return Math.min(1f, (float) ((double) shown / (double) playDuration));
+  }
+
+  private void tgx101UpdateSlider () {
+    if (audio == null) return;
+    if (tgx101SliderShown == null) {
+      if (!isPlaying) return;
+      tgx101SliderShown = new me.vkryl.android.animator.BoolAnimator(0, (id, factor, fraction, callee) -> context.invalidate(), AnimatorUtils.DECELERATE_INTERPOLATOR, 180L, false);
+    }
+    tgx101SliderShown.setValue(isPlaying, context.needAnimateChanges());
+  }
+
+  private void tgx101HoldKnob (boolean held) {
+    if (tgx101KnobHeld == null) {
+      if (!held) return;
+      tgx101KnobHeld = new me.vkryl.android.animator.BoolAnimator(0, (id, factor, fraction, callee) -> context.invalidate(), AnimatorUtils.DECELERATE_INTERPOLATOR, 120L, false);
+    }
+    tgx101KnobHeld.setValue(held, true);
+  }
+
+  private void tgx101DrawSlider (Canvas c, float alpha) {
+    int width = tgx101SliderWidth();
+    if (width <= 0 || alpha <= 0f) return;
+    // the player tells its place a thousand times per song, less than a step each: no frames of its own are asked for
+    boolean out = context.isOutgoingBubble();
+    float knob = Screen.dp(TGX101_KNOB), half = Screen.dp(2f) / 2f;
+    float left = tgx101SliderLeft() + knob, right = left + Math.max(0f, width - knob * 2), cy = tgx101SliderY();
+    float x;
+    if (isPlaying) {
+      x = left + (right - left) * tgx101PlayedPart(false);
+      tgx101SliderPx = (int) (x - left);
+    } else {
+      x = Math.min(right, left + Math.max(0, tgx101SliderPx)); // the song is over: it fades where it stood
+    }
+    android.graphics.RectF r = Paints.getRectF();
+    r.set(left - half, cy - half, right + half, cy + half);
+    int color = Theme.getColor(out ? ColorId.bubbleOut_file : ColorId.file); // ▶'s own colour, the rest of the line is its pale one
+    c.drawRoundRect(r, half, half, Paints.fillingPaint(ColorUtils.alphaColor(alpha * .3f, color)));
+    int active = ColorUtils.alphaColor(alpha, color);
+    r.set(left - half, cy - half, x, cy + half);
+    c.drawRoundRect(r, half, half, Paints.fillingPaint(active));
+    float held = tgx101KnobHeld != null ? tgx101KnobHeld.getFloatValue() : 0f;
+    c.drawCircle(x, cy, knob + Screen.dp(2f) * held, Paints.fillingPaint(active));
   }
 
   private @Nullable ViewProvider viewProvider;
@@ -688,6 +786,10 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       seekCaught.requestDisallowInterceptTouchEvent(false);
       seekCaught = null;
       isSeeking = false;
+      if (audio != null) {
+        tgx101HoldKnob(false);
+        tgx101UpdateMusicTime();
+      }
       context.invalidate();
     }
   }
@@ -745,6 +847,15 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     switch (event.getAction()) {
       case MotionEvent.ACTION_DOWN: {
         clearTouch();
+        if (tgx101IsOnSlider(x, y)) {
+          seekStartX = x;
+          seekStartY = y;
+          seekCaught = view.getParent();
+          if (seekCaught != null) {
+            seekCaught.requestDisallowInterceptTouchEvent(true);
+            return true;
+          }
+        }
         if (waveform != null && isPlaying && playDuration > 0 && playPosition >= 0) {
           int radius = Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS);
           int waveformLeft = startX + tgx101PlaySize() + getPreviewOffset();
@@ -793,13 +904,30 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
           }
           return seekCaught != null;
         }
+        if (audio != null && seekCaught != null) {
+          float dx = Math.abs(seekStartX - x), dy = Math.abs(seekStartY - y);
+          if (!isSeeking && dy > dx && dy >= Screen.dp(8f)) {
+            dropSeek(); // the list is being scrolled
+            return false;
+          }
+          if (!isSeeking && dx >= Screen.dp(8f)) {
+            isSeeking = true;
+            tgx101HoldKnob(true);
+          }
+          if (isSeeking) {
+            desiredSeek = TdlibManager.instance().audio().getMaxSeek(playDuration, tgx101SliderSeek(x));
+            tgx101UpdateMusicTime();
+            context.invalidate();
+          }
+          return true;
+        }
         break;
       }
       case MotionEvent.ACTION_UP: {
         if (!(loadCaught || seekCaught != null))
           return false;
         // (user 2026-11-05 «одинарный должен снимать с паузы, положение только по свайпу»): a tap on the wave is the play button
-        final boolean tgx101WaveTap = seekCaught != null && !isSeeking && waveform != null;
+        final boolean tgx101WaveTap = seekCaught != null && !isSeeking && (waveform != null || audio != null);
         if (isSeeking && desiredSeek != -1 && isPlaying && playDuration > 0) {
           seekDesireTime = SystemClock.uptimeMillis();
           final long position = (long) ((double) playDuration * desiredSeek);
@@ -807,6 +935,10 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
           // on pause the player tells nothing until it plays
           playPosition = position;
           playSeconds = U.calculateRemainingSeconds(position);
+          if (audio != null) {
+            tgx101MusicPosSec = position / 1000L;
+            tgx101PosAt = 0; // stands there until the player's next word
+          }
         }
         dropSeek();
         if (waveform != null) setSubtitle(buildSubtitle());
@@ -1120,8 +1252,12 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         // its screenshot: the rows' centres at 0.20, 0.71 and 1.19 of the button)
         trimmedTitle.draw(c, textLeft, textLeft + trimmedTitle.getWidth(), 0, textStartY + Screen.dp(audio != null ? 1f : 6f), null, alpha);
       }
-      if (trimmedSubtitle != null) {
-        trimmedSubtitle.draw(c, textLeft, textLeft + trimmedSubtitle.getWidth(), 0, textStartY + Screen.dp(audio != null ? 25f : 27f) + tgx101TitleExtraHeight(), null, alpha);
+      float slider = tgx101SliderShown != null ? tgx101SliderShown.getFloatValue() : 0f;
+      if (trimmedSubtitle != null && slider < 1f) {
+        trimmedSubtitle.draw(c, textLeft, textLeft + trimmedSubtitle.getWidth(), 0, textStartY + Screen.dp(audio != null ? 25f : 27f) + tgx101TitleExtraHeight(), null, alpha * (1f - slider));
+      }
+      if (slider > 0f) {
+        tgx101DrawSlider(c, alpha * slider);
       }
       if (audio != null && tgx101MusicTime != null) {
         tgx101MusicTime.draw(c, textLeft, textLeft + tgx101MusicTime.getWidth(), 0, textStartY + Screen.dp(TGX101_MUSIC_TIME_TOP) + tgx101TitleExtraHeight(), null, alpha);
@@ -1131,19 +1267,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       float seek;
       if (context.getChatId() != 0) {
         if (isPlaying) {
-          if (desiredSeek != -1 && (isSeeking || (seekDesireTime != 0 && SystemClock.uptimeMillis() - seekDesireTime < 100))) {
-            seek = desiredSeek;
-          } else if (playDuration <= 0 || playPosition <= 0) {
-            seek = 0f;
-          } else {
-            long shown = playPosition;
-            if (tgx101PosAt != 0 && tgx101PosRate > 0) {
-              long gap = android.os.SystemClock.uptimeMillis() - tgx101PosAt;
-              shown += (long) (Math.min(gap, 600) * tgx101PosRate); // at most ~0.6 s ahead if updates stall
-              context.invalidate(); // the next frame moves it on
-            }
-            seek = Math.min(1f, (float) ((double) shown / (double) playDuration));
-          }
+          seek = tgx101PlayedPart(true);
         } else {
           seek = context.isContentRead() ? 0f : 1f;
         }

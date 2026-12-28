@@ -1359,6 +1359,7 @@ public class TGMessageRich extends TGMessage {
 
     @Override
     void draw (MessageView view, Canvas c, int x, int y, int width, ComplexReceiver receiver, float alpha) {
+      if (component.isAudio()) component.tgx101SetContentWidth(width); // the slider goes to the post's edge
       component.draw(view, c, x, y, receiver.getPreviewReceiver(FILE_KEYS + index), receiver.getImageReceiver(FILE_KEYS + index), getContentBackgroundColor(), getContentReplaceColor(), alpha, 0f);
     }
 

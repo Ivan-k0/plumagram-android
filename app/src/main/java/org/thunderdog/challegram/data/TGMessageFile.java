@@ -953,6 +953,9 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
   /** TGx101: a finger-sized area around the ⋮ (top right of the first card) opens the message menu, the rest opens the file */
   private boolean isInMenuZone (float x, float y) {
     if (filesList.isEmpty() || !filesList.get(0).component.tgx101HasDots() || !tgx101HasMenuDots()) return false;
+    for (CaptionedFile file : filesList) {
+      if (file.component.tgx101IsOnSlider(x, y)) return false; // the end of a playing song's slider lies under ⋮
+    }
     int zone = Screen.dp(48f);
     int right = getContentX() + getContentWidth() + Screen.dp(12f);
     int top = getContentY();
