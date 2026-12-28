@@ -1238,7 +1238,11 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
       setCallMuted(settings != null && settings.isMicMuted(), isOngoingBarVisible());
     }
     setCallActive(!TD.isFinished(call), true, call != null ? call.state : null);
-    setCallIncoming(!TD.isFinished(call) && !call.isOutgoing && call.state.getConstructor() == TdApi.CallStatePending.CONSTRUCTOR, isOngoingBarVisible());
+    if (!TD.isFinished(call)) {
+      // (user 2026-12-28 «бросил трубку — на мгновение появился микрофончик»): an unanswered call goes out as it was, an incoming
+      // one, not through the look of a conversation
+      setCallIncoming(!call.isOutgoing && call.state.getConstructor() == TdApi.CallStatePending.CONSTRUCTOR, isOngoingBarVisible());
+    }
     setCallFlashing(TD.getCallNeedsFlashing(call));
     updateCallLooping();
   }
@@ -1310,6 +1314,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
     if (this.isCallActive != isActive) {
       // (user 2026-11-27, variant 1 «красный выдох»): the moment the call ends — the halo flashes red once and fades out
       tgx101CallEndedAt = !isActive && this.isCallActive && animated ? android.os.SystemClock.uptimeMillis() : 0;
+      if (!isActive) this.tgx101WasTalking = isCallLooping;
       this.isCallActive = isActive;
       final float toFactor = isActive ? 1f : 0f;
       if (animated) {
@@ -1494,6 +1499,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
 
   private boolean tgx101HaloScheduled;
   private long tgx101CallEndedAt;
+  private boolean tgx101WasTalking; // before the call ended: the line under the bar was green
   private static final long TGX101_EXHALE_MS = 900;
   private final Runnable tgx101HaloTick = () -> {
     tgx101HaloScheduled = false;
@@ -1521,7 +1527,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
       if (!isCallActive && exhale >= 0 && exhale < TGX101_EXHALE_MS) {
         float turn = Math.min(1f, exhale / 150f);
         float fade = exhale <= 150 ? 1f : 1f - (exhale - 150) / (float) (TGX101_EXHALE_MS - 150);
-        line = ColorUtils.fromToArgb(grey, ColorUtils.fromToArgb(green, 0xffe53935, turn), fade * fade);
+        line = ColorUtils.fromToArgb(grey, ColorUtils.fromToArgb(tgx101WasTalking ? green : grey, 0xffe53935, turn), fade * fade);
         if (!tgx101HaloScheduled && headerView != null) {
           tgx101HaloScheduled = true;
           headerView.postDelayed(tgx101HaloTick, 33);
