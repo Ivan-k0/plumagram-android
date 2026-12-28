@@ -8773,7 +8773,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     updateMediaView();
     mediaView.setCellCallback(this);
     mediaView.setBoundController(this);
-    UI.post(tgx101ZoomWatch, 300);
+    if (TGX101_HIDE_ON_ZOOM) UI.post(tgx101ZoomWatch, 300);
     mediaView.initWithStack(stack);
     stack.setCallback(this);
     mediaView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
