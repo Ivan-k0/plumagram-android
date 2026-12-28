@@ -43,7 +43,7 @@ import java.util.Map;
 public final class Tgx101PlaylistStore {
   public static final String FILE_NAME = "PlumaGram-Плейлисты.json";
   private static final String CAPTION = "Служебный файл PlumaGram: плейлисты плеера. Не удаляйте — плейлисты пропадут на всех устройствах.";
-  private static final long MAX_BYTES = 512 * 1024;
+  private static final long MAX_BYTES = 8 * 1024 * 1024; // the app itself could write more than the former 512 KB and then refuse to read it
   private static final int MAX_TRACKS = 1000;
 
   public static final class Playlist {
@@ -291,10 +291,14 @@ public final class Tgx101PlaylistStore {
    *  written over it. The next change or opening of the screen tries again. */
   private void notRead (String why, @Nullable Runnable after) {
     Tgx101Diag.mark("playlists cloud: left alone, " + why);
+    boolean again;
     synchronized (this) {
-      syncing = syncAgain = false;
+      syncing = false;
+      again = syncAgain; // changed meanwhile: one more try
+      syncAgain = false;
     }
     if (after != null) UI.post(after);
+    if (again) UI.post(() -> sync(null), 5000);
   }
 
   private void merged (@Nullable TdApi.Message message, @Nullable JSONObject cloud, @Nullable Runnable after) {
@@ -373,7 +377,7 @@ public final class Tgx101PlaylistStore {
     File file = new File(dir, FILE_NAME);
     String text;
     synchronized (this) {
-      text = write().toString(1);
+      text = write().toString();
     }
     try (OutputStream os = new FileOutputStream(file)) {
       os.write(text.getBytes("UTF-8"));
