@@ -1452,6 +1452,9 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
 
     final int addedDate = addedItem.getSourceDate();
     final int addedAnchorMode = TD.getAnchorMode(addedDate);
+    if (nextItem instanceof InlineResult && !TD.shouldSplitDatesByMonth(addedAnchorMode, addedDate, nextItem.getSourceDate()) && TD.getAnchorMode(nextItem.getSourceDate()) == addedAnchorMode) {
+      ((InlineResult<?>) nextItem).setForceSeparator(true); // the line between it and the new row above
+    }
 
     final boolean needAddGroup =
       (previousItem == null || TD.getAnchorMode(previousItem.getSourceDate()) != addedAnchorMode || TD.shouldSplitDatesByMonth(addedAnchorMode, previousItem.getSourceDate(), addedDate)) &&

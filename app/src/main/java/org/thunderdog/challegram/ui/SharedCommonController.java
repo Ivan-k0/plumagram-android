@@ -197,6 +197,15 @@ public class SharedCommonController extends SharedBaseController<InlineResult<?>
   @Override
   protected void tgx101WholePosts (@Nullable TdApi.Message[] messages, Runnable after) {
     if (tgx101FileType() != 0) {
+      if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && messages != null) {
+        int posts = 0, rows = 0;
+        for (TdApi.Message message : messages) {
+          if (!Tgx101RichMessage.isRichMessage(message)) continue;
+          posts++;
+          rows += Tgx101RichMessage.filesOf(message, tgx101FileType()).size();
+        }
+        org.thunderdog.challegram.Tgx101Diag.mark("tab " + filter.getClass().getSimpleName() + ": " + messages.length + " messages, " + posts + " posts of blocks with " + rows + " files");
+      }
       Tgx101RichMessage.complete(tdlib, messages, after);
     } else {
       after.run();
