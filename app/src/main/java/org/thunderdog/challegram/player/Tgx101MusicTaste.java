@@ -262,7 +262,10 @@ public final class Tgx101MusicTaste {
             waiting.clear(); // taken back before it was sent
             tdlib.listeners().unsubscribeFromMessageUpdates(selfChatId, listener[0]);
             sending.remove(listener[0]);
-            onCopyFailed(key, new TdApi.Error(400, "MESSAGE_DELETED"));
+            synchronized (Tgx101MusicTaste.this) {
+              liked.remove(key);
+            }
+            notifyChanged(); // the person's own doing: no error is shown
           });
         }
       };
