@@ -182,6 +182,7 @@ public class Tgx101PostsController extends ViewController<Tgx101PostsController.
           if (stories.isEmpty()) ended = true;
           loaded = true;
           checkEmpty();
+          if (stories.isEmpty() && error != null) empty.setText(org.thunderdog.challegram.data.TD.toErrorString(error));
           Runnable then = onLoaded;
           onLoaded = null;
           if (then != null) then.run();
