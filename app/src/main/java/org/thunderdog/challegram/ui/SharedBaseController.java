@@ -572,10 +572,25 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
     }
     final int generation = tgx101Generation;
     tdlib.client().send(function, object -> {
-      if (generation == tgx101Generation) { // TGx101: an answer for the previous filter is dropped
-        processData(query, offset, object, limit);
-      }
+      if (generation != tgx101Generation) return; // TGx101: an answer for the previous filter is dropped
+      tgx101WholePosts(tgx101MessagesOf(object), () -> {
+        if (generation == tgx101Generation) processData(query, offset, object, limit);
+      });
     });
+  }
+
+  /** TGx101: a list that shows what is inside of posts waits for them to be whole */
+  protected void tgx101WholePosts (@Nullable TdApi.Message[] messages, Runnable after) {
+    after.run();
+  }
+
+  private static @Nullable TdApi.Message[] tgx101MessagesOf (TdApi.Object object) {
+    switch (object.getConstructor()) {
+      case TdApi.FoundChatMessages.CONSTRUCTOR: return ((TdApi.FoundChatMessages) object).messages;
+      case TdApi.FoundMessages.CONSTRUCTOR: return ((TdApi.FoundMessages) object).messages;
+      case TdApi.Messages.CONSTRUCTOR: return ((TdApi.Messages) object).messages;
+    }
+    return null;
   }
 
   // TGx101 (user 2026-10-11, mockup «Медиа-сетка»): a row above the list (the media filter) and a reload with
@@ -1379,6 +1394,17 @@ public abstract class SharedBaseController <T extends MessageSourceProvider> ext
   }
 
   public void addMessage (TdApi.Message message) {
+    if (org.thunderdog.challegram.data.Tgx101RichMessage.isRichMessage(message) && !((TdApi.MessageRichMessage) message.content).message.isFull) {
+      if (chatId != message.chatId) return;
+      tgx101WholePosts(new TdApi.Message[] {message}, () -> tdlib.uiExecute(() -> {
+        if (!isDestroyed()) addMessageImpl(message);
+      }));
+    } else {
+      addMessageImpl(message);
+    }
+  }
+
+  private void addMessageImpl (TdApi.Message message) {
     if (!ProfileController.filterMediaMessage(message) || chatId != message.chatId || !supportsMessageContent()) {
       return;
     }

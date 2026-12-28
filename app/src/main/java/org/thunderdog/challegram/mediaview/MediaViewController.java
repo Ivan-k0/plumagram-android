@@ -3645,9 +3645,14 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       switch (result.getConstructor()) {
         case TdApi.FoundChatMessages.CONSTRUCTOR: {
           TdApi.FoundChatMessages foundChatMessages = (TdApi.FoundChatMessages) result;
-          runOnUiThreadOptional(() ->
+          final Runnable add = () -> runOnUiThreadOptional(() ->
             addItems(chatId, topicId, fromMessageId, loadCount, foundChatMessages)
           );
+          if (getArgumentsStrict().tgx101Blocks) {
+            org.thunderdog.challegram.data.Tgx101RichMessage.complete(tdlib, foundChatMessages.messages, add);
+          } else {
+            add.run();
+          }
           break;
         }
         case TdApi.Error.CONSTRUCTOR: {

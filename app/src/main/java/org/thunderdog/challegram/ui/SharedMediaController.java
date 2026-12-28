@@ -726,6 +726,11 @@ public class SharedMediaController extends SharedBaseController<MediaItem> imple
     }
   }
 
+  @Override
+  protected void tgx101WholePosts (TdApi.Message[] messages, Runnable after) {
+    org.thunderdog.challegram.data.Tgx101RichMessage.complete(tdlib, messages, after);
+  }
+
   private MediaItem tgx101AsTile (MediaItem item) {
     int constructor = provideSearchFilter().getConstructor();
     if (item.isVideo() && Config.VIDEO_CLOUD_PLAYBACK_AVAILABLE && (constructor == TdApi.SearchMessagesFilterVideo.CONSTRUCTOR || constructor == TdApi.SearchMessagesFilterPhotoAndVideo.CONSTRUCTOR)) {

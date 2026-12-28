@@ -82,6 +82,67 @@ public final class Tgx101RichMessage {
     return out;
   }
 
+  private static final long FULL_WAIT_MS = 5000;
+  private static final android.util.LruCache<String, TdApi.RichMessage> fullPosts = new android.util.LruCache<>(100);
+
+  /**
+   * Telegram gives only the beginning of a long post: asks for the rest, so that all its photos are there. {@code after}
+   * is run once, when every post has come or after {@link #FULL_WAIT_MS} with what there is — at once if all are whole
+   */
+  public static void complete (Tdlib tdlib, @Nullable TdApi.Message[] messages, Runnable after) {
+    final List<TdApi.Message> cut = new ArrayList<>();
+    if (messages != null) {
+      for (TdApi.Message message : messages) {
+        if (!isRichMessage(message)) continue;
+        TdApi.MessageRichMessage content = (TdApi.MessageRichMessage) message.content;
+        if (content.message == null || content.message.isFull) continue;
+        TdApi.RichMessage known = fullPosts.get(fullKey(tdlib, message));
+        if (known != null) {
+          content.message = known;
+        } else {
+          cut.add(message);
+        }
+      }
+    }
+    if (cut.isEmpty()) {
+      after.run();
+      return;
+    }
+    final Object lock = new Object();
+    final int[] left = {cut.size()}; // -1: gone on already
+    final Runnable timeout = () -> {
+      synchronized (lock) {
+        if (left[0] < 0) return;
+        org.thunderdog.challegram.Tgx101Diag.mark("rich posts: " + left[0] + " of " + cut.size() + " didn't come whole in time");
+        left[0] = -1;
+      }
+      after.run();
+    };
+    UI.post(timeout, FULL_WAIT_MS);
+    for (TdApi.Message message : cut) {
+      final String key = fullKey(tdlib, message);
+      tdlib.send(new TdApi.GetFullRichMessage(message.chatId, message.id), (full, error) -> {
+        synchronized (lock) {
+          if (full != null) fullPosts.put(key, full);
+          if (left[0] < 0) return;
+          if (full != null) {
+            int before = mediaBlocks(message).size();
+            ((TdApi.MessageRichMessage) message.content).message = full;
+            org.thunderdog.challegram.Tgx101Diag.mark("rich post " + message.id + ": whole, media " + before + " -> " + mediaBlocks(message).size());
+          }
+          if (--left[0] > 0) return;
+          left[0] = -1;
+        }
+        UI.removePendingRunnable(timeout);
+        after.run();
+      });
+    }
+  }
+
+  private static String fullKey (Tdlib tdlib, TdApi.Message message) {
+    return tdlib.id() + "_" + message.chatId + "_" + message.id + "_" + message.editDate;
+  }
+
   private static void collectMedia (@Nullable TdApi.PageBlock[] blocks, List<TdApi.PageBlock> out, int depth) {
     if (blocks == null || depth > 16) return;
     for (TdApi.PageBlock block : blocks) {
