@@ -49,6 +49,7 @@ public class Tgx101GroupCallService extends Service {
       // While the app may start services at all, a plain start is used: if Android then refuses the microphone, the service
       // can just stop; after startForegroundService() that is a crash («did not then call startForeground»)
       context.startService(intent);
+      startedAway = false;
       return;
     } catch (Throwable t) {
       // in the background: Android 14 gives no microphone to a service started there, and startForegroundService() would end in
@@ -56,17 +57,23 @@ public class Tgx101GroupCallService extends Service {
       org.thunderdog.challegram.Tgx101Diag.mark("voice chat service: not started — " + t.getClass().getSimpleName());
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < 34) { // before Android 14 the microphone's service isn't refused from there
         try {
+          awaited = true; // set first: the service may answer at once
           context.startForegroundService(intent);
-        } catch (Throwable ignored) { }
+          startedAway = true;
+        } catch (Throwable ignored) {
+          awaited = false;
+        }
       }
     }
   }
 
   private static volatile boolean inForeground;
+  private static volatile boolean startedAway; // Android 11+ gives no microphone to a service started from the background, until it is started again
+  private static volatile boolean awaited; // startForegroundService() was called and the service hasn't come up yet: stopping it now would be a crash
 
   /** the app is on screen: a voice chat that went on without the service gets it now */
   public static void ensure (Context context) {
-    if (!inForeground && Tgx101GroupCall.current() != null) start(context);
+    if ((!inForeground || startedAway) && Tgx101GroupCall.current() != null) start(context);
   }
 
   @Override
@@ -86,11 +93,13 @@ public class Tgx101GroupCallService extends Service {
   }
 
   public static void stop (Context context) {
+    if (awaited) return; // it finds no voice chat when it comes up and stops itself
     context.stopService(new Intent(context, Tgx101GroupCallService.class));
   }
 
   @Override
   public int onStartCommand (Intent intent, int flags, int startId) {
+    awaited = false;
     if (intent != null && ACTION_LEAVE.equals(intent.getAction())) {
       UI.post(() -> {
         Tgx101GroupCall call = Tgx101GroupCall.current();
