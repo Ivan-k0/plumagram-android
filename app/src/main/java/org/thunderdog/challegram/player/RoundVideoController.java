@@ -1152,6 +1152,7 @@ public class RoundVideoController extends BasePlaybackController implements
 
     scrollByTarget = dy;
     ignoreChecksPlayStateOnAnimationFinish = false;
+    tgx101StartCentering(c);
     smoothScrollerAnimator.setValue(true, true);
   }
 
@@ -1167,12 +1168,80 @@ public class RoundVideoController extends BasePlaybackController implements
 
     final float factor = smoothScrollerAnimator.getFloatValue();
     final int scroll = Math.round((factor - lastFactor) * scrollByTarget);
+    if (scroll != 0 && tgx101Centering != null && scrolledController.getManager().findMessageView(object != null ? object.chatId : 0, object != null ? object.id : 0) != null) {
+      lastFactor = factor;
+      return; // on the screen: led to the middle by its own place
+    }
     if (scroll != 0) {
+      scrolledController.getManager().tgx101LeaveEnd();
       scrolledController.getMessagesView().scrollBy(0, scroll);
     }
     lastFactor = factor;
   }
 
+
+  // TGx101 (user 2026-12-29 «кружочек виден наполовину, нажимаю — раскрывается на том же месте, нужно крутить чат»; the
+  // official app centers it): the way was counted once, before the circle grew and the player's bar came, and with the room
+  // under the field; at the chat's end the list was also put back every frame. Now each frame, after the layout, the circle
+  // itself is led to the middle of what's seen between the header with its bars and the field
+  private @Nullable android.view.ViewTreeObserver.OnPreDrawListener tgx101Centering;
+  private @Nullable View tgx101CenteringList;
+
+  private void tgx101StopCentering () {
+    if (tgx101Centering != null && tgx101CenteringList != null) {
+      tgx101CenteringList.getViewTreeObserver().removeOnPreDrawListener(tgx101Centering);
+    }
+    tgx101Centering = null;
+    tgx101CenteringList = null;
+  }
+
+  private void tgx101StartCentering (final MessagesController c) {
+    tgx101StopCentering();
+    final androidx.recyclerview.widget.RecyclerView list = c.getMessagesView();
+    if (list == null || object == null) return;
+    final long chatId = object.chatId, messageId = object.id;
+    final float[] from = {Float.NaN, 0f}; // the circle's middle and the factor when it was first seen
+    final long[] endedAt = {0};
+    list.stopScroll();
+    tgx101CenteringList = list;
+    tgx101Centering = new android.view.ViewTreeObserver.OnPreDrawListener() {
+      @Override
+      public boolean onPreDraw () {
+        if (tgx101Centering != this) {
+          list.getViewTreeObserver().removeOnPreDrawListener(this);
+          return true;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        float factor = smoothScrollerAnimator.getFloatValue();
+        if (factor < 1f) endedAt[0] = 0;
+        else if (endedAt[0] == 0) endedAt[0] = now;
+        if (object == null || object.chatId != chatId || object.id != messageId || c.isDestroyed()
+          || list.getScrollState() == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING
+          || (endedAt[0] != 0 && now - endedAt[0] > 300)) { // the player's bar may come a little longer than the chat goes
+          tgx101StopCentering();
+          return true;
+        }
+        list.invalidate(); // till the end: the circle itself may stay as it is
+        View view = c.getManager().findMessageView(chatId, messageId);
+        TGMessage message = view instanceof MessageViewGroup ? ((MessageViewGroup) view).getMessage() : null;
+        if (!(message instanceof TGMessageVideo)) return true;
+        float center = view.getTop() + ((TGMessageVideo) message).tgx101CircleCenterY();
+        if (Float.isNaN(from[0])) {
+          from[0] = center;
+          from[1] = factor;
+        }
+        float middle = (c.getTopOffset() + list.getHeight() - list.getPaddingBottom()) / 2f;
+        float passed = from[1] < 1f ? (factor - from[1]) / (1f - from[1]) : 1f;
+        int by = Math.round(center - (from[0] + (middle - from[0]) * passed));
+        if (by != 0) {
+          c.getManager().tgx101LeaveEnd();
+          list.scrollBy(0, by); // a scroll by dy raises the messages by dy
+        }
+        return true;
+      }
+    };
+    list.getViewTreeObserver().addOnPreDrawListener(tgx101Centering);
+  }
 
   // View tracker
 

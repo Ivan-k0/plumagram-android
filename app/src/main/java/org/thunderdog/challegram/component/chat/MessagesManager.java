@@ -5438,7 +5438,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     final TGMessageVideo message = (TGMessageVideo) msg;
 
     final int width = getRecyclerWidth();
-    final int height = getTargetHeight();
+    final int height = getTargetHeight() - manager.getPaddingBottom(); // the seen part: the field covers the rest
 
     message.buildLayout(width);
     final int fullHeight = message.getVideoMessageTargetHeight(true);

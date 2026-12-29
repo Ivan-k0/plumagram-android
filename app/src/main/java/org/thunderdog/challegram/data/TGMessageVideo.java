@@ -201,6 +201,11 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
     }
   }
 
+  /** the middle of the circle as it's drawn now, from the top of the message's view */
+  public int tgx101CircleCenterY () {
+    return getChildrenTop() + getChildrenHeight() / 2;
+  }
+
   public int getVideoMessageTargetHeight (boolean isExpanded) {
     return height - videoSize + (isExpanded ? + videoFullSize : videoSmallSize);
   }
