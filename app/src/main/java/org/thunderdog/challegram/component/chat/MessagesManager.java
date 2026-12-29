@@ -2469,6 +2469,11 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   private long tgx101StickNewestId;
   private int tgx101StickCount = -1;
 
+  /** The finger scrolls the chat by itself at its edge (messages or words being selected): the end doesn't hold it */
+  public void tgx101LeaveEnd () {
+    tgx101WasAtEnd = false;
+  }
+
   private void tgx101AttachStickToEnd (final RecyclerView list) {
     if (tgx101StickAttached) return;
     tgx101StickAttached = true;

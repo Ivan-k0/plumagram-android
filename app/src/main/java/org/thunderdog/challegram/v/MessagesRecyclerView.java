@@ -631,6 +631,7 @@ public class MessagesRecyclerView extends RecyclerView implements FactorAnimator
         int dy = (int) tgx101AutoScrollRest;
         if (dy != 0) {
           tgx101AutoScrollRest -= dy;
+          manager.tgx101LeaveEnd(); // from the very end the chat was put back every frame
           scrollBy(0, dy);
           tgx101DragApply(tgx101DragLastY);
         }

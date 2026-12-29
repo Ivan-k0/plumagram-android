@@ -823,6 +823,11 @@ public final class Tgx101DictationCard extends LinearLayout {
     protected void onSelectionChanged (int selStart, int selEnd) {
       super.onSelectionChanged(selStart, selEnd);
       if (bar == null) return;
+      if (selStart == selEnd && selectionMode != null) {
+        post(() -> { // the cursor took the selection's place: Android's mode, and the bar with it, may go on without this
+          if (selectionMode != null && !hasSelection()) selectionMode.finish();
+        });
+      }
       if (selStart == selEnd && selectionMode == null) {
         bar.dismissSmoothly(); // the bar goes with the selection
       } else if (bar.isShowing()) {

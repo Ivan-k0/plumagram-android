@@ -353,6 +353,7 @@ public final class Tgx101MessageTextSelection {
       closed = true;
       if (following == this) following = null;
       overlay.removeCallbacks(barAfterScroll);
+      overlay.stopEdgeScroll();
       Tgx101Diag.mark("select: closed — " + reason);
       text.tgx101ClearSelection();
       View view = currentView();
@@ -539,6 +540,7 @@ public final class Tgx101MessageTextSelection {
       c.drawCircle(endX + r, endBottom + r, r, handlePaint);
       c.drawRect(endX, endBottom, endX + r, endBottom + r, handlePaint);
       if (dragging == NONE) {
+        keepBackGestureOff();
         post(this::updateBar);
       }
     }
@@ -595,6 +597,7 @@ public final class Tgx101MessageTextSelection {
         case MotionEvent.ACTION_MOVE: {
           if (dragging != NONE) {
             dragTo(e.getX() + dragDx, e.getY() + dragDy, session.stepTo(e.getX()));
+            edgeScroll(e.getX(), e.getY());
             return true;
           }
           if (!forwarding && Math.hypot(e.getRawX() - downRawX, e.getRawY() - downRawY) > slop) {
@@ -609,6 +612,7 @@ public final class Tgx101MessageTextSelection {
           boolean up = e.getActionMasked() == MotionEvent.ACTION_UP;
           if (dragging != NONE) {
             dragging = NONE;
+            stopEdgeScroll();
             dismissMagnifier();
             updateBar(); // the spot where the bar comes back
             session.bar.showNow(); // right away, not after the drag pause
@@ -628,6 +632,85 @@ public final class Tgx101MessageTextSelection {
         }
       }
       return true;
+    }
+
+    // As in the official app: a handle held past the chat's top or bottom edge scrolls a long message and goes on selecting
+    // At the speed of the messages' selection by a swipe: every frame by its time, faster the further the finger is
+    private float edgeDepth, edgeRest;
+    private long edgeLast;
+    private float edgeX, edgeY;
+    private final Runnable edgeScroll = new Runnable() {
+      @Override
+      public void run () {
+        View view = session.currentView();
+        if (edgeDepth == 0f || dragging == NONE || session.closed || view == null || session.list == null) {
+          edgeDepth = 0f;
+          return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        long dt = edgeLast == 0 ? 8 : Math.min(32, now - edgeLast);
+        edgeLast = now;
+        edgeRest += Math.signum(edgeDepth) * Screen.dpf(.12f + 1.3f * edgeDepth * edgeDepth) * dt;
+        int step = (int) edgeRest;
+        edgeRest -= step;
+        int[] at = new int[2];
+        session.list.getLocationOnScreen(at);
+        view.getLocationOnScreen(viewLocation);
+        // no further than the message's own edge
+        if (step > 0) step = Math.max(0, Math.min(step, viewLocation[1] + view.getHeight() - (at[1] + session.list.getHeight() - bottomRoom())));
+        else if (step < 0) step = Math.min(0, Math.max(step, viewLocation[1] - (at[1] + session.controller.getTopOffset())));
+        if (step != 0) {
+          session.controller.getManager().tgx101LeaveEnd();
+          session.list.scrollBy(0, step);
+          dragTo(edgeX + dragDx, edgeY + dragDy, 0f);
+        }
+        androidx.core.view.ViewCompat.postOnAnimation(Overlay.this, this);
+      }
+    };
+
+    /** what the buttons under the chat cover; the list itself keeps the room of the whole field, with a long draft half the screen */
+    private int bottomRoom () {
+      return Math.min(session.list.getPaddingBottom(), Screen.dp(88f));
+    }
+
+    private void edgeScroll (float x, float y) {
+      RecyclerView list = session.list;
+      if (list == null) return;
+      edgeX = x;
+      edgeY = y;
+      getLocationOnScreen(location);
+      int[] at = new int[2];
+      list.getLocationOnScreen(at);
+      float fingerY = y + location[1], zone = Screen.dp(72f);
+      float top = at[1] + session.controller.getTopOffset() + Screen.dp(16f), bottom = at[1] + list.getHeight() - bottomRoom();
+      float before = edgeDepth;
+      edgeDepth = fingerY > bottom ? Math.min(1f, (fingerY - bottom) / zone) : fingerY < top ? -Math.min(1f, (top - fingerY) / zone) : 0f;
+      if (edgeDepth != 0f && before == 0f) {
+        edgeRest = 0f;
+        edgeLast = 0;
+        removeCallbacks(edgeScroll);
+        androidx.core.view.ViewCompat.postOnAnimation(this, edgeScroll);
+      }
+    }
+
+    void stopEdgeScroll () {
+      edgeDepth = 0f;
+      removeCallbacks(edgeScroll);
+    }
+
+    // (user 2026-12-29 «если случайно палец выводишь за поле, всё выделение исчезает»): by the screen's edge the finger on a
+    // handle is not Android's «Back», which closed the selection
+    private final android.graphics.Rect startSpot = new android.graphics.Rect(), endSpot = new android.graphics.Rect();
+    private final java.util.List<android.graphics.Rect> handleSpots = java.util.Arrays.asList(startSpot, endSpot);
+
+    private void keepBackGestureOff () {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+      int r = radius(), touch = Screen.dp(26f);
+      int sx = Math.round(startX) - r, sy = Math.round(startBottom) + r, ex = Math.round(endX) + r, ey = Math.round(endBottom) + r;
+      if (startSpot.centerX() == sx && startSpot.centerY() == sy && endSpot.centerX() == ex && endSpot.centerY() == ey) return;
+      startSpot.set(sx - touch, sy - touch, sx + touch, sy + touch);
+      endSpot.set(ex - touch, ey - touch, ex + touch, ey + touch);
+      setSystemGestureExclusionRects(handleSpots);
     }
 
     private void dragTo (float x, float y, float dx) {

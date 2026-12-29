@@ -276,6 +276,15 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   private SelectionChangeListener selectionChangeListener;
   private boolean actionModeVisibility = true;
   private ActionMode currentActionMode;
+  // (2026-12-29): the cursor may take the selection's place with Android's selection mode going on (the keyboard's own cursor
+  // movement): the bar came back over no selection and stayed
+  private @Nullable ActionMode tgx101SelectionMode;
+  private final Runnable tgx101EndEmptySelectionMode = () -> {
+    ActionMode mode = tgx101SelectionMode;
+    if (mode == null || hasSelection() || this.tgx101LinkOpen) return;
+    org.thunderdog.challegram.Tgx101Diag.mark("input selection mode without a selection — ended");
+    mode.finish();
+  };
   private boolean hasSelection;
 
   public InputView (Context context, Tdlib tdlib, ViewController<?> boundController) {
@@ -405,7 +414,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     setCustomSelectionActionModeCallback(new ActionMode.Callback() {
       @Override
       public boolean onCreateActionMode (ActionMode mode, Menu menu) {
-        currentActionMode = mode;
+        currentActionMode = tgx101SelectionMode = mode;
         tgx101LogActionMode("selection");
         actionModeId++;
         isSelectionModePending = false;
@@ -514,6 +523,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         if (currentActionMode == mode) {
           currentActionMode = null;
         }
+        if (tgx101SelectionMode == mode) tgx101SelectionMode = null;
         if (tgx101SelectionBar != null) {
           tgx101SelectionBar.onHandleReleased(); // never left invisible
           // TGx101: a style / link / quote changes the text and Android ends its selection mode — the bar stays where it is
@@ -1491,6 +1501,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       tgx101SelectionBar.dismissSmoothly(); // the kept bar goes with the selection
     } else if (selStart != selEnd && tgx101SelectionBar != null) {
       tgx101SelectionBar.tgx101RefreshActive(); // the buttons of the styles in the new selection lit
+    }
+    if (selStart == selEnd && tgx101SelectionMode != null) {
+      removeCallbacks(tgx101EndEmptySelectionMode);
+      post(tgx101EndEmptySelectionMode); // after whatever changes the text has put the selection back
     }
     if (selStart == selEnd && tgx101AwayStart != -1 && !tgx101InTouch && hasWindowFocus() && tgx101JustBack()) post(this::tgx101RestoreAway);
     if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && selStart != selEnd && !tgx101InTouch && (selStart != tgx101LastSelStart || selEnd != tgx101LastSelEnd)) {
@@ -2558,7 +2572,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   }
 
   private void tgx101KeepStyleBefore (CharSequence s, int start, int count) {
-    if (isSettingText || !(s instanceof Spanned)) return;
+    if (isSettingText || !(s instanceof Spanned)) { tgx101ForgetStyle(); return; } // another text, another chat
     if (count <= 0) return; // a plain insertion: whatever was recorded by the erase before it stays for onTextChanged
     Spanned sp = (Spanned) s;
     Object[] spans = sp.getSpans(start, start + count, Object.class);
@@ -2571,13 +2585,41 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
         keep.add(span);
       }
     }
+    removeCallbacks(tgx101ForgetGone);
     tgx101StylePending = keep;
     tgx101StylePendingAt = keep != null ? start : -1;
   }
 
+  // (user 2026-12-29 «начинаю писать человеку, и сразу видится как код, хотя я всё убрал»; log 13:25:10: one letter in an empty
+  // field came out as a block of code): the look of a part erased whole waited for the next letter for good, into another chat
+  // too. It comes back only on the text that replaces the part at once, as a keyboard's correction does
+  private final Runnable tgx101ForgetGone = () -> {
+    if (tgx101StylePending == null) return;
+    for (int i = tgx101StylePending.size() - 1; i >= 0; i--) {
+      if (tgx101IsGone(getText(), tgx101StylePending.get(i))) tgx101StylePending.remove(i);
+    }
+    if (tgx101StylePending.isEmpty()) tgx101ForgetStyle();
+  };
+
+  private static boolean tgx101IsGone (Spanned text, Object span) {
+    int start = text.getSpanStart(span);
+    return start < 0 || start == text.getSpanEnd(span);
+  }
+
+  private void tgx101ForgetStyle () {
+    tgx101StylePending = null;
+    tgx101StylePendingAt = -1;
+  }
+
   private void tgx101KeepStyleAfter (CharSequence s, int start, int count) {
-    if (isSettingText || !(s instanceof Spannable)) { tgx101StylePending = null; return; }
-    if (count <= 0) return; // an erase: wait for the text typed in its place
+    if (isSettingText || !(s instanceof Spannable)) { tgx101ForgetStyle(); return; }
+    if (count <= 0) { // an erase: wait for the text typed in its place
+      if (tgx101StylePending != null) {
+        removeCallbacks(tgx101ForgetGone);
+        postDelayed(tgx101ForgetGone, 150);
+      }
+      return;
+    }
     List<Object> keep = tgx101StylePending;
     int at = tgx101StylePendingAt;
     tgx101StylePending = null;

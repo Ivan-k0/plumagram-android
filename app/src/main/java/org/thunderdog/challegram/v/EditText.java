@@ -401,4 +401,17 @@ public class EditText extends android.widget.EditText {
     }
     return new SpannableStringBuilder(cs);
   }
+
+  private org.thunderdog.challegram.component.chat.Tgx101SelectionSwipe tgx101SelectionSwipe;
+
+  @Override
+  public boolean onTouchEvent (android.view.MotionEvent event) {
+    if (tgx101SelectionSwipe == null) tgx101SelectionSwipe = new org.thunderdog.challegram.component.chat.Tgx101SelectionSwipe(this);
+    android.view.MotionEvent toField = tgx101SelectionSwipe.filter(event);
+    try {
+      return super.onTouchEvent(toField);
+    } finally {
+      if (toField != event) toField.recycle();
+    }
+  }
 }
