@@ -1187,9 +1187,21 @@ public class RoundVideoController extends BasePlaybackController implements
   private @Nullable android.view.ViewTreeObserver.OnPreDrawListener tgx101Centering;
   private @Nullable View tgx101CenteringList;
 
+  // a chat closed on the way must not leave the listener on the window (the leak of 2026-12-27, U.tgx101BeforeEachFrame)
+  private final View.OnAttachStateChangeListener tgx101CenteringDetach = new View.OnAttachStateChangeListener() {
+    @Override
+    public void onViewAttachedToWindow (@NonNull View v) { }
+
+    @Override
+    public void onViewDetachedFromWindow (@NonNull View v) {
+      tgx101StopCentering();
+    }
+  };
+
   private void tgx101StopCentering () {
     if (tgx101Centering != null && tgx101CenteringList != null) {
       tgx101CenteringList.getViewTreeObserver().removeOnPreDrawListener(tgx101Centering);
+      tgx101CenteringList.removeOnAttachStateChangeListener(tgx101CenteringDetach);
     }
     tgx101Centering = null;
     tgx101CenteringList = null;
@@ -1198,7 +1210,7 @@ public class RoundVideoController extends BasePlaybackController implements
   private void tgx101StartCentering (final MessagesController c) {
     tgx101StopCentering();
     final androidx.recyclerview.widget.RecyclerView list = c.getMessagesView();
-    if (list == null || object == null) return;
+    if (list == null || object == null || !androidx.core.view.ViewCompat.isAttachedToWindow(list)) return;
     final long chatId = object.chatId, messageId = object.id;
     final float[] from = {Float.NaN, 0f}; // the circle's middle and the factor when it was first seen
     final long[] endedAt = {0};
@@ -1207,10 +1219,6 @@ public class RoundVideoController extends BasePlaybackController implements
     tgx101Centering = new android.view.ViewTreeObserver.OnPreDrawListener() {
       @Override
       public boolean onPreDraw () {
-        if (tgx101Centering != this) {
-          list.getViewTreeObserver().removeOnPreDrawListener(this);
-          return true;
-        }
         long now = android.os.SystemClock.uptimeMillis();
         float factor = smoothScrollerAnimator.getFloatValue();
         if (factor < 1f) endedAt[0] = 0;
@@ -1240,6 +1248,7 @@ public class RoundVideoController extends BasePlaybackController implements
         return true;
       }
     };
+    list.addOnAttachStateChangeListener(tgx101CenteringDetach);
     list.getViewTreeObserver().addOnPreDrawListener(tgx101Centering);
   }
 
