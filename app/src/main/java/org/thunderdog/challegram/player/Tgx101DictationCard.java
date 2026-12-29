@@ -772,7 +772,6 @@ public final class Tgx101DictationCard extends LinearLayout {
   private static final class SelectableField extends org.thunderdog.challegram.widget.Tgx101Field {
     private @Nullable org.thunderdog.challegram.component.chat.Tgx101SelectionBar bar;
     private @Nullable android.view.ActionMode selectionMode;
-    private boolean inTouch;
 
     SelectableField (Context context) {
       super(context);
@@ -809,17 +808,6 @@ public final class Tgx101DictationCard extends LinearLayout {
           }
         }
       });
-    }
-
-    @Override
-    public boolean dispatchTouchEvent (android.view.MotionEvent event) {
-      int action = event.getActionMasked();
-      if (action == android.view.MotionEvent.ACTION_DOWN) {
-        inTouch = true;
-      } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
-        inTouch = false;
-      }
-      return super.dispatchTouchEvent(event);
     }
 
     @Override
@@ -869,7 +857,7 @@ public final class Tgx101DictationCard extends LinearLayout {
         mode.hide(duration);
         if (bar == null || !bar.isShowing()) return;
         if (duration != 0) {
-          if (!inTouch && hasSelection()) bar.onHandleDragging();
+          bar.onHandleDragging();
         } else {
           bar.onHandleReleased();
         }

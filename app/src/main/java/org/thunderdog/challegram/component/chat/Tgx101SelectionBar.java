@@ -280,7 +280,6 @@ public final class Tgx101SelectionBar {
     endLeaving();
     releasePlace();
     view.removeCallbacks(showAfterDrag);
-    view.removeCallbacks(fadeForHandle);
     hiddenWhileDragging = false;
     hiddenForScroll = false;
     handleDragging = false;
@@ -336,9 +335,10 @@ public final class Tgx101SelectionBar {
   }
 
   // TGx101 (user 2026-10-13 20:30, «лупу не видно, когда включается редактор»): in the message input the bar sits right
-  // where the system magnifier shows. While a selection handle is dragged it fades away a moment after the drag starts
-  // and comes back once the finger is lifted. Only handles — a swipe over the selected text leaves it alone.
-  private static final long HANDLE_HIDE_DELAY = 250, HANDLE_FADE = 160;
+  // where the system magnifier shows. As the reference's toolbar (user 2026-12-29 «редактор не исчезает сразу и налазит на
+  // лупу»; ours waited 0.25 s): Android's hide() takes it away at once, whatever moves and whatever is selected, in 0.1 s,
+  // and it is back once the finger is lifted
+  private static final long HANDLE_AWAY = 100, HANDLE_FADE = 160;
   private boolean handleDragging;
   // user 2026-10-13 23:45 «сделай современно плавной»: Material 3 motion — away: a slight shrink towards the field
   // with the emphasized-accelerate curve; back: it grows from 96 % and settles with the emphasized-decelerate curve
@@ -351,30 +351,24 @@ public final class Tgx101SelectionBar {
     content.setPivotY(content.getHeight());
   }
 
-  private final Runnable fadeForHandle = () -> {
-    if (!handleDragging || content == null || window == null) return;
-    hiddenWhileDragging = true;
-    fadeList();
-    org.thunderdog.challegram.Tgx101Diag.mark("select: bar fades for the handle (magnifier)");
-    content.animate().cancel();
-    pivotAtBottom();
-    content.animate().alpha(0f).scaleX(.96f).scaleY(.96f).translationY(Screen.dp(4f)).setInterpolator(AWAY).setDuration(HANDLE_FADE).start();
-  };
-
-  /** A selection handle started (or keeps) moving */
+  /** A finger started (or keeps) moving over the text or its handles */
   public void onHandleDragging () {
     if (handleDragging || content == null || window == null) return;
     releasePlace();
     handleDragging = true;
     view.removeCallbacks(showAfterDrag);
-    view.postDelayed(fadeForHandle, HANDLE_HIDE_DELAY);
+    hiddenWhileDragging = true;
+    fadeList();
+    org.thunderdog.challegram.Tgx101Diag.mark("select: bar fades for the handle (magnifier)");
+    content.animate().cancel();
+    pivotAtBottom();
+    content.animate().alpha(0f).scaleX(.96f).scaleY(.96f).translationY(Screen.dp(4f)).setInterpolator(AWAY).setDuration(HANDLE_AWAY).start();
   }
 
   /** The handle was let go */
   public void onHandleReleased () {
     if (!handleDragging) return;
     handleDragging = false;
-    view.removeCallbacks(fadeForHandle);
     if (hiddenWhileDragging) {
       hiddenWhileDragging = false;
       org.thunderdog.challegram.Tgx101Diag.mark("select: bar back after the handle");
@@ -1012,6 +1006,7 @@ public final class Tgx101SelectionBar {
       list = null;
       build(shownItems);
     }
+    if (hiddenWhileDragging && !followSelection && window != null) return; // it goes where it stood; its new place is asked for once the handle is let go
     if (textView == null) {
       if (held && window != null) return;
       positionFollowing(anchorX, anchorTop, anchorBottom);

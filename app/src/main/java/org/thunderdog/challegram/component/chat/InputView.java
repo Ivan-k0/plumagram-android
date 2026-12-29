@@ -675,7 +675,19 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   // (user's video 2026-12-27): another app's window over the chat — a translator, the phone's question, the shade. When it is
   // gone, the keyboard comes back, sets its text anew, and Android drops the selection: the same words are selected again
+  // (user 2026-12-29 «куда-то исчезли слова»; journal 10:42:45 and 10:51:05): the shade came over selected words, its
+  // notification opened another chat and this field never heard of the return — the place stayed remembered. Minutes later the
+  // new text grew as long, those places were selected in it by themselves and the next letter replaced them. Only the same
+  // text gets its selection back, and only right after the other window has gone
   private int tgx101AwayStart = -1, tgx101AwayEnd;
+  private String tgx101AwayText;
+  private long tgx101BackAt;
+  private static final long TGX101_BACK_MS = 1500;
+
+  private boolean tgx101JustBack () {
+    return tgx101BackAt != 0 && android.os.SystemClock.uptimeMillis() - tgx101BackAt <= TGX101_BACK_MS;
+  }
+
   private final Runnable tgx101AwayOver = () -> {
     tgx101AwayStart = -1;
     if (tgx101SelectionBar != null && !hasSelection()) tgx101SelectionBar.dismissSmoothly();
@@ -727,7 +739,8 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
 
   private void tgx101RestoreAway () {
     int length = length();
-    if (tgx101AwayStart == -1 || hasSelection() || tgx101AwayEnd > length || !isFocused()) return;
+    if (tgx101AwayStart == -1 || hasSelection() || tgx101AwayEnd > length || !isFocused() || !tgx101JustBack()) return;
+    if (!android.text.TextUtils.equals(tgx101AwayText, getText())) return;
     tgx101SelectWithHandles(tgx101AwayStart, tgx101AwayEnd);
     org.thunderdog.challegram.Tgx101Diag.mark("input selection restored after another window");
     if (tgx101SelectionBar != null) tgx101SelectionBar.reposition();
@@ -738,17 +751,22 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     super.onWindowFocusChanged(hasWindowFocus);
     if (tgx101SelectionBar == null || tgx101LinkOpen) return;
     if (!hasWindowFocus) {
-      if (!tgx101SelectionBar.isShowing() || !hasSelection()) return;
+      if (!tgx101SelectionBar.isShowing() || !hasSelection()) {
+        if (!tgx101JustBack()) tgx101AwayStart = -1; // of another time
+        return;
+      }
       removeCallbacks(tgx101AwayOver);
+      tgx101AwayText = getText().toString();
       tgx101AwayStart = Math.min(getSelectionStart(), getSelectionEnd());
       tgx101AwayEnd = Math.max(getSelectionStart(), getSelectionEnd());
       tgx101SelectionBar.setAway(true);
     } else if (tgx101AwayStart != -1) {
-      tgx101BarActionUntil = android.os.SystemClock.uptimeMillis() + 1500;
+      tgx101BackAt = android.os.SystemClock.uptimeMillis();
+      tgx101BarActionUntil = tgx101BackAt + TGX101_BACK_MS;
       tgx101RestoreAway();
       tgx101SelectionBar.setAway(false);
       removeCallbacks(tgx101AwayOver);
-      postDelayed(tgx101AwayOver, 1500);
+      postDelayed(tgx101AwayOver, TGX101_BACK_MS);
     }
   }
 
@@ -1450,7 +1468,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     } else if (selStart != selEnd && tgx101SelectionBar != null) {
       tgx101SelectionBar.tgx101RefreshActive(); // the buttons of the styles in the new selection lit
     }
-    if (selStart == selEnd && tgx101AwayStart != -1 && !tgx101InTouch && hasWindowFocus()) post(this::tgx101RestoreAway);
+    if (selStart == selEnd && tgx101AwayStart != -1 && !tgx101InTouch && hasWindowFocus() && tgx101JustBack()) post(this::tgx101RestoreAway);
     if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && selStart != selEnd && !tgx101InTouch && (selStart != tgx101LastSelStart || selEnd != tgx101LastSelEnd)) {
       StringBuilder by = new StringBuilder();
       StackTraceElement[] stack = new Throwable().getStackTrace();
@@ -2718,8 +2736,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   // Android-related workarounds
 
   // TGx101 (user 2026-10-13 20:30, the magnifier under the selection bar): Android hides its floating toolbar with
-  // hide(-1) while the selection is dragged and brings it back with hide(0) after the finger is lifted. Its selection
-  // handles are separate windows, so a drag that doesn't come through this view is a handle — the bar steps aside then.
+  // hide(-1) while the selection is dragged and brings it back with hide(0) after the finger is lifted — so does our bar
   private boolean tgx101InTouch;
 
   @Override
@@ -2760,7 +2777,7 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       mode.hide(duration);
       if (tgx101SelectionBar == null || !tgx101SelectionBar.isShowing()) return;
       if (duration != 0) {
-        if (!tgx101InTouch && hasSelection()) tgx101SelectionBar.onHandleDragging();
+        tgx101SelectionBar.onHandleDragging(); // as the reference, with no conditions: the handles that met in one point left it over the magnifier
       } else {
         tgx101SelectionBar.onHandleReleased();
       }

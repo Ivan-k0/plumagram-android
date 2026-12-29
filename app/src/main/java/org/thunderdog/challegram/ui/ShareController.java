@@ -2589,7 +2589,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         // searching, the sheet is kept at the top by scrolling the chats up under it — but not the part the finger pulled it
         // down (emulator 20:00: the pull's every move scrolled the chats as much again, the first row went under the title)
         final boolean applying = tgx101BApplying;
-        tgx101BApplying = true; // not the finger: goes where it is put
+        tgx101BApplying |= tgx101FoundRoom() > 0; // not the finger: goes where it is put (not over the keyboard on Android 4–10: the first row went under the title)
         try {
           recyclerView.scrollBy(0, top - tgx101BPull);
         } finally {
@@ -5223,16 +5223,31 @@ public class ShareController extends TelegramViewController<ShareController.Args
    */
   private int tgx101FoundRoom () {
     if (tgx101GridQuery == null || tgx101BSearch || tgx101LeavingSearch || !inSearchMode() || tgx101ListMode() || recyclerView == null || adapter == null) return 0;
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && extraBottomInset > extraBottomInsetWithoutIme) return 0; // the list itself ends over the keyboard there
+    // the list itself ends over the keyboard there; Android 4 makes the window lower for it and tells no inset
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && (extraBottomInset > extraBottomInsetWithoutIme || context().isKeyboardVisible())) return 0;
     int chats = 0;
     for (ListItem item : adapter.getItems()) if (item.getData() instanceof TGFoundChat) chats++;
     int rowH = Screen.dp(VerticalChatView.tgx101TwoLinesHeightDp());
     return Math.max(0, recyclerView.getHeight() - Math.max(rowH / 2, (chats + 3) / 4 * rowH));
   }
 
+  /** Android 4–10: the list itself ends over the keyboard, on 11+ it goes on under it */
+  private boolean tgx101ListEndsOverIme (int ime) {
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.R && ime > 0 && TGX101_GRID_SEARCH && !tgx101ListMode() && inSearchMode();
+  }
+
+  /** the room under the grid */
+  private int tgx101GridPad (int ime) {
+    // (emulator Android 8.1, 2026-12-24): with the keyboard in the padding of a list that ends over it, the padding came out
+    // taller than the list — it lost its place and went back to its start in the middle of the rise. The height it gave to
+    // the keyboard is room to scroll as well
+    if (tgx101ListEndsOverIme(ime)) return tgx101InsetBottom + Math.max(0, tgx101SearchExtraPadding - ime);
+    return Math.max(tgx101InsetBottom + tgx101SearchExtraPadding, tgx101FoundRoom());
+  }
+
   private void tgx101ApplyRoom () {
     if (recyclerView == null || tgx101BSearch) return;
-    int pad = Math.max(tgx101InsetBottom + tgx101SearchExtraPadding, tgx101FoundRoom());
+    int pad = tgx101GridPad(extraBottomInset - extraBottomInsetWithoutIme);
     if (recyclerView.getPaddingBottom() != pad) recyclerView.setPadding(0, 0, 0, pad);
   }
 
@@ -5379,6 +5394,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         finishRemove(item);
       }
       super.endAnimation(item);
+      item.itemView.setTranslationY(0f); // a rise cut short (Android 4.2, 2026-12-29): the cell stayed 14 dp under its row
       item.itemView.setAlpha(1f);
       item.itemView.setScaleX(1f);
       item.itemView.setScaleY(1f);
@@ -5386,6 +5402,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
     private static void tgx101FadeIn (View v) {
       v.animate().cancel();
+      v.setTranslationY(0f); // it comes at its place, whatever was cut short
       v.setAlpha(0f);
       v.setScaleX(.92f);
       v.setScaleY(.92f);
@@ -5402,7 +5419,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
       @Override public int getNewListSize () { return items.size(); }
       private long key (ListItem item) {
         Object data = item.getData();
-        if (data instanceof TGFoundChat) return ((TGFoundChat) data).getChatId();
+        // a chat opened last stands twice: its cell of the first row is another one
+        if (data instanceof TGFoundChat) return tgx101RecentCells.contains(data) ? ~((TGFoundChat) data).getChatId() : ((TGFoundChat) data).getChatId();
         return Long.MIN_VALUE + item.getViewType() * 100000L + item.getId();
       }
       @Override public boolean areItemsTheSame (int a, int b) { return key(before.get(a)) == key(items.get(b)); }
@@ -5666,17 +5684,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
     originalParams.bottomMargin = 0;
     if (tgx101IgnoresBottomInset()) return; // the chat's keyboard rises under the leaving window: its grid stays as it is
     tgx101InsetBottom = insets.bottom;
-    int extra = tgx101SearchExtraPadding;
     int ime = insets.bottom - insetsWithoutIme.bottom;
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && ime > 0 && TGX101_GRID_SEARCH && !tgx101ListMode() && inSearchMode()) {
-      // (emulator Android 8.1, 2026-12-24): the list itself ends over the keyboard; with the keyboard in its padding too, the
-      // padding came out taller than the list — it lost its place and went back to its start in the middle of the rise. The
-      // height it gave to the keyboard is room to scroll as well
-      tgx101InsetBottom = insetsWithoutIme.bottom;
-      extra = Math.max(0, extra - ime);
-    }
-    final boolean listEndsOverIme = Build.VERSION.SDK_INT < Build.VERSION_CODES.R && ime > 0;
-    recyclerView.setPadding(0, 0, 0, Math.max(tgx101InsetBottom + extra, listEndsOverIme ? 0 : tgx101FoundRoom()));
+    if (tgx101ListEndsOverIme(ime)) tgx101InsetBottom = insetsWithoutIme.bottom;
+    recyclerView.setPadding(0, 0, 0, tgx101GridPad(ime));
     setBottomInset(insets.bottom, insetsWithoutIme.bottom);
     if (tgx101List != null) {
       tgx101List.setBottomInset(insets.bottom);
@@ -6780,7 +6790,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
   @Override
   public boolean onKeyboardStateChanged (boolean visible) {
     if (inSearchMode() || isSent) {
-      return super.onKeyboardStateChanged(visible);
+      boolean changed = super.onKeyboardStateChanged(visible);
+      tgx101ApplyRoom(); // Android 4–10: the room under a few found chats is for the time without the keyboard
+      return changed;
     }
     if (visible && !getKeyboardState()) {
       closeEmojiKeyboard(true);
