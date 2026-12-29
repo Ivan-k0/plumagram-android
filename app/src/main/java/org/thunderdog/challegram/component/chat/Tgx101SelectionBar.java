@@ -321,6 +321,11 @@ public final class Tgx101SelectionBar {
    * show it again a moment after the selection settles.
    */
   public void onSelectionChanging () {
+    onSelectionChanging(false);
+  }
+
+  /** @param untilLifted the finger's lifting is known ({@link #showNow()}): no coming back over the text while it rests */
+  public void onSelectionChanging (boolean untilLifted) {
     if (content == null || window == null || !followSelection) return;
     releasePlace();
     if (!hiddenWhileDragging) {
@@ -331,7 +336,7 @@ public final class Tgx101SelectionBar {
       content.setAlpha(0f);
     }
     view.removeCallbacks(showAfterDrag);
-    view.postDelayed(showAfterDrag, 900);
+    if (!untilLifted) view.postDelayed(showAfterDrag, 900);
   }
 
   // TGx101 (user 2026-10-13 20:30, «лупу не видно, когда включается редактор»): in the message input the bar sits right

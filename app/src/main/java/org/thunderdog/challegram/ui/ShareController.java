@@ -184,10 +184,16 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   /** opens the chat picker sending the text as a quote, with the comment field under it */
   public static void tgx101ShareAsQuote (ViewController<?> context, TdApi.FormattedText quote) {
+    tgx101ShareAsQuote(context, quote, null);
+  }
+
+  /** @param after once a chat was chosen, as after a forward; not when the window was closed */
+  public static void tgx101ShareAsQuote (ViewController<?> context, TdApi.FormattedText quote, @Nullable Runnable after) {
     if (quote == null || StringUtils.isEmpty(quote.text.trim())) return;
     ShareController c = new ShareController(context.context(), context.tdlib());
     Args args = new Args(quote);
     args.tgx101Quote = true;
+    args.setAfter(after);
     c.setArguments(args);
     c.show();
   }

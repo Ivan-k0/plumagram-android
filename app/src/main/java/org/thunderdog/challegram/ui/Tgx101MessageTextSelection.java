@@ -193,6 +193,81 @@ public final class Tgx101MessageTextSelection {
       return view != null && androidx.core.view.ViewCompat.isAttachedToWindow(view) ? view : null;
     }
 
+    // (user 2026-12-29 «то выделяется, чуть дальше веду — не выделяется, застревает посреди слова»): the handles move as in
+    // the official app (its TextSelectionHelper): growing takes whole words, going back is letter by letter, on another line
+    // the handle lands on a word's edge
+    private boolean snap;
+    private float lastX = Float.NaN;
+
+    private static boolean isWordChar (char c) {
+      return Character.isLetter(c) || Character.isDigit(c) || c == '_';
+    }
+
+    /** the finger's step sideways, left is positive */
+    float stepTo (float x) {
+      float dx = Float.isNaN(lastX) ? 0f : lastX - x;
+      lastX = x;
+      return dx;
+    }
+
+    void newDrag (float x) {
+      snap = false;
+      lastX = x;
+    }
+
+    /** Where a handle goes when the finger is at {@code offset}; -1 — it stays */
+    int snapped (boolean moveStart, int start, int end, int offset, float dx) {
+      if (offset == start || offset == end) return -1;
+      String s = text.getText();
+      int length = s.length();
+      int current = moveStart ? start : end;
+      int word = offset;
+      if (moveStart) {
+        while (word > 0 && isWordChar(s.charAt(word - 1))) word--;
+      } else {
+        while (word < length && isWordChar(s.charAt(word))) word++;
+      }
+      int offsetLine = text.tgx101LineOfOffset(offset), wordLine = text.tgx101LineOfOffset(word), currentLine = text.tgx101LineOfOffset(current);
+      int result;
+      if (offsetLine != currentLine && offsetLine == wordLine) {
+        snap = true;
+        result = word;
+      } else if (text.tgx101IsRtlAt(offset) || wordLine != currentLine || offsetLine != wordLine) {
+        result = offset;
+      } else if (moveStart) {
+        int other = offset;
+        while (other + 1 < length && isWordChar(s.charAt(other + 1))) other++;
+        if (snap) snap = dx >= 0;
+        boolean afterLetter = offset - 1 > 0 && isWordChar(s.charAt(offset - 1));
+        boolean atLetter = offset < length && isWordChar(s.charAt(offset));
+        boolean currentAtLetter = current < length && isWordChar(s.charAt(current));
+        boolean currentAtBreak = current >= length || s.charAt(current) == '\n';
+        boolean byLetters = currentAtLetter && !snap;
+        if (!((offset < current && offset - word < other - offset) || (offset > current && dx < 0) || !atLetter || byLetters || offset == 0 || !afterLetter || currentAtBreak)) return -1;
+        if (snap && offset == 1) return -1;
+        if (offset < current && atLetter && !byLetters && !currentAtBreak) {
+          result = word;
+          snap = true;
+        } else {
+          result = offset;
+        }
+      } else {
+        int other = offset;
+        while (other > 0 && isWordChar(s.charAt(other - 1))) other--;
+        if (snap) snap = dx <= 0;
+        boolean afterLetter = offset - 1 > 0 && isWordChar(s.charAt(offset - 1));
+        boolean byLetters = current > 0 && isWordChar(s.charAt(current - 1)) && !snap;
+        if (!((offset > current && word - offset <= offset - other) || (offset < current && dx > 0) || !afterLetter || byLetters)) return -1;
+        if (offset > current && afterLetter && !byLetters) {
+          result = word;
+          snap = true;
+        } else {
+          result = offset;
+        }
+      }
+      return result == start || result == end ? -1 : result; // never an empty selection
+    }
+
     private int anchorStart, anchorEnd;
     private boolean followed, movedSelection;
 
@@ -205,13 +280,19 @@ public final class Tgx101MessageTextSelection {
       float vx = rawX - at[0] - msg.tgx101ContentShiftX(), vy = rawY - at[1];
       int offset = text.tgx101OffsetAt(vx, vy);
       if (offset < 0) return;
-      int start, end;
+      float dx = stepTo(rawX);
+      int start = anchorStart, end = anchorEnd;
       if (offset >= anchorEnd) {
-        start = anchorStart; end = offset; overlay.dragging = Overlay.END;
+        end = Math.max(anchorEnd, this.end); overlay.dragging = Overlay.END;
+        int to = offset == anchorEnd ? anchorEnd : snapped(false, start, end, offset, dx);
+        if (to >= anchorEnd) end = to;
       } else if (offset <= anchorStart) {
-        start = offset; end = anchorEnd; overlay.dragging = Overlay.START;
+        start = Math.min(anchorStart, this.start); overlay.dragging = Overlay.START;
+        int to = offset == anchorStart ? anchorStart : snapped(true, start, end, offset, dx);
+        if (to >= 0 && to <= anchorStart) start = to;
       } else {
-        start = anchorStart; end = anchorEnd; overlay.dragging = Overlay.END;
+        overlay.dragging = Overlay.END;
+        snap = false;
       }
       if (!followed) {
         followed = true;
@@ -227,7 +308,7 @@ public final class Tgx101MessageTextSelection {
       // user 2026-11-18 «мигание»: the finger still on the first word didn't change anything — the bar that has just
       // popped up stays, no magnifier; both only once the finger has really moved the selection
       if (!movedSelection) return;
-      bar.onSelectionChanging();
+      bar.onSelectionChanging(true);
       overlay.showMagnifier(view, vx + msg.tgx101ContentShiftX());
     }
 
@@ -352,7 +433,8 @@ public final class Tgx101MessageTextSelection {
         int[] range = mapToMessage();
         TdApi.FormattedText part = Td.substring(formatted, range[0], range[1]);
         close("quote share");
-        ShareController.tgx101ShareAsQuote(controller, part);
+        // (user 2026-12-29 «когда цитату отправляем, сообщение уже не должно быть выделено»): the tick goes, as after a forward
+        ShareController.tgx101ShareAsQuote(controller, part, () -> controller.finishSelectMode(-1));
       }));
       actions.add(new Tgx101SelectionBar.Action(Tgx101BarOrder.SELECT_ALL, Lang.getString(R.string.Tgx101SelectAllFull), () -> {
         setSelection(0, text.getText().length());
@@ -500,6 +582,7 @@ public final class Tgx101MessageTextSelection {
             float lineY = dragging == START ? (startTop + startBottom) / 2f : (endTop + endBottom) / 2f;
             dragDx = tipX - e.getX();
             dragDy = lineY - e.getY();
+            session.newDrag(e.getX());
             Tgx101Diag.mark("select: handle " + (dragging == START ? "start" : "end") + " grabbed");
             return true;
           }
@@ -511,7 +594,7 @@ public final class Tgx101MessageTextSelection {
         }
         case MotionEvent.ACTION_MOVE: {
           if (dragging != NONE) {
-            dragTo(e.getX() + dragDx, e.getY() + dragDy);
+            dragTo(e.getX() + dragDx, e.getY() + dragDy, session.stepTo(e.getX()));
             return true;
           }
           if (!forwarding && Math.hypot(e.getRawX() - downRawX, e.getRawY() - downRawY) > slop) {
@@ -547,7 +630,7 @@ public final class Tgx101MessageTextSelection {
       return true;
     }
 
-    private void dragTo (float x, float y) {
+    private void dragTo (float x, float y, float dx) {
       View view = session.currentView();
       if (view == null) return;
       getLocationOnScreen(location);
@@ -556,9 +639,13 @@ public final class Tgx101MessageTextSelection {
       int offset = session.text.tgx101OffsetAt(vx, vy);
       if (offset < 0) return;
       int start = session.start, end = session.end;
+      offset = session.snapped(dragging == START, start, end, offset, dx);
+      if (offset < 0) {
+        showMagnifier(view, vx + session.msg.tgx101ContentShiftX()); // the handle stays, the glass goes with the finger
+        return;
+      }
       if (dragging == START) {
-        if (offset >= end) {
-          if (offset == end) return;
+        if (offset > end) {
           // crossed the other handle: they swap
           start = end;
           end = offset;
@@ -567,8 +654,7 @@ public final class Tgx101MessageTextSelection {
           start = offset;
         }
       } else {
-        if (offset <= start) {
-          if (offset == start) return;
+        if (offset < start) {
           end = start;
           start = offset;
           dragging = START;
@@ -582,7 +668,7 @@ public final class Tgx101MessageTextSelection {
           org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.TICK);
         }
       }
-      session.bar.onSelectionChanging(); // hidden while dragging (the magnifier), back above the selection after
+      session.bar.onSelectionChanging(true); // hidden while dragging (the magnifier), back above the selection after
       showMagnifier(view, vx + session.msg.tgx101ContentShiftX());
     }
 

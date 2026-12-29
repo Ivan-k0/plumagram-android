@@ -781,7 +781,9 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
 
   protected final View getTransformHeaderView (HeaderView headerView) {
     if ((flags & FLAG_IN_SELECT_MODE) != 0) {
-      return getCounterHeaderView(headerView);
+      // TGx101 (user 2026-12-29 «возвращаюсь, и верхняя шапка пустая»): a screen that keeps its own header while selecting
+      // keeps it on the way back to it as well — the counter, which it never fills, stood there instead
+      return disableHeaderTransformation() ? getCustomHeaderCell() : getCounterHeaderView(headerView);
     }
     if ((flags & FLAG_IN_SEARCH_MODE) != 0) {
       return getSearchHeaderView(headerView).view();

@@ -4586,6 +4586,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     if (!tgx101HasSelection() || parts == null)
       return;
     // per line: top, bottom, the line's own left and right, the selected part's left and right
+    // + the line's last offset and where it is drawn, whether the line break after it is selected
     java.util.TreeMap<Integer, float[]> lines = new java.util.TreeMap<>();
     for (TextPart part : parts) {
       if (!tgx101IsTextPart(part))
@@ -4595,11 +4596,17 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
       float[] line = lines.get(lineIndex);
       if (line == null) {
         int top = startY + part.getY();
-        line = new float[] {top, top + getLineHeight(lineIndex), Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE};
+        line = new float[] {top, top + getLineHeight(lineIndex), Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -1, 0, 0};
         lines.put(lineIndex, line);
       }
       line[2] = Math.min(line[2], partX);
       line[3] = Math.max(line[3], partX + part.getWidth());
+      if (part.getEnd() > line[6]) {
+        int lineEnd = part.getEnd();
+        line[6] = lineEnd;
+        line[7] = tgx101XInPart(part, lineEnd, partX);
+        line[8] = !part.isRtl() && tgx101SelStart <= lineEnd && tgx101SelEnd > lineEnd && lineEnd < originalText.length() && originalText.charAt(lineEnd) == '\n' ? 1 : 0;
+      }
       if (part.getEnd() <= tgx101SelStart || part.getStart() >= tgx101SelEnd)
         continue;
       float a = tgx101XInPart(part, Math.max(part.getStart(), tgx101SelStart), partX);
@@ -4608,10 +4615,14 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
       line[5] = Math.max(line[5], Math.max(a, b));
     }
     int first = Integer.MAX_VALUE, last = Integer.MIN_VALUE;
-    float minLeft = Float.MAX_VALUE, maxRight = -Float.MAX_VALUE;
+    float minLeft = Float.MAX_VALUE, maxRight = -Float.MAX_VALUE, textRight = -Float.MAX_VALUE;
     for (java.util.Map.Entry<Integer, float[]> e : lines.entrySet()) {
       float[] line = e.getValue();
-      if (line[5] <= line[4]) continue;
+      textRight = Math.max(textRight, line[3]);
+      if (line[5] <= line[4]) {
+        if (line[8] == 0) continue;
+        line[4] = line[5] = line[7]; // only the line break is selected: it shows as Android's own text shows it, up to the edge
+      }
       first = Math.min(first, e.getKey());
       last = Math.max(last, e.getKey());
     }
@@ -4630,6 +4641,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
       float left = i == first ? line[4] : minLeft;
       float right = i == last ? line[5] : maxRight;
       if (first == last) { left = line[4]; right = line[5]; }
+      if (i == last && line[8] != 0) right = Math.max(right, textRight);
       left = Math.max(startX - pad, left - pad);
       right = Math.min(startX + maxWidth + pad, right + pad);
       if (right <= left) continue;
@@ -4711,9 +4723,30 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     return result;
   }
 
+  /** The line an offset is on; the space or the line break a line ends with is still on that line */
+  public int tgx101LineOfOffset (int offset) {
+    int line = 0;
+    if (parts != null) {
+      for (TextPart part : parts) {
+        if (tgx101IsTextPart(part) && part.getStart() <= offset) line = Math.max(line, part.getLineIndex());
+      }
+    }
+    return line;
+  }
+
+  public boolean tgx101IsRtlAt (int offset) {
+    if (parts != null) {
+      for (TextPart part : parts) {
+        if (tgx101IsTextPart(part) && part.getStart() <= offset && offset < part.getEnd()) return part.isRtl();
+      }
+    }
+    return false;
+  }
+
   /**
    * Where an offset is drawn (view coordinates of the last draw): {x, line top, line bottom}.
    * isEnd: an offset at a line break belongs to the end of the previous line, not the start of the next one.
+   * An offset between two pieces (the space or the break a line ends with) is where the first of them ends.
    */
   public @Nullable float[] tgx101LocateOffset (int offset, boolean isEnd) {
     if (parts == null || originalText == null)
@@ -4734,7 +4767,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
       }
     }
     if (found == null) {
-      found = isEnd ? (before != null ? before : after) : (after != null ? after : before);
+      found = before != null ? before : after;
     }
     if (found == null)
       return null;
