@@ -219,7 +219,7 @@ public class ChatMembersSearcher {
     long otherUserId = ChatId.isSecret(userId) ? tdlib.chatUserId(userId) : userId;
     long myUserId = tdlib.myUserId();
 
-    boolean otherUserOk = queryUserCheck(otherUserId, query);
+    boolean otherUserOk = otherUserId != myUserId && queryUserCheck(otherUserId, query); // Saved Messages: once, not twice
     boolean myUserOk = queryUserCheck(myUserId, query);
 
     final TdApi.Users users;

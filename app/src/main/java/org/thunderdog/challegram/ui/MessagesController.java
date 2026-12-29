@@ -634,6 +634,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (tgx101PlayerTop != top) {
       tgx101PlayerTop = top;
       tgx101PlaceBarsTop();
+      tgx101PlaceSearchAuthors();
     }
     if (changed) {
       if (messagesView != null) {
@@ -642,6 +643,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
       return true;
     }
     return false;
+  }
+
+  private void tgx101PlaceSearchAuthors () {
+    if (searchByUserViewWrapper != null) searchByUserViewWrapper.tgx101SetRoom(Math.round(tgx101PlayerTop), extraBottomInset);
   }
 
   private WallpaperView wallpaperView;
@@ -688,7 +693,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           return messagesView;
         }
       });
-      contentView.addView(tgx101StorageSwitch, Tgx101StorageSwitch.params(contentView));
+      contentView.addView(tgx101StorageSwitch, searchByUserViewWrapper != null ? contentView.indexOfChild(searchByUserViewWrapper) : -1, Tgx101StorageSwitch.params(contentView)); // under the search's list of authors
       tgx101StorageSwitch.setVisibility(View.GONE);
     }
     if (tgx101StorageSwitch != null) {
@@ -1178,6 +1183,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       searchControlsLayout.setTranslationY((Screen.dp(49f) + extraBottomInset) * (1f - searchControlsFactor));
     }
     updateSearchControlsInset();
+    tgx101PlaceSearchAuthors();
     updateCommandKeyboardHeight();
   }
 
@@ -2824,6 +2830,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
 
     contentView.addView(searchByUserViewWrapper);
+    tgx101PlaceSearchAuthors();
 
     updateView();
 
@@ -2883,6 +2890,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       FrameLayoutFix contentView = new FrameLayoutFix(context);
       contentView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
       contentView.addView(pagerContentView);
+      tgx101FoldView = contentView;
 
       return contentView;
 
@@ -11816,7 +11824,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private void tgx101CheckRoomNow () {
     if (topBar == null || bottomWrap == null) return;
     boolean covered = isFocused() && contentView.getHeight() > 0 && tgx101TypingTakesScreen();
-    boolean bars = false, fold = covered && tgx101FoldsForTyping();
+    boolean bars = false, own = tgx101OwnsHeader(), fold = covered && own && tgx101FoldsForTyping();
     int drop = 0;
     if (covered) {
       int[] at = new int[2];
@@ -11825,7 +11833,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       int fieldTop = at[1] + contentView.getHeight() - bottomWrap.getMeasuredHeight() - attachedFilesLastHeightIfShown();
       if (replyBarView != null && replyBarVisible.getValue()) fieldTop -= replyBarView.getLayoutParams().height;
       bars = fieldTop < headerBottom + topBar.tgx101FullHeight() + Screen.dp(4f);
-      fold |= fieldTop < headerBottom + Screen.dp(2f);
+      fold |= own && fieldTop < headerBottom + Screen.dp(2f);
       if (fold && replyBarView != null && replyBarVisible.getValue() && !hasAttachedFiles()) {
         drop = Math.max(0, Math.min(Screen.dp(5f), HeaderView.getTopOffset() - fieldTop));
       }
@@ -11846,7 +11854,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101HeaderFolded = fold;
       org.thunderdog.challegram.Tgx101Diag.mark("chat: header folded " + fold);
       tgx101AnimateFold(fold);
-    } else if (!fold && isFocused() && tgx101FoldAnimator == null) { // came back before it was off screen; another chat's fold left on the header
+    } else if (!fold && own && isFocused() && tgx101FoldAnimator == null) { // came back before it was off screen; another chat's fold left on the header
       if (headerView != null && headerView.tgx101GetFold() != 0f) tgx101AnimateFold(false);
       else tgx101SetFoldMargin(false);
     }
@@ -11878,7 +11886,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** the chat is laid out in the header's place in the same pass as the keyboard's room, not one pass more in its slide */
   private void tgx101FoldAhead () {
-    if (!floatingInput || !isFocused() || contentView == null || topBar == null || tgx101HeaderFolded) return;
+    if (!floatingInput || !isFocused() || contentView == null || topBar == null || tgx101HeaderFolded || !tgx101OwnsHeader()) return;
     if (tgx101TypingTakesScreen() && tgx101FoldsForTyping()) {
       tgx101SetFoldMargin(true);
       tgx101CheckRoom();
@@ -11890,6 +11898,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private boolean tgx101FoldLaidOut;
+  /** Saved Messages with tabs: the chat is a page there, and what goes up with the header is all the pages (crash 2026-12-29, 0.4.35) */
+  private @Nullable View tgx101FoldView;
+
+  private View tgx101FoldView () {
+    return tgx101FoldView != null ? tgx101FoldView : contentView;
+  }
+
+  /** a chat that is one page of another screen (a hashtag's) leaves that screen's header alone */
+  private boolean tgx101OwnsHeader () {
+    return tgx101FoldView().getLayoutParams() instanceof FrameLayoutFix.LayoutParams;
+  }
 
   /** how far under its own top the chat's rows begin: it is laid out in the header's place while the header still slides */
   private int tgx101FoldOffset () {
@@ -11937,16 +11956,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** the chat goes on under the folded header; no other time than its start and its end the chat is laid out anew */
   private void tgx101SetFoldMargin (boolean folded) {
-    if (tgx101Veil) return; // runs under the header as it is
-    FrameLayoutFix.LayoutParams params = (FrameLayoutFix.LayoutParams) contentView.getLayoutParams();
+    if (tgx101Veil || contentView == null || !tgx101OwnsHeader()) return; // the veil: runs under the header as it is
+    View view = tgx101FoldView();
+    FrameLayoutFix.LayoutParams params = (FrameLayoutFix.LayoutParams) view.getLayoutParams();
     int margin = folded ? -org.thunderdog.challegram.navigation.HeaderView.getSize(false) : 0;
     if (params.topMargin != margin) {
       params.topMargin = margin;
       tgx101FoldLaidOut = folded;
       if (wallpaperView != null) wallpaperView.tgx101SetAbove(tgx101WallpaperAbove()); // the picture stays where it is on the screen
       tgx101PlaceBars();
-      if (folded && contentView.getParent() instanceof ViewGroup) ((ViewGroup) contentView.getParent()).setClipToPadding(false); // drawn up in the header's place
-      contentView.setLayoutParams(params);
+      if (folded && view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).setClipToPadding(false); // drawn up in the header's place
+      view.setLayoutParams(params);
     }
   }
 

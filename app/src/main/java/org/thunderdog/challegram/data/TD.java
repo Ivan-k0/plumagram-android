@@ -4151,8 +4151,13 @@ public class TD {
       return new DownloadedFile(tdlib, video.video, video.mimeType, new TdApi.FileTypeVideo());
     }
 
+    /** the name the sender gave it, when known */
+    private String fileName;
+
     public static DownloadedFile valueOf (Tdlib tdlib, TdApi.Document document) {
-      return new DownloadedFile(tdlib, document.document, document.mimeType, new TdApi.FileTypeDocument());
+      DownloadedFile file = new DownloadedFile(tdlib, document.document, document.mimeType, new TdApi.FileTypeDocument());
+      file.fileName = document.fileName;
+      return file;
     }
 
     public static DownloadedFile valueOf (Tdlib tdlib, TdApi.Audio audio) {
@@ -4762,6 +4767,13 @@ public class TD {
     return null;
   }
 
+  private static @Nullable String tgx101ExtensionOf (DownloadedFile file) {
+    String extension = StringUtils.isEmpty(file.fileName) ? null : U.getExtension(file.fileName);
+    if (StringUtils.isEmpty(extension)) extension = U.getExtension(file.getPath());
+    if (StringUtils.isEmpty(extension) && !"application/octet-stream".equals(file.mimeType)) extension = TGMimeType.extensionForMimeType(file.mimeType);
+    return StringUtils.isEmpty(extension) || !extension.matches("[A-Za-z0-9]{1,10}") ? null : extension;
+  }
+
   private static File saveToDownloadsImpl (final DownloadedFile file) {
     final File sourceFile = new File(file.getPath());
     if (!sourceFile.exists()) {
@@ -4791,7 +4803,13 @@ public class TD {
     if (suggestedFileName == null || suggestedFileName.contains("/") || suggestedFileName.contains("\\")) {
       return null;
     }
-    final File destFile = new File(destDir, suggestedFileName);
+    File named = new File(destDir, suggestedFileName);
+    if (StringUtils.isEmpty(U.getExtension(suggestedFileName))) {
+      // a document of an unusual type (.md) or sent without a name was saved with none: nothing opened it then
+      String extension = tgx101ExtensionOf(file);
+      if (extension != null) named = U.newFile(destDir, suggestedFileName, extension);
+    }
+    final File destFile = named;
     if (destFile.exists()) {
       return null;
     }
@@ -4838,7 +4856,7 @@ public class TD {
       return;
     }
     String extension = U.getExtension(sourceFile.getName());
-    final File destFile = StringUtils.isEmpty(extension) ? U.newFile(destDir, sourceFile.getName(), TGMimeType.mimeTypeForExtension(extension)) : U.newFile(destDir, sourceFile.getName());
+    final File destFile = StringUtils.isEmpty(extension) ? U.newFile(destDir, sourceFile.getName(), TGMimeType.extensionForMimeType(sourceMimeType)) : U.newFile(destDir, sourceFile.getName());
     if (!FileUtils.copy(sourceFile, destFile))
       return;
     UI.post(() -> {

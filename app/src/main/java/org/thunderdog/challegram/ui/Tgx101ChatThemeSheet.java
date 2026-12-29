@@ -288,11 +288,14 @@ public final class Tgx101ChatThemeSheet {
     fillLinks();
   }
 
+  private float nightTurn;
+
   private void toggleNight () {
     if (wallpaperPage) return;
     previewDark = !previewDark;
     nightButton.animate().cancel();
-    nightButton.animate().rotationBy(180f).setDuration(260).setInterpolator(new DecelerateInterpolator()).start();
+    nightTurn += 180f; // to a whole half-turn, however fast it is tapped: from the angle it was caught at the icon stayed askew
+    nightButton.animate().rotation(nightTurn).setDuration(260).setInterpolator(new DecelerateInterpolator()).start();
     nightButton.postDelayed(() -> nightButton.setImageResource(previewDark ? R.drawable.baseline_brightness_5_24 : R.drawable.baseline_brightness_2_24), 110);
     for (Card card : cards) card.applyLook(true);
   }

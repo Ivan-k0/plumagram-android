@@ -1270,6 +1270,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
     // (user 2026-12-17 «поле поиска теперь внизу — пусть клавиатура прячется от свайпа, порог пару сотен пикселей»):
     // searching, a drag over the chats of ~60 dp (about 200 px on the vivo) either way takes the keyboard away; the
     // field, the text and the sheet's place stay; a short or sideways touch does nothing (also when nothing can scroll)
+    recyclerView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      if (b - t != ob - ot && tgx101GridQuery != null && !tgx101BSearch) v.post(() -> { if (!isDestroyed() && inSearchMode()) tgx101ApplyRoom(); });
+    });
     recyclerView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
       private float downY, downX;
       private boolean done, atTop, pulling;
@@ -1287,6 +1290,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         if (dy > 0 && (!tgx101AtHold() || tgx101BPull >= tgx101PullMax() || (half > 0 && tgx101BPull >= half - Screen.dp(4f)))) return false;
         if (dy < 0 && tgx101BPull <= 0) return false;
         pulling = true;
+        tgx101DropHold();
         pullT = android.os.SystemClock.uptimeMillis();
         if (tgx101PullAnimator != null) tgx101PullAnimator.cancel();
         pullAtDown = tgx101BPull;
@@ -1461,7 +1465,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
           }
           return 0;
         }
-        if (dy > 0 && (tgx101BSearch || tgx101SearchExtraPadding > 0) && !tgx101BApplying) { // the held place moving (the rise, the pull) goes where it is put
+        if (dy > 0 && !tgx101BApplying && (tgx101BSearch || tgx101SearchExtraPadding > 0 || tgx101FoundRoom() > 0)) { // the held place moving (the rise, the pull) goes where it is put
           // (user's video 2026-12-18 «внизу слишком много пустого места, которое потом возвращается»): the room under the
           // grid (kept so the first row holds its place) let a swipe take the found chats off the screen into nothing, and
           // the keyboard's going pulled them back with a jerk — the last row now stops over the field
@@ -2271,11 +2275,15 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private boolean tgx101Ordered;
   /** the chats opened last, shown first after Saved Messages; they keep their places */
   private final java.util.Set<Long> tgx101RecentIds = new java.util.HashSet<>();
+  // (user 2026-12-29 «вышел из закреплённого чата — он появляется в первых трёх, и палец уже промахивается… оставлять и там,
+  // и там»): a chat opened last is one more cell in the first row, its own place below stays its own and nothing moves up.
+  // The same chat stands in the grid twice then: these are the first row's cells
+  private final java.util.Set<TGFoundChat> tgx101RecentCells = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
   private boolean tgx101IsRecentAt (int position) {
     if (position < 0 || position >= adapter.getItems().size()) return false;
     Object data = adapter.getItems().get(position).getData();
-    return data instanceof TGFoundChat && tgx101RecentIds.contains(((TGFoundChat) data).getAnyId());
+    return data instanceof TGFoundChat && tgx101RecentCells.contains(data);
   }
 
   /** the chats the user put somewhere go to their places in the rows two to four, the rest flow around them */
@@ -2284,9 +2292,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
     java.util.TreeMap<Integer, TGFoundChat> placed = new java.util.TreeMap<>();
     for (java.util.Map.Entry<Integer, Long> e : Tgx101ShareOrder.places(tdlib).entrySet()) {
       if (e.getKey() < 0 || e.getKey() >= row * Tgx101ShareOrder.MOVABLE_ROWS) continue; // narrower than where it was put
-      if (tgx101RecentIds.contains(e.getValue())) continue; // now in the first row
       for (int i = 0; i < result.size(); i++) {
-        if (result.get(i).getAnyId() == e.getValue()) {
+        if (result.get(i).getAnyId() == e.getValue() && !tgx101RecentCells.contains(result.get(i))) {
           placed.put(e.getKey(), result.remove(i));
           break;
         }
@@ -2331,6 +2338,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         int at = !result.isEmpty() && tdlib.isSelfChat(result.get(0).getChatId()) ? 1 : 0;
         int put = 0;
         tgx101RecentIds.clear();
+        tgx101RecentCells.clear();
         List<Long> wanted = new ArrayList<>();
         for (long id : Tgx101ShareOrder.openedIds(tdlib)) {
           if (wanted.size() >= Tgx101ShareOrder.OPENED_SHOWN) break;
@@ -2344,19 +2352,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
           wanted.add(id);
         }
         for (long id : Tgx101ShareOrder.stableSlots(tdlib, wanted)) {
-          int was = -1;
-          for (int k = 0; k < result.size(); k++) if (result.get(k).getAnyId() == id) { was = k; break; }
-          TGFoundChat item;
-          if (was != -1) {
-            item = result.remove(was);
-          } else {
-            TdApi.Chat chat = tdlib.chat(id);
-            if (chat == null || !accept(chat)) continue;
-            item = newChat(chatList, chat);
-            tgx101PromotedShown.add(id); // not again when the list loads on
-          }
+          TdApi.Chat chat = tdlib.chat(id);
+          if (chat == null) continue;
+          TGFoundChat item = newChat(chatList, chat);
           result.add(Math.min(at + put, result.size()), item);
           tgx101RecentIds.add(id);
+          tgx101RecentCells.add(item);
           put++;
         }
         if (put > 0) org.thunderdog.challegram.Tgx101Diag.mark("share order: " + put + " chat(s) opened last at the first row's start");
@@ -2423,9 +2424,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
           return;
         }
 
-        toggleChecked(v, chat, isChecked ->
-          ((VerticalChatView) v).setIsChecked(isChecked, true)
-        );
+        toggleChecked(v, chat, isChecked -> tgx101ShowTick(chat.getAnyId(), isChecked, true));
       }
 
       @Override
@@ -2512,15 +2511,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   }
 
   private void onFoundChatClickAfter (TGFoundChat chat) {
-    int i = adapter.indexOfViewByLongId(chat.getAnyId());
-    if (i != -1) {
-      View itemView = recyclerView.getLayoutManager().findViewByPosition(i);
-      if (itemView != null) {
-        ((VerticalChatView) itemView).setIsChecked(true, false);
-      } else {
-        adapter.notifyItemChanged(i);
-      }
-    }
+    tgx101ShowTick(chat.getAnyId(), true, false);
     TdApi.Chat selectedChat = chat.getChat();
     if (selectedChat != null) {
       Runnable after = () -> runOnUiThreadOptional(() -> {
@@ -2597,7 +2588,13 @@ public class ShareController extends TelegramViewController<ShareController.Args
       } else if (autoScrollFinished && !tgx101LeavingSearch && top - tgx101BPull > 0 && inSearchMode() && getSearchTransformFactor() == 1f) {
         // searching, the sheet is kept at the top by scrolling the chats up under it — but not the part the finger pulled it
         // down (emulator 20:00: the pull's every move scrolled the chats as much again, the first row went under the title)
-        recyclerView.scrollBy(0, top - tgx101BPull);
+        final boolean applying = tgx101BApplying;
+        tgx101BApplying = true; // not the finger: goes where it is put
+        try {
+          recyclerView.scrollBy(0, top - tgx101BPull);
+        } finally {
+          tgx101BApplying = applying;
+        }
       }
       if (folderSelectorLayout != null) {
         View boundView = folderSelectorLayout.getBoundView();
@@ -2743,6 +2740,20 @@ public class ShareController extends TelegramViewController<ShareController.Args
       }
     }
     return null;
+  }
+
+  /** the tick in every cell of the chat: one opened last also has its own place below */
+  private void tgx101ShowTick (long chatId, boolean isChecked, boolean animated) {
+    List<ListItem> items = adapter.getItems();
+    for (int i = 0; i < items.size(); i++) {
+      if (items.get(i).getLongId() != chatId || !(items.get(i).getData() instanceof TGFoundChat)) continue;
+      View cell = recyclerView.getLayoutManager().findViewByPosition(i);
+      if (cell instanceof VerticalChatView) {
+        ((VerticalChatView) cell).setIsChecked(isChecked, animated && cell.getBottom() > 0 && cell.getTop() < recyclerView.getHeight());
+      } else {
+        adapter.notifyItemChanged(i); // off screen, kept bound with the old tick
+      }
+    }
   }
 
   @Nullable
@@ -3471,8 +3482,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     final boolean searching = tgx101BSearch || tgx101GridQuery != null || (TGX101_GRID_SEARCH && inSearchMode());
     toggleChecked(v, chat, isChecked -> {
       // the cell may show another chat by now (the answer about a group comes a moment later)
-      View cell = findVisibleChatView(chat.getAnyId());
-      if (cell instanceof VerticalChatView) ((VerticalChatView) cell).setIsChecked(isChecked, true);
+      tgx101ShowTick(chat.getAnyId(), isChecked, true);
       if (searching) {
         if (isChecked) tgx101SearchPicked.put(chat.getAnyId(), chat); else tgx101SearchPicked.remove(chat.getAnyId());
         tgx101UpdatePickedPlates();
@@ -3589,15 +3599,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     selectedChats.clear();
     selectedChatIds.clear();
     tgx101SearchPicked.clear();
-    for (long id : ids) {
-      View cell = findVisibleChatView(id);
-      if (cell instanceof VerticalChatView) {
-        ((VerticalChatView) cell).setIsChecked(false, true);
-      } else {
-        int at = adapter.indexOfViewByLongId(id);
-        if (at != -1) adapter.notifyItemChanged(at);
-      }
-    }
+    for (long id : ids) tgx101ShowTick(id, false, true);
     checkAbilityToSend();
     updateHeader();
   }
@@ -3607,7 +3609,9 @@ public class ShareController extends TelegramViewController<ShareController.Args
     List<TGFoundChat> all = getDisplayingChats();
     if (all == null || isDestroyed() || tgx101GridQuery != null || !TD.isChatListMain(displayingChatList)) return;
     List<TGFoundChat> target = new ArrayList<>(all);
-    for (TGFoundChat chat : fresh) if (!tgx101BHas(target, chat.getAnyId())) target.add(chat); // found past the loaded part
+    List<TGFoundChat> own = new ArrayList<>(all);
+    own.removeAll(tgx101RecentCells);
+    for (TGFoundChat chat : fresh) if (!tgx101BHas(own, chat.getAnyId())) target.add(tgx101RecentCells.contains(chat) ? newChat(displayingChatList, chat.getChat()) : chat); // found past the loaded part
     tgx101PutPlaced(target);
     androidx.recyclerview.widget.DefaultItemAnimator glide = new androidx.recyclerview.widget.DefaultItemAnimator();
     glide.setMoveDuration(320L);
@@ -3742,6 +3746,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
     rv.getLocationOnScreen(at);
     headerView.getLocationOnScreen(head);
     int rowTop = at[1] + lm.getDecoratedTop(first);
+    if (firstChat > 0 && items.get(0).getId() == R.id.btn_tgx101SharePicked) {
+      // (vivo 2026-12-29): the picked chats' row over the first one, once scrolled under the title, never came back — a pull
+      // down moved the whole sheet with it hidden. Its own top, without the sheet's room above it
+      View plates = lm.findViewByPosition(0);
+      rowTop = plates != null ? at[1] + plates.getTop() : Integer.MIN_VALUE;
+    }
     int headBottom = head[1] + headerView.getHeight();
     boolean atStart = rowTop >= headBottom - Screen.dp(4f);
     if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && atStart != tgx101LastAtStart) {
@@ -3833,6 +3843,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
             // half place first, as the sheet does; only from there a pull takes it away
             if (dy < 0 || (half > 0 && edge < half - Screen.dp(24f))) {
               tgx101CardPulling = true;
+              tgx101DropHold();
               tgx101CardOver = 0;
               tgx101CardPullFrom = tgx101BPull;
               tgx101PullStartY = y;
@@ -3845,6 +3856,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
           }
           if (dy <= 0 || rv.canScrollVertically(-1) || inSearchMode() || tgx101BSearch) return false;
           tgx101Pulling = true;
+          tgx101DropHold();
           tgx101PullStartY = y;
           rv.stopScroll();
           if (rv.getParent() != null) rv.getParent().requestDisallowInterceptTouchEvent(true);
@@ -4437,10 +4449,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
       if (!promote.isEmpty()) tgx101PendingPromote = promote;
     }
     super.onLeaveSearchMode();
-    if (tgx101SearchExtraPadding != 0) {
-      tgx101SearchExtraPadding = 0;
-      recyclerView.setPadding(0, 0, 0, tgx101InsetBottom);
-    }
+    tgx101SearchExtraPadding = 0;
+    if (recyclerView.getPaddingBottom() != tgx101InsetBottom) recyclerView.setPadding(0, 0, 0, tgx101InsetBottom);
     if (keepPulled > 0) {
       // the pull turned into the grid's own place: the same spot on the screen, nothing moves
       tgx101ResetPull(false);
@@ -4610,6 +4620,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   protected void onAfterLeaveSearchMode () {
     super.onAfterLeaveSearchMode();
     if (TGX101_GRID_SEARCH && tgx101GridQuery != null) tgx101FilterGrid(null);
+    tgx101ApplyRoom(); // the search's room goes with it
     final List<TGFoundChat> promote = tgx101PendingPromote;
     tgx101PendingPromote = null;
     if (promote != null) {
@@ -4809,7 +4820,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private void tgx101MoveOne (List<TGFoundChat> all, TGFoundChat chat, int to) {
     long id = chat.getAnyId();
     int at = -1;
-    for (int i = 0; i < all.size(); i++) if (all.get(i).getAnyId() == id) { at = i; break; }
+    for (int i = 0; i < all.size(); i++) if (all.get(i) == chat) { at = i; break; }
+    if (at == -1) for (int i = 0; i < all.size(); i++) if (all.get(i).getAnyId() == id && !tgx101RecentCells.contains(all.get(i))) { at = i; break; }
     if (at == to || to > all.size()) return;
     List<ListItem> items = adapter.getItems();
     if (at >= 0) {
@@ -5136,7 +5148,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
     // px/s at the release (+ down): the picker keeps the finger's last speed; the search's own pull only the whole move's
     float speedPx = tgx101BSearch ? (ms > 0 ? moved / ms * 1000f : 0f) : tgx101PullSpeed * 1000f;
     float projected = tgx101BPull + speedPx * .18f;
-    int to = projected >= half / 2f ? half : 0;
+    // (user's vivo video 2026-12-29 10:24 «окно поднимается не до самого верха»; journal: thrown up at 2646 px/s from 54 px
+    // over the half place it fell back): a throw goes where it is thrown, only a slow let go looks for the nearer place
+    boolean thrown = !tgx101BSearch && Math.abs(speedPx) > Screen.dp(300f);
+    int to = thrown ? (speedPx > 0 ? half : 0) : projected >= half / 2f ? half : 0;
     org.thunderdog.challegram.Tgx101Diag.mark("share row search: the card let go at " + tgx101BPull + "px (" + Math.round(speed) + " dp/s) → " + (to == 0 ? "the top" : "the half place " + to + "px"));
     if (tgx101PullAnimator != null) tgx101PullAnimator.cancel();
     // (vivo video 2026-12-21 12:25 «всё какое-то дерганое»; by frames: under the finger ~3.5 px/ms, at the release one frame
@@ -5199,6 +5214,26 @@ public class ShareController extends TelegramViewController<ShareController.Args
     recyclerView.getLocationOnScreen(rv);
     bottomWrap.getLocationOnScreen(field);
     return field[1] - rv[1] - Screen.dp(8f);
+  }
+
+  /**
+   * (user's vivo video 2026-12-29 10:24 «окно поднимается не до самого верха»; journal: «top 224, asked 224, scrolled 0»): the
+   * sheet stands at the top by the grid's scroll, and few found chats have nothing to scroll once the keyboard, whose height
+   * was the room, is gone — the padding never gets less than what holds one screen under the title. 0: enough rows
+   */
+  private int tgx101FoundRoom () {
+    if (tgx101GridQuery == null || tgx101BSearch || tgx101LeavingSearch || !inSearchMode() || tgx101ListMode() || recyclerView == null || adapter == null) return 0;
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && extraBottomInset > extraBottomInsetWithoutIme) return 0; // the list itself ends over the keyboard there
+    int chats = 0;
+    for (ListItem item : adapter.getItems()) if (item.getData() instanceof TGFoundChat) chats++;
+    int rowH = Screen.dp(VerticalChatView.tgx101TwoLinesHeightDp());
+    return Math.max(0, recyclerView.getHeight() - Math.max(rowH / 2, (chats + 3) / 4 * rowH));
+  }
+
+  private void tgx101ApplyRoom () {
+    if (recyclerView == null || tgx101BSearch) return;
+    int pad = Math.max(tgx101InsetBottom + tgx101SearchExtraPadding, tgx101FoundRoom());
+    if (recyclerView.getPaddingBottom() != pad) recyclerView.setPadding(0, 0, 0, pad);
   }
 
   private void tgx101EnsureSearchRoom () {
@@ -5385,6 +5420,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     adapter.getItems().clear();
     adapter.getItems().addAll(items);
     diff.dispatchUpdatesTo(adapter);
+    tgx101ApplyRoom();
     tgx101DumpCellsSoon("a second after the found chats were shown");
     if (lm != null && tgx101BSearch && tgx101BHold != Integer.MIN_VALUE) { lm.scrollToPositionWithOffset(0, tgx101HoldOffset()); tgx101BUserScrolled = false; }
     else if (lm != null && firstTop != Integer.MIN_VALUE) lm.scrollToPositionWithOffset(0, firstTop);
@@ -5639,7 +5675,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
       tgx101InsetBottom = insetsWithoutIme.bottom;
       extra = Math.max(0, extra - ime);
     }
-    recyclerView.setPadding(0, 0, 0, tgx101InsetBottom + extra);
+    final boolean listEndsOverIme = Build.VERSION.SDK_INT < Build.VERSION_CODES.R && ime > 0;
+    recyclerView.setPadding(0, 0, 0, Math.max(tgx101InsetBottom + extra, listEndsOverIme ? 0 : tgx101FoundRoom()));
     setBottomInset(insets.bottom, insetsWithoutIme.bottom);
     if (tgx101List != null) {
       tgx101List.setBottomInset(insets.bottom);
@@ -5805,8 +5842,23 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }
   };
 
+  private @Nullable android.view.GestureDetector tgx101Hold;
+
+  /**
+   * (user's vivo video 2026-12-29 10:24 «опускаешь, поднимаешь окно — под пальцем выделяются имена»; journal: a tick exactly
+   * 0.4 s after each touch, the finger long gone): a pull is taken by a listener that stands before the hold's one, which
+   * then hears neither the moves nor the lift — its timer went off by itself. Whoever takes the finger ends the hold
+   */
+  private void tgx101DropHold () {
+    if (tgx101Hold == null) return;
+    long now = android.os.SystemClock.uptimeMillis();
+    MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+    tgx101Hold.onTouchEvent(cancel);
+    cancel.recycle();
+  }
+
   private void tgx101AttachOrderMode () {
-    final android.view.GestureDetector hold = new android.view.GestureDetector(context(), new android.view.GestureDetector.SimpleOnGestureListener() {
+    final android.view.GestureDetector hold = tgx101Hold = new android.view.GestureDetector(context(), new android.view.GestureDetector.SimpleOnGestureListener() {
       @Override
       public void onLongPress (@NonNull MotionEvent e) {
         // (user 2026-12-17 «по долгому удержанию не должно быть вызвано меню перетаскивания»): only ⋮ turns the order mode on;

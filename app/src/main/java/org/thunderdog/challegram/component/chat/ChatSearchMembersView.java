@@ -59,6 +59,20 @@ public class ChatSearchMembersView extends FrameLayout implements TdlibCache.Bas
   private CancellableRunnable searchTask;
 
   private final ChatMembersSearcher membersSearcher;
+  private final FrameLayoutFix footerView;
+
+  /** the player's bar over the list's top; the keyboard or the navigation bar under the buttons */
+  public void tgx101SetRoom (int top, int bottom) {
+    FrameLayout.LayoutParams list = (FrameLayout.LayoutParams) usersRecyclerView.getLayoutParams();
+    if (list.topMargin != top || list.bottomMargin != Screen.dp(56f) + bottom) {
+      list.topMargin = top;
+      list.bottomMargin = Screen.dp(56f) + bottom;
+      usersRecyclerView.setLayoutParams(list);
+    }
+    Views.setLayoutHeight(footerView, Screen.dp(56f) + bottom);
+    Views.setPaddingBottom(footerView, bottom);
+  }
+
   private boolean canLoadMore;
   private boolean useGlobalSearch;
   private ArrayList<DoubleTextWrapper> foundUsers;
@@ -109,7 +123,7 @@ public class ChatSearchMembersView extends FrameLayout implements TdlibCache.Bas
     Views.setScrollBarPosition(usersRecyclerView);
     addView(usersRecyclerView);
 
-    FrameLayoutFix footerView = new FrameLayoutFix(context) {
+    footerView = new FrameLayoutFix(context) {
       @Override
       public boolean onTouchEvent (MotionEvent event) {
         super.onTouchEvent(event);

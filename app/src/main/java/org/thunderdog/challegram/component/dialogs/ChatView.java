@@ -757,7 +757,8 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
 
   private void tgx101CountCaller (String kind) {
     // diag: who asks this row to redraw, counted by caller (two frames of the stack below this one)
-    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && tgx101Callers.size() < 32) {
+    // (journal 2026-12-29, Lenovo S820): up to 150 ms of a closing window went into this counting itself on an old phone
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && android.os.Build.VERSION.SDK_INT >= 26 && tgx101Callers.size() < 32) {
       StackTraceElement[] st = new Throwable().getStackTrace();
       StringBuilder b = new StringBuilder(kind);
       for (int i = 2; i < Math.min(st.length, 5); i++) {
