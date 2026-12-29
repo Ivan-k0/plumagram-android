@@ -179,20 +179,61 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     org.thunderdog.challegram.navigation.NavigationStack stack = nav.getStack();
     for (int i = stack.size() - 1; i >= 0; i--) {
       ViewController<?> c = stack.get(i);
-      if (c instanceof Tgx101TopicsController && !c.isDestroyed() && c.tdlib() == chat.tdlib() && c.getChatId() == chatId) return (Tgx101TopicsController) c;
+      if (c == null || c.isDestroyed() || c.tdlib() != chat.tdlib() || c.getChatId() != chatId) continue;
+      if (c instanceof Tgx101TopicsController) return (Tgx101TopicsController) c;
+      Tgx101TopicsController held = c instanceof MessagesController ? ((MessagesController) c).tgx101HeldTopics() : null;
+      if (held != null) return held;
     }
     return null;
   }
 
-  /** opened past the topics' screen (a notification, a link): it is put under the chat, as under the group's feed */
-  public static @Nullable Tgx101TopicsController ensureTabsSource (ViewController<?> chat, TdApi.Chat of) {
+  /** opened past the topics' screen (a notification, a link): one is made for the tabs alone, it never enters the stack */
+  public static Tgx101TopicsController ensureTabsSource (ViewController<?> chat, TdApi.Chat of) {
     Tgx101TopicsController c = tabsSource(chat, of.id);
     if (c == null) {
-      ensureTopicsUnder(chat, of);
-      c = tabsSource(chat, of.id);
+      c = new Tgx101TopicsController(chat.context(), chat.tdlib());
+      c.setArguments(new Args(of, null));
+      c.offStack = true;
     }
-    if (c != null) c.getValue(); // made ahead: it loads its list
+    c.getValue(); // made ahead: it loads its list
     return c;
+  }
+
+  // (Zari, user 2026-12-29 «да, только для режима вкладок»): with the topics as tabs back from the chat leads to the chats,
+  // the list of topics isn't shown on the way. The list leaves the stack once a chat with tabs has come over it, and lives
+  // on as long as such a chat of the group does: it is destroyed with the last of them
+  private final java.util.Set<MessagesController> tabsHolders = new java.util.HashSet<>();
+  private boolean offStack; // the chats with tabs own it, not the navigation
+
+  public void hold (MessagesController chat) {
+    tabsHolders.add(chat);
+  }
+
+  public void release (MessagesController chat) {
+    if (tabsHolders.remove(chat) && tabsHolders.isEmpty() && offStack && !isDestroyed()) destroy();
+  }
+
+  /** the open chat with tabs has come: the list under it is no longer a step on the way back */
+  public void leaveStackUnder (MessagesController chat) {
+    if (offStack) return;
+    final org.thunderdog.challegram.navigation.NavigationController nav = context().navigation();
+    if (nav == null) return;
+    final long until = android.os.SystemClock.uptimeMillis() + 4000;
+    new Runnable() {
+      @Override
+      public void run () {
+        if (offStack || isDestroyed() || !tabsHolders.contains(chat)) return;
+        org.thunderdog.challegram.navigation.NavigationStack stack = nav.getStack();
+        int index = stack.indexOf(Tgx101TopicsController.this);
+        if (index == -1 || stack.getCurrent() != chat || nav.isAnimating()) {
+          if (index != -1 && android.os.SystemClock.uptimeMillis() < until) UI.post(this, 50);
+          return;
+        }
+        if (stack.remove(index) == null) return;
+        offStack = true;
+        org.thunderdog.challegram.Tgx101Diag.mark("topics: the list left the stack, back leads past it");
+      }
+    }.run();
   }
 
   public void setTabsListener (@Nullable Runnable listener) {
@@ -254,7 +295,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     return tabs;
   }
 
-  /** a tab was tapped over {@code from}: the topic opens in its place, back still leads to the topics */
+  /** a tab was tapped over {@code from}: the topic opens in its place */
   public boolean openTab (ViewController<?> from, int topicId) {
     org.thunderdog.challegram.navigation.NavigationController nav = context().navigation();
     if (nav == null || nav.isAnimating() || context().isNavigationBusy() || nav.getCurrentStackItem() != from) return false;

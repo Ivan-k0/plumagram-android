@@ -147,7 +147,7 @@ public final class Tgx101TextEditor {
     };
     final Object[][] blocks = {
       {R.drawable.baseline_format_quote_close_24, R.string.Tgx101EditorQuote, R.id.btn_quote},
-      {R.drawable.baseline_code_24, R.string.Tgx101EditorMono, R.id.btn_monospace},
+      {R.drawable.baseline_code_24, R.string.TextFormatCode, R.id.btn_monospace},
       {R.drawable.infanf_baseline_incognito_24, R.string.Tgx101EditorSpoiler, R.id.btn_spoiler},
       {R.drawable.baseline_link_24, R.string.Tgx101EditorLink, R.id.btn_link}
     };

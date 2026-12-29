@@ -429,7 +429,10 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
             CharSequence title = item.getTitle();
             android.graphics.drawable.Drawable icon = item.getIcon();
             menu.removeItem(id);
-            if (entry > 0) {
+            if (entry == R.id.btn_monospace) { // two words, as in the bar's own list
+              menu.add(Menu.NONE, R.id.btn_codeInline, order++, title).setIcon(icon).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+              menu.add(Menu.NONE, R.id.btn_codeBlock, order++, title).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+            } else if (entry > 0) {
               menu.add(Menu.NONE, id, order++, title).setIcon(icon).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
             }
           }
@@ -458,8 +461,11 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
             } else if (itemId == R.id.btn_strikethrough) {
               overrideResId = R.string.TextFormatStrikethrough;
               type = new TdApi.TextEntityTypeStrikethrough();
-            } else if (itemId == R.id.btn_monospace) {
+            } else if (itemId == R.id.btn_codeInline) {
               overrideResId = R.string.Tgx101FormatMonoShort; // TGx101: «Моноширинный» didn't fit the selection bar
+              type = new TdApi.TextEntityTypeCode();
+            } else if (itemId == R.id.btn_codeBlock) {
+              overrideResId = R.string.TextFormatCode;
               type = new TdApi.TextEntityTypeCode();
             } else if (itemId == R.id.btn_link) {
               overrideResId = R.string.TextFormatLink;
@@ -819,6 +825,20 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
   public void tgx101ToggleSpan (@IdRes int id) {
     int start = getSelectionStart(), end = getSelectionEnd();
     if (start < 0 || end <= start) return;
+    if (id == R.id.btn_codeInline) {
+      setCode(start, end, tgx101HasStyle(id) ? CODE_NONE : CODE_INLINE);
+      return;
+    }
+    if (id == R.id.btn_codeBlock) { // a block at once, its language is guessed; a tap on the block's name changes it
+      final String language = CodeLanguageDetector.detect(TextUtils.substring(getText(), start, end));
+      replaceCode(start, end, tgx101HasStyle(id) ? null : codeBlockType(language != null ? language : ""));
+      return;
+    }
+    if (id == R.id.btn_codeHighlighted) {
+      final String detected = CodeLanguageDetector.detect(TextUtils.substring(getText(), start, end));
+      showCodeLanguages(detected != null ? detected : "", detected, chosen -> replaceCode(start, end, codeBlockType(chosen)));
+      return;
+    }
     TdApi.TextEntityType type = org.thunderdog.challegram.ui.Tgx101TextEditor.typeOf(id);
     // (user 2026-12-15 «повторное нажатие не возвращает его в обычное состояние»): a style found anywhere in the selection
     // (its button lit) is taken off the selected words; the others keep theirs. A quote is checked as any quote (the field
@@ -827,8 +847,6 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       removeSpan(type);
       int length = length();
       setSelection(Math.min(start, length), Math.min(end, length));
-    } else if (id == R.id.btn_monospace) {
-      setCode(start, end, CODE_INLINE); // (user 2026-12-15, as the reference) a tap makes it monospace, holding the button offers the blocks
     } else {
       setSpan(id);
     }
@@ -840,6 +858,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
     if (start < 0 || end <= start) return false;
     Editable editable = getText();
     if (editable == null) return false;
+    if (id == R.id.btn_codeInline) return getCodeKind(start, end) == CODE_INLINE;
+    if (id == R.id.btn_codeBlock) return CodeBlockSpan.findIntersecting(editable, codeBlocks, start, end) != null; // a part of a block too
+    if (id == R.id.btn_codeHighlighted) return false; // it opens the languages
     if (id == R.id.btn_link) {
       URLSpan[] links = editable.getSpans(start, end, URLSpan.class);
       if (links != null) for (URLSpan link : links) {
@@ -892,6 +913,9 @@ public class InputView extends NoClipEditText implements InlineSearchContext.Cal
       type = new TdApi.TextEntityTypeUnderline();
     } else if (id == R.id.btn_monospace) {
       showCodeOptions(selection.start, selection.end);
+      return true;
+    } else if (id == R.id.btn_codeInline || id == R.id.btn_codeBlock) {
+      tgx101ToggleSpan(id);
       return true;
     } else if (id == R.id.btn_link) {
       URLSpan[] existingSpans = getText().getSpans(selection.start, selection.end, URLSpan.class);

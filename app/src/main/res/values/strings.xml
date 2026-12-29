@@ -6247,6 +6247,8 @@
   <string name="Tgx101FormatShow">Show</string>
   <string name="Tgx101FormatHide">Hide</string>
   <string name="Tgx101FormatMonoShort">Mono</string>
+  <string name="Tgx101CodeBlock">Code block</string>
+  <string name="Tgx101CodeBlockLanguage">Block with language</string>
   <string name="Tgx101SelectAllFull">Select all</string>
   <string name="Tgx101Undo">Undo</string>
   <!-- the system share sheet wraps «PlumaGram» as «PlumaGra / m»: a zero-width space lets it break as «Pluma / Gram» -->

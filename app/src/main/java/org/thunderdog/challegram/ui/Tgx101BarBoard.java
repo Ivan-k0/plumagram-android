@@ -276,7 +276,7 @@ final class Tgx101BarBoard extends LinearLayout {
       int[] ids = {R.id.btn_bold, R.id.btn_italic, R.id.btn_monospace};
       for (int id : ids) {
         TextView name = new TextView(context);
-        name.setText(Lang.getString(Tgx101FormatMenuController.nameOf(id)));
+        name.setText(Lang.getString(id == R.id.btn_monospace ? R.string.Tgx101FormatMonoShort : Tgx101FormatMenuController.nameOf(id)));
         name.setTypeface(id == R.id.btn_bold ? Fonts.getRobotoBold() : id == R.id.btn_italic ? Fonts.getRobotoItalic() : Fonts.getRobotoMono());
         name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
         name.setTextColor(word);

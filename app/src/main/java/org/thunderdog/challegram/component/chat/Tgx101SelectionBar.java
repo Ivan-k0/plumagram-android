@@ -182,7 +182,7 @@ public final class Tgx101SelectionBar {
     for (int formatId : Tgx101FormatMenuController.IDS) {
       if (formatId == id) return true;
     }
-    return false;
+    return id == R.id.btn_codeInline || id == R.id.btn_codeBlock; // the two words of «Code» in the phone's own menu
   }
 
   /** From onPrepareActionMode: hides the system toolbar's items and shows / refreshes the bar */
@@ -487,6 +487,11 @@ public final class Tgx101SelectionBar {
       }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listRowHeight()));
     }
     if (stylesInList()) addStyles(context, rows, (InputView) view);
+    openList(rows);
+  }
+
+  private void openList (LinearLayout rows) {
+    Context context = view.getContext();
     rows.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
     float scale = listScale();
     int width = Math.max(Math.round(Screen.dp(150f) * scale), Math.min(rows.getMeasuredWidth(), Math.min(Math.round(Screen.dp(240f) * scale), Screen.currentWidth() - Screen.dp(24f))));
@@ -506,6 +511,29 @@ public final class Tgx101SelectionBar {
 
   private void closeList () {
     if (list != null) list.close();
+  }
+
+  /**
+   * (4PDA 2026-12-29 «самого подвида код нет»; user «вариант А»): there is no room for one more icon, so a tap on the code
+   * button asks which code it is — in the words' own list. Holding it offered the same, and nobody found that
+   */
+  private void openCodeKinds (InputView input) {
+    if (list != null || window == null || content == null || hiddenWhileDragging || hiddenForScroll || moving) return;
+    Context context = view.getContext();
+    LinearLayout rows = new LinearLayout(context);
+    rows.setOrientation(LinearLayout.VERTICAL);
+    final int[] ids = {R.id.btn_codeInline, R.id.btn_codeBlock, R.id.btn_codeHighlighted};
+    final int[] names = {R.string.Tgx101FormatMonoShort, R.string.Tgx101CodeBlock, R.string.Tgx101CodeBlockLanguage};
+    for (int i = 0; i < ids.length; i++) {
+      final int id = ids[i];
+      TextView word = listRow(context, Lang.getString(names[i]), v -> {
+        closeList();
+        onFormat(input, id, v);
+      });
+      if (input.tgx101HasStyle(id)) word.setBackground(pressable(ColorUtils.alphaColor(.16f, Theme.textAccentColor()), 9f));
+      rows.addView(word, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listRowHeight()));
+    }
+    openList(rows);
   }
 
   // (user's video 2026-12-27: «Translate» → the phone's question over the chat → «Cancel»; «любое такое меню будет вести себя
@@ -603,14 +631,6 @@ public final class Tgx101SelectionBar {
     v.post(this::tgx101RefreshActive); // after the field's own rebuild of quotes and code blocks
   }
 
-  /** holding the code button offers inline / block / block with highlighting */
-  private static boolean onFormatHold (InputView input, int id) {
-    if (id != R.id.btn_monospace) return false;
-    input.tgx101SaveUndo();
-    input.tgx101RunBarAction(() -> input.setSpan(id));
-    return true;
-  }
-
   private static float listScale () {
     return Math.min(1.4f, tgx101Scale());
   }
@@ -642,17 +662,25 @@ public final class Tgx101SelectionBar {
     formatIcons.clear();
     for (int entry : Tgx101FormatMenuController.getOrder()) {
       if (entry <= 0) continue;
+      if (entry == R.id.btn_monospace) { // (user 2026-12-29 «вариант Б оставим для выпадающего»): two words, each does its own at once
+        addStyle(context, rows, input, R.id.btn_codeInline, Lang.getString(R.string.Tgx101FormatMonoShort));
+        addStyle(context, rows, input, R.id.btn_codeBlock, Lang.getString(R.string.TextFormatCode));
+        continue;
+      }
       final int id = entry;
       android.text.SpannableString name = new android.text.SpannableString(Lang.getString(Tgx101FormatMenuController.nameOf(id)));
       Object look = id == R.id.btn_strikethrough ? new android.text.style.StrikethroughSpan() : id == R.id.btn_underline ? new android.text.style.UnderlineSpan() : null;
       if (look != null) name.setSpan(look, 0, name.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      TextView word = listRow(context, name, v -> onFormat(input, id, v));
-      word.setTypeface(id == R.id.btn_bold ? Fonts.getRobotoBold() : id == R.id.btn_italic ? Fonts.getRobotoItalic() : id == R.id.btn_monospace ? Fonts.getRobotoMono() : Fonts.getRobotoRegular());
-      if (id == R.id.btn_monospace) word.setOnLongClickListener(v -> onFormatHold(input, id));
-      if (id != R.id.btn_plain) formatIcons.add(new Object[] {id, word});
-      rows.addView(word, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listRowHeight()));
+      addStyle(context, rows, input, id, name);
     }
     tgx101RefreshActive();
+  }
+
+  private void addStyle (Context context, LinearLayout rows, InputView input, int id, CharSequence name) {
+    TextView word = listRow(context, name, v -> onFormat(input, id, v));
+    word.setTypeface(id == R.id.btn_bold ? Fonts.getRobotoBold() : id == R.id.btn_italic ? Fonts.getRobotoItalic() : id == R.id.btn_codeInline || id == R.id.btn_codeBlock ? Fonts.getRobotoMono() : Fonts.getRobotoRegular());
+    if (id != R.id.btn_plain) formatIcons.add(new Object[] {id, word});
+    rows.addView(word, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listRowHeight()));
   }
 
   /**
@@ -817,8 +845,7 @@ public final class Tgx101SelectionBar {
         final int id = entry;
         ImageView icon = formatIcon(context, id);
         icon.setBackground(pressable(0, 9f));
-        icon.setOnClickListener(v -> onFormat(input, id, v));
-        if (id == R.id.btn_monospace) icon.setOnLongClickListener(v -> onFormatHold(input, id)); // (user 2026-12-15, as the reference)
+        icon.setOnClickListener(id == R.id.btn_monospace ? v -> openCodeKinds(input) : v -> onFormat(input, id, v));
         if (id != R.id.btn_plain) formatIcons.add(new Object[] {id, icon});
         icons.addView(icon, new LinearLayout.LayoutParams(0, row(), 1f));
       }

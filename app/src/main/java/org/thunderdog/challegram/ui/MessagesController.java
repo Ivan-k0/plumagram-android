@@ -5979,7 +5979,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
           strings.append(R.string.TextFormatStrikethrough);
           icons.append(R.drawable.baseline_strikethrough_s_24);
 
-          ids.append(R.id.btn_monospace);
+          ids.append(R.id.btn_codeInline);
+          strings.append(R.string.Tgx101FormatMonoShort);
+          icons.append(R.drawable.baseline_format_text_24);
+
+          ids.append(R.id.btn_codeBlock);
           strings.append(R.string.TextFormatCode);
           icons.append(R.drawable.baseline_code_24);
 
@@ -6321,6 +6325,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       } else {
         tgx101TabsSource.setTabsListener(tgx101TabsChanged); // another topic of the group stood over this one
       }
+      tgx101TabsSource.leaveStackUnder(this);
     }
     if (tgx101NeedTopicsUnder && chat != null) {
       tgx101NeedTopicsUnder = false;
@@ -7021,6 +7026,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
 
     Views.destroyRecyclerView(messagesView);
+    tgx101SetTabsSource(null); // also when the screen waits for another chat: the topics' list is destroyed with its last chat
 
     // TODO chat = null;
 
@@ -7038,7 +7044,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
         pinnedMessagesBar.completeDestroy();
       if (replyBarView != null)
         replyBarView.completeDestroy();
-      tgx101SetTabsSource(null);
       if (topBar != null)
         topBar.performDestroy();
       if (replyBarView != null)
@@ -7219,8 +7224,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       strings.append(R.string.SavedTags);
     }
 
-    // TGx101: a forum opened as one feed can switch back to its topics
-    if (messageThread == null && messageTopicId == null && !areScheduledOnly() && tdlib.isForum(chat.id)) {
+    // TGx101: a forum opened as one feed can switch back to its topics; with the topics as tabs — from every tab, as back
+    // doesn't lead to their list there
+    if (messageThread == null && (messageTopicId == null || tgx101TabsShown) && !areScheduledOnly() && tdlib.isForum(chat.id)) {
       ids.append(R.id.btn_tgx101ShowTopics);
       strings.append(R.string.Tgx101TopicsShow);
     }
@@ -7266,7 +7272,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     boolean tgx101HadMedia = ids.indexOf(R.id.btn_tgx101ChatMedia) != -1;
     IntList moreIds = new IntList(4);
     StringList moreStrings = new StringList(4);
-    Tgx101BarOrder.applyToChatMenu(ids, strings, moreIds, moreStrings);
+    // with the topics as tabs this row is the only way to their list: back leads past it
+    Tgx101BarOrder.applyToChatMenu(ids, strings, moreIds, moreStrings, tgx101TabsShown ? R.id.btn_tgx101ShowTopics : 0);
     org.thunderdog.challegram.Tgx101Diag.mark("chat menu: " + ids.size() + " items, channel " + tdlib.isChannel(chat.id) + ", media " + tgx101HadMedia + " → " + (ids.indexOf(R.id.btn_tgx101ChatMedia) != -1));
     TdApi.ForumTopic openTopic = tgx101TopicState(chat.id);
     if (openTopic != null && (openTopic.info.isOutgoing || Tgx101TopicsController.canManageTopics(tdlib, chat.id))) {
@@ -10401,7 +10408,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private CollapseListView.Item tgx101TopicsItem;
   private org.thunderdog.challegram.component.chat.Tgx101TopicTabs tgx101TopicTabs;
   private boolean tgx101TabsShown;
-  private @Nullable Tgx101TopicsController tgx101TabsSource; // knows the topics; stands under this screen
+  private @Nullable Tgx101TopicsController tgx101TabsSource; // knows the topics; kept alive by the chats with tabs, out of the way back
   private final Runnable tgx101TabsChanged = () -> {
     if (isDestroyed() || !tgx101TabsShown || tgx101TabsSource == null) return;
     tgx101TopicTabs.setTabs(tgx101TabsSource.tabs(tgx101OpenTopicId()));
@@ -10413,9 +10420,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void tgx101SetTabsSource (@Nullable Tgx101TopicsController source) {
     if (tgx101TabsSource == source) return;
-    if (tgx101TabsSource != null) tgx101TabsSource.removeTabsListener(tgx101TabsChanged);
+    final Tgx101TopicsController old = tgx101TabsSource;
     tgx101TabsSource = source;
-    if (source != null) source.setTabsListener(tgx101TabsChanged);
+    if (source != null) {
+      source.hold(this);
+      source.setTabsListener(tgx101TabsChanged);
+    }
+    if (old != null) {
+      old.removeTabsListener(tgx101TabsChanged);
+      old.release(this);
+    }
+  }
+
+  @Nullable Tgx101TopicsController tgx101HeldTopics () {
+    return tgx101TabsSource != null && !tgx101TabsSource.isDestroyed() ? tgx101TabsSource : null;
   }
 
   private void tgx101ShowTopicTabs (boolean show) {
@@ -21617,8 +21635,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public void onInputSelectionExistChanged (InputView v, boolean hasSelection) {
-    // TGx101: with the new editing system the own selection bar has the formatting — no «T» in place of the emoji button
-    textInputHasSelection = hasSelection && !Settings.instance().useTgx101TextEditor();
+    // TGx101: with the new editing system the own selection bar has the formatting — no «T» in place of the emoji button.
+    // Before Android 6 there is no such bar, and the system menu closes as soon as its «⋮» opens: «T» stays (2026-12-29)
+    textInputHasSelection = hasSelection && !(Settings.instance().useTgx101TextEditor() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M);
     if (!emojiShown) {
       emojiButton.setImageResource(getTargetIcon(true));
     }

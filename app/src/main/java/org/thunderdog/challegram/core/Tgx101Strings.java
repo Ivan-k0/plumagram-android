@@ -644,6 +644,8 @@ final class Tgx101Strings {
     RU.put(R.string.Tgx101FormatShow, "Показать");
     RU.put(R.string.Tgx101FormatHide, "Скрыть");
     RU.put(R.string.Tgx101FormatMonoShort, "Моно");
+    RU.put(R.string.Tgx101CodeBlock, "Блок кода");
+    RU.put(R.string.Tgx101CodeBlockLanguage, "Блок с языком");
     RU.put(R.string.Tgx101SelectAllFull, "Выделить всё");
     RU.put(R.string.Tgx101Undo, "Отменить");
     RU.put(R.string.Tgx101NothingToUndo, "Нечего отменять");

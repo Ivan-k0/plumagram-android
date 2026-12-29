@@ -369,12 +369,13 @@ public final class Tgx101BarOrder {
 
   /** Sorts the ⋮ menu's (id, title) pairs into the user's order and drops the hidden entries */
   public static void applyToChatMenu (me.vkryl.core.collection.IntList ids, org.thunderdog.challegram.util.StringList strings) {
-    applyToChatMenu(ids, strings, null, null);
+    applyToChatMenu(ids, strings, null, null, 0);
   }
 
-  /** The same, and the entries put into «More…» go to {@code moreIds} / {@code moreStrings} (dropped when those are null) */
+  /** The same, and the entries put into «More…» go to {@code moreIds} / {@code moreStrings} (dropped when those are null).
+   * {@code alwaysId} is there even when hidden in the ⋮ setup (0 — none) */
   public static void applyToChatMenu (me.vkryl.core.collection.IntList ids, org.thunderdog.challegram.util.StringList strings,
-                                      @androidx.annotation.Nullable me.vkryl.core.collection.IntList moreIds, @androidx.annotation.Nullable org.thunderdog.challegram.util.StringList moreStrings) {
+                                      @androidx.annotation.Nullable me.vkryl.core.collection.IntList moreIds, @androidx.annotation.Nullable org.thunderdog.challegram.util.StringList moreStrings, int alwaysId) {
     List<String> order = getOrder(BAR_CHAT_MENU);
     int n = ids.size();
     int[] srcIds = ids.get().clone(); // a copy: IntList.get() hands out its own array, which the appends below overwrite (log 2026-10-28 01:27: «media true → false»)
@@ -407,6 +408,12 @@ public final class Tgx101BarOrder {
           (more ? moreIds : ids).append(srcIds[i]);
           (more ? moreStrings : strings).append(srcStrings[i]);
         }
+      }
+    }
+    for (int i = 0; i < n; i++) {
+      if (alwaysId != 0 && srcIds[i] == alwaysId && ids.indexOf(alwaysId) == -1 && (moreIds == null || moreIds.indexOf(alwaysId) == -1)) {
+        ids.append(srcIds[i]);
+        strings.append(srcStrings[i]);
       }
     }
     for (int i = 0; i < n; i++) { // «Leave» at the very bottom
