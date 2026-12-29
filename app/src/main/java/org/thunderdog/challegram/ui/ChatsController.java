@@ -523,7 +523,16 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
   @Override
   protected void onBottomInsetChanged (int extraBottomInset, int extraBottomInsetWithoutIme, boolean isImeInset) {
     super.onBottomInsetChanged(extraBottomInset, extraBottomInsetWithoutIme, isImeInset);
-    Views.applyBottomInset(chatsView, extraBottomInset);
+    tgx101ApplyBottomRoom();
+  }
+
+  /** TGx101 (a user's report 2026-12-29): the system bar's height took the place of the bottom capsule's room instead of adding to it,
+   *  and the last chat stayed under the capsule */
+  private void tgx101ApplyBottomRoom () {
+    if (chatsView == null) return;
+    int room = extraBottomInset + (parentController != null ? MainController.tgx101CapsuleSpace() : 0);
+    Views.setPaddingBottom(chatsView, room);
+    chatsView.setClipToPadding(room == 0 && chatsView.getPaddingTop() == 0);
   }
 
   @Override
@@ -546,7 +555,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
         adapter.notifyLastItemChanged();
       }
     });
-    Views.applyBottomInset(chatsView, extraBottomInset);
+    tgx101ApplyBottomRoom();
     chatsView.setItemAnimator(null);
     if (filter == null && pickerDelegate == null) setAnimatorFlag(ANIMATOR_FLAG_TGX101_MOVES, true);
     if (isInForceTouchMode()) {
@@ -649,10 +658,6 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
 
     adapter = chatsView.initWithController(this, this);
     chatsView.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    if (parentController != null && MainController.tgx101CapsuleSpace() > 0) { // TGx101: last chats scroll above the bottom capsule
-      chatsView.setClipToPadding(false);
-      Views.setPaddingBottom(chatsView, MainController.tgx101CapsuleSpace());
-    }
     if (tgx101Inset > 0) {
       chatsView.setClipToPadding(false);
       chatsView.setPadding(chatsView.getPaddingLeft(), tgx101Inset, chatsView.getPaddingRight(), chatsView.getPaddingBottom());

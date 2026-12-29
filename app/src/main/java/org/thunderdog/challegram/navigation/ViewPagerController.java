@@ -164,6 +164,9 @@ public abstract class ViewPagerController<T> extends TelegramViewController<T> i
   @Override
   public abstract boolean supportsBottomInset ();
 
+  /** TGx101: a page's view has just been put into the pager */
+  protected void tgx101OnPageCreated (ViewController<?> c) { }
+
   @Override
   @CallSuper
   protected void onBottomInsetChanged (int extraBottomInset, int extraBottomInsetWithoutIme, boolean isImeInset) {
@@ -940,6 +943,7 @@ public abstract class ViewPagerController<T> extends TelegramViewController<T> i
     public Object instantiateItem (@NonNull ViewGroup container, int position) {
       ViewController<?> c = prepareViewController(reversePosition(position));
       container.addView(c.getValue());
+      parent.tgx101OnPageCreated(c);
       c.setBottomInset(parent.extraBottomInset, parent.extraBottomInsetWithoutIme);
       attachedControllers.add(c);
       parent.updateControllerState(c, position);

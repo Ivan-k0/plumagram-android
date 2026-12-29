@@ -18,7 +18,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.Gravity;
-import android.view.ViewGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -49,7 +48,6 @@ import org.thunderdog.challegram.util.OptionDelegate;
 
 import java.io.File;
 
-import me.vkryl.android.widget.FrameLayoutFix;
 import me.vkryl.core.StringUtils;
 import me.vkryl.core.lambda.RunnableData;
 
@@ -203,8 +201,7 @@ public class AvatarPickerManager extends MediaLayoutManager {
         RippleSupport.setSimpleWhiteBackground(button, context);
         Views.setClickable(button);
 
-        mediaLayout.setCustomBottomBar(button);
-        button.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(55f), Gravity.BOTTOM));
+        mediaLayout.tgx101SetCustomBottomBar(button, Screen.dp(55f));
       }
 
       openingMediaLayout = true;

@@ -3543,6 +3543,11 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     return c;
   }
 
+  @Override
+  protected void tgx101OnPageCreated (ViewController<?> c) {
+    if (!(c instanceof ChatsController)) tgx101AddCapsuleSpace(c.getValue()); // the calls beside the chats; a chat list keeps the room itself
+  }
+
   private @Nullable TdApi.ChatFolderInfo[] chatFolderInfos;
   private List<ViewPagerTopView.Item> pagerSections = Collections.emptyList();
   private List<TdApi.ChatList> pagerChatLists = Collections.emptyList();

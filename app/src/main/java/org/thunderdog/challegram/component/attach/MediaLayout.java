@@ -156,6 +156,7 @@ public class MediaLayout extends FrameLayoutFix implements
       if (bottomBar != null) {
         bottomBar.setBottomInset(extraBottomInsetWithoutIme);
       }
+      tgx101PlaceCustomBottomBar();
       tgx101LiftForKeyboard();
       tgx101PlaceCaptionField();
       for (MediaBottomBaseController<?> controller : controllers) {
@@ -360,6 +361,23 @@ public class MediaLayout extends FrameLayoutFix implements
     themeListeners.addThemeInvalidateListener(customBottomBar);
     customBottomBar.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
     customBottomBar.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.EXACTLY);
+  }
+
+  private int tgx101CustomBarHeight;
+
+  /** TGx101 (a user's report 2026-12-29): a bar of a set height — «Delete photo» in the avatar picker — stands above the system's
+   *  buttons, its background goes on under them, as the usual bar's does */
+  public void tgx101SetCustomBottomBar (View bottomBar, int height) {
+    setCustomBottomBar(bottomBar);
+    tgx101CustomBarHeight = height;
+    tgx101PlaceCustomBottomBar();
+  }
+
+  private void tgx101PlaceCustomBottomBar () {
+    if (customBottomBar == null || tgx101CustomBarHeight == 0) return;
+    Views.setPaddingBottom(customBottomBar, extraBottomInsetWithoutIme);
+    Views.setLayoutHeight(customBottomBar, tgx101CustomBarHeight + extraBottomInsetWithoutIme);
+    updateBarPosition();
   }
 
   public View getCustomBottomBar () {
@@ -841,7 +859,7 @@ public class MediaLayout extends FrameLayoutFix implements
   }
 
   private int getBottomBarHeight () {
-    return customBottomBar != null ? customBottomBar.getMeasuredHeight() : MediaBottomBar.getBarHeight() + extraBottomInsetWithoutIme;
+    return customBottomBar != null ? (tgx101CustomBarHeight != 0 ? tgx101CustomBarHeight + extraBottomInsetWithoutIme : customBottomBar.getMeasuredHeight()) : MediaBottomBar.getBarHeight() + extraBottomInsetWithoutIme;
   }
 
   public int getCurrentBottomBarHeight () {

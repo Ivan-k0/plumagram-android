@@ -86,17 +86,21 @@ final class Tgx101GiftSheet {
   private final List<Present> premium = new ArrayList<>(), all = new ArrayList<>(), birthday = new ArrayList<>();
   private final AvatarView avatar;
   private Tgx101Sheet.Handle sheet;
+  private final boolean today;
   private boolean onlyBirthday;
   private boolean sending;
 
-  /** asks for everything first: the window opens whole, at its full height */
+  private static int asked; // main thread
+
+  /** asks for everything first: the window opens whole, at its full height; tapped again while it loads — still one window */
   static void open (ViewController<?> c, long userId) {
+    int request = ++asked;
     Tdlib tdlib = c.tdlib();
     tdlib.send(new TdApi.GetUserFullInfo(userId), (info, infoError) ->
       tdlib.send(new TdApi.GetPremiumGiftPaymentOptions(), (options, optionsError) ->
         tdlib.send(new TdApi.GetAvailableGifts(), (gifts, giftsError) ->
           Tgx101Stars.requestBalance(tdlib, balance -> {
-            if (c.isDestroyed() || !c.isFocused()) return;
+            if (request != asked || c.isDestroyed() || !c.isFocused()) return;
             Tgx101GiftSheet sheet = new Tgx101GiftSheet(c, userId, balance, info, options, gifts);
             if (sheet.premium.isEmpty() && sheet.all.isEmpty()) {
               if (optionsError != null && giftsError != null) UI.showError(optionsError);
@@ -128,7 +132,7 @@ final class Tgx101GiftSheet {
       all.add(present);
       if (gift.isForBirthday) birthday.add(present);
     }
-    boolean today = Tgx101Birthdays.isToday(tdlib, userId) || info != null && Tgx101Birthdays.isToday(info.birthdate);
+    today = Tgx101Birthdays.isToday(tdlib, userId) || info != null && Tgx101Birthdays.isToday(info.birthdate);
     if (today && birthday.size() < FEW) { // two or three alone would leave the window empty: they come first among the rest
       all.removeAll(birthday);
       all.addAll(0, birthday);
@@ -202,6 +206,14 @@ final class Tgx101GiftSheet {
     title.setMaxLines(2);
     column.addView(title);
     if (balance >= 0) column.addView(text(context, Lang.getString(R.string.Tgx101GiftBalance, Tgx101Stars.formatStars(balance)), 13f, false, Theme.textDecentColor()));
+    if (!(c instanceof MessagesController)) { // (user 2026-12-29): from here to the chat with the person; not when opened in it
+      TextView chat = Tgx101BirthdayBar.button(context, Lang.getString(today ? R.string.Tgx101BirthdayGreet : R.string.OpenChat), true, v -> openChat());
+      chat.setPadding(Screen.dp(24f), 0, Screen.dp(24f), 0);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Screen.dp(40f));
+      lp.topMargin = Screen.dp(10f);
+      column.addView(chat, lp);
+      avatar.setOnClickListener(v -> openChat());
+    }
     if (!premium.isEmpty()) {
       TextView name = text(context, "Telegram Premium", 14f, true, Theme.getColor(ColorId.textLink));
       name.setPadding(0, Screen.dp(12f), 0, Screen.dp(4f));
@@ -239,6 +251,12 @@ final class Tgx101GiftSheet {
     }
     column.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     return column;
+  }
+
+  private void openChat () {
+    sheet.dismiss();
+    if (today) Tgx101BirthdayBar.greet(c, userId);
+    else tdlib.ui().openPrivateChat(c, userId, new org.thunderdog.challegram.telegram.TdlibUi.ChatOpenParameters().keepStack());
   }
 
   private void tabLook (TextView[] views) {
