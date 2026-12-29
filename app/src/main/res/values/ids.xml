@@ -1758,6 +1758,7 @@
   <item name="btn_tgx101AutoDelete4" type="id"/>
   <item name="btn_tgx101AutoDeleteOwn" type="id"/>
   <item name="more_btn_tgx101SearchMembers" type="id"/>
+  <item name="controller_tgx101BanMember" type="id"/>
   <item name="btn_tgx101FilterHideFully" type="id"/>
   <item name="btn_tgx101HideChannelReactions" type="id"/>
   <item name="btn_tgx101NextChannelSwipe" type="id"/>

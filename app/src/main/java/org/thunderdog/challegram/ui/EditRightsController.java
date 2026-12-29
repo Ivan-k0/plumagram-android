@@ -443,7 +443,7 @@ public class EditRightsController extends EditBaseController<EditRightsControlle
       setDoneInProgress(false);
       if (success) {
         ViewController<?> c = previousStackItem();
-        if (c instanceof ContactsController) {
+        if (c instanceof ContactsController || c instanceof Tgx101BanMemberController) {
           destroyStackItemAt(stackSize() - 2);
         }
         onSaveCompleted();

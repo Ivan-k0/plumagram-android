@@ -5217,12 +5217,15 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
   private void addMemberImpl (int pickMode) {
     this.currentPickMode = pickMode;
+    if (pickMode == MODE_MEMBER_BAN) { // the members, not one's contacts
+      Tgx101BanMemberController c = new Tgx101BanMemberController(context, tdlib);
+      c.setArguments(new Tgx101BanMemberController.Args(chat, this::addMember));
+      navigateTo(c);
+      return;
+    }
     ContactsController c = new ContactsController(context, tdlib);
     c.initWithMode(ContactsController.MODE_ADD_MEMBER);
     c.setAllowBots(!isChannel() || pickMode == MODE_MEMBER_ADMIN);
-    if (!isChannel()) {
-      c.setAllowChats(pickMode == MODE_MEMBER_BAN, pickMode == MODE_MEMBER_BAN);
-    }
     c.setArguments(new ContactsController.Args(this));
     switch (currentPickMode) {
       case MODE_MEMBER_REGULAR:
@@ -5231,14 +5234,11 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       case MODE_MEMBER_ADMIN:
         c.setChatTitle(R.string.ChannelAddAdmin, chat.title);
         break;
-      case MODE_MEMBER_BAN:
-        c.setChatTitle(R.string.BanMember, chat.title);
-        break;
     }
     navigateTo(c);
   }
 
-  private void addMember (final ContactsController context, final View view, final TdApi.MessageSender senderId) {
+  private void addMember (final ViewController<?> context, final View view, final TdApi.MessageSender senderId) {
     final int mode = currentPickMode;
     final AtomicReference<TdApi.Object> result = new AtomicReference<>();
     final CancellableRunnable act = new CancellableRunnable() {
@@ -5269,7 +5269,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     });
   }
 
-  private void addMember (final int mode, final ContactsController context, final View view,
+  private void addMember (final int mode, final ViewController<?> context, final View view,
                           final TdApi.ChatMember member, final int forwardLimit,
                           final boolean needConfirm) {
     final Tdlib.ChatMemberStatusChangeCallback callback = (success, error, failedToAddMember) -> tdlib.ui().post(() -> {
