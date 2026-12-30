@@ -624,7 +624,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
       setPadding(Screen.dp(18f), 0, Screen.dp(18f), 0);
       setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(44f)));
       Views.setClickable(this);
-      RippleSupport.setTransparentSelector(this);
+      org.thunderdog.challegram.support.Tgx101PressBubble.set(this);
       own = Tgx101SavedHomeController.text(context, 16f, Theme.textAccentColor(), false);
       ours = Tgx101SavedHomeController.text(context, 13.5f, Theme.textDecentColor(), false);
       for (TextView t : new TextView[] {own, ours}) {
@@ -820,7 +820,7 @@ final class Tgx101LanguageDrop implements PopupLayout.AnimatedPopupProvider {
         picture.setAlpha(Math.round(255f * Math.max(0f, (ghost - .45f) / .55f)));
         canvas.drawBitmap(menu, width - menu.getWidth(), 0, picture);
       }
-      float line = Math.max(1, Screen.dp(.5f));
+      float line = Theme.tgx101WindowEdgeWidth();
       rect.set(line / 2f, line / 2f, width - line / 2f, height - line / 2f);
       paint.setStyle(Paint.Style.STROKE);
       paint.setStrokeWidth(line);

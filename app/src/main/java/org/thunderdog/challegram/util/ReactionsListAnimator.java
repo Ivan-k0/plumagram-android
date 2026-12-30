@@ -416,7 +416,8 @@ public final class ReactionsListAnimator implements Iterable<ReactionsListAnimat
     // TGx101 (user 2026-11-29: one reaction under a two-line text, the time still went under it with room to spare; the
     // first try logged only the early measure made before the bubble's width was known — «max 0»): the decision made
     // with the bubble's real numbers, once per change
-    if (reactionsMaxWidth > 1) {
+    // not on Android 4: the string alone costs a frame there
+    if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && android.os.Build.VERSION.SDK_INT >= 21 && reactionsMaxWidth > 1) {
       String tgx101Line = "reactions row: time " + (timeHeightExpand > 0f ? "UNDER" : "on the row") + " — last line " + lastLineWidth + " + time " + timeWidth + " vs max " + reactionsMaxWidth + (forceExpand ? ", forced" : "");
       if (!tgx101Line.equals(tgx101LastLine)) {
         tgx101LastLine = tgx101Line;

@@ -29,6 +29,7 @@ public class GifState {
   public static class Frame {
     public final Bitmap bitmap;
     public long no;
+    private boolean tgx101Native; // its pixels are outside the Java heap
 
     public Frame (Bitmap bitmap) {
       this.bitmap = bitmap;
@@ -40,6 +41,10 @@ public class GifState {
 
     public void recycle () {
       bitmap.recycle();
+      if (tgx101Native) {
+        tgx101Native = false;
+        Tgx101NativeBitmap.released();
+      }
     }
 
     public int getWidth () {
@@ -85,13 +90,16 @@ public class GifState {
   public boolean init (FrameReader reader, int numInit, Bitmap.Config config) {
     synchronized (busy) {
       for (int i = 0; i < queueSize; i++) {
-        Bitmap bitmap = Bitmap.createBitmap(width, height, config);
+        Bitmap outside = config == Bitmap.Config.ARGB_8888 ? Tgx101NativeBitmap.create(width, height) : null;
+        Bitmap bitmap = outside != null ? outside : Bitmap.createBitmap(width, height, config);
         if (bitmap == null) {
           return false;
         }
         Frame frame = new Frame(bitmap);
+        frame.tgx101Native = outside != null;
         if (i < numInit) {
           if (!reader.readNextFrame(frame)) {
+            frame.recycle(); // in neither list yet
             return false;
           }
           busy.offer(frame);

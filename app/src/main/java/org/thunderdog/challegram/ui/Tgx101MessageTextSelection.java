@@ -328,6 +328,7 @@ public final class Tgx101MessageTextSelection {
       anchorEnd = word[1];
       following = this;
       controller.tgx101SetInputQuiet(true);
+      msg.tgx101SetWordsSelected(true);
       setSelection(word[0], word[1]);
       if (list != null) list.addOnScrollListener(follow);
       popup.setDismissListener(p -> close("dismissed"));
@@ -356,6 +357,7 @@ public final class Tgx101MessageTextSelection {
       overlay.stopEdgeScroll();
       Tgx101Diag.mark("select: closed — " + reason);
       text.tgx101ClearSelection();
+      msg.tgx101SetWordsSelected(false);
       View view = currentView();
       if (view != null) view.invalidate();
       overlay.dismissMagnifier();

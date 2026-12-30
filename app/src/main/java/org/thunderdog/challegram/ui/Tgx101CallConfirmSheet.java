@@ -63,6 +63,7 @@ public final class Tgx101CallConfirmSheet {
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(Theme.fillingColor());
     bg.setCornerRadius(Screen.dp(22f));
+    bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
     sheet.setBackground(bg);
 
     View handle = new View(context);

@@ -850,6 +850,24 @@ public class Settings {
     return new File(pmcDir, "db");
   }
 
+  /**
+   * The test app only («T»): settings from a file put there by hand, to measure the same screens with a part of the look off
+   * (user 2026-12-30 «отключи всё и проверяй»). A line — «b key 0», «i key 2» or «- key»; the app's own files, nobody else writes them.
+   */
+  private void tgx101TestSettings (File file) {
+    if (!file.exists()) return;
+    try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(file))) {
+      for (String line; (line = in.readLine()) != null; ) {
+        String[] a = line.trim().split(" +");
+        if (a.length == 2 && a[0].equals("-")) pmc.remove(a[1]);
+        else if (a.length == 3 && a[0].equals("b")) pmc.putBoolean(a[1], a[2].equals("1"));
+        else if (a.length == 3 && a[0].equals("i")) pmc.putInt(a[1], Integer.parseInt(a[2]));
+      }
+    } catch (java.io.IOException | NumberFormatException e) {
+      android.util.Log.e(Log.LOG_TAG, "tgx101-set.txt", e);
+    }
+  }
+
   private Settings () {
     File pmcDir = new File(AppContext.get().getFilesDir(), "pmc");
     boolean didNotExist = !pmcDir.exists();
@@ -912,6 +930,17 @@ public class Settings {
       editor.apply();
     }
     tgx101PinOldDefaults(didNotExist);
+    // (user 2026-12-30 «включи там ему классический вид, а он, если что, захочет, потом вернёт назад»): the test app on Android 4
+    // starts once in the classic look — a chat without the haze, glass and the bird; what is chosen after that stays
+    if ("com.tgx101.app".equals(BuildConfig.APPLICATION_ID) && android.os.Build.VERSION.SDK_INT < 21 && !pmc.getBoolean("tgx101_test_classic_2026_12_30", false)) {
+      pmc.putBoolean("tgx101_test_classic_2026_12_30", true);
+      pmc.putBoolean(KEY_TGX101_FLOATING_INPUT, false);
+      pmc.putBoolean(KEY_TGX101_BIRD, false);
+      pmc.putBoolean(KEY_TGX101_NAV_CAPSULE, false);
+      pmc.putBoolean("tgx101_solid_controls", true);
+      pmc.putBoolean("tgx101_chats_flat", false);
+    }
+    if ("com.tgx101.app".equals(BuildConfig.APPLICATION_ID)) tgx101TestSettings(new File(AppContext.get().getFilesDir(), "tgx101-set.txt"));
     /*if (BuildConfig.DEBUG) {
       int accountNum = TdlibManager.readAccountNum();
       pmc.edit();
@@ -2512,6 +2541,12 @@ public class Settings {
     if (!pmc.getBoolean(markerVideoOrient, false)) {
       if (!freshInstall && !pmc.contains(KEY_TGX101_PLAYER_ORIENTATION)) pmc.putInt(KEY_TGX101_PLAYER_ORIENTATION, PLAYER_ORIENTATION_AUTO);
       pmc.putBoolean(markerVideoOrient, true);
+    }
+    // (user 2026-12-29 «для новых пользователей пускай будет стрелка»): the send button's plane; who had the app keeps the feather
+    final String markerSend = "tgx101_defaults_2026_12_29_send";
+    if (!pmc.getBoolean(markerSend, false)) {
+      if (!freshInstall && !pmc.contains("tgx101_send_look")) pmc.putInt("tgx101_send_look", TGX101_SEND_FEATHER);
+      pmc.putBoolean(markerSend, true);
     }
     final String markerGlass = "tgx101_defaults_2026_12_07_glass";
     if (!pmc.getBoolean(markerGlass, false)) {
@@ -4276,6 +4311,15 @@ public class Settings {
     Boolean v = tgx101NoAnimation;
     return v != null ? v : (tgx101NoAnimation = pmc.getBoolean(KEY_TGX101_NO_ANIMATION, false));
   }
+  // (user 2026-12-30 «анимированные аватарки, нужно дать возможность людям отключать»): off — photos stand still everywhere, the profile too
+  private static final String KEY_TGX101_STILL_AVATARS = "tgx101_still_avatars";
+  private static volatile Boolean tgx101StillAvatars;
+  public boolean tgx101AnimatedAvatars () {
+    Boolean v = tgx101StillAvatars;
+    return !(v != null ? v : (tgx101StillAvatars = pmc.getBoolean(KEY_TGX101_STILL_AVATARS, false)));
+  }
+  public void setTgx101AnimatedAvatars (boolean v) { tgx101StillAvatars = !v; pmc.putBoolean(KEY_TGX101_STILL_AVATARS, !v); }
+
   public void setTgx101NoAnimation (boolean v) { tgx101NoAnimation = v; pmc.putBoolean(KEY_TGX101_NO_ANIMATION, v); }
 
   public boolean tgx101AiSummary () { return tgx101Ai() && pmc.getBoolean(KEY_TGX101_AI_SUMMARY, true); }
@@ -5349,12 +5393,13 @@ public class Settings {
   public static final int TGX101_VOICE_ANIM_WAVE = 0, TGX101_VOICE_ANIM_STANDARD = 1;
 
   /** TGx101 (user 2026-12-23 «народ хочет вернуть старую иконку в поле ввода»): the feather or the paper plane; both
-   *  grow out of the same ring (user the same day «анимацию делаем как у пера») */
+   *  grow out of the same ring (user the same day «анимацию делаем как у пера»). New installs have the plane, the others
+   *  keep the feather (tgx101PinOldDefaults) */
   public static final int TGX101_SEND_FEATHER = 0, TGX101_SEND_PLANE = 1;
   private int tgx101SendLook = -1; // read on each frame of the field's buttons
 
   public int tgx101SendLook () {
-    if (tgx101SendLook == -1) tgx101SendLook = pmc.getInt("tgx101_send_look", TGX101_SEND_FEATHER);
+    if (tgx101SendLook == -1) tgx101SendLook = pmc.getInt("tgx101_send_look", TGX101_SEND_PLANE);
     return tgx101SendLook;
   }
 

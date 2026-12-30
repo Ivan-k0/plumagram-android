@@ -65,7 +65,7 @@ public final class Tgx101ChatMedia {
   // a chat's own rules come first
   public static final int TYPE_CHANNELS = 0, TYPE_GROUPS = 1, TYPE_PRIVATE = 2;
 
-  private static String typeKey (int type) {
+  public static String typeKey (int type) {
     return "tgx101_type_media_" + type;
   }
 
@@ -114,6 +114,12 @@ public final class Tgx101ChatMedia {
     Settings.instance().setAutoplayGIFs(mode == MODE_EVERYWHERE); // the viewer and everything else that asks the old switch
   }
 
+  /** animations of chats turned on or off as a whole: GIFs go with them; on again — as it was chosen, never chosen — they play */
+  public static void chatMotionChanged (boolean on) {
+    int mode = Settings.instance().pmc().getInt("tgx101_autoplay_mode", -1);
+    Settings.instance().setAutoplayGIFs(on && (mode == -1 || mode == MODE_EVERYWHERE));
+  }
+
   public static String autoplayModeName (int mode) {
     switch (mode) {
       case MODE_CHOSEN: return Lang.getString(R.string.Tgx101AutoplayChosen);
@@ -159,94 +165,56 @@ public final class Tgx101ChatMedia {
     return null;
   }
 
-  // ---- the sheet: ⋮ → «Media in this channel», or MagiX → «Channels» for a kind of chats ----
+  // ---- the screen (Tgx101ChatMediaController): ⋮ → «Media in this channel», or MagiX → «Channels» for the kinds of chats ----
 
-  public static void openSheet (ViewController<?> c, long chatId) {
-    openSheet(c, key(c.tdlib(), chatId), Lang.getString(R.string.Tgx101ChatMediaHint, autoplayModeName(autoplayMode())));
+  public static final int PART_PHOTO = 0, PART_VIDEO = 1, PART_LIMIT = 2, PART_AUTOPLAY = 3;
+
+  /** @param chatId 0 — the rules for the kinds of chats */
+  public static void open (ViewController<?> c, long chatId) {
+    org.thunderdog.challegram.ui.Tgx101ChatMediaController screen = new org.thunderdog.challegram.ui.Tgx101ChatMediaController(c.context(), c.tdlib());
+    screen.setArguments(chatId);
+    c.navigateTo(screen);
   }
 
-  /** MagiX → «Channels» → «Media in channels, groups and chats»: which kind first */
-  public static void openTypes (ViewController<?> c) {
-    int[] ids = {1, 2, 3};
-    String[] names = {Lang.getString(R.string.Tgx101TypeMediaChannels), Lang.getString(R.string.Tgx101TypeMediaGroups), Lang.getString(R.string.Tgx101TypeMediaPrivate)};
-    int[] icons = {R.drawable.baseline_bullhorn_24, R.drawable.baseline_group_24, R.drawable.baseline_person_24};
-    c.showOptions(Lang.getString(R.string.Tgx101TypeMediaHint), ids, names, null, icons, (v, id) -> {
-      openSheet(c, typeKey(id - 1), names[id - 1] + ". " + Lang.getString(R.string.Tgx101TypeMediaSheetHint));
-      return true;
-    });
+  public static String chatKey (Tdlib tdlib, long chatId) {
+    return key(tdlib, chatId);
   }
 
-  private static void openSheet (ViewController<?> c, String key, String hint) {
-    int value = raw(key);
-    int photo = photoOf(value), video = videoOf(value), limit = limitOf(value), autoplay = autoplayBits(value);
-    String[] titles = {
-      Lang.getString(R.string.Tgx101ChatMediaPhoto) + ": " + photoName(photo),
-      Lang.getString(R.string.Tgx101ChatMediaVideo) + ": " + videoName(video),
-      Lang.getString(R.string.Tgx101ChatMediaLimit) + ": " + limitName(limit),
-      Lang.getString(R.string.Tgx101ChatMediaAutoplay) + ": " + autoplayName(autoplay),
-      Lang.getString(R.string.Tgx101ChatMediaReset)
-    };
-    int[] ids = {R.id.btn_tgx101ChatMediaPhoto, R.id.btn_tgx101ChatMediaVideo, R.id.btn_tgx101ChatMediaLimit, R.id.btn_tgx101ChatMediaAutoplay, R.id.btn_tgx101ChatMediaReset};
-    int[] icons = {R.drawable.baseline_image_24, R.drawable.baseline_videocam_24, R.drawable.baseline_sd_storage_24, R.drawable.baseline_play_circle_filled_24_white, R.drawable.baseline_replay_24};
-    int n = value != 0 ? 5 : 4;
-    String[] t = new String[n];
-    int[] i2 = new int[n], ic = new int[n];
-    System.arraycopy(titles, 0, t, 0, n);
-    System.arraycopy(ids, 0, i2, 0, n);
-    System.arraycopy(icons, 0, ic, 0, n);
-    c.showOptions(hint, i2, t, null, ic, (v, id) -> {
-      if (id == R.id.btn_tgx101ChatMediaPhoto) {
-        choose(c, R.string.Tgx101ChatMediaPhoto, new String[] {photoName(0), photoName(1), photoName(2)}, photo, which -> {
-          put(key, which, video, limit, autoplay);
-          openSheet(c, key, hint);
-        });
-      } else if (id == R.id.btn_tgx101ChatMediaVideo) {
-        choose(c, R.string.Tgx101ChatMediaVideo, new String[] {videoName(0), videoName(1), videoName(2), videoName(3)}, video, which -> {
-          put(key, photo, which, limit, autoplay);
-          openSheet(c, key, hint);
-        });
-      } else if (id == R.id.btn_tgx101ChatMediaLimit) {
+  public static int value (String key, int part) {
+    int v = raw(key);
+    return part == PART_PHOTO ? photoOf(v) : part == PART_VIDEO ? videoOf(v) : part == PART_LIMIT ? limitOf(v) : autoplayBits(v);
+  }
+
+  public static void setValue (String key, int part, int which) {
+    int v = raw(key);
+    put(key, part == PART_PHOTO ? which : photoOf(v), part == PART_VIDEO ? which : videoOf(v), part == PART_LIMIT ? which : limitOf(v), part == PART_AUTOPLAY ? which : autoplayBits(v));
+    // (user 2026-10-31): «On» in one chat while the general rule is «Nowhere» switches it to «Only chosen» —
+    // the chat plays, the rest stay still, and it shows up in that setting's list
+    if (part == PART_AUTOPLAY && which == AUTOPLAY_ON && autoplayMode() == MODE_NOWHERE && key.startsWith(CHAT_KEY_PREFIX)) {
+      setAutoplayMode(MODE_CHOSEN);
+      org.thunderdog.challegram.tool.UI.showToast(Lang.getString(R.string.Tgx101AutoplayVideos) + ": " + autoplayModeName(MODE_CHOSEN), android.widget.Toast.LENGTH_SHORT);
+    }
+  }
+
+  public static void reset (String key) {
+    put(key, 0, 0, 0, 0);
+  }
+
+  public static String valueName (String key, int part) {
+    return valueNames(part)[value(key, part)];
+  }
+
+  public static String[] valueNames (int part) {
+    switch (part) {
+      case PART_PHOTO: return new String[] {photoName(0), photoName(1), photoName(2)};
+      case PART_VIDEO: return new String[] {videoName(0), videoName(1), videoName(2), videoName(3)};
+      case PART_LIMIT: {
         String[] names = new String[LIMITS_MB.length];
         for (int k = 0; k < names.length; k++) names[k] = limitName(k);
-        choose(c, R.string.Tgx101ChatMediaLimit, names, limit, which -> {
-          put(key, photo, video, which, autoplay);
-          openSheet(c, key, hint);
-        });
-      } else if (id == R.id.btn_tgx101ChatMediaAutoplay) {
-        choose(c, R.string.Tgx101ChatMediaAutoplay, new String[] {autoplayName(0), autoplayName(1), autoplayName(2)}, autoplay, which -> {
-          put(key, photo, video, limit, which);
-          // (user 2026-10-31): «On» in one chat while the general rule is «Nowhere» switches it to «Only chosen» —
-          // the chat plays, the rest stay still, and it shows up in that setting's list
-          if (which == AUTOPLAY_ON && autoplayMode() == MODE_NOWHERE && key.startsWith(CHAT_KEY_PREFIX)) {
-            setAutoplayMode(MODE_CHOSEN);
-            org.thunderdog.challegram.tool.UI.showToast(Lang.getString(R.string.Tgx101AutoplayVideos) + ": " + autoplayModeName(MODE_CHOSEN), android.widget.Toast.LENGTH_SHORT);
-          }
-          openSheet(c, key, hint);
-        });
-      } else if (id == R.id.btn_tgx101ChatMediaReset) {
-        put(key, 0, 0, 0, 0);
+        return names;
       }
-      return true;
-    });
-  }
-
-  private interface Choice {
-    void onChoice (int which);
-  }
-
-  private static void choose (ViewController<?> c, int titleRes, String[] names, int current, Choice choice) {
-    int[] ids = new int[names.length];
-    String[] titles = new String[names.length];
-    int[] icons = new int[names.length];
-    for (int i = 0; i < names.length; i++) {
-      ids[i] = i + 1;
-      titles[i] = names[i];
-      icons[i] = i == current ? R.drawable.baseline_check_24 : 0;
+      case PART_AUTOPLAY: default: return new String[] {autoplayName(0), autoplayName(1), autoplayName(2)};
     }
-    c.showOptions(Lang.getString(titleRes), ids, titles, null, icons, (v, id) -> {
-      choice.onChoice(id - 1);
-      return true;
-    });
   }
 
   private static String defaultName () {

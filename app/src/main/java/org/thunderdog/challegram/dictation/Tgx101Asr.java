@@ -304,7 +304,30 @@ public final class Tgx101Asr {
     }
     int len = Math.min(pcm16.length, 9 * 32000) & ~1; // (user 2026-12-11 «секунд 5… девять должно хватить»)
     float[] probs = new float[lidLanguages.length];
+    if (pcm16.length > LONG_SOUND) return lidProbsOfLong(pcm16, len);
     return DictationLid.nativePredict(lid, pcm16, 0, len, false, probs) ? probs : null;
+  }
+
+  private static final int LONG_SOUND = 60 * 32000;
+
+  /** (30.12, a call's recording) a long sound may begin with rings or silence: heard in six places over it, the loud ones count more */
+  @Nullable
+  private static float[] lidProbsOfLong (byte[] pcm16, int len) {
+    final int places = 6;
+    float[] sum = new float[lidLanguages.length], one = new float[lidLanguages.length];
+    double weights = 0;
+    for (int p = 0; p < places; p++) {
+      int from = (int) ((long) (pcm16.length - len) * p / (places - 1)) & ~1;
+      long loud = 0;
+      for (int i = from; i < from + len; i += 32) loud += Math.abs((short) ((pcm16[i] & 0xff) | (pcm16[i + 1] << 8)));
+      double weight = loud / (len / 32d);
+      if (weight < 1 || !DictationLid.nativePredict(lid, pcm16, from, len, false, one)) continue;
+      for (int i = 0; i < sum.length; i++) sum[i] += (float) (one[i] * weight);
+      weights += weight;
+    }
+    if (weights == 0) return null;
+    for (int i = 0; i < sum.length; i++) sum[i] /= (float) weights;
+    return sum;
   }
 
   private static int lidIndex (String code) {
@@ -380,7 +403,7 @@ public final class Tgx101Asr {
           own = a;
         }
       }
-      if (own != null) {
+      if (own != null && ownP >= .02f) { // (30.12: Russian heard at 83 %, English at 0 — the phone's English was taken) not one that isn't heard at all
         b.append(" (").append(best).append(" not sure enough, the user's ").append(own).append(')');
         best = own;
         bestP = ownP;
@@ -473,6 +496,12 @@ public final class Tgx101Asr {
    */
   @Nullable
   public static String transcribe (String name, @Nullable String lang, byte[] pcm16) {
+    return transcribe(name, lang, pcm16, null);
+  }
+
+  /** {@code onText}: the words so far, each time some are added (on the same thread) */
+  @Nullable
+  public static String transcribe (String name, @Nullable String lang, byte[] pcm16, @Nullable me.vkryl.core.lambda.RunnableData<String> onText) {
     float[] pcm = new float[pcm16.length / 2];
     for (int i = 0; i < pcm.length; i++) {
       pcm[i] = (short) ((pcm16[i * 2] & 0xff) | (pcm16[i * 2 + 1] << 8)) / 32768f;
@@ -495,6 +524,7 @@ public final class Tgx101Asr {
         String piece;
         while ((piece = DictationAsr.nativeFileNext(f)) != null) {
           appendWords(text, new JSONArray(piece));
+          if (onText != null) onText.runWithData(text.toString());
         }
         Tgx101Diag.mark("asr: " + (pcm.length / 16000) + " s in " + DictationAsr.nativeFileLang(f) + " → " + text.length() + " chars in " + (SystemClock.elapsedRealtime() - t0) + " ms");
       } catch (Throwable t) {
@@ -513,6 +543,11 @@ public final class Tgx101Asr {
    */
   @Nullable
   public static String transcribeAuto (byte[] pcm16, @Nullable String[] elsewhere) {
+    return transcribeAuto(pcm16, elsewhere, null);
+  }
+
+  @Nullable
+  public static String transcribeAuto (byte[] pcm16, @Nullable String[] elsewhere, @Nullable me.vkryl.core.lambda.RunnableData<String> onText) {
     synchronized (Tgx101Asr.class) {
       java.util.List<String> packs = downloadedPacks();
       if (packs.isEmpty()) return null;
@@ -536,7 +571,7 @@ public final class Tgx101Asr {
           }
         }
       }
-      return transcribe(pack, spoken, pcm16);
+      return transcribe(pack, spoken, pcm16, onText);
     }
   }
 

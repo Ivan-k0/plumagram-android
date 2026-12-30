@@ -309,7 +309,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         boolean can = getCurrentPagerItemPosition() == 0 && !Lang.rtl() && !inSearchMode() && !inSelectMode()
           && (org.thunderdog.challegram.data.Tgx101SavedStore.get(tdlib).storageOn || tdlib.chat(tdlib.selfChatId()) != null);
         if (can) {
-          tgx101PrepareStorage(); // the finger is down, not moving yet: the screen gets made now, not on the first step
+          if (tgx101MakesAhead()) tgx101PrepareStorage(); // the finger is down, not moving yet: the screen gets made now, not on the first step
           tgx101MeasureAhead(true); // and measured again if what it loaded since asked for it (trace 2026-10-21: 9–14 ms on the first step)
         }
         return can;
@@ -2510,6 +2510,12 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
    *  slowest to make — then Profile; Contacts wait for their first sync and are made on the first tap */
   private final Runnable tgx101PrepareTabsLater = this::tgx101PrepareTabs;
 
+  /** (Lenovo S820, Android 4.2, 2026-12-29): there the screens made ahead — the storage, Settings, Profile — stood the main
+   *  screen for seconds right after the start, on top of the chats' own loading. Each is made on its tap or pull instead */
+  private static boolean tgx101MakesAhead () {
+    return android.os.Build.VERSION.SDK_INT >= 21;
+  }
+
   private void tgx101PrepareTabs () {
     if (isDestroyed() || tgx101Capsule == null || !Settings.instance().tgx101NavCapsule()) return;
     NavigationController navigation = context().navigation();
@@ -2973,11 +2979,25 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   // (journal of a Lenovo S820, Android 4.2, 2026-12-22): the chat screen made ahead stood the chat list 1.5–1.8 s right as
   // it opened. On old phones it is made once the finger has rested; a chat opened sooner makes it itself
   private final Runnable tgx101PrepareChat = new Runnable() {
+    private boolean classesReady;
+
     @Override
     public void run () {
       if (isDestroyed() || ((MainActivity) context()).getMessagesController(tdlib, false) != null) return;
       if (!isFocused() || context().isActivityBusyWithSomething() || org.thunderdog.challegram.BaseActivity.tgx101RecentlyTouched(3000)) {
         UI.post(this, 1500);
+        return;
+      }
+      if (!classesReady && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.LOLLIPOP) {
+        // (2026-12-29) the old runtime checks these big classes whole on their first use, longer than the screen itself is
+        // made: a step of its own, and the finger is answered between the two
+        classesReady = true;
+        try {
+          Class.forName(MessagesController.class.getName());
+          Class.forName(org.thunderdog.challegram.component.chat.MessagesManager.class.getName());
+          Class.forName(org.thunderdog.challegram.component.chat.InputView.class.getName());
+        } catch (ClassNotFoundException ignored) { }
+        UI.post(this, 300);
         return;
       }
       ((MainActivity) context()).getMessagesController(tdlib, true);
@@ -2999,12 +3019,12 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     org.thunderdog.challegram.data.Tgx101Badges.refresh(null); // at most every six hours
     Tgx101NewLogin.onMainFocus(this); // TGx101: a new login that came while the chats were away
     if (getValue() != null) {
-      getValue().postDelayed(this::tgx101PrepareStorage, 700); // after the chats settle
+      if (tgx101MakesAhead()) getValue().postDelayed(this::tgx101PrepareStorage, 700); // after the chats settle
       getValue().postDelayed(tgx101MeasureLater, 2200); // and laid out again once its own loads came
       getValue().removeCallbacks(tgx101RefreshStorage);
       getValue().postDelayed(tgx101RefreshStorage, 900);
       getValue().removeCallbacks(tgx101PrepareTabsLater);
-      getValue().postDelayed(tgx101PrepareTabsLater, 2500); // the bottom menu's screens, ready before their tap
+      if (tgx101MakesAhead()) getValue().postDelayed(tgx101PrepareTabsLater, 2500); // the bottom menu's screens, ready before their tap
     }
     Tgx101Bird.sync(this); // back from MagiX: shown or not, and the ring
     ViewController<?> page = getCurrentPagerItem();
@@ -3032,7 +3052,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     if (!oneShot) {
       oneShot = true;
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
-        UI.post(tgx101PrepareChat, 3000);
+        UI.post(tgx101PrepareChat, 8000); // at 3 s the chats were still loading there
       } else {
         ((MainActivity) context()).getMessagesController(tdlib, true);
       }

@@ -400,12 +400,7 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
     int width, height;
     boolean error;
     if (isLottie) {
-      String json = U.gzipFileToString(path);
-      if (StringUtils.isEmpty(json)) {
-        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) org.thunderdog.challegram.Tgx101Diag.mark("lottie: file " + file.getFileId() + " read empty, no picture");
-        return;
-      }
-      nativePtr = N.createLottieDecoder(path, json, lottieMetadata, file.getFitzpatrickType());
+      nativePtr = N.createLottieDecoder(path, lottieMetadata, file.getFitzpatrickType());
       if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && nativePtr == 0) org.thunderdog.challegram.Tgx101Diag.mark("lottie: file " + file.getFileId() + " did not open, no picture");
       totalFrameCount = (long) lottieMetadata[0];
       file.setTotalFrameCount(totalFrameCount);
@@ -791,7 +786,8 @@ public class GifActor implements GifState.Callback, TGPlayerController.TrackChan
       if (isLottie) {
         switch (lottieCacheState) {
           case LOTTIE_CACHE_NONE: {
-            lottieCacheFile = file.tgx101IsLive() ? null : LottieCache.getCacheFile(
+            // one frame needs no file of all the frames: making it took a second of an old phone's processor
+            lottieCacheFile = file.tgx101IsLive() || (file.isStill() && android.os.Build.VERSION.SDK_INT < 21) ? null : LottieCache.getCacheFile(
               file,
               file.isOneTimeCache(),
               lottieCacheFileSize = Math.max(free.getWidth(), free.getHeight()),

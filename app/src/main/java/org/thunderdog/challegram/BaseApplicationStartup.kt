@@ -17,6 +17,8 @@ import android.content.Context
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
 import org.thunderdog.challegram.push.FirebaseDeviceTokenRetriever
 import org.thunderdog.challegram.service.PushHandler
 import org.thunderdog.challegram.unsorted.AppContext
@@ -32,10 +34,18 @@ object BaseApplicationStartup {
   @JvmStatic
   fun onCreate(application: Application) {
     val applicationContext = application.applicationContext
-    scope = MainScope()
+    // TGx101 (journal of a Lenovo S820, Android 4.2, 2026-12-29: 1.8 s of the start): Dispatchers.Main is looked for through
+    // META-INF/services, and Android 4 reads and checks the list of all the apk's files for that, 6700 of them. The same
+    // main thread's queue is given at once there
+    scope = if (android.os.Build.VERSION.SDK_INT >= 21) {
+      MainScope()
+    } else {
+      CoroutineScope(SupervisorJob() + android.os.Handler(android.os.Looper.getMainLooper()).asCoroutineDispatcher("main"))
+    }
 
     // TGx101: OpenStreetMap tiles require an identifying user agent
     org.osmdroid.config.Configuration.getInstance().userAgentValue = application.packageName
+    Tgx101Diag.mark("start: maps ready")
 
     PushManagerBridge.initialize(
       scope,
@@ -58,6 +68,7 @@ object BaseApplicationStartup {
       }
     )
 
+    Tgx101Diag.mark("start: push ready")
     AppContext.init(applicationContext)
     org.thunderdog.challegram.proxy.Tgx101WebProxy.init() // TGx101: WEB proxy carrier follows the current proxy
     Tgx101Diag.mark("Application.onCreate: UI ready")

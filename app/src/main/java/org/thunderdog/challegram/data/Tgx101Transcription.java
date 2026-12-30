@@ -91,7 +91,14 @@ public final class Tgx101Transcription {
   private Tgx101Transcription () { }
 
   public static boolean canTranscribe (@Nullable TdApi.MessageContent content) {
-    return content instanceof TdApi.MessageVoiceNote || content instanceof TdApi.MessageVideoNote;
+    return content instanceof TdApi.MessageVoiceNote || content instanceof TdApi.MessageVideoNote || isAudioFile(content);
+  }
+
+  /** (user 2026-12-30 «запись разговора… расшифровывать такие записи»): a recording or a song sent as a file. Recognized on the phone only */
+  public static boolean isAudioFile (@Nullable TdApi.MessageContent content) {
+    if (content instanceof TdApi.MessageAudio) return true;
+    String mime = content instanceof TdApi.MessageDocument ? ((TdApi.MessageDocument) content).document.mimeType : null;
+    return mime != null && mime.startsWith("audio/");
   }
 
   public static void addListener (Listener listener) {
@@ -255,6 +262,10 @@ public final class Tgx101Transcription {
     }
     Job job = new Job(tdlib, key, message.chatId, message.id, file);
     job.progress(null);
+    if (isAudioFile(message.content)) {
+      job.recognizeFile(); // Telegram's server takes voice and round messages only; a call's recording never leaves the phone
+      return;
+    }
     int engine = org.thunderdog.challegram.unsorted.Settings.instance().tgx101SpeechEngine();
     boolean phoneFirst = engine == org.thunderdog.challegram.unsorted.Settings.TGX101_SPEECH_DEVICE && Tgx101SpeechModels.active() != null;
     if (!isSecretChat && engine == org.thunderdog.challegram.unsorted.Settings.TGX101_SPEECH_CLOUDFLARE && Tgx101Cloudflare.isConfigured()) {
@@ -329,6 +340,10 @@ public final class Tgx101Transcription {
       return ((TdApi.MessageVoiceNote) content).voiceNote.voice;
     } else if (content instanceof TdApi.MessageVideoNote) {
       return ((TdApi.MessageVideoNote) content).videoNote.video;
+    } else if (content instanceof TdApi.MessageAudio) {
+      return ((TdApi.MessageAudio) content).audio.audio;
+    } else if (isAudioFile(content)) {
+      return ((TdApi.MessageDocument) content).document.document;
     }
     return null;
   }
@@ -483,6 +498,69 @@ public final class Tgx101Transcription {
             deviceDone();
           });
         }, "VoiceTranscriptionModel").start();
+      }));
+    }
+
+    // An audio file: may be an hour long, so it is decoded and recognized in parts, the words coming in as they are ready
+
+    void recognizeFile () {
+      if (Tgx101SpeechModels.active() == null) {
+        fail(Lang.getString(Tgx101SpeechModels.isSupported() ? R.string.Tgx101SpeechModelMissing : R.string.TranscriptionUnavailable));
+        return;
+      }
+      enqueueDevice(() -> tdlib.client().send(new TdApi.DownloadFile(file.id, 32, 0, 0, true), result -> {
+        if (!(result instanceof TdApi.File) || !TD.isFileLoaded((TdApi.File) result)) {
+          fail(Lang.getString(R.string.TranscriptionFailed));
+          deviceDone();
+          return;
+        }
+        String path = ((TdApi.File) result).local.path;
+        new Thread(() -> {
+          final StringBuilder text = new StringBuilder();
+          final String[] elsewhere = new String[1];
+          final long[] bytes = new long[1];
+          final long start = android.os.SystemClock.elapsedRealtime();
+          Throwable error = null;
+          try {
+            org.thunderdog.challegram.dictation.Tgx101Asr.ensureLid(tdlib);
+            decodeToPcm16kMono(path, pcm -> {
+              final String before = text.length() > 0 ? text + " " : "";
+              me.vkryl.core.lambda.RunnableData<String> onText = part -> {
+                String all = before + part;
+                UI.post(() -> progress(all));
+              };
+              boolean first = bytes[0] == 0;
+              bytes[0] += pcm.length;
+              String part = org.thunderdog.challegram.dictation.Tgx101Asr.transcribeAuto(pcm, first ? elsewhere : null, onText);
+              if (first && elsewhere[0] != null) {
+                TdApi.SpeechRecognitionModels list = org.thunderdog.challegram.dictation.Tgx101Asr.list(tdlib);
+                TdApi.SpeechRecognitionModel pack = org.thunderdog.challegram.dictation.Tgx101Asr.find(list, elsewhere[0]);
+                if (pack != null) {
+                  UI.post(() -> offerPack(tdlib, chatId, messageId, elsewhere[0], list, pack));
+                  throw new IOException("no pack");
+                }
+                elsewhere[0] = null;
+                part = org.thunderdog.challegram.dictation.Tgx101Asr.transcribeAuto(pcm, null, onText);
+              }
+              if (part == null) throw new IOException("not recognized");
+              text.setLength(0);
+              text.append(before).append(part.trim());
+            });
+          } catch (Throwable t) { // what was recognized before it stays
+            error = t;
+            Log.e("Audio file recognition failed", t);
+          }
+          org.thunderdog.challegram.Tgx101Diag.mark("transcription: file, " + (bytes[0] / 32000) + " s of audio in " + (android.os.SystemClock.elapsedRealtime() - start) + " ms, " + text.length() + " chars" + (error != null ? ", failed " + error.getClass().getSimpleName() : ""));
+          final boolean failed = error != null && text.toString().trim().isEmpty();
+          UI.post(() -> {
+            if (failed) {
+              fail(elsewhere[0] != null ? Lang.getString(R.string.Tgx101SpeechPackMissing, org.thunderdog.challegram.dictation.Tgx101Asr.languageName(elsewhere[0]).toLowerCase()) : Lang.getString(R.string.TranscriptionFailed));
+            } else {
+              finish(text.toString().trim());
+            }
+            deviceDone();
+          });
+        }, "AudioFileTranscription").start();
       }));
     }
 
@@ -755,6 +833,33 @@ public final class Tgx101Transcription {
 
   /** Decodes any audio track the platform can read (Ogg/Opus voice, MP4/AAC video notes) to 16 kHz mono PCM16. */
   private static byte[] decodeToPcm16kMono (String path) throws IOException {
+    return decodeToPcm16kMono(path, null);
+  }
+
+  private interface PcmParts {
+    void on (byte[] pcm) throws IOException;
+  }
+
+  private static final int PART_BYTES = 5 * 60 * RECOGNIZER_SAMPLE_RATE * 2;
+
+  /** Where to end a part: the quietest fifth of a second of its last 10 s, so that no word is cut in two */
+  private static int quietCut (byte[] pcm) {
+    final int window = RECOGNIZER_SAMPLE_RATE / 5 * 2;
+    int best = pcm.length - pcm.length % 2;
+    long quietest = Long.MAX_VALUE;
+    for (int at = Math.max(0, best - 10 * RECOGNIZER_SAMPLE_RATE * 2); at + window <= pcm.length; at += window) {
+      long sum = 0;
+      for (int i = at; i < at + window; i += 2) sum += Math.abs((short) ((pcm[i] & 0xff) | (pcm[i + 1] << 8)));
+      if (sum < quietest) {
+        quietest = sum;
+        best = at + window / 4 * 2;
+      }
+    }
+    return best;
+  }
+
+  /** With {@code parts} the sound is given out in parts of about five minutes and the answer is empty. */
+  private static byte[] decodeToPcm16kMono (String path, @Nullable PcmParts parts) throws IOException {
     MediaExtractor extractor = new MediaExtractor();
     MediaCodec codec = null;
     try {
@@ -815,10 +920,21 @@ public final class Tgx101Transcription {
             resampler.process(output.slice().order(ByteOrder.nativeOrder()), out);
           }
           codec.releaseOutputBuffer(outIndex, false);
+          if (parts != null && out.size() >= PART_BYTES) {
+            byte[] pcm = out.toByteArray();
+            int cut = quietCut(pcm);
+            out.reset();
+            out.write(pcm, cut, pcm.length - cut);
+            parts.on(java.util.Arrays.copyOf(pcm, cut));
+          }
           if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
             outputDone = true;
           }
         }
+      }
+      if (parts != null) {
+        if (out.size() > 0) parts.on(out.toByteArray());
+        return new byte[0];
       }
       return out.toByteArray();
     } finally {

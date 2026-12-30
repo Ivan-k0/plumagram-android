@@ -133,7 +133,7 @@ public class Tgx101GesturesController extends RecyclerViewController<Void> imple
         updatePreview();
       }
     };
-    adapter.setItems(buildItems(), false);
+    adapter.setItems(buildItems(), true);
     recyclerView.setAdapter(adapter);
   }
 
@@ -328,7 +328,7 @@ public class Tgx101GesturesController extends RecyclerViewController<Void> imple
         int first = lm != null ? lm.findFirstVisibleItemPosition() : -1;
         android.view.View firstView = lm != null ? lm.findViewByPosition(first) : null;
         int offset = firstView != null ? firstView.getTop() : 0;
-        adapter.setItems(buildItems(), false);
+        adapter.setItems(buildItems(), true);
         if (lm != null && first >= 0) lm.scrollToPositionWithOffset(first, offset);
       }
     }

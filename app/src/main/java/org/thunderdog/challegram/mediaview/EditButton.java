@@ -298,10 +298,20 @@ public class EditButton extends View implements FactorAnimator.Target {
   private static final float STEP_FACTOR = USE_SCALE ? .45f : .5f;
 
 
+  private int tgx101Color;
+
+  /** 0 — the usual one */
+  public void tgx101SetColor (@ColorInt int color) {
+    if (tgx101Color == color) return;
+    tgx101Color = color;
+    invalidate();
+  }
+
   private final Path clipPath = new Path();
 
   @ColorInt
   private int getCurrentIconColor () {
+    if (tgx101Color != 0) return tgx101Color;
     float activeFactor = iconRes != R.drawable.baseline_volume_up_24 ? this.activeFactor : 0f;
     return changer.getColor(activeFactor);
   }

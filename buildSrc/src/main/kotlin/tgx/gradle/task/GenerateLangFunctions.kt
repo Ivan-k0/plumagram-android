@@ -206,6 +206,30 @@ abstract class GenerateLangFunctions : DefaultTask() {
       """.trimIndent())
     }
 
+    // LangKeys.kt
+    // TGx101 (2026-12-29): on its own. Android 4 checks a class whole on its first use and holds the garbage collector, and all
+    // the threads with it, meanwhile: these 47 000 instructions, wanted by the languages' settings only, stood next to
+    // the dates' and plurals' forms, and the first date in the chats cost seconds
+
+    writeToFile(
+      kotlin.resolve("org/thunderdog/challegram/core/LangKeys.kt")
+    ) { kt ->
+      kt.append("@file:JvmName(\"LangKeys\")\n\n")
+        .append("package org.thunderdog.challegram.core\n\n")
+
+      kt.append("""
+        fun getAllKeys (): Array<Array<String>> = arrayOf(
+          arrayOf(
+            ${ordinaryKeys.toSortedSet().joinToString(",\n            ") { "\"$it\"" }}
+          ),
+          arrayOf(
+            ${pluralKeys.toSortedSet().joinToString(",\n            ") { "\"$it\"" }}
+          )
+        )
+      """.trimIndent())
+      kt.append("\n")
+    }
+
     // LangUtils.kt
 
     writeToFile(
@@ -221,15 +245,6 @@ abstract class GenerateLangFunctions : DefaultTask() {
       kt.append("import org.thunderdog.challegram.R\n\n")
 
       kt.append("""
-        fun getAllKeys (): Array<Array<String>> = arrayOf(
-          arrayOf(
-            ${ordinaryKeys.toSortedSet().joinToString(",\n            ") { "\"$it\"" }}
-          ),
-          arrayOf(
-            ${pluralKeys.toSortedSet().joinToString(",\n            ") { "\"$it\"" }}
-          )
-        )
-        
         fun getBlacklistedKeys (): Array<String> = arrayOf(
           ${blacklistedKeys.toSortedSet().joinToString(",\n          ") { "\"$it\"" }}
         )
@@ -270,19 +285,28 @@ abstract class GenerateLangFunctions : DefaultTask() {
       kt.append("  else -> 0\n")
         .append("}\n\n")
 
-      kt.append("@StringRes fun getPluralForm (@StringRes res: Int, @Lang.PluralForm form: Int): Int = when (res) {\n")
+      // TGx101: a table, not a «when» of 22 000 instructions (see LangKeys above): the text's id, then its forms
+      kt.append("private val PLURALS = intArrayOf(\n")
       for (entry in foundPlurals) {
         kt.append("  R.string.").append(entry.key)
-              .append(" -> when (form) {\n")
         pluralForms.forEach { form ->
-          kt.append("    Lang.PluralForm.").append(form.uppercase(Locale.US))
-                .append(" -> ")
-                .append("R.string.").append(entry.key).append("_").append(form).append("\n")
+          kt.append(", R.string.").append(entry.key).append("_").append(form)
         }
-        kt.append("    else -> throw IllegalArgumentException(form.toString())\n")
-        kt.append("  }\n")
+        kt.append(",\n")
       }
-      kt.append("  else -> throw IllegalArgumentException(Lang.getResourceEntryName(res))\n")
+      kt.append(")\n\n")
+
+      kt.append("@StringRes fun getPluralForm (@StringRes res: Int, @Lang.PluralForm form: Int): Int {\n")
+        .append("  val offset = when (form) {\n")
+      pluralForms.forEachIndexed { index, form ->
+        kt.append("    Lang.PluralForm.").append(form.uppercase(Locale.US)).append(" -> ").append((index + 1).toString()).append("\n")
+      }
+      kt.append("    else -> throw IllegalArgumentException(form.toString())\n")
+        .append("  }\n")
+        .append("  for (i in PLURALS.indices step ${pluralForms.size + 1}) {\n")
+        .append("    if (PLURALS[i] == res) return PLURALS[i + offset]\n")
+        .append("  }\n")
+        .append("  throw IllegalArgumentException(Lang.getResourceEntryName(res))\n")
         .append("}\n")
     }
   }

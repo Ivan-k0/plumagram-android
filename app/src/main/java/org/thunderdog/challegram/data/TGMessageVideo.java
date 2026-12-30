@@ -384,7 +384,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
   private float scrollCompensationFactor;
 
   public float getScrollCompensationFactor () {
-    if (tgx101TextAnimator != null && tgx101TextAnimator.isAnimating() && !isFullSizeAnimator.isAnimating()) return tgx101AtBottom ? 1f : 0f;
+    if (tgx101TextAnimator != null && tgx101TextAnimator.isAnimating() && !isFullSizeAnimator.isAnimating()) return tgx101AtBottom ? 1f : tgx101GoesUp;
     return scrollCompensationFactor;
   }
 
@@ -491,7 +491,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
 
   private BoolAnimator tgx101TextAnimator () {
     if (tgx101TextAnimator == null) {
-      tgx101TextAnimator = new BoolAnimator(TEXT_ANIMATOR_ID, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 450L, // exteraGram takes about twice as long as 280 ms (recorded side by side 2026-10-19)
+      tgx101TextAnimator = new BoolAnimator(TEXT_ANIMATOR_ID, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 620L, // was 450 (exteraGram's pace, 2026-10-19); the bubble has a longer way out of the button now (user 2026-12-29 «плавненько»)
         tgx101TextModes.contains(tgx101Key()) && !TD.isSelfDestructTypeImmediately(getMessage()));
     }
     return tgx101TextAnimator;
@@ -599,6 +599,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
     MessagesController c = messagesController();
     tgx101AtBottom = animated && c != null && c.getMessagesView() != null && !c.getMessagesView().canScrollVertically(1);
     if (animated) tgx101MeasureHeightDiff();
+    tgx101GoesUp = animated && !tgx101AtBottom && c != null ? tgx101MeasureGoesUp(c, on) : 0f;
     tgx101TextAnimator().setValue(on, animated);
     // (user's screenshot 2026-11-06 15:47 «смайлы налезают на текст снизу»): the reactions were laid out once, for the circle
     // (no room for the time); in the bubble the time line fell onto their last row. They are laid out again once the move
@@ -611,6 +612,32 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
       rebuildContent(); // the text's size is known before the first frame
       buildBubble(true); // the circle's outline → the bubble's, at the same size
     }
+  }
+
+  // (run 2026-12-29): the message's top always stood still — of a circle cut by the header the bubble opened under it, with its
+  // title and the arrow that folds it out of sight; a circle coming back low in the chat went under the field. The change of
+  // height is now shared between the edges, so that what comes is on the screen
+  private float tgx101GoesUp; // the share of the change taken by the top edge
+
+  private float tgx101MeasureGoesUp (MessagesController c, boolean on) {
+    android.view.View view = findCurrentView();
+    androidx.recyclerview.widget.RecyclerView list = c.getMessagesView();
+    while (view != null && view.getParent() != list) {
+      view = view.getParent() instanceof android.view.View ? (android.view.View) view.getParent() : null;
+    }
+    int change = tgx101TextH - videoSize + tgx101HeightDiff;
+    if (!on) change = -change;
+    if (view == null || list == null || change == 0) return 0f;
+    int visibleTop = c.getTopOffset(), visibleBottom = list.getHeight() - list.getPaddingBottom();
+    int move;
+    if (change < 0) {
+      move = visibleTop - view.getTop(); // hidden under the header: comes down from there
+    } else {
+      // a long text goes up only till its top is at 40 % of the chat, as a voice message's (user 2026-11-04)
+      int stopAt = on ? visibleTop + Math.round((visibleBottom - visibleTop) * .4f) : visibleTop;
+      move = Math.min(view.getBottom() + change - visibleBottom, view.getTop() - stopAt);
+    }
+    return MathUtils.clamp(move / (float) Math.abs(change));
   }
 
   private static int tgx101Lerp (int from, int to, float f) {
@@ -650,15 +677,33 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
     int contentMargin = tgx101ContentMargin();
     // (user 2026-11-04 «кнопка появляется без анимации при сворачивании»): the circle's button comes back with the circle
     if (f < 1f && !TD.isSelfDestructTypeImmediately(getMessage())) {
-      float scale = videoSize > 0 ? (float) size / videoSize : 1f;
-      tgx101DrawCircleButton(c, x + size / 2f + tgx101ButtonDx * scale, y + size / 2f + tgx101ButtonDy * scale, (1f - f) * (1f - f));
+      if (useBubbles()) {
+        // its plate is the bubble by now (drawBubble); the sign rides in the shape's right corner, where the arrow that folds
+        // the text back comes up
+        float signAlpha = 1f - MathUtils.clamp(f / .5f);
+        if (signAlpha > 0f) {
+          tgx101MorphBubble(f);
+          float toRight = bubblePathRect.right - (x + contentMargin + tgx101TextW - Screen.dp(TM_PAD) * 2 - Screen.dp(TM_A_WIDTH) / 2f);
+          float toTop = y + Screen.dp(TM_PAD_TOP) + mini / 2f - bubblePathRect.top;
+          float signX = tgx101MorphRect.right - MathUtils.fromTo(Screen.dp(TRANSCRIBE_PLATE_WIDTH / 2f), Math.max(Screen.dp(TRANSCRIBE_PLATE_WIDTH / 2f), toRight), f);
+          float signY = tgx101MorphRect.top + MathUtils.fromTo(Screen.dp(TRANSCRIBE_PLATE_HEIGHT / 2f), toTop, f);
+          FileComponent.tgx101DrawTranscribeMark(c, signX, signY, ColorUtils.alphaColor(signAlpha, tgx101SignColor()));
+        }
+      } else {
+        tgx101DrawCircleButton(c, x + videoSize / 2f + tgx101ButtonDx, y + videoSize / 2f + tgx101ButtonDy, (1f - f) * (1f - f));
+      }
     }
     x += contentMargin;
     y += Math.round(Screen.dp(TM_PAD_TOP) * f);
     tgx101MiniRect.set(x, y, x + mini, y + mini);
     // (user's video 2026-10-19 vs exteraGram): the text, the title and «A» come up only in the second half, once the
     // circle has mostly shrunk — drawn under it, they no longer show through the big circle at the start
-    float partsAlpha = MathUtils.clamp((f - .45f) / .55f);
+    float partsAlpha = MathUtils.clamp((f - .35f) / .55f);
+    final int clip = useBubbles() && f < 1f ? Views.save(c) : -1;
+    if (clip != -1) { // the text opens together with the bubble, never outside of it
+      tgx101MorphBubble(f);
+      c.clipRect(tgx101MorphRect);
+    }
     if (partsAlpha >= 1f) {
       tgx101DrawTextParts(c, x, y);
     } else if (partsAlpha > 0f) {
@@ -666,6 +711,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
       tgx101DrawTextParts(c, x, y);
       c.restoreToCount(save);
     }
+    if (clip != -1) Views.restore(c, clip);
     preview.setBounds(x, y, x + size, y + size);
     preview.setRadius(size / 2);
     if (preview.needPlaceholder()) preview.drawPlaceholderRounded(c, size / 2f);
@@ -690,11 +736,32 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
 
   private float tgx101ButtonDx, tgx101ButtonDy; // the circle's «→A» from the circle's centre
 
+  private static final float TRANSCRIBE_PLATE_WIDTH = 32f, TRANSCRIBE_PLATE_HEIGHT = 24f, TRANSCRIBE_PLATE_RADIUS = 9f;
+
+  /** the button lies on the chat's background, not in a bubble: one look for one's own and the others' */
+  private int tgx101PlateColor () {
+    int accent = Theme.getColor(ColorId.file);
+    if (!useBubbles()) return ColorUtils.alphaColor(.18f, accent);
+    // seen on a black background too (user 2026-12-29 «чуть-чуть кнопку выдели»)
+    return ColorUtils.alphaColor(.94f, Theme.isDark() ? ColorUtils.fromToArgb(0xff20262b, accent, .32f) : ColorUtils.fromToArgb(0xffffffff, accent, .14f));
+  }
+
+  private int tgx101SignColor () {
+    int accent = Theme.getColor(ColorId.file);
+    if (useBubbles() && Theme.isDark()) return ColorUtils.alphaColor(.9f, ColorUtils.fromToArgb(0xffffffff, accent, .3f));
+    return FileComponent.tgx101Readable(ColorUtils.alphaColor(.85f, accent), useBubbles() ? 0xffffffff : Theme.getColor(ColorId.filling), getTextColor());
+  }
+
   private void tgx101DrawCircleButton (Canvas c, float cx, float cy, float alpha) {
     if (alpha <= 0f) return;
-    Tgx101Transcription.Result result = Tgx101Transcription.get(tdlib, msg);
-    c.drawCircle(cx, cy, Screen.dp(TRANSCRIBE_BUTTON_RADIUS), Paints.fillingPaint(ColorUtils.alphaColor(alpha, Theme.getColor(isOutgoingBubble() ? ColorId.bubbleOut_waveformActive : ColorId.waveformActive))));
-    FileComponent.tgx101DrawTranscribeMark(c, cx, cy, ColorUtils.alphaColor(alpha, 0xffffffff), result != null && result.state == Tgx101Transcription.STATE_PENDING);
+    // (user 2026-12-29 «в кружочках буква сильно яркая… подведи под единый дизайн»): the voice messages' rounded plate, but in
+    // a held back colour of the theme, and the sign in a soft white with a little of the theme (was white on a full colour)
+    cy -= Screen.dp(1f); // on the time's line
+    float halfW = Screen.dp(TRANSCRIBE_PLATE_WIDTH / 2f), halfH = Screen.dp(TRANSCRIBE_PLATE_HEIGHT / 2f);
+    android.graphics.RectF r = Paints.getRectF();
+    r.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+    c.drawRoundRect(r, Screen.dp(TRANSCRIBE_PLATE_RADIUS), Screen.dp(TRANSCRIBE_PLATE_RADIUS), Paints.fillingPaint(ColorUtils.alphaColor(alpha, tgx101PlateColor())));
+    FileComponent.tgx101DrawTranscribeMark(c, cx, cy, ColorUtils.alphaColor(alpha, tgx101SignColor()));
   }
 
   private void tgx101DrawTextParts (Canvas c, int x, int y) {
@@ -988,33 +1055,73 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
 
   private final android.graphics.Path tgx101MorphPath = new android.graphics.Path();
   private final android.graphics.RectF tgx101MorphRect = new android.graphics.RectF();
+  private final float[] tgx101MorphRadii = new float[8];
+
+  /**
+   * (user 2026-12-29 «чтобы из неё выезжал пузырь, плавненько… из самой кнопки, расправлялся с текстом, а потом при нажатии на
+   * стрелочку всё возвращалось»): the button beside the circle is the bubble while it is small — one shape goes from the
+   * button's place, size and colour to the bubble's and back. (Before, since 2026-11-08, it grew out of the circle's shape.)
+   */
+  private void tgx101MorphBubble (float f) {
+    float cx = tgx101ButtonCenterX(), cy = tgx101ButtonCenterY();
+    float halfW = Screen.dp(TRANSCRIBE_PLATE_WIDTH / 2f), halfH = Screen.dp(TRANSCRIBE_PLATE_HEIGHT / 2f);
+    tgx101MorphRect.set(
+      MathUtils.fromTo(cx - halfW, bubblePathRect.left, f),
+      MathUtils.fromTo(cy - halfH, bubblePathRect.top, f),
+      MathUtils.fromTo(cx + halfW, bubblePathRect.right, f),
+      MathUtils.fromTo(cy + halfH, bubblePathRect.bottom, f)
+    );
+  }
+
+  /** one's own message keeps its right edge while it changes, the others' the left one */
+  private float tgx101ButtonCenterX () {
+    float dx = tgx101ButtonDx != 0f ? tgx101ButtonDx : (videoSize / 2f + Screen.dp(isOutgoingBubble() ? 31f : 24f)) * (isOutgoingBubble() ? -1 : 1); // never drawn yet: about there
+    float left = isOutgoingBubble() ? bubblePathRect.right - tgx101CircleGap - videoSize : getContentX();
+    return left + videoSize / 2f + dx;
+  }
+
+  private float tgx101CircleGap; // from the circle's right to the bubble's
+
+  /** the button's middle — it goes up with the message's bottom as the circle gives way to the lower bubble, not under the next message */
+  private float tgx101ButtonCenterY () {
+    float dy = tgx101ButtonDx != 0f ? tgx101ButtonDy : videoSize / 2f - Screen.dp(16f);
+    float cy = getContentY() + videoSize / 2f + dy - Screen.dp(1f);
+    return Math.min(cy, bubblePathRect.bottom - Screen.dp(TRANSCRIBE_PLATE_HEIGHT / 2f));
+  }
+
+  @Override
+  protected boolean tgx101WidthMovesItself () {
+    return tgx101Measure != 0 || tgx101TextMode() && (tgx101TextFactor() < 1f || !tgx101TextTarget());
+  }
+
+  private float tgx101MorphRadius (float bubbleRadius, float f) {
+    return MathUtils.fromTo(Screen.dp(TRANSCRIBE_PLATE_RADIUS), bubbleRadius, f);
+  }
+
+  @Override
+  protected float tgx101BubbleShadow () {
+    return tgx101TextMode() ? MathUtils.clamp((tgx101TextFactor() - .7f) / .3f) : 1f; // it is laid round the whole bubble
+  }
 
   @Override
   protected void drawBubble (Canvas c, Paint paint, boolean stroke, int padding) {
     if (tgx101TextMode()) {
-      float f = tgx101TextFactor();
-      // (user 2026-11-08 «подложка резко меняется с белого на серый», chose «пузырь сжимается в кружок»): the bubble stays solid
-      // all the move long and shrinks into the circle's shape — the white goes under the circle instead of turning grey; it
-      // fades only in the last tenth, when it is the circle's size and hidden behind it (no white rim on the last frame)
-      float bubbleAlpha = MathUtils.clamp(f * 10f);
-      // (user video 2026-10-20 18:13 «оставляет след, сделать плавнее, как в офе»): the bubble started as a square the
-      // circle's size — a square flashed behind the circle. Now its shape flows from the circle to the rounded bubble
-      float morph = 1f - (1f - f) * (1f - f);
-      float round = Math.min(bubblePathRect.width(), bubblePathRect.height()) / 2f;
-      float radius = round + (Screen.dp(Theme.getBubbleDefaultRadius()) - round) * morph;
-      tgx101MorphPath.reset();
-      tgx101MorphRect.set(bubblePathRect.left - padding, bubblePathRect.top - padding, bubblePathRect.right + padding, bubblePathRect.bottom + padding);
-      tgx101MorphPath.addRoundRect(tgx101MorphRect, radius + padding, radius + padding, android.graphics.Path.Direction.CW);
-      final int clip = Views.save(c);
-      if (morph < 1f) c.clipPath(tgx101MorphPath);
-      if (bubbleAlpha < 1f) { // the bubble comes up round the shrinking circle
-        int save = org.thunderdog.challegram.tool.Tgx101Compat.saveLayerAlpha(c, bubblePathRect.left - padding, bubblePathRect.top - padding, bubblePathRect.right + padding, bubblePathRect.bottom + padding, (int) (255 * bubbleAlpha));
+      final float f = tgx101TextFactor();
+      if (f >= 1f) {
         super.drawBubble(c, paint, stroke, padding);
-        c.restoreToCount(save);
-      } else {
-        super.drawBubble(c, paint, stroke, padding);
+        return;
       }
-      Views.restore(c, clip);
+      tgx101MorphBubble(f);
+      for (int corner = 0; corner < 4; corner++) {
+        tgx101MorphRadii[corner * 2] = tgx101MorphRadii[corner * 2 + 1] = tgx101MorphRadius(tgx101BubbleRadius(corner), f) + padding;
+      }
+      tgx101MorphRect.inset(-padding, -padding);
+      tgx101MorphPath.rewind();
+      tgx101MorphPath.addRoundRect(tgx101MorphRect, tgx101MorphRadii, android.graphics.Path.Direction.CW);
+      final int color = paint.getColor();
+      paint.setColor(stroke ? ColorUtils.alphaColor(f, color) : ColorUtils.fromToArgb(tgx101PlateColor(), color, MathUtils.clamp(f * 2f)));
+      c.drawPath(tgx101MorphPath, paint);
+      paint.setColor(color);
       return;
     }
     // (user 2026-11-04 14:59, a screenshot, third report «по прежнему белая подложка»): nothing under a round video in its
@@ -1127,7 +1234,9 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
       float stableWidth = Math.max(durationWidth, tgx101WidestDurationWidth()) + Screen.dp(5f);
       float pillLeft = x - Math.max(contentWidth, stableWidth) - (useBubbles ? Screen.dp(6f) * 2 : 0);
       float circleRight = centerX + circleRadius;
-      float timeRight = tgx101CircleTimeX != Integer.MIN_VALUE ? tgx101CircleTimeX + computeBubbleTimePartWidth(false) + Screen.dp(11f) : circleRight;
+      // (2026-12-29: the place kept by the time's last drawing isn't there on the first frame — the button lay over the time till the next one)
+      int timeWidth = computeBubbleTimePartWidth(false) + Screen.dp(11f);
+      float timeRight = getAbsolutelyRealRightContentEdge(view, timeWidth) + timeWidth;
       // (user 2026-11-06, screenshots of the official app «кнопка распознавания точно не должна быть на краю»): the button
       // keeps by the circle; where the views and time stick out past the circle, it stands above them instead of after them
       boolean timeSticksOut = !buttonOnLeft && timeRight > circleRight + Screen.dp(4f);
@@ -1135,6 +1244,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
       transcribeButtonY = receiver.getBottom() - buttonRadius - (timeSticksOut ? Screen.dp(30f) : 0);
       tgx101ButtonDx = transcribeButtonX - centerX;
       tgx101ButtonDy = transcribeButtonY - receiver.centerY();
+      if (tgx101Open == 0f) tgx101CircleGap = bubblePathRect.right - circleRight;
       tgx101DrawCircleButton(c, transcribeButtonX, transcribeButtonY, 1f - tgx101Open);
       if (tgx101Open > 0f) {
         transcribeButtonX = transcribeButtonY = 0; // opening or closing: seen fading, not tappable

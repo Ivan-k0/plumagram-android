@@ -136,8 +136,8 @@ public class RecordLockView extends View {
   /** TGx101 (user 2026-11-26 «слишком тёмные и не акцентные кнопки»): in a dark theme the record controls sit a step
    *  lighter than the filling, so they don't sink into the dimmed chat */
   public static int tgx101Surface () {
-    int filling = Theme.fillingColor();
-    return Theme.isDark() ? ColorUtils.fromToArgb(filling, 0xffffffff, .13f) : filling;
+    // (user 2026-12-30 «во время записи голосового нужно сделать так же само… должно быть всё в один цвет»): the menus' ground
+    return Theme.tgx101WindowColor();
   }
 
   private final android.graphics.Path tgx101Play = new android.graphics.Path();
@@ -153,6 +153,11 @@ public class RecordLockView extends View {
     rectF.set(0, 0, viewWidth, viewHeight - Screen.dp(BUTTON_EXPANDED) * collapseFactor);
     int radius = Screen.dp(BUTTON_SIZE) / 2;
     c.drawRoundRect(rectF, radius, radius, Paints.fillingPaint(fillingColor));
+    // … and their line round it (user 2026-12-30 «кнопочки сделай тоже с таким лёгким светлым ободком»)
+    final float edge = Theme.tgx101WindowEdgeWidth() / 2f;
+    rectF.inset(edge, edge);
+    c.drawRoundRect(rectF, radius - edge, radius - edge, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(Theme.isDark())));
+    rectF.inset(-edge, -edge);
 
     // TGx101 (user 2026-10-05, variant 1): the arrow sits at the very bottom of the capsule, the lock at its top —
     // they overlapped while the capsule collapsed under the finger

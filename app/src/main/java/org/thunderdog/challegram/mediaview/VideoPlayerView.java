@@ -193,6 +193,7 @@ public class VideoPlayerView implements Player.Listener, CallManager.CurrentCall
 
   /** TGx101: the frame on screen now, 192 px at most — the bird's «Досмотреть» shows it */
   private @androidx.annotation.Nullable android.graphics.Bitmap tgx101BirdFrame () {
+    if (Build.VERSION.SDK_INT < 21) return null; // 2.6 s of the main thread on Lenovo S820 (2026-12-30); the bird goes without the picture
     if (renderView == null || !renderView.isAvailable() || renderView.getWidth() <= 0) return null;
     try {
       float scale = Math.min(1f, 192f / Math.max(renderView.getWidth(), renderView.getHeight()));

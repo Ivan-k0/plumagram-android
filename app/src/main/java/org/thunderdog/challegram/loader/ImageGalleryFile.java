@@ -58,6 +58,9 @@ public class ImageGalleryFile extends ImageFile implements Comparable<ImageGalle
 
   private boolean isFavorite;
 
+  /** TGx101: the price in Stars this send asks for the post (0 — free); taken off by the send itself, so it never stays for the next one */
+  public long tgx101PaidStars;
+
   public ImageGalleryFile (long imageId, String path, long dateTaken, int width, int height, long bucketId, boolean needThumb) {
     super(null, TD.newFile(CURRENT_ID--, Integer.toString(CURRENT_ID), path, 1));
     this.id = imageId;

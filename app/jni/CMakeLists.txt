@@ -225,6 +225,7 @@ set(NATIVE_SOURCES
   gif.cpp
   views.c
   bridge.cpp
+  tgx101_crash.cpp
   syntax.cpp
 )
 if(EXISTS "${ANDROIDX_MEDIA_DIR}")

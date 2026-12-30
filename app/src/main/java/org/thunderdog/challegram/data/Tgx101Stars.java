@@ -46,6 +46,8 @@ public final class Tgx101Stars {
   public static final String CURRENCY_STARS = "XTR";
   public static final String FRAGMENT_URL = "https://fragment.com/stars/buy";
 
+  public static final int GOLD = 0xffffc34a;
+
   public static String formatStars (long count) {
     return Strings.buildCounter(count) + " ⭐";
   }
@@ -82,8 +84,96 @@ public final class Tgx101Stars {
     return new TGMessageText(context, msg, new TdApi.FormattedText(b.toString(), entities.toArray(new TdApi.TextEntity[0])));
   }
 
+  /** What a paid post is shown with: the photo / video message it holds, or, while it isn't bought, its blurred preview */
+  public interface PaidContent {
+    long stars ();
+    boolean locked ();
+  }
+
+  public static final class PaidPhoto extends TdApi.MessagePhoto implements PaidContent {
+    private final long stars;
+    /** the preview's size; 0 — bought or own */
+    public final int lockedWidth, lockedHeight;
+
+    PaidPhoto (TdApi.Photo photo, @Nullable TdApi.Video video, TdApi.FormattedText caption, boolean captionAbove, long stars, int lockedWidth, int lockedHeight) {
+      super(photo, video, caption, captionAbove, lockedWidth > 0, false);
+      this.stars = stars;
+      this.lockedWidth = lockedWidth;
+      this.lockedHeight = lockedHeight;
+    }
+
+    @Override
+    public long stars () {
+      return stars;
+    }
+
+    @Override
+    public boolean locked () {
+      return lockedWidth > 0;
+    }
+  }
+
+  public static final class PaidVideo extends TdApi.MessageVideo implements PaidContent {
+    private final long stars;
+
+    PaidVideo (TdApi.PaidMediaVideo video, TdApi.FormattedText caption, boolean captionAbove, long stars) {
+      super(video.video, new TdApi.AlternativeVideo[0], new TdApi.VideoStoryboard[0], video.cover, video.startTimestamp, caption, captionAbove, false, false);
+      this.stars = stars;
+    }
+
+    @Override
+    public long stars () {
+      return stars;
+    }
+
+    @Override
+    public boolean locked () {
+      return false;
+    }
+  }
+
+  public static boolean isLockedPost (@Nullable TdApi.MessageContent content) {
+    return content instanceof PaidContent && ((PaidContent) content).locked();
+  }
+
+  /** (user 2026-12-29, mockup «Платный пост» approved): blurred, with «Unlock for ★ 50» over it — was a line of words */
+  private static @Nullable TdApi.MessageContent lockedContent (TdApi.MessagePaidMedia paidMedia) {
+    if (paidMedia.media == null || paidMedia.media.length == 0 || paidMedia.media[0].getConstructor() != TdApi.PaidMediaPreview.CONSTRUCTOR) return null;
+    TdApi.PaidMediaPreview preview = (TdApi.PaidMediaPreview) paidMedia.media[0];
+    boolean sized = preview.width > 0 && preview.height > 0;
+    return new PaidPhoto(new TdApi.Photo(false, preview.minithumbnail, new TdApi.PhotoSize[0]), null,
+      paidMedia.caption != null ? paidMedia.caption : new TdApi.FormattedText("", new TdApi.TextEntity[0]), paidMedia.showCaptionAboveMedia,
+      paidMedia.starCount, sized ? preview.width : 1280, sized ? preview.height : 960);
+  }
+
+  /** The photos and videos made ready for sending as one paid post */
+  public static TdApi.InputMessageContent paidPost (TdApi.InputMessageContent[] contents, long stars, boolean captionAbove) {
+    TdApi.InputPaidMedia[] media = new TdApi.InputPaidMedia[contents.length];
+    TdApi.FormattedText caption = null;
+    for (int i = 0; i < contents.length; i++) {
+      switch (contents[i].getConstructor()) {
+        case TdApi.InputMessagePhoto.CONSTRUCTOR: {
+          TdApi.InputMessagePhoto m = (TdApi.InputMessagePhoto) contents[i];
+          media[i] = new TdApi.InputPaidMedia(new TdApi.InputPaidMediaTypePhoto(), m.photo.photo, m.photo.thumbnail, m.photo.addedStickerFileIds, m.photo.width, m.photo.height);
+          if (Td.isEmpty(caption)) caption = m.caption;
+          break;
+        }
+        case TdApi.InputMessageVideo.CONSTRUCTOR: {
+          TdApi.InputMessageVideo m = (TdApi.InputMessageVideo) contents[i];
+          media[i] = new TdApi.InputPaidMedia(new TdApi.InputPaidMediaTypeVideo(m.video.cover, m.video.startTimestamp, m.video.duration, m.video.supportsStreaming),
+            m.video.video, m.video.thumbnail, m.video.addedStickerFileIds, m.video.width, m.video.height);
+          if (Td.isEmpty(caption)) caption = m.caption;
+          break;
+        }
+        default: // never free by mistake
+          throw new IllegalArgumentException("a paid post can't hold " + contents[i].getClass().getSimpleName());
+      }
+    }
+    return new TdApi.InputMessagePaidMedia(stars, media, caption, captionAbove, "");
+  }
+
   public static TGMessage paidMediaMessage (MessagesManager context, TdApi.Message msg, TdApi.MessagePaidMedia paidMedia) {
-    TdApi.MessageContent unlocked = unlockedContent(paidMedia);
+    TdApi.MessageContent unlocked = isLocked(paidMedia) ? lockedContent(paidMedia) : unlockedContent(paidMedia);
     if (unlocked != null) {
       TdApi.Message copy = copyOf(msg);
       if (copy != null) {
@@ -133,11 +223,11 @@ public final class Tgx101Stars {
     switch (media.getConstructor()) {
       case TdApi.PaidMediaPhoto.CONSTRUCTOR: {
         TdApi.PaidMediaPhoto photo = (TdApi.PaidMediaPhoto) media;
-        return new TdApi.MessagePhoto(photo.photo, photo.video, caption, paidMedia.showCaptionAboveMedia, false, false);
+        return new PaidPhoto(photo.photo, photo.video, caption, paidMedia.showCaptionAboveMedia, paidMedia.starCount, 0, 0);
       }
       case TdApi.PaidMediaVideo.CONSTRUCTOR: {
         TdApi.PaidMediaVideo video = (TdApi.PaidMediaVideo) media;
-        return new TdApi.MessageVideo(video.video, new TdApi.AlternativeVideo[0], new TdApi.VideoStoryboard[0], video.cover, video.startTimestamp, caption, paidMedia.showCaptionAboveMedia, false, false);
+        return new PaidVideo(video, caption, paidMedia.showCaptionAboveMedia, paidMedia.starCount);
       }
     }
     return null;
@@ -186,6 +276,7 @@ public final class Tgx101Stars {
     if (message == null || message.content == null) {
       return null;
     }
+    if (isLockedPost(message.content)) return Lang.getString(R.string.PaidMediaUnlock, formatStars(((PaidContent) message.content).stars()));
     switch (message.content.getConstructor()) {
       case TdApi.MessageInvoice.CONSTRUCTOR: {
         TdApi.MessageInvoice invoice = (TdApi.MessageInvoice) message.content;

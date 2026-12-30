@@ -1246,12 +1246,12 @@ public class RecordAudioVideoController implements
     } else if (tgx101OverlayFloating) {
       android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
       d.setCornerRadius(Screen.dp(18f));
-      d.setColor(Theme.fillingColor());
-      d.setStroke(Math.max(1, Screen.dp(.5f)), Theme.separatorColor());
+      d.setColor(Theme.tgx101WindowColor());
+      d.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
       inputOverlayView.setBackground(d);
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) inputOverlayView.setClipToOutline(true);
     } else {
-      inputOverlayView.setBackgroundColor(Theme.fillingColor());
+      inputOverlayView.setBackgroundColor(Theme.tgx101WindowColor()); // as the buttons over it
     }
   }
 

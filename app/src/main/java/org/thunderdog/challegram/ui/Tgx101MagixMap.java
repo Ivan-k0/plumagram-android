@@ -25,13 +25,13 @@ import org.thunderdog.challegram.unsorted.Settings;
 final class Tgx101MagixMap {
   private Tgx101MagixMap () { }
 
-  static final int LIST = 30, FEATURES = 31, GESTURES = 32, CALLS = 33, NOTIFICATIONS = 34, LANGUAGE = 35, MEDIA = 36, REPLIES = 37, EARLIER = 38, CHAT = 39, FIELD = 40, CHANNELS = 41, TEXT = 42;
+  static final int LIST = 30, FEATURES = 31, GESTURES = 32, CALLS = 33, NOTIFICATIONS = 34, LANGUAGE = 35, MEDIA = 36, REPLIES = 37, EARLIER = 38, CHAT = 39, FIELD = 40, CHANNELS = 41, TEXT = 42, MOTION = 43;
 
   /** in the lists below: 0 — a new block; the rows that share one id (switches of Telegram X's own) go by their flag */
-  private static final int PAUSE_MEDIA = -1, HD_PHOTOS = -2, KEEP_ALIVE = -3;
+  private static final int PAUSE_MEDIA = -1, HD_PHOTOS = -2, KEEP_ALIVE = -3, LOOP_STICKERS = -4, ANIMATED_EMOJI = -5;
 
   static long flagOf (int row) {
-    return row == PAUSE_MEDIA ? Settings.SETTING_FLAG_PAUSE_MEDIA_ON_RECORD : row == HD_PHOTOS ? Settings.SETTING_FLAG_SEND_PHOTOS_IN_HD : Settings.SETTING_FLAG_KEEP_ALIVE_CONNECTION;
+    return row == PAUSE_MEDIA ? Settings.SETTING_FLAG_PAUSE_MEDIA_ON_RECORD : row == HD_PHOTOS ? Settings.SETTING_FLAG_SEND_PHOTOS_IN_HD : row == ANIMATED_EMOJI ? Settings.SETTING_FLAG_NO_ANIMATED_EMOJI : row == LOOP_STICKERS ? Settings.SETTING_FLAG_NO_ANIMATED_STICKERS_LOOP : Settings.SETTING_FLAG_KEEP_ALIVE_CONNECTION;
   }
 
   /** the name over a block, 0 — none */
@@ -44,6 +44,7 @@ final class Tgx101MagixMap {
       case CHANNELS: names = new int[] {R.string.Tgx101GroupPosts, R.string.Tgx101GroupButtons}; break;
       case MEDIA: names = new int[] {R.string.Tgx101GroupViewer, R.string.Tgx101GroupFiles}; break;
       case CALLS: names = new int[] {R.string.Tgx101GroupCallScreen, R.string.Tgx101GroupRinging}; break;
+      case MOTION: names = new int[] {R.string.Tgx101GroupMotionChats, R.string.Tgx101GroupMotionScreens, R.string.Tgx101GroupMotionSpeed}; break;
       default: return 0;
     }
     return block < names.length ? names[block] : 0;
@@ -51,7 +52,7 @@ final class Tgx101MagixMap {
 
   /** what a setting does, in a sentence: by holding its row and over its choices; 0 — its name says it all */
   static int tip (int id, long flag) {
-    if (id == R.id.btn_toggleNewSetting) return flag == Settings.SETTING_FLAG_PAUSE_MEDIA_ON_RECORD ? R.string.Tgx101TipPauseMedia : flag == Settings.SETTING_FLAG_SEND_PHOTOS_IN_HD ? R.string.Tgx101TipHd : flag == Settings.SETTING_FLAG_KEEP_ALIVE_CONNECTION ? R.string.Tgx101TipKeepAlive : 0;
+    if (id == R.id.btn_toggleNewSetting) return flag == Settings.SETTING_FLAG_PAUSE_MEDIA_ON_RECORD ? R.string.Tgx101TipPauseMedia : flag == Settings.SETTING_FLAG_SEND_PHOTOS_IN_HD ? R.string.Tgx101TipHd : flag == Settings.SETTING_FLAG_KEEP_ALIVE_CONNECTION ? R.string.Tgx101TipKeepAlive : flag == Settings.SETTING_FLAG_NO_ANIMATED_STICKERS_LOOP ? R.string.Tgx101TipLoopStickers : flag == Settings.SETTING_FLAG_NO_ANIMATED_EMOJI ? R.string.Tgx101TipAnimatedEmoji : 0;
     for (int[] t : TIPS) if (t[0] == id) return t[1];
     return 0;
   }
@@ -102,7 +103,10 @@ final class Tgx101MagixMap {
     {R.id.btn_tgx101MediaDots, R.string.Tgx101TipDots},
     {R.id.btn_tgx101ViewerOrientation, R.string.Tgx101TipOrientation},
     {R.id.btn_tgx101TypeMedia, R.string.Tgx101TipTypeMedia},
-    {R.id.btn_tgx101NoAnimation, R.string.Tgx101TipNoAnimation},
+    {R.id.btn_tgx101AnimatedAvatars, R.string.Tgx101TipAnimatedAvatars},
+    {R.id.btn_tgx101NoAnimation, R.string.Tgx101TipChatMotion},
+    {R.id.btn_autoplayGIFs, R.string.Tgx101AutoplayHint},
+    {R.id.btn_reduceMotion, R.string.Tgx101TipReduceMotion},
     {R.id.btn_tgx101SaveFolder, R.string.Tgx101TipSaveFolder},
     {R.id.btn_tgx101CallPhoto, R.string.Tgx101TipCallPhoto},
     {R.id.btn_tgx101CallTheme, R.string.Tgx101TipCallTheme},
@@ -143,6 +147,7 @@ final class Tgx101MagixMap {
   static int note (int section, int block) {
     if (section == NOTIFICATIONS) return block == 1 ? R.string.KeepAliveConnectionHint : block == 2 ? R.string.Tgx101IdleCutHint : 0;
     if (section == LANGUAGE) return isShown(section, block == 0 ? R.id.btn_tgx101TranslateModels : R.id.btn_tgx101SpeechModel) ? block == 0 ? R.string.Tgx101TranslateOnDeviceHint : R.string.Tgx101SpeechModelHint : 0;
+    if (section == MOTION) return block == 0 ? R.string.Tgx101MotionNote : 0;
     if (section == REPLIES) return R.string.Tgx101QuickRepliesHint;
     if (section == EARLIER) return R.string.Tgx101ChangedEarlierHint;
     return 0;
@@ -161,6 +166,7 @@ final class Tgx101MagixMap {
     if (id == R.id.btn_tgx101CapsuleTabs || id == R.id.btn_tgx101ChatsHoldMenu || id == R.id.btn_tgx101CapsuleMenu || id == R.id.btn_tgx101ContactsMenu) return Settings.instance().tgx101NavCapsule(); // the bottom menu's own
     if (id == R.id.btn_tgx101DrawerOrder) return !Settings.instance().tgx101NavCapsule(); // with the bottom menu there is no side one
     if (id == R.id.btn_tgx101MessageMenuBlockIcons) return Settings.instance().tgx101MessageMenuBlocks(); // only the «blocks» menu has them
+    if (id == R.id.btn_tgx101AnimatedAvatars) return android.os.Build.VERSION.SDK_INT >= 21; // they never move on Android 4 (Tdlib.tgx101AvatarsMove)
     if (id == R.id.btn_tgx101KeepHighRate) return android.os.Build.VERSION.SDK_INT >= 35; // (user 2026-12-23): always in the menu, not only while it is on
     if (id == R.id.btn_tgx101TranslateModels) return Settings.instance().tgx101TranslateEngine() == Settings.TGX101_TRANSLATE_DEVICE;
     if (id == R.id.btn_tgx101SpeechModel) return Settings.instance().tgx101SpeechEngine() != Settings.TGX101_SPEECH_CLOUDFLARE; // the phone also steps in when Telegram can't
@@ -169,21 +175,25 @@ final class Tgx101MagixMap {
 
   private static final int[] LIST_ROWS = {R.id.btn_tgx101ChatsFlat, R.id.btn_tgx101ChatsTags, R.id.btn_tgx101HideCompose, 0,
     R.id.btn_tgx101NavCapsule, R.id.btn_tgx101CapsuleTabs, R.id.btn_tgx101ChatsHoldMenu, R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu, R.id.btn_tgx101DrawerOrder, R.id.btn_tgx101SolidControls, 0, R.id.btn_tgx101StoriesMode, R.id.btn_tgx101StoriesFolders};
-  private static final int[] CHAT_ROWS = {R.id.btn_tgx101PinnedHeader, R.id.btn_tgx101MessageOnline, R.id.btn_tgx101HideAllReactions, R.id.btn_tgx101TopicTabs, R.id.btn_tgx101DeleteStyle, R.id.btn_tgx101NavBarColor, 0,
+  private static final int[] CHAT_ROWS = {R.id.btn_tgx101PinnedHeader, R.id.btn_tgx101MessageOnline, R.id.btn_tgx101HideAllReactions, R.id.btn_tgx101TopicTabs, R.id.btn_tgx101NavBarColor, 0,
     // (user 2026-12-28 «это всё нужно вернуть в настройки»): what is in the menus stands beside how they look
     R.id.btn_tgx101MessageMenuBlocks, R.id.btn_tgx101MessageMenuOrder, R.id.btn_tgx101MessageMenuBlockIcons, R.id.btn_tgx101MessageMenuHand, R.id.btn_tgx101ChatMenuOrder, R.id.btn_tgx101FormatMenu};
   private static final int[] FIELD_ROWS = {R.id.btn_tgx101FloatingInput, R.id.btn_tgx101SendLook, R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideHeaderTyping, 0,
     R.id.btn_tgx101VoiceAnim, R.id.btn_tgx101VoiceMic, R.id.btn_tgx101VoiceQueue, PAUSE_MEDIA, 0, R.id.btn_tgx101RoundCamera, R.id.btn_roundVideoQuality};
   private static final int[] CHANNELS_ROWS = {R.id.btn_tgx101HideChannelReactions, R.id.btn_showCommentsButton, R.id.btn_separateChannelPosts, R.id.btn_tgx101HideSponsored, 0,
     R.id.btn_showChannelMuteButton, R.id.btn_tgx101HideJoin, R.id.btn_tgx101HideDirect, R.id.btn_tgx101NextChannelSwipe};
-  private static final int[] FEATURES_ROWS = {R.id.btn_tgx101SavedSettingsOpen, R.id.btn_tgx101Peek, R.id.btn_tgx101AiOpen, R.id.btn_tgx101BirdOpen, R.id.btn_tgx101Filters, R.id.btn_tgx101ShowPeerIds, R.id.btn_tgx101KeepHighRate};
+  private static final int[] FEATURES_ROWS = {R.id.btn_tgx101SavedSettingsOpen, R.id.btn_tgx101Peek, R.id.btn_tgx101AiOpen, R.id.btn_tgx101BirdOpen, R.id.btn_tgx101Filters, R.id.btn_tgx101ShowPeerIds};
   private static final int[] GESTURES_ROWS = {R.id.btn_tgx101Gestures, R.id.btn_pullToSearch, R.id.btn_tgx101SwipeToStorage, R.id.btn_tgx101SwipeKeyboard, R.id.btn_tgx101Haptics};
   private static final int[] CALLS_ROWS = {R.id.btn_tgx101CallPhoto, R.id.btn_tgx101CallTheme, R.id.btn_tgx101CallPattern, R.id.btn_tgx101CallNameColor, R.id.btn_tgx101CallCard, 0,
     R.id.btn_tgx101QuickCalls, R.id.btn_tgx101QuickReplies, R.id.btn_tgx101CallBubble, R.id.btn_tgx101RingRamp, R.id.btn_tgx101RingStart};
   private static final int[] NOTIFICATIONS_ROWS = {R.id.btn_tgx101Snooze, R.id.btn_tgx101ForegroundNotif, 0, KEEP_ALIVE, 0, R.id.btn_tgx101IdleCut};
   private static final int[] LANGUAGE_ROWS = {R.id.btn_tgx101TranslateOnDevice, R.id.btn_tgx101TranslateModels, R.id.btn_tgx101SuggestChatTranslation, 0, R.id.btn_tgx101SpeechEngine, R.id.btn_tgx101SpeechModel};
   private static final int[] MEDIA_ROWS = {R.id.btn_tgx101ViewerBar, R.id.btn_tgx101MediaDots, R.id.btn_tgx101ViewerOrientation, 0,
-    HD_PHOTOS, R.id.btn_tgx101TypeMedia, R.id.btn_tgx101NoAnimation, R.id.btn_tgx101SaveFolder};
+    HD_PHOTOS, R.id.btn_tgx101TypeMedia, R.id.btn_tgx101SaveFolder};
+  // (user 2026-12-30 «свести в какое-то одно меню… разделить, чтобы это было понятно, что это работа с анимацией, с быстродействием»):
+  // MagiX's own and Telegram X's (they stood in «Tweaks» and in the stickers' settings, a row there leads here)
+  private static final int[] MOTION_ROWS = {R.id.btn_tgx101NoAnimation, R.id.btn_tgx101AnimatedAvatars, ANIMATED_EMOJI, LOOP_STICKERS, R.id.btn_autoplayGIFs, 0,
+    R.id.btn_reduceMotion, R.id.btn_tgx101DeleteStyle, 0, R.id.btn_tgx101KeepHighRate};
   private static final int[] REPLIES_ROWS = {R.id.btn_tgx101QuickReply1, R.id.btn_tgx101QuickReply2, R.id.btn_tgx101QuickReply3, R.id.btn_tgx101QuickReply4, R.id.btn_tgx101QuickReply5};
 
   /** the dropped ones, in the order they are listed in when changed */
@@ -206,6 +216,7 @@ final class Tgx101MagixMap {
       case NOTIFICATIONS: return NOTIFICATIONS_ROWS;
       case LANGUAGE: return LANGUAGE_ROWS;
       case MEDIA: return MEDIA_ROWS;
+      case MOTION: return MOTION_ROWS;
       case REPLIES: return REPLIES_ROWS;
       case EARLIER: return DROPPED;
       default: return new int[0];
@@ -225,6 +236,7 @@ final class Tgx101MagixMap {
       case NOTIFICATIONS: return R.string.Tgx101SecNotifications;
       case LANGUAGE: return R.string.Tgx101SecLanguage;
       case MEDIA: return R.string.Tgx101SecMedia;
+      case MOTION: return R.string.Tgx101SecMotion;
       case REPLIES: return R.string.Tgx101QuickReplies;
       case EARLIER: return R.string.Tgx101ChangedEarlier;
       default: return 0;
@@ -244,6 +256,7 @@ final class Tgx101MagixMap {
       case NOTIFICATIONS: return R.string.Tgx101SecNotificationsHint;
       case LANGUAGE: return R.string.Tgx101SecLanguageHint;
       case MEDIA: return R.string.Tgx101SecMediaHint;
+      case MOTION: return R.string.Tgx101SecMotionHint;
       default: return 0;
     }
   }
@@ -261,6 +274,7 @@ final class Tgx101MagixMap {
       case NOTIFICATIONS: return R.drawable.baseline_notifications_24;
       case LANGUAGE: return R.drawable.baseline_translate_24;
       case MEDIA: return R.drawable.baseline_camera_alt_24;
+      case MOTION: return R.drawable.baseline_flash_on_24;
       default: return R.drawable.baseline_history_24;
     }
   }
@@ -278,6 +292,7 @@ final class Tgx101MagixMap {
     if (id == R.id.btn_tgx101MoreNotifications) return NOTIFICATIONS;
     if (id == R.id.btn_tgx101MoreLanguage) return LANGUAGE;
     if (id == R.id.btn_tgx101MoreMedia) return MEDIA;
+    if (id == R.id.btn_tgx101MoreMotion) return MOTION;
     if (id == R.id.btn_tgx101QuickReplies) return REPLIES;
     if (id == R.id.btn_tgx101ChangedEarlier) return EARLIER;
     return -1;

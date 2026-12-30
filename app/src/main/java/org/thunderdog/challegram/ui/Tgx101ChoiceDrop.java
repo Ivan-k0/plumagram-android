@@ -24,7 +24,6 @@ import androidx.annotation.Nullable;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.navigation.HeaderView;
 import org.thunderdog.challegram.navigation.ViewController;
-import org.thunderdog.challegram.support.RippleSupport;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Fonts;
@@ -133,7 +132,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     line.setMinimumHeight(Settings.tgx101MenuRow(48f));
     line.setPadding(Screen.dp(18f), Screen.dp(6f), Screen.dp(14f), Screen.dp(6f));
     Views.setClickable(line);
-    RippleSupport.setTransparentSelector(line);
+    org.thunderdog.challegram.support.Tgx101PressBubble.set(line);
     final int accent = Theme.getColor(ColorId.textNeutral);
     TextView label = text(16f, on ? accent : Theme.textAccentColor());
     if (face != null) label.setTypeface(face);
@@ -249,7 +248,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
       shadow.setColor(ColorUtils.alphaColor(Theme.isDark() ? .11f : .035f, 0xff000000));
       ground.setColor(Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()));
       ground.setCornerRadius(Screen.dp(RADIUS));
-      ground.setStroke(Math.max(1, Screen.dp(Theme.isDark() ? 1f : .5f)), Theme.tgx101WindowEdge(Theme.isDark()));
+      ground.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
     }
 
     /** a long list scrolls inside; true — it has to be measured again */

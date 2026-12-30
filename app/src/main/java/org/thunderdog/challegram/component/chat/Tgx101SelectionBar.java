@@ -433,13 +433,15 @@ public final class Tgx101SelectionBar {
 
   private static Drawable card (int color) {
     GradientDrawable drawable = rounded(color, 16f);
-    drawable.setStroke(Math.max(1, Screen.dp(1f)), ColorUtils.alphaColor(.12f, wordColor()));
+    drawable.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark())); // as on the menus and windows
     return drawable;
   }
 
   private static View wordDivider (Context context) {
     View divider = new View(context);
-    divider.setBackgroundColor(Theme.separatorColor());
+    // (user 2026-12-29 «разделение между ними чёрное, ничего не видно»): the lists' line is nearly black on a dark bar —
+    // a pale shade of the words' own colour is seen on any theme
+    divider.setBackgroundColor(ColorUtils.alphaColor(Theme.isDark() ? .3f : .22f, wordColor()));
     return divider;
   }
 
@@ -985,7 +987,7 @@ public final class Tgx101SelectionBar {
   }
 
   private static LinearLayout.LayoutParams dividerParams () {
-    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(Math.max(1, Screen.dp(1f) / 2), Screen.dp(16f));
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(Math.max(1, Screen.dp(1f)), Screen.dp(16f));
     params.gravity = Gravity.CENTER_VERTICAL;
     return params;
   }

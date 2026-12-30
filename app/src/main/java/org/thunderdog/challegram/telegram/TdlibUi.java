@@ -61,7 +61,7 @@ import org.thunderdog.challegram.component.sticker.StickerSetWrap;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
-import org.thunderdog.challegram.core.LangUtils;
+import org.thunderdog.challegram.core.LangKeys;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGBotStart;
 import org.thunderdog.challegram.data.TGMessage;
@@ -6809,7 +6809,7 @@ public class TdlibUi extends Handler {
     }
 
     public void prepare () {
-      builtinStrings = LangUtils.getAllKeys();
+      builtinStrings = LangKeys.getAllKeys();
     }
 
     public boolean canBeInstalled () {

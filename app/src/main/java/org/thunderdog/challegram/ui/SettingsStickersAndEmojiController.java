@@ -184,8 +184,6 @@ public class SettingsStickersAndEmojiController extends RecyclerViewController<S
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_emojiSuggestions, 0, R.string.SuggestAnimatedEmoji));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-    items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.AnimatedEmoji).setLongId(Settings.SETTING_FLAG_NO_ANIMATED_EMOJI).setBoolValue(true));
-    items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_useBigEmoji, 0, R.string.BigEmoji));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.DynamicEmojiPackOrder).setLongId(Settings.SETTING_FLAG_DYNAMIC_ORDER_EMOJI_PACKS));
@@ -197,7 +195,7 @@ public class SettingsStickersAndEmojiController extends RecyclerViewController<S
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_stickerSuggestions, 0, R.string.SuggestStickers));
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-    items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.LoopAnimatedStickers).setLongId(Settings.SETTING_FLAG_NO_ANIMATED_STICKERS_LOOP).setBoolValue(true));
+    items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101MoreMotion, 0, R.string.Tgx101SecMotion)); // TGx101: «Loop Animated Stickers» is there (2026-12-30)
     items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.DynamicStickerPackOrder).setLongId(Settings.SETTING_FLAG_DYNAMIC_ORDER_STICKER_PACKS));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
@@ -257,6 +255,8 @@ public class SettingsStickersAndEmojiController extends RecyclerViewController<S
       SettingsCloudEmojiController c = new SettingsCloudEmojiController(context, tdlib);
       c.setArguments(new SettingsCloudController.Args<>(this));
       navigateTo(c);
+    } else if (viewId == R.id.btn_tgx101MoreMotion) {
+      Tgx101MagixMap.open(this, Tgx101MagixMap.MOTION);
     } else if (viewId == R.id.btn_useBigEmoji) {
       Settings.instance().setUseBigEmoji(adapter.toggleView(v));
     } else if (viewId == R.id.btn_toggleNewSetting) {

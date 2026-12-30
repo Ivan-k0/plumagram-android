@@ -546,6 +546,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     if (Config.USE_CUSTOM_NAVIGATION_COLOR) {
       this.isWindowLight = !Theme.isDark();
     }
+    Tgx101Diag.mark("start: controllers ready");
     // UI.resetSizes();
     setActivityState(UI.State.RESUMED);
     TdlibManager.instance().watchDog().onActivityCreate(this);
@@ -571,6 +572,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
 
     navigation = new NavigationController(this);
+    Tgx101Diag.mark("start: drawer ready");
 
     gestureController = new NavigationGestureController(this, navigation, drawer);
 
@@ -596,8 +598,11 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
 
     contentView.addView(focusView);
     contentView.addView(navigation.getValue());
+    Tgx101Diag.mark("start: navigation ready");
     org.thunderdog.challegram.ui.Tgx101Bird.install(this, contentView, navigation.getValue()); // TGx101 (user 2026-10-26): one bird for all screens
+    Tgx101Diag.mark("start: bird ready");
     contentView.addView(recordAudioVideoController.prepareViews());
+    Tgx101Diag.mark("start: recorder ready");
     // TGx101 (journal 2026-12-11 18:08/18:23): the window gets the keyboard's height at once while the chat's field slides up
     // from under the keyboard for ~200 ms — the voice bar slides with it, and must not be cut at the layer's new bottom
     contentView.setClipChildren(false);
@@ -1830,7 +1835,6 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   @Override
   public void onResume () {
     tgx101CheckHideNavigation(); // TGx101: never come back stuck without the status bar
-    Lang.tgx101WarmUp();
     ThemeManager.instance().tgx101CheckWallpaperColors(); // TGx101: «Monet» follows the wallpaper
     org.thunderdog.challegram.ui.Tgx101SystemPip.onResume(this); // TGx101: back from the video window (or it never opened)
     if (!tgx101RedrawWatchOn) { tgx101RedrawWatchOn = true; Tgx101RedrawWatch.install(getWindow().getDecorView()); } // TGx101: diag — who keeps redrawing
@@ -5351,6 +5355,21 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   }
 
   private boolean activityReady;
+
+  // see UI.getResources(): on some Android 4 firmware each call of the system's costs, and views ask for them constantly
+  private android.content.res.Resources tgx101Resources;
+
+  @Override
+  public android.content.res.Resources getResources () {
+    if (Build.VERSION.SDK_INT >= 21) {
+      return super.getResources();
+    }
+    android.content.res.Resources resources = tgx101Resources;
+    if (resources == null) {
+      tgx101Resources = resources = super.getResources();
+    }
+    return resources;
+  }
 
   public void markActivityReady () {
     if (!activityReady) {

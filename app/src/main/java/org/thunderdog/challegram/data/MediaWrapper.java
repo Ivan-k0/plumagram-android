@@ -147,6 +147,65 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
   public MediaWrapper (BaseActivity context, Tdlib tdlib, @NonNull TdApi.MessagePhoto photo, long chatId, long messageId, @Nullable TGMessage source, boolean useHotStuff) {
     this(context, tdlib, photo.photo, chatId, messageId, source, useHotStuff, false);
     setRevealOnTap(photo.hasSpoiler);
+    if (photo instanceof Tgx101Stars.PaidPhoto) {
+      tgx101Paid = (Tgx101Stars.PaidPhoto) photo;
+      if (tgx101Paid.locked()) {
+        contentWidth = ((Tgx101Stars.PaidPhoto) photo).lockedWidth;
+        contentHeight = ((Tgx101Stars.PaidPhoto) photo).lockedHeight;
+        setHideLoader(true); // there is no file to load
+      }
+    }
+  }
+
+  private @Nullable Tgx101Stars.PaidContent tgx101Paid;
+  private static @Nullable Drawable tgx101PaidStar;
+
+  /** Not bought: «Unlock for ★ 50» in the middle; bought or own: «★ 50» in the corner */
+  private void tgx101DrawPrice (Canvas c, int left, int top, int right, int bottom, float alpha) {
+    if (tgx101Paid == null || alpha <= 0f) return;
+    final boolean locked = tgx101Paid.locked();
+    final String count = org.thunderdog.challegram.tool.Strings.buildCounter(tgx101Paid.stars());
+    String before = "", after = "";
+    if (locked) {
+      String[] words = org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.PaidMediaUnlock, "\n").split("\n", 2);
+      before = words[0];
+      after = words.length > 1 ? words[1] : "";
+    }
+    final Paint paint = Paints.getMediumTextPaint(locked ? 15f : 13f, 0xffffffff, false);
+    final int star = Screen.dp(locked ? 20f : 16f), gap = Screen.dp(4f), side = Screen.dp(locked ? 18f : 8f), height = Screen.dp(locked ? 44f : 26f);
+    float countWidth = paint.measureText(count);
+    float width = side * 2 + paint.measureText(before) + star + gap + countWidth + paint.measureText(after);
+    if (locked && width > right - left - Screen.dp(12f)) { // a narrow one: the price alone
+      before = after = "";
+      width = side * 2 + star + gap + countWidth;
+    }
+    final float x = locked ? (left + right - width) / 2f : left + Screen.dp(8f);
+    final float y = locked ? (top + bottom - height) / 2f : top + Screen.dp(8f);
+    RectF rect = Paints.getRectF();
+    rect.set(x, y, x + width, y + height);
+    c.drawRoundRect(rect, height / 2f, height / 2f, Paints.fillingPaint(ColorUtils.alphaColor(alpha, locked ? 0xaa000000 : 0x80000000)));
+    paint.setAlpha(Math.round(255 * alpha));
+    final float base = y + height / 2f - (paint.ascent() + paint.descent()) / 2f;
+    float at = x + side;
+    c.drawText(before, at, base, paint);
+    at += paint.measureText(before);
+    if (tgx101PaidStar == null) {
+      Drawable d = org.thunderdog.challegram.tool.Drawables.get(org.thunderdog.challegram.R.drawable.baseline_star_24);
+      if (d != null) {
+        tgx101PaidStar = d.mutate();
+        tgx101PaidStar.setColorFilter(new android.graphics.PorterDuffColorFilter(Tgx101Stars.GOLD, android.graphics.PorterDuff.Mode.SRC_IN));
+      }
+    }
+    if (tgx101PaidStar != null) {
+      int starTop = Math.round(y + (height - star) / 2f);
+      tgx101PaidStar.setBounds((int) at, starTop, (int) at + star, starTop + star);
+      tgx101PaidStar.setAlpha(Math.round(255 * alpha));
+      tgx101PaidStar.draw(c);
+    }
+    at += star + gap;
+    c.drawText(count, at, base, paint);
+    c.drawText(after, at + countWidth, base, paint);
+    paint.setAlpha(255);
   }
 
   public MediaWrapper (BaseActivity context, Tdlib tdlib, @NonNull TdApi.Photo photo, long chatId, long messageId, @Nullable TGMessage source, boolean useHotStuff) {
@@ -242,6 +301,7 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
   public MediaWrapper (BaseActivity context, Tdlib tdlib, @NonNull TdApi.MessageVideo video, long chatId, long messageId, @Nullable TGMessage source, boolean useHotStuff) {
     this(context, tdlib, video.video, video.cover, chatId, messageId, source, useHotStuff);
     setRevealOnTap(video.hasSpoiler);
+    if (video instanceof Tgx101Stars.PaidVideo) tgx101Paid = (Tgx101Stars.PaidVideo) video;
     tgx101SetInlineVideo(chatId, messageId, video);
   }
 
@@ -1350,6 +1410,7 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
         spoilerFactor
       );
     }
+    tgx101DrawPrice(c, cellLeft, cellTop, cellRight, cellBottom, alpha * (1f - selectionFactor));
 
     if (selectionPadding > 0) {
       cellLeft -= selectionPadding;
@@ -1602,6 +1663,11 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
   public boolean onClick (FileProgressComponent context, View view, TdApi.File file, long messageId) {
     if (nativeEmbed != null) {
       nativeEmbed.open(context.context());
+      return true;
+    }
+    if (tgx101Paid != null && tgx101Paid.locked()) {
+      TdApi.Message message = source != null ? source.getMessage(messageId) : null;
+      if (message != null && source.messagesController() != null) Tgx101Stars.payForMessage(source.messagesController(), message); // asks first, with the balance
       return true;
     }
     if (onClickListener != null && onClickListener.onClick(view, this)) {

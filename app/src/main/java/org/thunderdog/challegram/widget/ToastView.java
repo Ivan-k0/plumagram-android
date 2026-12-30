@@ -62,6 +62,10 @@ public class ToastView extends NoScrollTextView {
     int radius = Screen.dp(tgx101Plate ? 14f : 10f);
     rectF.set(0, 0, width, height);
     c.drawRoundRect(rectF, radius, radius, Paints.fillingPaint(tgx101Plate ? (org.thunderdog.challegram.theme.Theme.isDark() ? 0xff34495a : 0xff22313d) : 0xa0000000));
+    // (user 2026-12-30 «всплывающие менюшки вверху тоже надо с таким ободочком… на тёмном фоне не видно»)
+    float edge = org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth() / 2f;
+    rectF.inset(edge, edge);
+    c.drawRoundRect(rectF, radius - edge, radius - edge, Paints.strokeSmallPaint(org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(org.thunderdog.challegram.theme.Theme.isDark())));
 
     super.onDraw(c);
   }

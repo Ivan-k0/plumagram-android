@@ -105,6 +105,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
       this.serverCaption = serverCaption;
       this.pendingCaption = tdlib.getPendingMessageCaption(message.chatId, message.id);
       this.caption = new ReplaceAnimator<>(animator -> {
+        if (isDestroyed()) return; // TGx101: nothing to measure in a message that goes away
         files.measure(needAnimateChanges());
         invalidate();
       }, TGX101_FOLD_CURVE, TGX101_FOLD_MS);
@@ -129,6 +130,10 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
       return BitwiseUtils.hashCode(messageId);
     }
 
+    private boolean tgx101Transcribable (TdApi.Message message) {
+      return component.isVoice() || Tgx101Transcription.isAudioFile(message.content);
+    }
+
     private boolean hasCaption () {
       return !Td.isEmpty(effectiveCaption);
     }
@@ -141,7 +146,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
       TdApi.FormattedText caption = translatedCaption != null ? translatedCaption : (this.pendingCaption != null ? this.pendingCaption : this.serverCaption);
       // TGx101: a voice message transcription is shown above its caption
       TdApi.Message fileMessage = getMessage(messageId);
-      TdApi.FormattedText transcription = fileMessage != null && component.isVoice() ? Tgx101Transcription.captionFor(tdlib, fileMessage) : null;
+      TdApi.FormattedText transcription = fileMessage != null && tgx101Transcribable(fileMessage) ? Tgx101Transcription.captionFor(tdlib, fileMessage) : null;
       if (transcription != null) {
         caption = Td.isEmpty(caption) ? transcription : Td.concat(transcription, new TdApi.FormattedText("\n\n", null), caption);
       }
@@ -323,8 +328,8 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
   @Override
   public boolean tgx101SelectableIsTranscription () {
     CaptionedFile file = tgx101CaptionedFile();
-    TdApi.Message message = file != null && file.component.isVoice() ? getMessage(file.messageId) : null;
-    return message != null && Tgx101Transcription.doneText(tdlib, message) != null;
+    TdApi.Message message = file != null ? getMessage(file.messageId) : null;
+    return message != null && file.tgx101Transcribable(message) && Tgx101Transcription.doneText(tdlib, message) != null;
   }
 
   private final List<CaptionedFile> filesList = new ArrayList<>();
@@ -392,7 +397,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     checkHasEditedMedia();
     filesList.add(newFile(this, msg, messageContent));
     files.reset(filesList, false);
-    if (messageContent instanceof TdApi.MessageVoiceNote) {
+    if (Tgx101Transcription.canTranscribe(messageContent)) {
       Tgx101Transcription.addListener(this); // TGx101
     }
   }
@@ -715,14 +720,14 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
       entry.item.component.draw(view, c, startX, contentStartY, previewReceiver, imageReceiver, backgroundColor, useBubbles() ? ColorUtils.compositeColor(contentReplaceColor, pressColor) : contentReplaceColor, entry.getVisibility(), entry.item.getCheckFactor());
       if (entry.item.component.tgx101HasDots() && tgx101HasMenuDots() && org.thunderdog.challegram.unsorted.Settings.instance().tgx101MediaDots() == org.thunderdog.challegram.unsorted.Settings.TGX101_MEDIA_DOTS_ON) {
         // TGx101: ⋮ in the top right corner of the card — a finger-sized area around it opens the message menu
-        float dotsX = startX + getContentWidth() - Screen.dp(4f);
+        float dotsX = tgx101DotsRight() - Screen.dp(4f);
         float dotsY = contentStartY + Screen.dp(8f);
         Paint dotPaint = Paints.fillingPaint(ColorUtils.alphaColor(entry.getVisibility() * alpha, getDecentColor()));
         for (int d = 0; d < 3; d++) {
           c.drawCircle(dotsX, dotsY + Screen.dp(5f) * d, Screen.dp(1.6f), dotPaint);
         }
       }
-      boolean tgx101Dots = entry.item.component.isVoice() && Tgx101Transcription.pendingBlank(tdlib, getMessage(entry.item.messageId));
+      boolean tgx101Dots = Tgx101Transcription.pendingBlank(tdlib, getMessage(entry.item.messageId));
       for (ListAnimator.Entry<TextWrapper> caption : entry.item.caption) {
         int right = useBubbles() ? startX + getContentWidth() : startX + Math.max(entry.item.component.getWidth(), caption.item.getWidth());
         caption.item.setCodeBlockEnd(useBubbles() ?
@@ -747,9 +752,45 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
         }
       }
     }
+    if (tgx101HighlightedChildId() != 0) {
+      RectF row = tgx101FileRow(tgx101HighlightedChildId(), startY);
+      if (row != null) {
+        // the frame stands inside the bubble, clear of its rim, round the file with its caption
+        float left = useBubbles() ? getActualLeftContentEdge() + Screen.dp(3f) : startX - Screen.dp(6f);
+        float right = useBubbles() ? getActualRightContentEdge() - Screen.dp(3f) : startX + maxWidth + Screen.dp(6f);
+        float top = Math.max(row.top - Screen.dp(2f), useBubbles() ? getTopContentEdge() + Screen.dp(3f) : row.top - Screen.dp(2f));
+        float bottom = Math.min(row.bottom + Screen.dp(2f), useBubbles() ? getBottomContentEdge() - Screen.dp(3f) : row.bottom + Screen.dp(2f));
+        RectF frame = Paints.getRectF();
+        frame.set(left, top, right, bottom);
+        float radius = Screen.dp(10f);
+        Paint outline = tgx101OutlinePaint();
+        c.drawRoundRect(frame, radius, radius, Paints.fillingPaint(ColorUtils.alphaColor(.16f, outline.getColor())));
+        c.drawRoundRect(frame, radius, radius, outline);
+        if (tgx101OutlineAppearing()) view.postInvalidateOnAnimation();
+      }
+    }
     if (clip) {
       Views.restore(c, restoreToCount);
     }
+  }
+
+  /** where the file of {@code messageId} stands with its caption; null — it isn't in this group */
+  private @Nullable RectF tgx101FileRow (long messageId, int startY) {
+    for (ListAnimator.Entry<CaptionedFile> entry : files) {
+      if (entry.item.messageId == messageId) {
+        RectF row = new RectF(entry.getRectF());
+        row.top += entry.getSpacingStart();
+        row.offset(0, startY);
+        return row;
+      }
+    }
+    return null;
+  }
+
+  @Override
+  protected int[] tgx101ItemBounds (long messageId) {
+    RectF row = tgx101FileRow(messageId, getContentY());
+    return row != null ? new int[] {Math.round(row.top), Math.round(row.bottom)} : null;
   }
 
   private static final float TEXT_MARGIN = 10f;
@@ -950,6 +991,13 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     return !org.thunderdog.challegram.unsorted.Settings.instance().tgx101LongPressMenu() && org.thunderdog.challegram.unsorted.Settings.instance().tgx101MediaDots() != org.thunderdog.challegram.unsorted.Settings.TGX101_MEDIA_DOTS_OFF;
   }
 
+  /** («Клод TGX» 2026-12-29 «почему функции смещаются на каких-то треках»): views and time widen a bubble past a short title,
+   *  and the ⋮ stood at the title's end, elsewhere on each song. It holds on to the bubble's own right edge */
+  private int tgx101DotsRight () {
+    int right = getContentX() + getContentWidth();
+    return useBubbles() ? Math.max(right, getActualRightContentEdge() - getBubblePaddingRight()) : right;
+  }
+
   /** TGx101: a finger-sized area around the ⋮ (top right of the first card) opens the message menu, the rest opens the file */
   private boolean isInMenuZone (float x, float y) {
     if (filesList.isEmpty() || !filesList.get(0).component.tgx101HasDots() || !tgx101HasMenuDots()) return false;
@@ -957,7 +1005,7 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
       if (file.component.tgx101IsOnSlider(x, y)) return false; // the end of a playing song's slider lies under ⋮
     }
     int zone = Screen.dp(48f);
-    int right = getContentX() + getContentWidth() + Screen.dp(12f);
+    int right = tgx101DotsRight() + Screen.dp(12f);
     int top = getContentY();
     return x >= right - zone - Screen.dp(12f) && x <= right && y >= top - Screen.dp(8f) && y <= top + zone;
   }

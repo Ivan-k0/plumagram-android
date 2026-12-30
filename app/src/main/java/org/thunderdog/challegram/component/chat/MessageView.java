@@ -740,6 +740,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
       return true;
     }
 
+    msg.tgx101MenuChildId = msg.findMessageIdUnder(x, y);
     IntList ids = new IntList(6);
     IntList icons = new IntList(6);
     StringList strings = new StringList(6);
@@ -1115,6 +1116,17 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
       ids.append(R.id.btn_chatTranslate);
       strings.append(R.string.Translate);
       icons.append(R.drawable.baseline_translate_24);
+    }
+    // TGx101 (user 2026-12-30 «нажимаю как вызов меню… и там будет просто расшифровать»): a call's recording, a song — any audio file
+    if (!isMore && messageCount == 1 && !msg.isSponsoredMessage() && org.thunderdog.challegram.data.Tgx101Transcription.isAudioFile(msg.getMessage().content)
+      && org.thunderdog.challegram.data.Tgx101SpeechModels.isSupported()) {
+      org.thunderdog.challegram.data.Tgx101Transcription.Result spoken = org.thunderdog.challegram.data.Tgx101Transcription.get(m.tdlib(), msg.getMessage());
+      if (spoken == null || spoken.state != org.thunderdog.challegram.data.Tgx101Transcription.STATE_PENDING) {
+        boolean done = spoken != null && spoken.state == org.thunderdog.challegram.data.Tgx101Transcription.STATE_DONE;
+        ids.append(R.id.btn_tgx101TranscribeFile);
+        strings.append(!done ? R.string.Transcribe : spoken.collapsed ? R.string.Tgx101TranscriptionShow : R.string.Tgx101TranscriptionHide);
+        icons.append(R.drawable.baseline_format_text_24);
+      }
     }
     // TGx101 (user 2026-11-19, mockup «Музыка профиля»): a song can be put on one's profile, or taken off it
     if (!isMore && messageCount == 1 && msg.getMessage().content.getConstructor() == TdApi.MessageAudio.CONSTRUCTOR && !msg.isSponsoredMessage()) {

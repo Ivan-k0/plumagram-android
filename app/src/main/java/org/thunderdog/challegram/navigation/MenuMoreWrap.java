@@ -170,9 +170,9 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
         boolean dark = forcedTheme != null ? forcedTheme.isDark() : Theme.isDark();
         color = Theme.tgx101WindowColor(color, dark); // (user 2026-11-29, variant В): never the screen's own colour
         c.drawRoundRect(rect, r, r, Paints.fillingPaint(color));
-        float half = Math.max(1, Screen.dp(.5f)) / 2f;
+        float half = Theme.tgx101WindowEdgeWidth() / 2f;
         rect.inset(half, half);
-        c.drawRoundRect(rect, r, r, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
+        c.drawRoundRect(rect, r - half, r - half, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
       }
 
       @Override public void setAlpha (int alpha) { }
@@ -449,7 +449,7 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     org.thunderdog.challegram.unsorted.Settings.tgx101StyleRow(menuItem, 15f);
     menuItem.getLayoutParams().height = tgx101RowHeight();
     Views.setClickable(menuItem);
-    RippleSupport.setTransparentSelector(menuItem);
+    org.thunderdog.challegram.support.Tgx101PressBubble.set(menuItem);
     itemsLayout.addView(menuItem);
     menuItem.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
     menuItem.setTag(menuItem.getMeasuredWidth());

@@ -1125,6 +1125,7 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
         break;
       }
       case TdApi.MessagePhoto.CONSTRUCTOR: {
+        if (org.thunderdog.challegram.data.Tgx101Stars.isLockedPost(msg.content)) return null; // not bought: nothing to open
         return new MediaItem(context, tdlib, msg.chatId, msg.id, msg.senderId, msg.date, (TdApi.MessagePhoto) msg.content).setMessage(msg);
       }
       case TdApi.MessageDocument.CONSTRUCTOR: {

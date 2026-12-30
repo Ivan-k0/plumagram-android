@@ -280,7 +280,7 @@ public final class Tgx101CompactMenu {
     background.setColor(isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : org.thunderdog.challegram.theme.Theme.tgx101WindowColor(filling, false)); // (variant В)
     float radius = Screen.dp(16f);
     background.setCornerRadius(radius);
-    background.setStroke(Math.max(1, Screen.dp(.5f)), color(forcedTheme, ColorId.separator));
+    background.setStroke(org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth(), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(isDark(forcedTheme)));
     card.setBackground(background);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
       card.setElevation(Screen.dp(6f));
@@ -317,16 +317,8 @@ public final class Tgx101CompactMenu {
     if (fold != null) card.setTag(R.id.btn_tgx101ChatMoreBack, fold);
     LinearLayout groupCard = null;
     if (fold != null) {
-      groupCard = new LinearLayout(context);
-      groupCard.setOrientation(LinearLayout.VERTICAL);
-      groupCard.setPadding(0, Screen.dp(2f), 0, Screen.dp(2f));
-      GradientDrawable inner = new GradientDrawable();
       int cardColor = isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : org.thunderdog.challegram.theme.Theme.tgx101WindowColor(filling, false);
-      // a tone darker than the card on a light theme, a tone lighter on a dark one — a card inside the card
-      inner.setColor(isDark(forcedTheme) ? ColorUtils.fromToArgb(cardColor, 0xffffffff, .06f) : ColorUtils.fromToArgb(cardColor, 0xff000000, .05f));
-      inner.setCornerRadius(Screen.dp(12f));
-      groupCard.setBackground(inner);
-      fold.addView(groupCard, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      groupCard = fold.addGroup(cardColor, isDark(forcedTheme));
     }
     TextView moreRow = null;
     final int[] bottomRow = pendingBottomRow;
@@ -369,7 +361,7 @@ public final class Tgx101CompactMenu {
         row.setBackground(null); // (user 2026-12-09 «не нужно подкрашивать кнопку во время нажатия»): only the fold moves
         final TextView moreRowFinal = row;
         row.setOnClickListener(v -> fold.toggle(moreRowFinal, forcedTheme));
-        fold.setChevron(row, false, forcedTheme);
+        MoreFold.dress(row, false, color(forcedTheme, ColorId.icon), forcedTheme);
         list.addView(row);
         list.addView(fold, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         index++;
@@ -599,7 +591,7 @@ public final class Tgx101CompactMenu {
   }
 
   private static TextView row (Context context, ViewController.OptionItem item, @Nullable ThemeDelegate forcedTheme) {
-    TextView row = new TextView(context);
+    TextView row = new Tgx101MoreMorph.Row(context); // «More» flows into «Back», the rest are plain rows
     row.setId(item.id);
     row.setText(item.name);
     row.setTypeface(Fonts.getRobotoRegular());
@@ -642,8 +634,9 @@ public final class Tgx101CompactMenu {
   }
 
   /** The «More» group's fold: as tall as its card times the open factor, measured at full height all the time (so the
-   *  outer card has its final width from the start); opens downwards from under «More» */
-  private static final class MoreFold extends android.widget.FrameLayout {
+   *  outer card has its final width from the start); opens
+   *  downwards from under «More». The message's menu has {@link MoreCover} instead */
+  public static final class MoreFold extends android.widget.FrameLayout {
     private float factor;
     int fullHeight;
     private android.animation.ValueAnimator animator;
@@ -653,6 +646,24 @@ public final class Tgx101CompactMenu {
       setClipChildren(true);
       setClipToPadding(true);
       setPadding(Screen.dp(8f), 0, Screen.dp(8f), 0);
+    }
+
+    /** a card inside the card: a tone darker than it on a light theme, a tone lighter on a dark one */
+    LinearLayout addGroup (int cardColor, boolean dark) {
+      LinearLayout group = group(getContext(), cardColor, dark);
+      addView(group, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      return group;
+    }
+
+    static LinearLayout group (Context context, int cardColor, boolean dark) {
+      LinearLayout group = new LinearLayout(context);
+      group.setOrientation(LinearLayout.VERTICAL);
+      group.setPadding(0, Screen.dp(2f), 0, Screen.dp(2f));
+      GradientDrawable inner = new GradientDrawable();
+      inner.setColor(dark ? ColorUtils.fromToArgb(cardColor, 0xffffffff, .06f) : ColorUtils.fromToArgb(cardColor, 0xff000000, .05f));
+      inner.setCornerRadius(Screen.dp(12f));
+      group.setBackground(inner);
+      return group;
     }
 
     void expandNow () {
@@ -667,10 +678,10 @@ public final class Tgx101CompactMenu {
     // (user 2026-12-09 after the recording 14:1x «сначала немножко раскрывается, потом плавно… сворачивается — сужается
     // резко»): a soft start both ways (no first-frame jump); closing first takes the rows away from the bottom up and
     // only then folds the height, slowly. The phone runs animations at 0.5× on purpose, the times are set for that
-    private static final long OPEN_MS = 720, CLOSE_MS = 640, ROW_MS = 420, ROW_STEP_MS = 60, CLOSE_ROWS_MS = 300;
+    private static final long OPEN_MS = 720, CLOSE_MS = 640, ROW_MS = 420, ROW_STEP_MS = 60, CLOSE_ROWS_MS = 300, MORPH_MS = 680;
     private boolean opening;
 
-    void toggle (TextView moreRow, @Nullable ThemeDelegate forcedTheme) {
+    public void toggle (TextView moreRow, @Nullable ThemeDelegate forcedTheme) {
       boolean open = !opening;
       opening = open;
       final float from = factor;
@@ -690,7 +701,11 @@ public final class Tgx101CompactMenu {
       final long heightDelay = open ? 0 : CLOSE_ROWS_MS / 2;
       final long heightMs = Math.max(1, Math.round((open ? OPEN_MS : CLOSE_MS) * (open ? 1f - from : from)));
       final long rowsTotal = n > 0 ? (n - 1) * rowStep + rowMs : 0;
-      final long total = Math.max(heightDelay + heightMs, rowsTotal);
+      final Tgx101MoreMorph.Row morph = moreRow instanceof Tgx101MoreMorph.Row && ((Tgx101MoreMorph.Row) moreRow).dressed() ? (Tgx101MoreMorph.Row) moreRow : null;
+      final float morphFrom = morph != null ? morph.progress() : 0f;
+      final long morphMs = Math.max(1, Math.round(MORPH_MS * (open ? 1f - morphFrom : morphFrom)));
+      if (morph != null) morph.setTarget(open);
+      final long total = Math.max(Math.max(heightDelay + heightMs, rowsTotal), morph != null ? morphMs : 0);
       final android.animation.TimeInterpolator heightEase = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
       final android.animation.TimeInterpolator rowEase = androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .2f, 1f);
       animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
@@ -700,8 +715,9 @@ public final class Tgx101CompactMenu {
         float ms = a.getAnimatedFraction() * total;
         float h = heightEase.getInterpolation(Math.max(0f, Math.min(1f, (ms - heightDelay) / heightMs)));
         factor = from + ((open ? 1f : 0f) - from) * h;
+        if (morph != null) morph.setProgress(morphFrom + ((open ? 1f : 0f) - morphFrom) * Math.min(1f, ms / morphMs)); // its parts are eased by themselves
         for (int i = 0; i < n; i++) {
-          int order = open ? i : n - 1 - i;
+          int order = open ? i : n - 1 - i; // out of «More» when opening, back to it when closing
           float local = Math.max(0f, Math.min(1f, (ms - order * rowStep) / rowMs));
           float e = rowEase.getInterpolation(local);
           float v = rowFrom[i] + ((open ? 1f : 0f) - rowFrom[i]) * e;
@@ -712,23 +728,23 @@ public final class Tgx101CompactMenu {
         requestLayout();
       });
       animator.start();
-      setChevron(moreRow, open, forcedTheme);
       org.thunderdog.challegram.tool.Tgx101Haptics.feedback(moreRow, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
-    void setChevron (TextView row, boolean open, @Nullable ThemeDelegate forcedTheme) {
-      Drawable chevron = Drawables.get(row.getResources(), open ? R.drawable.baseline_keyboard_arrow_up_24 : R.drawable.baseline_keyboard_arrow_down_24);
-      if (chevron == null) return;
-      chevron = chevron.mutate();
-      chevron.setColorFilter(Paints.getColorFilter(color(forcedTheme, ColorId.icon)));
-      int size = Math.round(Screen.dp(20f) * Settings.tgx101UiScale());
-      chevron.setBounds(0, 0, size, size);
-      Drawable[] ds = row.getCompoundDrawables();
-      if (Lang.rtl()) {
-        row.setCompoundDrawables(chevron, null, ds[2], null);
-      } else {
-        row.setCompoundDrawables(ds[0], null, chevron, null);
+    /** Makes a row its «More»: three dots that flow into «Back»'s arrow as the fold opens, and a grey arrow where it opens to */
+    public static void dress (TextView view, boolean upwards, int iconColor, @Nullable ThemeDelegate forcedTheme) {
+      if (!(view instanceof Tgx101MoreMorph.Row)) return;
+      Tgx101MoreMorph.Row row = (Tgx101MoreMorph.Row) view;
+      Drawable chevron = Drawables.get(row.getResources(), upwards ? R.drawable.baseline_keyboard_arrow_up_24 : R.drawable.baseline_keyboard_arrow_down_24);
+      if (chevron != null) {
+        chevron = chevron.mutate();
+        chevron.setColorFilter(Paints.getColorFilter(color(forcedTheme, ColorId.icon)));
+        int size = Math.round(Screen.dp(20f) * Settings.tgx101UiScale());
+        chevron.setBounds(0, 0, size, size);
       }
+      Drawable old = row.getCompoundDrawables()[Lang.rtl() ? 2 : 0];
+      int size = old != null && !old.getBounds().isEmpty() ? old.getBounds().width() : Math.round(Screen.dp(21f) * Math.max(1f, Settings.tgx101UiScale()));
+      row.dress(Lang.getString(R.string.Tgx101MenuBack), new Tgx101MoreMorph.Icon(iconColor, size), chevron);
     }
 
     @Override
@@ -746,6 +762,100 @@ public final class Tgx101CompactMenu {
         int left = getPaddingLeft();
         child.layout(left, 0, left + child.getMeasuredWidth(), child.getMeasuredHeight());
       }
+    }
+  }
+
+  /**
+   * (user 2026-12-30 «надо подменять менюшки, чтобы окошко заезжало поверх… на изначальные кнопки, потому что простыня это
+   * никуда не годится»): the actions under «More» slide out from behind it over the menu's own rows and take their place, so
+   * the menu is never longer than one of the two. «More» stays where it is, as «Back».
+   */
+  public static final class MoreCover extends android.widget.FrameLayout {
+    private static final long OPEN_MS = 560, CLOSE_MS = 460; // the phone runs animations at 0.5× on purpose
+    private final LinearLayout own;
+    private final android.widget.FrameLayout window;
+    private final LinearLayout group;
+    private float factor;
+    private boolean opening;
+    private android.animation.ValueAnimator animator;
+
+    /** takes the first {@code count} rows of the list */
+    public MoreCover (LinearLayout list, int count, int cardColor, boolean dark) {
+      super(list.getContext());
+      setClipChildren(true);
+      setClipToPadding(true);
+      own = new LinearLayout(getContext());
+      own.setOrientation(LinearLayout.VERTICAL);
+      for (int k = 0; k < count; k++) {
+        View row = list.getChildAt(0);
+        list.removeViewAt(0);
+        own.addView(row);
+      }
+      addView(own, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+      window = new android.widget.FrameLayout(getContext());
+      // nothing of the rows under it is seen through; the card's own rim stays open around it
+      android.graphics.drawable.GradientDrawable ground = new android.graphics.drawable.GradientDrawable();
+      ground.setColor(cardColor);
+      float corner = Screen.dp(16f);
+      ground.setCornerRadii(new float[] {corner, corner, corner, corner, 0f, 0f, 0f, 0f});
+      int edge = org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth();
+      window.setBackground(new android.graphics.drawable.InsetDrawable(ground, edge, edge, edge, 0));
+      window.setPadding(Screen.dp(8f), Screen.dp(8f), Screen.dp(8f), 0);
+      window.setClickable(true);
+      window.setVisibility(INVISIBLE);
+      group = MoreFold.group(getContext(), cardColor, dark);
+      window.addView(group, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+      addView(window, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+      list.addView(this, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    public LinearLayout group () {
+      return group;
+    }
+
+    public boolean isMoving () {
+      return animator != null && animator.isRunning();
+    }
+
+    public void toggle (TextView moreRow) {
+      final boolean open = opening = !opening;
+      final float from = factor, to = open ? 1f : 0f;
+      if (animator != null) animator.cancel();
+      final Tgx101MoreMorph.Row morph = moreRow instanceof Tgx101MoreMorph.Row && ((Tgx101MoreMorph.Row) moreRow).dressed() ? (Tgx101MoreMorph.Row) moreRow : null;
+      final float morphFrom = morph != null ? morph.progress() : 0f;
+      if (morph != null) morph.setTarget(open);
+      own.setVisibility(VISIBLE);
+      window.setVisibility(VISIBLE);
+      final android.animation.TimeInterpolator ease = androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .1f, 1f);
+      animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+      animator.setDuration(Math.max(1, Math.round((open ? OPEN_MS : CLOSE_MS) * Math.abs(to - from))));
+      animator.setInterpolator(new android.view.animation.LinearInterpolator());
+      animator.addUpdateListener(a -> {
+        final float done = a.getAnimatedFraction();
+        factor = from + (to - from) * ease.getInterpolation(done);
+        if (morph != null) morph.setProgress(morphFrom + (to - morphFrom) * done); // its parts are eased by themselves
+        if (done == 1f) { // what is covered is neither read aloud nor picked by a sliding finger
+          own.setVisibility(open ? INVISIBLE : VISIBLE);
+          window.setVisibility(open ? VISIBLE : INVISIBLE);
+        }
+        requestLayout();
+      });
+      animator.start();
+      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(moreRow, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    @Override
+    protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+      super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+      setMeasuredDimension(getMeasuredWidth(), Math.round(own.getMeasuredHeight() + (window.getMeasuredHeight() - own.getMeasuredHeight()) * factor));
+    }
+
+    @Override
+    protected void onLayout (boolean changed, int l, int t, int r, int b) {
+      final int height = b - t; // the edge at «More» stays by it: the rows stand still, the window comes over them
+      own.layout(0, height - own.getMeasuredHeight(), own.getMeasuredWidth(), height);
+      final int top = height - Math.round(window.getMeasuredHeight() * factor);
+      window.layout(0, top, window.getMeasuredWidth(), top + window.getMeasuredHeight());
     }
   }
 

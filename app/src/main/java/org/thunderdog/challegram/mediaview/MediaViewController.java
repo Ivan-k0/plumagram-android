@@ -1795,7 +1795,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (videoSliderView != null) {
       videoSliderView.setTgx101Chapters(tgx101ChapterStarts, tgx101ChapterTitles, v -> tgx101OpenSettingsPage(PAGE_CHAPTERS));
     }
-    tgx101CaptionExpanded = false;
+    tgx101StopCaption();
+    tgx101LastInRow = tgx101CaptionInRow();
     captionView.post(this::tgx101ApplyCaptionHeight);
   }
 
@@ -1820,11 +1821,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   private int tgx101CaptionExpandedHeight () {
-    int lines = Text.getLineHeight(TGMessage.getTextStyleProvider(), true) * 10 + Screen.dp(14f);
+    // between the buttons the same text takes more lines: with ten, the last one of a caption just that long stayed grey
+    int lines = Text.getLineHeight(TGMessage.getTextStyleProvider(), true) * (tgx101CaptionInRow() ? 15 : 10) + Screen.dp(14f);
     return Math.min(lines, (int) (Screen.currentHeight() * .45f)); // in landscape it used to cover the whole video
   }
 
   private boolean tgx101CaptionCollapsible () {
+    if (tgx101CaptionMoving || tgx101CaptionExpanded) return captionView instanceof CustomTextView; // caught on its way it is still the long one
     return captionView instanceof CustomTextView && captionView.getMeasuredWidth() > 0 &&
       ((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()) > tgx101CaptionCollapsedHeight() + Screen.dp(8f);
   }
@@ -1845,7 +1848,32 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   /** how high over the bottom block's bottom the caption's text ends: over the round buttons and the strip in their row */
   private int tgx101CaptionFloor () {
+    if (tgx101CaptionInRow()) {
+      // a short one: its middle on the buttons' middle; a longer one goes up from the buttons' bottom
+      if (tgx101CaptionCollapsible()) return Screen.dp(22f);
+      int text = captionView.getMeasuredWidth() > 0 ? ((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()) : Screen.dp(50f);
+      return Math.max(Screen.dp(8f), Tgx101ViewerBar.buttonsMiddle() - text / 2);
+    }
     return Tgx101ViewerBar.topReach() + Screen.dp(6f);
+  }
+
+  /** (user 2026-12-30, the mockup «Подпись под фото», «хорошая, делай»): a photo with nothing else in the buttons' row — its
+   *  caption stands in that row, between «share» and the gull; an album's strip and a video's player keep it above them */
+  private boolean tgx101CaptionInRow () {
+    if (tgx101Bar == null || !(captionView instanceof CustomTextView) || videoFactor > 0f || inForceEditMode()) return false;
+    if (thumbsFactor > 0f || (thumbsAnimator != null && thumbsAnimator.getValue())) return false;
+    MediaItem item = tgx101BottomItem();
+    return item != null && !item.isVideo();
+  }
+
+  private boolean tgx101LastInRow;
+
+  private void tgx101CheckCaptionRow () {
+    boolean inRow = tgx101CaptionInRow();
+    if (inRow == tgx101LastInRow || captionView == null) return;
+    tgx101LastInRow = inRow;
+    tgx101StopCaption();
+    tgx101ApplyCaptionHeight();
   }
 
   /** a video's player stands this much higher with no strip under it: its capsule's middle on the buttons' middle (it stood
@@ -1867,6 +1895,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   private void tgx101ApplyCaptionHeight () {
     if (!(captionWrapView instanceof MaxHeightScrollView)) return;
+    if (tgx101CaptionMoving) return; // the finger or the animation has it; it is applied when that ends
+    tgx101ApplyWrap(); // first: how wide it is decides how high it is
     MaxHeightScrollView scroll = (MaxHeightScrollView) captionWrapView;
     int gap = tgx101CaptionPadBottom(), top = tgx101CaptionPadTop();
     // (2026-11-29) this kept only the chapters' gap — the iPhone-style bottom's shade room and its stand over the buttons went
@@ -1879,7 +1909,6 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     scroll.setVerticalFadingEdgeEnabled(collapsed || tgx101Bar != null); // open, it fades where it scrolls on, both ends
     scroll.setFadingEdgeLength(Text.getLineHeight(TGMessage.getTextStyleProvider(), true));
     if (collapsed) scroll.scrollTo(0, 0);
-    tgx101ApplyWrap(collapsed);
   }
 
   private static final float TGX101_SHADE_SOFT = 18f; // the caption's shade fades in over this much above its text
@@ -1892,7 +1921,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
    * or short, the caption's lowest lines stand between «share» and «⋮», narrowed to the gap; above the buttons they take the
    * full width. Open, the text is full width and scrolls on under the buttons, with room at its end to come up over them.
    */
-  private void tgx101ApplyWrap (boolean collapsed) {
+  private void tgx101ApplyWrap () {
     if (tgx101Bar == null || !(captionView instanceof CustomTextView) || !(captionWrapView instanceof ViewGroup)) return;
     CustomTextView text = (CustomTextView) captionView;
     View inner = ((ViewGroup) captionWrapView).getChildAt(0);
@@ -1900,7 +1929,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     // П4, folded and open alike (user 2026-11-29 «давай всё-таки выезд текста как П4 весь — чтобы текст был отцентрован и
     // выезжал равномерно без расхождений»): a centred column between «share» and «⋮»; opening only lets more of it show
     // (user 2026-12-03 «делай»): the text stands over the buttons, the full width, still centred
-    text.tgx101SetColumn(0);
+    // (user 2026-12-30): in the buttons' row — between them, folded and open alike. It was laid out anew for the full width on
+    // opening, the one text going out and the other coming in: «там всё мигает и поднимается непонятно»
+    text.tgx101SetColumn(tgx101CaptionInRow() ? Tgx101ViewerBar.sideReach() + Screen.dp(8f) - text.getPaddingLeft() : 0);
   }
 
   private long tgx101CaptionReadAt;
@@ -1919,36 +1950,113 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     tgx101CaptionReadAt = now;
   }
 
-  private void tgx101ToggleCaption () {
-    if (!tgx101CaptionCollapsible() || !(captionWrapView instanceof MaxHeightScrollView)) return;
-    MaxHeightScrollView scroll = (MaxHeightScrollView) captionWrapView;
-    int from = scroll.getHeight();
+  // The caption's opening: 0 — folded, 1 — open. (user 2026-12-30 «когда вытягиваешь, всё плавненько исчезает, плавненько
+  // появляется… если я аккуратно поднимаю текст — по степени того, как я его поднимаю, кнопки будут затухать»): one number
+  // moves it all — the text's height, the buttons, the photo's dimming; the finger sets it, or the animation after a tap
+  private float tgx101CaptionOpen;
+  private boolean tgx101CaptionMoving, tgx101CaptionMoveInRow;
+  private int tgx101CaptionFrom, tgx101CaptionTo;
+  private @Nullable android.animation.ValueAnimator tgx101CaptionAnimator;
+
+  private static float tgx101Soft (float x) {
+    x = MathUtils.clamp(x);
+    return x * x * (3f - 2f * x);
+  }
+
+  /** a new caption, a turned screen: folded at once, nothing left of the move */
+  private void tgx101StopCaption () {
+    android.animation.ValueAnimator animator = tgx101CaptionAnimator;
+    tgx101CaptionAnimator = null;
+    if (animator != null) animator.cancel();
+    tgx101CaptionMoving = false;
+    tgx101CaptionExpanded = false;
+    tgx101CaptionMoveInRow = false;
+    if (tgx101CaptionOpen != 0f) {
+      tgx101CaptionOpen = 0f;
+      tgx101UpdateBar();
+    }
+  }
+
+  private void tgx101BeginCaptionMove () {
     tgx101MarkCaptionRead(); // where the text stood before it folds or opens
-    tgx101CaptionExpanded = !tgx101CaptionExpanded;
-    org.thunderdog.challegram.Tgx101Diag.mark("player: caption " + (tgx101CaptionExpanded ? "expanded" : "collapsed"));
-    tgx101ApplyWrap(!tgx101CaptionExpanded); // open — full width (and room at the end); folded — around the buttons again
-    View inner = tgx101Bar != null ? ((ViewGroup) captionWrapView).getChildAt(0) : null;
-    int extra = inner != null ? inner.getPaddingBottom() : 0;
+    if (tgx101CaptionAnimator != null) {
+      android.animation.ValueAnimator animator = tgx101CaptionAnimator;
+      tgx101CaptionAnimator = null;
+      animator.cancel();
+    }
+    if (tgx101CaptionMoving) return; // caught on its way
+    CustomTextView text = (CustomTextView) captionView;
+    MaxHeightScrollView scroll = (MaxHeightScrollView) captionWrapView;
+    int width = text.getMeasuredWidth();
+    if (!tgx101CaptionExpanded) {
+      tgx101CaptionMoveInRow = tgx101CaptionInRow();
+      if (tgx101CaptionMoveInRow && tgx101Bar.isOpen()) tgx101Bar.setOpen(false);
+    }
     int pads = tgx101CaptionPadBottom() + tgx101CaptionPadTop();
-    int full = Math.min(((CustomTextView) captionView).getCurrentHeight(captionView.getMeasuredWidth()) + extra, tgx101CaptionExpandedHeight()) + pads;
-    int to = (tgx101CaptionExpanded ? full - pads : tgx101CaptionCollapsedHeight()) + pads;
-    scroll.setVerticalFadingEdgeEnabled(!tgx101CaptionExpanded || tgx101Bar != null);
-    android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofInt(from, to);
+    tgx101CaptionFrom = tgx101CaptionCollapsedHeight() + pads;
+    tgx101CaptionMoving = true;
+    tgx101CaptionTo = Math.max(tgx101CaptionFrom, Math.min(text.getCurrentHeight(width), tgx101CaptionExpandedHeight()) + pads);
+    scroll.setVerticalFadingEdgeEnabled(true);
+    tgx101SetCaptionOpen(tgx101CaptionOpen);
+  }
+
+  private void tgx101SetCaptionOpen (float open) {
+    tgx101CaptionOpen = open = MathUtils.clamp(open);
+    MaxHeightScrollView scroll = (MaxHeightScrollView) captionWrapView;
+    scroll.setMaxHeight(Math.round(tgx101CaptionFrom + (tgx101CaptionTo - tgx101CaptionFrom) * open));
+    scroll.invalidate();
+    tgx101UpdateBar();
+    if (tgx101UnifiedShade != null) tgx101UnifiedShade.invalidate();
+  }
+
+  /** how far the finger has to go for the whole way */
+  private float tgx101CaptionWay () {
+    return Math.max(Screen.dp(96f), tgx101CaptionTo - tgx101CaptionFrom);
+  }
+
+  private void tgx101SettleCaption (boolean open, boolean fromFinger) {
+    tgx101CaptionExpanded = open;
+    org.thunderdog.challegram.Tgx101Diag.mark("player: caption " + (open ? "expanded" : "collapsed") + (fromFinger ? " by the finger" : ""));
+    float to = open ? 1f : 0f, left = Math.abs(to - tgx101CaptionOpen);
+    if (left < .001f) {
+      tgx101EndCaptionMove();
+      return;
+    }
+    android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(tgx101CaptionOpen, to);
     // (user 2026-11-25, the reference: «как плавно открывается описание») ~0.4 s on a soft curve — it went in 3–5 frames
     // (200 ms halved by the phone's animation scale)
-    animator.setDuration((long) (380 / Math.max(.1f, U.getAnimationScale(context()))));
-    // (user 2026-12-02 23:11 recording «прыжок текста, опять»: the text went half its way in the first 66 ms — the curve (.2,0,0,1)
-    // starts at full speed, read as a jump): a soft start and a soft stop, the same time
-    animator.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f));
-    animator.addUpdateListener(a -> scroll.setMaxHeight((int) a.getAnimatedValue()));
+    float ms = fromFinger ? MathUtils.clamp(left) * 200f + 140f : 380f;
+    animator.setDuration((long) (ms / Math.max(.1f, U.getAnimationScale(context()))));
+    // (user 2026-12-02 23:11 recording «прыжок текста, опять»): after a tap a soft start and a soft stop; let go by the
+    // finger it is moving already — it only slows down
+    animator.setInterpolator(fromFinger ? androidx.core.view.animation.PathInterpolatorCompat.create(.1f, .4f, .2f, 1f) : androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f));
+    animator.addUpdateListener(a -> {
+      if (tgx101CaptionAnimator == a) tgx101SetCaptionOpen((float) a.getAnimatedValue());
+    });
     animator.addListener(new android.animation.AnimatorListenerAdapter() {
       @Override
       public void onAnimationEnd (android.animation.Animator animation) {
-        tgx101ApplyCaptionHeight();
+        if (tgx101CaptionAnimator != animation) return; // stopped or caught
+        tgx101CaptionAnimator = null;
+        tgx101EndCaptionMove();
       }
     });
-    if (!tgx101CaptionExpanded) scroll.smoothScrollTo(0, 0);
+    tgx101CaptionAnimator = animator;
+    if (!open) ((MaxHeightScrollView) captionWrapView).smoothScrollTo(0, 0);
     animator.start();
+  }
+
+  private void tgx101EndCaptionMove () {
+    tgx101SetCaptionOpen(tgx101CaptionExpanded ? 1f : 0f);
+    tgx101CaptionMoving = false;
+    tgx101ApplyCaptionHeight();
+  }
+
+  private void tgx101ToggleCaption () {
+    if (!tgx101CaptionCollapsible() || !(captionWrapView instanceof MaxHeightScrollView)) return;
+    boolean open = !tgx101CaptionExpanded;
+    tgx101BeginCaptionMove();
+    tgx101SettleCaption(open, false);
   }
 
   private void setCaption (String text, TextEntity[] entities) {
@@ -2373,7 +2481,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (presenceCaption > 0f) {
       captionWrapView.getLocationInWindow(at);
       top = Math.min(top, at[1] - base[1] + captionWrapView.getPaddingTop() - Screen.dp(TGX101_SHADE_SOFT));
-      key += captionWrapView.getHeight();
+      key += tgx101CaptionMoving ? 1 : captionWrapView.getHeight(); // while it moves the shade goes with it, not after it
     }
     if (presenceThumbs > 0f) {
       thumbsRecyclerView.getLocationInWindow(at);
@@ -2427,6 +2535,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     bottomWrap.addView(tgx101Bar, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     bottomWrap.setClipChildren(false);
     tgx101Bar.refreshActions();
+    tgx101ApplyStripLayout(); // an album's strip is made before the buttons it stands between
     tgx101UpdateBar();
   }
 
@@ -2539,6 +2648,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void tgx101UpdateBar () {
     if (tgx101Bar == null) return;
     float alpha = MathUtils.clamp(headerVisible.getFloatValue() * (1f - pipFactor) * (1f - videoFactor)) * tgx101HeaderRevealAlpha * tgx101HeaderDragAlpha * tgx101PageBottomFade;
+    if (tgx101CaptionMoveInRow) alpha *= 1f - tgx101Soft(tgx101CaptionOpen / .6f); // the text takes their place
     tgx101Bar.setAlpha(alpha);
     int visibility = alpha > .02f ? View.VISIBLE : View.INVISIBLE;
     if (tgx101Bar.getVisibility() != visibility) {
@@ -5547,7 +5657,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   public void tgx101OnOrientationChanged () {
     if (tgx101Locked()) tgx101SetSystemBarsLocked(true);
     // the caption collapses again after a turn (in landscape it covered the whole video, user 2026-10-03)
-    tgx101CaptionExpanded = false;
+    tgx101StopCaption();
     if (captionView != null) captionView.post(this::tgx101ApplyCaptionHeight);
   }
 
@@ -6662,6 +6772,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
   /** the strip between the buttons with the caption's own shade under it; the caption's text down to its top */
   private void tgx101ApplyStripLayout () {
+    tgx101CheckCaptionRow();
     if (thumbsRecyclerView == null || tgx101Bar == null) return;
     int side = Math.round((Tgx101ViewerBar.sideReach() + Screen.dp(6f)) * tgx101StripInRow());
     ViewGroup.LayoutParams lp = thumbsRecyclerView.getLayoutParams();
@@ -7183,6 +7294,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       // animation and took the player 48 dp down with it — in a chat's media it comes and goes at once, as the bottom does
       boolean paging = mode == MODE_MESSAGES && commonFactor >= 1f;
       thumbsAnimator.setValue(needThumbs, commonFactor > 0f && !paging);
+      tgx101CheckCaptionRow();
       if (paging) org.thunderdog.challegram.Tgx101Diag.mark("viewer: thumbs strip " + (needThumbs ? "shown" : "hidden") + " at once");
     } else if (needThumbs && mode == MODE_MESSAGES && !getArgumentsStrict().forceThumbs && thumbsAdapter.items.getMediaGroupId() != stack.getCurrent().getMessage().mediaAlbumId) {
       fillThumbItems();
@@ -7551,6 +7663,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
     checkBottomWrapY();
     contentView.addView(thumbsRecyclerView);
+    tgx101ApplyStripLayout(); // its factor may have run before: the strip lay the whole width, its cards under «share»
   }
 
   private int savedThumbsPosition = -1, savedThumbsOffset;
@@ -9164,6 +9277,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         MaxHeightScrollView scrollView = new MaxHeightScrollView(context) {
           private float swipeX, swipeY;
           private boolean swipeChecked, swipeTaken;
+          private boolean swipeHolds; // the finger is the caption's from the touch down
           private boolean swipeHeld; // a stroke down kept from the viewer — at the finger's up it is no tap on the text
 
           // iPhone-style bottom, caption open: the text runs on under the buttons (no clip at the bottom padding) but not
@@ -9175,6 +9289,28 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           public void setClipToPadding (boolean clip) {
             tgx101Clip = clip;
             super.setClipToPadding(clip);
+          }
+
+          private float dragY, dragOpen;
+          private @Nullable android.view.VelocityTracker dragVelocity;
+
+          private void trackDrag (MotionEvent ev) {
+            if (dragVelocity == null) return;
+            MotionEvent onScreen = MotionEvent.obtain(ev); // the caption itself moves under the finger
+            onScreen.setLocation(ev.getRawX(), ev.getRawY());
+            dragVelocity.addMovement(onScreen);
+            onScreen.recycle();
+          }
+
+          private void endDrag (MotionEvent ev) {
+            if (dragVelocity == null) return;
+            dragVelocity.computeCurrentVelocity(1000);
+            float speed = -dragVelocity.getYVelocity();
+            dragVelocity.recycle();
+            dragVelocity = null;
+            if (!tgx101CaptionMoving) return; // the caption was changed meanwhile
+            boolean open = Math.abs(speed) > Screen.dp(300f) ? speed > 0f : tgx101CaptionOpen > .4f;
+            tgx101SettleCaption(open, true);
           }
 
           @Override
@@ -9197,7 +9333,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
 
           @Override
           protected float getBottomFadingEdgeStrength () {
-            return tgx101Bar != null && !tgx101Clip ? 0f : super.getBottomFadingEdgeStrength();
+            if (tgx101Bar != null && !tgx101Clip) return 0f;
+            float strength = super.getBottomFadingEdgeStrength();
+            return tgx101CaptionMoving && tgx101CaptionMoveInRow ? Math.max(strength, 1f - tgx101CaptionOpen) : strength;
           }
 
           @Override
@@ -9213,6 +9351,11 @@ public class MediaViewController extends ViewController<MediaViewController.Args
             // POINTER_UP) once the caption took the swipe its scroll got a CANCEL and forgot the finger — a second finger's
             // up still reached it. Every other event of a taken swipe stays here
             int masked = ev.getActionMasked();
+            if (swipeTaken && masked == MotionEvent.ACTION_POINTER_UP) endDrag(ev); // which finger is left is anyone's guess
+            if (swipeTaken && masked == MotionEvent.ACTION_MOVE && dragVelocity != null) {
+              trackDrag(ev);
+              if (tgx101CaptionMoving) tgx101SetCaptionOpen(dragOpen + (dragY - ev.getRawY()) / tgx101CaptionWay());
+            }
             if (swipeTaken && masked != MotionEvent.ACTION_UP && masked != MotionEvent.ACTION_CANCEL && masked != MotionEvent.ACTION_DOWN) return true;
             switch (ev.getActionMasked()) {
               case MotionEvent.ACTION_DOWN:
@@ -9222,7 +9365,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
                 // (user 2026-11-29 «много ложных свайпов смахивания, когда вожу по тексту, особенно быстрых»): the viewer
                 // looked at the first move before the caption asked it to keep off — a quick stroke went to the photo.
                 // The caption holds the finger from the touch down and lets go only when it decides the swipe is the viewer's
-                if (tgx101Bar != null && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                // (2026-12-30, in the classic look a stroke up over a long caption took the photo away instead of opening it)
+                swipeHolds = tgx101Bar != null || tgx101CaptionCollapsible();
+                if (swipeHolds && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 break;
               case MotionEvent.ACTION_MOVE: {
                 if (swipeTaken) return true;
@@ -9231,7 +9376,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
                 if (Math.abs(dy) < Screen.getTouchSlop() || Math.abs(dy) < Math.abs(dx)) {
                   if (Math.abs(dx) >= Screen.getTouchSlop()) {
                     swipeChecked = true; // sideways — the album's own swipe
-                    if (tgx101Bar != null && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    if (swipeHolds && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                   }
                   break;
                 }
@@ -9260,7 +9405,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 if ((dy < 0 && !tgx101CaptionExpanded) || (dy > 0 && tgx101CaptionExpanded && getScrollY() == 0)) {
                   swipeTaken = true;
-                  tgx101ToggleCaption();
+                  // from here the caption goes with the finger, and past it to the nearer end once it is up
+                  tgx101BeginCaptionMove();
+                  dragY = ev.getRawY();
+                  dragOpen = tgx101CaptionOpen;
+                  if (dragVelocity != null) dragVelocity.recycle();
+                  dragVelocity = android.view.VelocityTracker.obtain();
+                  trackDrag(ev);
                   MotionEvent cancel = MotionEvent.obtain(ev);
                   cancel.setAction(MotionEvent.ACTION_CANCEL);
                   super.dispatchTouchEvent(cancel);
@@ -9273,8 +9424,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
               case MotionEvent.ACTION_CANCEL:
                 // (user 2026-10-31 «после раскрытия свайп не реагирует»): the viewer keeps «don't intercept» until told
                 // otherwise — once the finger is up the caption gives the swipes back
-                if ((swipeChecked || tgx101Bar != null) && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                if ((swipeChecked || swipeHolds) && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 if (swipeTaken) {
+                  trackDrag(ev);
+                  endDrag(ev);
                   swipeTaken = false;
                   return true;
                 }
@@ -9295,6 +9448,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         };
         scrollView.setMaxHeight(Text.getLineHeight(TGMessage.getTextStyleProvider(), true) * 10 + Screen.dp(14f));
         scrollView.addView(captionWrap);
+        scrollView.setVerticalScrollBarEnabled(false); // it flashed by the screen's edge at every fold; the fading edge tells there is more
         captionView.setCodeBlockWrapping(BlockSwitches.CODE_WRAPPING_DISABLED);
         captionView.setCollapsedQuoteLineCount(Config.VIEWER_EXPANDABLE_QUOTE_COLLAPSED_LINE_COUNT);
         captionView.setBlockSwitches(true, scrollView);
@@ -12605,6 +12759,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     return isMediaSent;
   }
 
+  private @Nullable org.thunderdog.challegram.ui.Tgx101PaidPost tgx101PaidPost;
+
   /** TGx101: whether this send carries at least one photo (the «HD quality» tick only changes photos) */
   private boolean tgx101SendsPhoto () {
     ArrayList<ImageFile> files = selectDelegate != null ? selectDelegate.getSelectedMediaItems(false) : null;
@@ -12698,6 +12854,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       imageFiles.add(stack.getCurrent().getSourceGalleryFile());
     }
 
+    if (tgx101PaidPost != null && !tgx101PaidPost.putOn(imageFiles)) return;
     if (sendDelegate.sendSelectedItems(view, imageFiles, initialSendOptions, disableMarkdown, asFiles, sendDelegate.showCaptionAboveMedia(), sendDelegate.isHideMediaEnabled())) {
       forceAnimationType = ANIMATION_TYPE_FADE;
       isMediaSent = true;
@@ -13503,6 +13660,13 @@ public class MediaViewController extends ViewController<MediaViewController.Args
               })
           );
         }
+        if (sendDelegate != null && !inForceEditMode() && tgx101PaidPost != null && tgx101PaidPost.allowed()) {
+          hapticItems.add(0, new HapticMenuHelper.MenuItem(R.id.btn_tgx101PaidPost, Lang.getString(R.string.Tgx101PaidPostMake), R.drawable.baseline_star_24)
+            .setOnClickListener((view, parentView, item) -> {
+              if (view.getId() == R.id.btn_tgx101PaidPost) tgx101PaidPost.choose();
+              return true;
+            }));
+        }
         if (sendDelegate != null && !inForceEditMode() && tgx101SendsPhoto()) {
           // TGx101 (user 2026-10-04): photo quality for this send, right on the preview — only when a photo goes
           // (user 2026-11-13 «зачем выбор качества HD при отправке видео?»: it changes nothing for a video)
@@ -13643,6 +13807,19 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
     contentView.addView(editWrap);
     attachedViews.add(editWrap);
+    if (sendDelegate != null && chat != null && !hasFlag(Args.FLAG_DISALLOW_SEND_BUTTON_HAPTIC_MENU)) {
+      tgx101PaidPost = new org.thunderdog.challegram.ui.Tgx101PaidPost(this, contentView, sendButton, editWrap, chat.id, () -> {
+        ArrayList<ImageFile> files = selectDelegate != null ? selectDelegate.getSelectedMediaItems(false) : null;
+        if (files != null && !files.isEmpty()) return files;
+        files = new ArrayList<>();
+        MediaItem current = stack.getCurrent();
+        if (current != null && current.getSourceGalleryFile() != null) files.add(current.getSourceGalleryFile());
+        return files;
+      }, () -> {
+        MediaItem current = stack.getCurrent();
+        return current != null && prevActiveButtonId == 0 ? mediaView : null;
+      });
+    }
 
     // Bottom wrap
 

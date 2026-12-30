@@ -60,13 +60,19 @@ public class RecordControllerButton extends FrameLayoutFix {
   @Override
   protected void dispatchDraw (@NonNull Canvas canvas) {
     final float active = isActiveAnimator.getFloatValue();
-    if (Theme.isDark() && active < 1f) {
+    if (active < 1f) {
       // TGx101 (user 2026-11-26 «слишком тёмные и не акцентные кнопки»): a step lighter than the filling in a dark theme
       canvas.drawCircle(getMeasuredWidth() / 2f, getMeasuredHeight() / 2f, Screen.dp(BUTTON_SIZE / 2f), Paints.fillingPaint(RecordLockView.tgx101Surface()));
     }
     if (active > 0f) {
       final int color = ColorUtils.fromToArgb(RecordLockView.tgx101Surface(), tgx101ActiveColor(), active);
       canvas.drawCircle(getMeasuredWidth() / 2f, getMeasuredHeight() / 2f, Screen.dp(BUTTON_SIZE / 2f), Paints.fillingPaint(color));
+    }
+
+    if (active < 1f) {
+      // (user 2026-12-30 «кнопочки сделай тоже с таким лёгким светлым ободком») the menus' line; a lit button needs none
+      final int edge = Theme.tgx101WindowEdge(Theme.isDark());
+      canvas.drawCircle(getMeasuredWidth() / 2f, getMeasuredHeight() / 2f, Screen.dp(BUTTON_SIZE / 2f) - Theme.tgx101WindowEdgeWidth() / 2f, Paints.strokeSmallPaint(ColorUtils.alphaColor(1f - active, edge)));
     }
 
     super.dispatchDraw(canvas);

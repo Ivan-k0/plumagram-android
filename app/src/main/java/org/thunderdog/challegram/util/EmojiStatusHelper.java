@@ -387,7 +387,7 @@ public class EmojiStatusHelper implements Destroyable {
       } else if (emojiStatus != null) {
         return tgx101StatusSize(textSize) + tgx101SecondWidth();
       } else if (needDrawEmojiStatus) {
-        return Screen.dp(18);
+        return tgx101StarWidth();
       }
       return 0;
     }
@@ -398,9 +398,15 @@ public class EmojiStatusHelper implements Destroyable {
       } else if (emojiStatus != null) {
         return tgx101StatusSize(textSize) + tgx101SecondWidth() + offset;
       } else if (needDrawEmojiStatus) {
-        return Screen.dp(18) + offset;
+        return tgx101StarWidth() + offset;
       }
       return 0;
+    }
+
+    // (user 2026-12-30, the call screen «не помещается… и смещено»): the call's star is 28 dp and was counted as 18 — its
+    // right side was cut off by the name's edge, and it stood low
+    private int tgx101StarWidth () {
+      return starDrawable != null ? Math.max(Screen.dp(18f), starDrawable.getMinimumWidth()) : Screen.dp(18f);
     }
 
     /** the badge standing after an emoji status, with the gap between them */

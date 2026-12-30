@@ -333,6 +333,8 @@ public class Tgx101RoundControls {
       c.drawRoundRect(tgx101Rect(rect.left, rect.top + Screen.dp(2f), rect.right, rect.bottom + Screen.dp(2f)), h / 2f, h / 2f, paint);
       paint.setColor(surface);
       c.drawRoundRect(rect, h / 2f, h / 2f, paint);
+      float edge = Theme.tgx101WindowEdgeWidth() / 2f;
+      c.drawRoundRect(tgx101Rect(rect.left + edge, rect.top + edge, rect.right - edge, rect.bottom - edge), h / 2f - edge, h / 2f - edge, org.thunderdog.challegram.tool.Paints.strokeSmallPaint(Theme.tgx101WindowEdge(Theme.isDark())));
 
       float pill = 1f - expandFactor;
       if (pill > 0f) {

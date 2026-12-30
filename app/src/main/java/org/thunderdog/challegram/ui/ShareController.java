@@ -1156,7 +1156,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
   public boolean accept (TdApi.Chat chat) {
     if (tdlib.chatAvailable(chat)) {
       Tdlib.RestrictionStatus restrictionStatus = tdlib.getRestrictionStatus(chat, RightId.SEND_BASIC_MESSAGES);
-      return restrictionStatus == null || !restrictionStatus.isGlobal() || tdlib.canSendSendSomeMedia(chat, true);
+      return restrictionStatus == null || tdlib.canSendSendSomeMedia(chat); // (nyan_ame, 2026-12-30) nor those where only this user may not write
     }
     return false;
   }
@@ -2281,9 +2281,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
   private boolean tgx101Ordered;
   /** the chats opened last, shown first after Saved Messages; they keep their places */
   private final java.util.Set<Long> tgx101RecentIds = new java.util.HashSet<>();
-  // (user 2026-12-29 «вышел из закреплённого чата — он появляется в первых трёх, и палец уже промахивается… оставлять и там,
-  // и там»): a chat opened last is one more cell in the first row, its own place below stays its own and nothing moves up.
-  // The same chat stands in the grid twice then: these are the first row's cells
+  // (user 2026-12-29 «вышел из закреплённого чата — он появляется в первых трёх, и палец уже промахивается»): a chat opened
+  // last is one more cell in the first row, its own place below stays its own and nothing moves up. (user 2026-12-30 «чтобы
+  // аватарки не дублировались», chosen «без повторов»): the first row takes only those who don't stand in the rows under it;
+  // the same chat may still be met once more far below. These are the first row's cells
   private final java.util.Set<TGFoundChat> tgx101RecentCells = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
   private boolean tgx101IsRecentAt (int position) {
@@ -2309,6 +2310,42 @@ public class ShareController extends TelegramViewController<ShareController.Args
       result.add(Math.min(row + e.getKey(), result.size()), e.getValue());
     }
     if (!placed.isEmpty()) org.thunderdog.challegram.Tgx101Diag.mark("share order: places kept " + placed.keySet() + ", " + row + " per row");
+  }
+
+  /** the chats opened last that are not in the rows right under the first one, newest first */
+  private List<Long> tgx101RecentsNotBelow (List<TGFoundChat> chats, int at) {
+    final int row = calculateSpanCount();
+    final java.util.TreeMap<Integer, Long> places = Tgx101ShareOrder.places(tdlib);
+    places.tailMap(row * Tgx101ShareOrder.MOVABLE_ROWS, true).clear();
+    List<Long> opened = new ArrayList<>();
+    for (long id : Tgx101ShareOrder.openedIds(tdlib)) {
+      if (tdlib.isSelfChat(id)) continue;
+      TdApi.Chat chat = tdlib.chat(id);
+      if (chat != null && accept(chat)) opened.add(id);
+    }
+    List<Long> wanted = new ArrayList<>();
+    // with fewer of them the first row takes more of the others, and the rows below begin further on
+    for (int count = Tgx101ShareOrder.OPENED_SHOWN; count > 0; count--) {
+      List<Long> below = new ArrayList<>();
+      for (int i = at; i < chats.size(); i++) if (!places.containsValue(chats.get(i).getAnyId())) below.add(chats.get(i).getAnyId());
+      final int firstRow = Math.max(0, row - at - count);
+      for (java.util.Map.Entry<Integer, Long> e : places.entrySet()) {
+        for (int i = at; i < chats.size(); i++) {
+          if (chats.get(i).getAnyId() == e.getValue()) {
+            below.add(Math.min(firstRow + e.getKey(), below.size()), e.getValue());
+            break;
+          }
+        }
+      }
+      List<Long> near = below.subList(0, Math.min(below.size(), firstRow + row * Tgx101ShareOrder.MOVABLE_ROWS));
+      wanted.clear();
+      for (long id : opened) {
+        if (wanted.size() >= count) break;
+        if (!near.contains(id)) wanted.add(id);
+      }
+      if (wanted.size() == count) break;
+    }
+    return wanted;
   }
 
   private int tgx101RecentCount () {
@@ -2345,19 +2382,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         int put = 0;
         tgx101RecentIds.clear();
         tgx101RecentCells.clear();
-        List<Long> wanted = new ArrayList<>();
-        for (long id : Tgx101ShareOrder.openedIds(tdlib)) {
-          if (wanted.size() >= Tgx101ShareOrder.OPENED_SHOWN) break;
-          if (tdlib.isSelfChat(id)) continue;
-          boolean shown = false;
-          for (TGFoundChat c : result) if (c.getAnyId() == id) { shown = true; break; }
-          if (!shown) {
-            TdApi.Chat chat = tdlib.chat(id);
-            if (chat == null || !accept(chat)) continue;
-          }
-          wanted.add(id);
-        }
-        for (long id : Tgx101ShareOrder.stableSlots(tdlib, wanted)) {
+        for (long id : Tgx101ShareOrder.stableSlots(tdlib, tgx101RecentsNotBelow(result, at))) {
           TdApi.Chat chat = tdlib.chat(id);
           if (chat == null) continue;
           TGFoundChat item = newChat(chatList, chat);
@@ -3540,7 +3565,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     checkCommentPosition();
   }
 
-  // ---- (user 2026-12-24 «кнопка „В избранное“ в трёх точках… заполняются с последнего ряда справа налево… подтверждение:
+  // ---- (user 2026-12-24 «кнопка „В избранное“ в трёх точках…» (from the second row's start since 2026-12-30) «подтверждение:
   // вы заменяете такого-то»): the ticked chats are pinned to the rows two to four
 
   private List<TGFoundChat> tgx101Pinnable (boolean pinned) {

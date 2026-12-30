@@ -198,6 +198,7 @@ public class Tgx101CrashScreen extends Activity {
             + "\nExit: reason " + exit.getReason() + " status " + exit.getStatus()
             + "\n" + exit.getDescription()
             + nativeTrace(exit)
+            + org.thunderdog.challegram.service.Tgx101CrashReport.nativePlace(exit)
             + org.thunderdog.challegram.service.Tgx101CrashReport.crashLog(exit);
           File file = new File(reportDir(activity), "last-native.txt");
           try (OutputStream out = new FileOutputStream(file)) {

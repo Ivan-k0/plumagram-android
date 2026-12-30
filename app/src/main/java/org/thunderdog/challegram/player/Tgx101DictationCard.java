@@ -213,7 +213,8 @@ public final class Tgx101DictationCard extends LinearLayout {
     GradientDrawable d = new GradientDrawable();
     d.setCornerRadius(radius);
     // (memory «окна не цвета фона») a step off the chat's filling, as the input bar
-    d.setColor(Theme.fillingColor());
+    d.setColor(Theme.tgx101WindowColor()); // (user 2026-12-30) one ground with the menus while a voice is recorded, and their line
+    d.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
     return d;
   }
 

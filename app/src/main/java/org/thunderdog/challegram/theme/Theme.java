@@ -308,9 +308,14 @@ public class Theme {
     return tgx101WindowColor(fillingColor(), isDark());
   }
 
-  /** the hairline round a window: dark on a light theme, light on a dark one */
+  /** the line round a window: dark on a light theme, light on a dark one. (user 2026-12-29, about the translation's card:
+   *  «ободок — класс, делай его на все остальные подобные окна») one for all of them, was .10 / .09 and half as wide */
   public static int tgx101WindowEdge (boolean dark) {
-    return dark ? me.vkryl.core.ColorUtils.alphaColor(.10f, 0xffffffff) : me.vkryl.core.ColorUtils.alphaColor(.09f, 0xff000000);
+    return dark ? 0x38ffffff : 0x1f000000;
+  }
+
+  public static int tgx101WindowEdgeWidth () {
+    return Math.max(1, Screen.dp(1f));
   }
 
   public static int pressedFillingColor () {

@@ -243,6 +243,9 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           // (user 2026-12-28 «по удержанию короткое описание, что случится, или небольшой макет»); without one — a title cut with "…"
           view.setOnLongClickListener(v -> tgx101Explain(item, (SettingView) v));
           view.setDataColorId(Tgx101MagixMap.sectionOfRow(itemId) != -1 && itemId != R.id.btn_tgx101QuickReplies ? ColorId.NONE : ColorId.textNeutral); // a value in the accent, a hint plain
+          if (tgx101Section == Tgx101MagixMap.MOTION) { // nothing moves in chats: what is a part of that has nothing to change
+            view.setEnabledAnimated(!Settings.instance().tgx101NoAnimation() || itemId != R.id.btn_tgx101AnimatedAvatars && itemId != R.id.btn_toggleNewSetting, isUpdate);
+          }
           final Tgx101Look.Item look = Tgx101Look.item(itemId);
           if (look != null) {
             final int on = Tgx101Look.onValue(itemId);
@@ -388,8 +391,14 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(Settings.instance().tgx101Bird() ? Tgx101BirdSettingsController.doubleTapValue() : Lang.getString(R.string.Tgx101AiOff));
         } else if (itemId == R.id.btn_tgx101Peek) {
           view.setData(Tgx101PeekController.value());
+        } else if (itemId == R.id.btn_tgx101AnimatedAvatars) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101AnimatedAvatars(), isUpdate);
         } else if (itemId == R.id.btn_tgx101NoAnimation) {
-          view.getToggler().setRadioEnabled(Settings.instance().tgx101NoAnimation(), isUpdate);
+          view.getToggler().setRadioEnabled(!Settings.instance().tgx101NoAnimation(), isUpdate);
+        } else if (itemId == R.id.btn_reduceMotion) {
+          view.getToggler().setRadioEnabled(Settings.instance().needReduceMotion(), isUpdate);
+        } else if (itemId == R.id.btn_autoplayGIFs) {
+          view.setData(tgx101AutoplayName(org.thunderdog.challegram.data.Tgx101ChatMedia.autoplayMode()));
         } else if (itemId == R.id.btn_tgx101AiAll) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101Ai(), isUpdate);
         } else if (itemId == R.id.btn_tgx101AiCompose) {
@@ -648,7 +657,17 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_tgx101Peek, 0, R.string.Tgx101Peek),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
-        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101NoAnimation, 0, R.string.Tgx101NoAnimation),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101AnimatedAvatars, 0, R.string.Tgx101AnimatedAvatars),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101NoAnimation, 0, R.string.Tgx101ChatMotion),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.AnimatedEmoji).setLongId(Settings.SETTING_FLAG_NO_ANIMATED_EMOJI).setBoolValue(true),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_toggleNewSetting, 0, R.string.Tgx101LoopStickers).setLongId(Settings.SETTING_FLAG_NO_ANIMATED_STICKERS_LOOP).setBoolValue(true),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_autoplayGIFs, 0, R.string.Tgx101AutoplayVideos), // everywhere / chosen channels / nowhere
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_reduceMotion, 0, R.string.ReduceMotion),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101SaveFolder, 0, R.string.Tgx101SaveFolder),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -792,6 +811,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_inGroupChats, 0, R.string.InGroups),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_inChannelChats, 0, R.string.InChannels),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101TypeMedia, 0, R.string.Tgx101TypeMedia), // TGx101 (user 2026-12-30 «пусть и там будет»): the same screen as in MagiX
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_SETTING, R.id.btn_showAdvanced, 0, R.string.Advanced),
         new ListItem(ListItem.TYPE_SHADOW_BOTTOM),
@@ -1090,6 +1111,14 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     }, true);
   }
 
+  /** (user 2026-10-31): with «only in chosen channels» — which ones */
+  private String tgx101AutoplayName (int autoplayMode) {
+    final String name = org.thunderdog.challegram.data.Tgx101ChatMedia.autoplayModeName(autoplayMode);
+    if (autoplayMode != org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_CHOSEN) return name;
+    final List<String> chosen = org.thunderdog.challegram.data.Tgx101ChatMedia.chosenTitles(tdlib);
+    return chosen.isEmpty() ? name : name + ": " + android.text.TextUtils.join(", ", chosen);
+  }
+
   /** what the held setting does and how it looks each way */
   private boolean tgx101Explain (ListItem item, SettingView view) {
     final int tip = Tgx101MagixMap.tip(item.getId(), item.getLongId());
@@ -1337,7 +1366,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (tgx101Section < 0) {
       for (int id : new int[] {R.id.btn_tgx101SecList, R.id.btn_tgx101SecChat, R.id.btn_tgx101SecField, R.id.btn_tgx101SecChannels, R.id.btn_tgx101MoreMedia, R.id.btn_tgx101MoreCalls, R.id.btn_tgx101SecText}) rows.add(Tgx101MagixMap.row(id));
       tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101GroupScreens, 0);
-      for (int id : new int[] {R.id.btn_tgx101GesturesAll, R.id.btn_tgx101Functions, R.id.btn_tgx101MoreLanguage, R.id.btn_tgx101MoreNotifications}) rows.add(Tgx101MagixMap.row(id));
+      for (int id : new int[] {R.id.btn_tgx101MoreMotion, R.id.btn_tgx101GesturesAll, R.id.btn_tgx101Functions, R.id.btn_tgx101MoreLanguage, R.id.btn_tgx101MoreNotifications}) rows.add(Tgx101MagixMap.row(id));
       tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101GroupWork, 0);
       rows.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101SectionConfirm, R.drawable.baseline_playlist_add_check_24, R.string.Tgx101Confirm));
       rows.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101Backup, R.drawable.baseline_import_export_24, R.string.Tgx101Backup));
@@ -1604,10 +1633,29 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setTgx101SwipeToStorage(toggleResult);
     } else if (id == R.id.btn_tgx101BirdRing) {
       Tgx101GesturesController.chooseBirdRing(this, () -> adapter.updateValuedSettingById(R.id.btn_tgx101BirdRing));
+    } else if (id == R.id.btn_tgx101AnimatedAvatars) {
+      Settings.instance().setTgx101AnimatedAvatars(toggleResult);
     } else if (id == R.id.btn_tgx101NoAnimation) {
-      Settings.instance().setTgx101NoAnimation(toggleResult);
-      Settings.instance().setAutoplayGIFs(!toggleResult); // (user 2026-10-26 17:59): animations back on — GIFs play in the chat again
-      UI.showToast(R.string.Tgx101NoAnimationHint, android.widget.Toast.LENGTH_LONG);
+      Settings.instance().setTgx101NoAnimation(!toggleResult);
+      org.thunderdog.challegram.data.Tgx101ChatMedia.chatMotionChanged(toggleResult);
+      if (!toggleResult) UI.showToast(R.string.Tgx101NoAnimationHint, android.widget.Toast.LENGTH_SHORT);
+      adapter.updateValuedSettingById(R.id.btn_tgx101AnimatedAvatars);
+      adapter.updateAllValuedSettingsById(R.id.btn_toggleNewSetting);
+      adapter.updateValuedSettingById(R.id.btn_autoplayGIFs);
+    } else if (id == R.id.btn_reduceMotion) {
+      Settings.instance().toggleReduceMotion(); // the view was already toggled above
+    } else if (id == R.id.btn_autoplayGIFs) {
+      final int[] modes = {org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_EVERYWHERE, org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_CHOSEN, org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_NOWHERE};
+      final CharSequence[] names = new CharSequence[modes.length];
+      int current = -1;
+      for (int k = 0; k < modes.length; k++) {
+        names[k] = tgx101AutoplayName(modes[k]);
+        if (modes[k] == org.thunderdog.challegram.data.Tgx101ChatMedia.autoplayMode()) current = k;
+      }
+      Tgx101ChoiceDrop.choose(this, v, tgx101ChoiceHint(id), names, null, current, k -> {
+        org.thunderdog.challegram.data.Tgx101ChatMedia.setAutoplayMode(modes[k]);
+        adapter.updateValuedSettingById(R.id.btn_autoplayGIFs);
+      });
     } else if (id == R.id.btn_tgx101AiAll) {
       Settings.instance().setTgx101Ai(toggleResult); // user 2026-10-21: all AI things off / on at once
       adapter.updateValuedSettingById(R.id.btn_tgx101AiCompose);
@@ -1891,7 +1939,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       c.setArguments(new Tgx101MenuOrderController.Args(Tgx101MenuOrderController.MODE_CHATS_HOLD));
       navigateTo(c);
     } else if (id == R.id.btn_tgx101TypeMedia) {
-      org.thunderdog.challegram.data.Tgx101ChatMedia.openTypes(this);
+      org.thunderdog.challegram.data.Tgx101ChatMedia.open(this, 0);
     } else if (id == R.id.btn_tgx101DrawerOrder || id == R.id.btn_tgx101ChatMenuOrder) {
       Tgx101MenuOrderController c = new Tgx101MenuOrderController(context, tdlib);
       c.setArguments(new Tgx101MenuOrderController.Args(id == R.id.btn_tgx101DrawerOrder ? Tgx101MenuOrderController.MODE_DRAWER : Tgx101MenuOrderController.MODE_CHAT_MENU));

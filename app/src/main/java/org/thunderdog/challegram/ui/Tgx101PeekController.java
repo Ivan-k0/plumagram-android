@@ -101,7 +101,7 @@ public class Tgx101PeekController extends RecyclerViewController<Void> implement
         Tgx101Peek.setStrength(partOf(item.getId()), Tgx101Peek.STEPS[value]);
       }
     };
-    adapter.setItems(buildItems(), false);
+    adapter.setItems(buildItems(), true);
     recyclerView.setAdapter(adapter);
   }
 
@@ -110,7 +110,7 @@ public class Tgx101PeekController extends RecyclerViewController<Void> implement
     super.onFocus();
     if (adapter != null) {
       // back from picking with nothing chosen: «only the chosen ones» means every chat then — show it so
-      adapter.setItems(buildItems(), false);
+      adapter.setItems(buildItems(), true);
     }
   }
 
@@ -174,7 +174,7 @@ public class Tgx101PeekController extends RecyclerViewController<Void> implement
     } else if (id == R.id.btn_tgx101PeekAll || id == R.id.btn_tgx101PeekSelected) {
       Tgx101Peek.setAll(id == R.id.btn_tgx101PeekAll);
       // (phone check 2026-11-12: after a tap both dots stayed marked) — the list is built again from the saved value
-      adapter.setItems(buildItems(), false);
+      adapter.setItems(buildItems(), true);
       if (id == R.id.btn_tgx101PeekSelected && Tgx101Peek.chats().isEmpty()) pickChats();
     } else if (id == R.id.btn_tgx101PeekChats) {
       pickChats();
@@ -191,7 +191,7 @@ public class Tgx101PeekController extends RecyclerViewController<Void> implement
       if (!chatIds.isEmpty() && Tgx101Peek.isAll()) {
         Tgx101Peek.setAll(false); // chose chats — means «only in them»
         if (adapter != null) {
-          adapter.setItems(buildItems(), false);
+          adapter.setItems(buildItems(), true);
         }
       }
       if (adapter != null) adapter.updateValuedSettingById(R.id.btn_tgx101PeekChats);

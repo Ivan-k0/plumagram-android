@@ -91,7 +91,7 @@ public class Tgx101ForegroundNotifController extends RecyclerViewController<Void
     items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_inApp_chatSounds, 0, R.string.InChatSound));
     items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
     items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, R.string.Tgx101FgSoundHint));
-    adapter.setItems(items, false);
+    adapter.setItems(items, true); // the ticked option is remembered: the next one takes its tick away (4PDA 2026-12-30)
     recyclerView.setAdapter(adapter);
   }
 

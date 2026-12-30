@@ -957,7 +957,7 @@ public class TooltipOverlayView extends ViewGroup {
       } else {
         saveCount = -1;
       }
-      int outlineColor = ColorUtils.alphaColor(alpha, colorProvider.tooltipOutlineColor());
+      int outlineColor = ColorUtils.alphaColor(alpha, Theme.tgx101WindowEdge(Theme.isDark())); // (user 2026-12-30 «на тёмном фоне их не видно») the line all windows have
       if (Color.alpha(outlineColor) > 0) {
         parentView.paint.setStyle(Paint.Style.STROKE);
         parentView.paint.setStrokeWidth(Screen.dp(2f));

@@ -159,7 +159,8 @@ final class Tgx101ViewerBar extends FrameLayout {
     GradientDrawable d = new GradientDrawable();
     if (radius < 0) d.setShape(GradientDrawable.OVAL); else d.setCornerRadius(radius);
     d.setColor(0x9e1c2026);
-    d.setStroke(Math.max(1, Screen.dp(1f)), 0x24ffffff);
+    // (user 2026-12-30 «может, тоже добавим лёгкий ободок? не всегда их видно там, особенно со стеклом»): it was 14 %
+    d.setStroke(Math.max(1, Screen.dp(1f)), 0x5cffffff);
     return d;
   }
 

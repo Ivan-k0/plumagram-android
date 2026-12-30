@@ -48,4 +48,11 @@
     androidx.camera.video,
     androidx.camera.camera2,
     androidx.camera.view" />
+
+  <!-- TGx101 (Lenovo S820, Android 4.2, 2026-12-30): with this on, Android 4 walks the whole tree of views again and again to
+    find their direction (a third to a half of the time a chat takes to open and close). The app mirrors itself, and its
+    root is always left-to-right -->
+  <application
+    android:supportsRtl="false"
+    tools:replace="android:supportsRtl" />
 </manifest>

@@ -54,8 +54,12 @@ public final class Tgx101DrawTest {
 
   private static final Runnable begin = Tgx101DrawTest::beginIfPossible;
 
+  // (2026-12-30, Lenovo S820): the numbers are gathered, and the test itself held the screen — 19 runs, 162 s of an hour.
+  // Turn on only for a build whose journal must have them again
+  private static final boolean ENABLED = false;
+
   private static boolean on () {
-    return BuildConfig.TGX101_TEST && BuildConfig.TGX101_DIAG;
+    return ENABLED && BuildConfig.TGX101_TEST && BuildConfig.TGX101_DIAG;
   }
 
   static void onTouchDown () {

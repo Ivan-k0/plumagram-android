@@ -160,6 +160,13 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
 
   public void setIsEmojiStatus (@Nullable String sharedUsageId) {
     isEmojiStatus = true;
+    // (Android 4.2 beside the plain Telegram X, 2026-12-30): every frame of the status by an author's name drew the whole
+    // message anew, 50–80 ms each, for a second or two after a message came on screen — the chat stuttered as it was
+    // scrolled. There the status stands still
+    if (android.os.Build.VERSION.SDK_INT < 21) {
+      tgx101SetStill();
+      return;
+    }
     if (gifFile != null) {
       gifFile.setRepeatCount(2);
       gifFile.setPlayOnceId(sharedUsageId);
@@ -190,7 +197,7 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
         if (tgx101Still) {
           this.gifFile.setIsStill(true);
         }
-        if (isEmojiStatus) {
+        if (isEmojiStatus && !tgx101Still) {
           this.gifFile.setRepeatCount(2);
         }
         if (tgx101StatusSize != 0) tgx101StatusPicture();

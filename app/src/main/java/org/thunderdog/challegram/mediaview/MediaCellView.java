@@ -565,6 +565,9 @@ public class MediaCellView extends ViewGroup implements
     private static final long TGX101_GLOW_PLAYING = 33, TGX101_GLOW_PAUSED = 300, TGX101_GLOW_FADE = 350;
 
     private boolean tgx101MirrorWanted () {
+      // (Lenovo S820, Android 4.2, journal 2026-12-30: 72 stalls, 30 s of one minute with a video open, up to 0.9 s each):
+      // reading the frame back waits for the GPU on the main thread there — old systems keep the plain black bars
+      if (android.os.Build.VERSION.SDK_INT < 21) return false;
       org.thunderdog.challegram.unsorted.Settings st = org.thunderdog.challegram.unsorted.Settings.instance();
       boolean portrait = getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
       return st.tgx101PlayerMirror() && (!portrait || st.tgx101PlayerAmbientPortrait()) && media != null && (media.isVideo() || media.isGif())

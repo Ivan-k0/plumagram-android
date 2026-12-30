@@ -213,7 +213,7 @@ public final class Tgx101M3Sheets {
     card.setPadding(Screen.dp(24f), Screen.dp(24f), Screen.dp(24f), Screen.dp(18f));
     GradientDrawable background = new GradientDrawable();
     background.setColor(surface(forcedTheme));
-    background.setStroke(Math.max(1, Screen.dp(.5f)), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(isDark(forcedTheme))); // (variant В) a hairline
+    background.setStroke(org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth(), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(isDark(forcedTheme))); // (variant В) a hairline
     background.setCornerRadius(Screen.dp(28f));
     card.setBackground(background);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) card.setElevation(Screen.dp(6f));
@@ -380,7 +380,7 @@ public final class Tgx101M3Sheets {
     card.setPadding(0, Screen.dp(8f), 0, Screen.dp(8f));
     GradientDrawable background = new GradientDrawable();
     background.setColor(surface(null));
-    background.setStroke(Math.max(1, Screen.dp(.5f)), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(org.thunderdog.challegram.theme.Theme.isDark())); // (variant В) a hairline
+    background.setStroke(org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth(), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(org.thunderdog.challegram.theme.Theme.isDark())); // (variant В) a hairline
     background.setCornerRadius(Screen.dp(20f));
     card.setBackground(background);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) card.setElevation(Screen.dp(8f));

@@ -162,17 +162,6 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
             view.setChecked(item.isSelected(), isUpdate);
         } else if (itemId == R.id.btn_icon) {
           v.setData(R.string.IconsBuiltIn);
-        } else if (itemId == R.id.btn_reduceMotion) {
-          v.getToggler().setRadioEnabled(Settings.instance().needReduceMotion(), isUpdate);
-        } else if (itemId == R.id.btn_autoplayGIFs) {
-          int mode = org.thunderdog.challegram.data.Tgx101ChatMedia.autoplayMode();
-          String name = org.thunderdog.challegram.data.Tgx101ChatMedia.autoplayModeName(mode);
-          if (mode == org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_CHOSEN) {
-            // (user 2026-10-31): which chats are chosen, right under the setting
-            java.util.List<String> chosen = org.thunderdog.challegram.data.Tgx101ChatMedia.chosenTitles(tdlib);
-            if (!chosen.isEmpty()) name += ": " + android.text.TextUtils.join(", ", chosen);
-          }
-          v.setData(name);
         } else if (itemId == R.id.btn_saveToGallery) {
           v.getToggler().setRadioEnabled(Settings.instance().needSaveEditedMediaToGallery(), isUpdate);
         } else if (itemId == R.id.btn_mosaic) {
@@ -537,7 +526,7 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
         }
       });
     } else if (mode == MODE_INTERFACE_OPTIONS) {
-      items.add(new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, R.id.btn_autoplayGIFs, 0, R.string.Tgx101AutoplayVideos)); // TGx101: everywhere / chosen channels / nowhere
+      items.add(new ListItem(ListItem.TYPE_SETTING, R.id.btn_tgx101MoreMotion, 0, R.string.Tgx101SecMotion)); // TGx101: autoplay and «Reduce Motion» are there (2026-12-30)
       if (Config.IN_APP_BROWSER_AVAILABLE) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         // (user 2026-12-16, a 4PDA screenshot: two «Встроенный браузер» ticks, Telegram X's and ours — «расписать, чтобы было
@@ -558,8 +547,6 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       }
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
       items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_customVibrations, 0, R.string.CustomVibrations));
-      items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
-      items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_reduceMotion, 0, R.string.ReduceMotion, Settings.instance().needReduceMotion()));
       if (Lang.rtl() || Lang.getLanguageDirection() != Lang.LANGUAGE_DIRECTION_LTR) {
         items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
         items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_switchRtl, 0, R.string.RtlLayout));
@@ -1014,9 +1001,8 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
   @Override
   public void onClick (View v) {
     final int viewId = v.getId();
-    if (viewId == R.id.btn_reduceMotion) {
-      Settings.instance().toggleReduceMotion();
-      adapter.updateValuedSettingById(R.id.btn_reduceMotion);
+    if (viewId == R.id.btn_tgx101MoreMotion) {
+      Tgx101MagixMap.open(this, Tgx101MagixMap.MOTION);
     } else if (viewId == R.id.btn_icon) {
       SettingsCloudIconController c = new SettingsCloudIconController(context, tdlib);
       c.setArguments(new SettingsCloudController.Args<>(this));
@@ -1025,25 +1011,6 @@ public class SettingsThemeController extends RecyclerViewController<SettingsThem
       showEarpieceOptions(false);
     } else if (viewId == R.id.btn_earpieceModeVideo) {
       showEarpieceOptions(true);
-    } else if (viewId == R.id.btn_autoplayGIFs) {
-      int[] modes = {org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_EVERYWHERE, org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_CHOSEN, org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_NOWHERE};
-      int current = org.thunderdog.challegram.data.Tgx101ChatMedia.autoplayMode();
-      String[] names = new String[modes.length];
-      int[] ids = new int[modes.length], icons = new int[modes.length];
-      for (int i = 0; i < modes.length; i++) {
-        names[i] = org.thunderdog.challegram.data.Tgx101ChatMedia.autoplayModeName(modes[i]);
-        if (modes[i] == org.thunderdog.challegram.data.Tgx101ChatMedia.MODE_CHOSEN) {
-          java.util.List<String> chosen = org.thunderdog.challegram.data.Tgx101ChatMedia.chosenTitles(tdlib);
-          if (!chosen.isEmpty()) names[i] += " (" + android.text.TextUtils.join(", ", chosen) + ")";
-        }
-        ids[i] = i + 1;
-        icons[i] = modes[i] == current ? R.drawable.baseline_check_24 : 0;
-      }
-      showOptions(Lang.getString(R.string.Tgx101AutoplayHint), ids, names, null, icons, (view, id) -> {
-        org.thunderdog.challegram.data.Tgx101ChatMedia.setAutoplayMode(modes[id - 1]);
-        adapter.updateValuedSettingById(R.id.btn_autoplayGIFs);
-        return true;
-      });
     } else if (viewId == R.id.btn_cameraSetting) {
       ListItem item = ((ListItem) v.getTag());
       Settings.instance().setNewSetting(item.getLongId(), item.getBoolValue() != adapter.toggleView(v));

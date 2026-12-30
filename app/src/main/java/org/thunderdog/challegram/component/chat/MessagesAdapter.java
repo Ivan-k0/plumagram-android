@@ -692,6 +692,9 @@ public class MessagesAdapter extends RecyclerView.Adapter<MessagesHolder> {
         if (msg.hasAnyTargetToInvalidate()) {
           msg.requestLayout();
           msg.invalidate();
+          // (user 2026-12-30 «что за новая история с пробелами»): it was the oldest one and kept room for the pinned bar above
+          // itself; a post not rebound kept that room for good — a gap in the middle of the chat
+          manager.controller().getMessagesView().invalidateItemDecorations();
         } else {
           notifyItemChanged(count - 1);
         }

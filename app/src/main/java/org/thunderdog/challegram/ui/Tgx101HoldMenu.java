@@ -94,7 +94,7 @@ abstract class Tgx101HoldMenu {
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(Theme.getColor(ColorId.filling));
     bg.setCornerRadius(Screen.dp(16f));
-    bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.getColor(ColorId.separator));
+    bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
     card.setBackground(bg);
     card.setPadding(0, Screen.dp(6f), 0, Screen.dp(6f));
     card.setClickable(true);
@@ -221,7 +221,7 @@ abstract class Tgx101HoldMenu {
     r.setGravity(Gravity.CENTER_VERTICAL);
     r.setPadding(Screen.dp(16f), 0, Screen.dp(12f), 0);
     Views.setClickable(r);
-    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(r);
+    org.thunderdog.challegram.support.Tgx101PressBubble.set(r);
     r.setOnClickListener(v -> click.run());
     if (swatch != 0) {
       ImageView f = new ImageView(context);

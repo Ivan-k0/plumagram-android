@@ -80,7 +80,7 @@ public final class N {
     // The longest side to play, 0 for animations
     int maxSourceSize
   );
-  public static native long createLottieDecoder (String path, String jsonData, double[] metadata, int fitzpatrickType);
+  public static native long createLottieDecoder (String path, double[] metadata, int fitzpatrickType);
   public static native void getLottieSize (long ptr, int[] size);
   public static native void cancelLottieDecoder (long ptr);
   public static native int createLottieCache (long ptr, String cachePath, Bitmap firstFrame, Bitmap bitmap, boolean allowCreate, boolean limitFps); // 0 = ok, 1 = need create, 2 = error
@@ -90,7 +90,7 @@ public final class N {
   public static native boolean getLottieFrame (long ptr, Bitmap bitmap, long frameNo);
   public static native boolean isVideoBroken (long ptr);
   public static native boolean seekVideoToStart (long ptr);
-  public static native boolean decodeLottieFirstFrame (String path, String jsonData, Bitmap bitmap);
+  public static native boolean decodeLottieFirstFrame (String path, Bitmap bitmap);
 
   // TODO remove rendering, because it is no longer used
   // audio.c
@@ -154,6 +154,9 @@ public final class N {
   public static native String[] getTgCallsVersions ();
   public static native void tgx101SetCallSkippedInterfaces (String[] names);
   public static native String toHexString (byte[] array);
+
+  // tgx101_crash.cpp: where the native code falls is written to this file
+  public static native void tgx101RecordCrashes (String file);
 
   private static boolean loaded;
 

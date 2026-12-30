@@ -4156,15 +4156,27 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   public boolean needUserAvatarPreviewAnimation (long userId) {
     if (userId != 0) {
       TdApi.User user = cache().user(userId);
-      return user != null && user.isPremium;
+      if (user == null) return false;
+      // (user 2026-12-30 «Аватарки не работают»): beside the messages the moving photo of a person without Premium stood still
+      return user.isPremium || (user.profilePhoto != null && user.profilePhoto.hasAnimation && tgx101AvatarsMove());
     }
     return false;
+  }
+
+  /** not where animation is off, nor on Android 4, weak as it is */
+  private static boolean tgx101AvatarsMove () {
+    return android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP && !org.thunderdog.challegram.unsorted.Settings.instance().tgx101NoAnimation();
   }
 
   public boolean needAvatarPreviewAnimation (long chatId) {
     if (chatId != 0) {
       long userId = chatUserId(chatId);
-      return needUserAvatarPreviewAnimation(chatUserId(chatId));
+      if (userId != 0) return needUserAvatarPreviewAnimation(userId);
+      // (user 2026-12-29 «оживи аватарки»): only people with Premium had a moving photo in the chat list and the header; channels
+      // and groups stood still and moved in the profile only
+      if (!tgx101AvatarsMove()) return false;
+      TdApi.Chat chat = chat(chatId);
+      return chat != null && chat.photo != null && chat.photo.hasAnimation;
     }
     return false;
   }

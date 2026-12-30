@@ -879,7 +879,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** the field's haze runs on under the system buttons as in the reference; without the field the common fade */
   @Override
   public boolean tgx101NeedNavShade () {
-    return !inPreviewMode && (tgx101BottomHaze == null || tgx101BottomHaze.getVisibility() != View.VISIBLE) && (bottomBar == null || bottomBar.getVisibility() != View.VISIBLE);
+    return !inPreviewMode && (tgx101BottomHaze == null || tgx101BottomHaze.getVisibility() != View.VISIBLE) && (bottomBar == null || bottomBar.getVisibility() != View.VISIBLE) &&
+      (tgx101SelectBar == null || tgx101SelectBar.getVisibility() != View.VISIBLE || tgx101SelectBar.getPaddingBottom() == 0); // the bar in the button's place has its own back there
   }
 
   private void tgx101UpdateNavScrim () {
@@ -1333,6 +1334,16 @@ public class MessagesController extends ViewController<MessagesController.Argume
     messagesView.setHasFixedSize(true);
     messagesView.setLayoutManager(messagesManager);
     messagesView.setLayoutParams(params);
+    // (Telegram group 2026-12-29: the date of a channel's first message hid under the pinned bar, and the floating date lay on
+    // «Channel created»): the oldest message leaves room for the rows under the header, so the chat scrolls to its very top
+    messagesView.addItemDecoration(new RecyclerView.ItemDecoration() {
+      @Override
+      public void getItemOffsets (@NonNull Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
+        outRect.setEmpty();
+        int count = state.getItemCount();
+        if (count > 1 && topBar != null && parent.getChildAdapterPosition(view) == count - 1) outRect.top = tgx101TopRoom = topBar.getTotalVisualHeight();
+      }
+    });
     org.thunderdog.challegram.Tgx101ScrollWatch.attach(messagesView, "messages"); // TGx101: scroll measure (diagnostics builds)
     Views.setScrollBarPosition(messagesView);
     if (tgx101Veil) {
@@ -4145,7 +4156,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101SetMute(0);
     } else if (id == R.id.btn_tgx101ChatMedia) {
       if (chat != null) {
-        org.thunderdog.challegram.data.Tgx101ChatMedia.openSheet(this, chat.id);
+        org.thunderdog.challegram.data.Tgx101ChatMedia.open(this, chat.id);
       }
     } else if (id == R.id.btn_tgx101ChatNotifications) {
       if (chat != null) {
@@ -6315,7 +6326,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101Shown = new java.lang.ref.WeakReference<>(this);
     super.onFocus();
     // (user 2026-12-18 «последние 3 чата, в которых я был, — зарезервировать место в «Поделиться»»): the chats opened last
-    if (chat != null && !isInForceTouchMode() && !inPreviewMode() && !areScheduledOnly()) Tgx101ShareOrder.recordOpened(tdlib, chat.id);
+    // (not a channel's comments: the group behind them took a place there though nobody went to it — nyan_ame, 2026-12-30)
+    if (chat != null && !isInForceTouchMode() && !inPreviewMode() && !areScheduledOnly() && (messageThread == null || !messageThread.areComments())) Tgx101ShareOrder.recordOpened(tdlib, chat.id);
     tgx101RedrawGlass("focus"); // (vivo 21:16 «после возврата в чат поле просвечивает»): the glass took the list mid-way in
     if (tgx101TabsShown && chat != null) {
       tgx101NeedTopicsUnder = false;
@@ -6834,7 +6846,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     manager.setParentFocused(false);
 
     if (translationPopup != null) {
-      translationPopup.hidePopupWindow(true);
+      translationPopup.dismiss();
     }
     cancelSheduledKeyboardOpeningAndHideAllKeyboards();
     // hideEmojiSuggestionsTemporarily();
@@ -8483,6 +8495,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     float f = tgx101SelectBarShown.getFloatValue();
     if (f <= 0f) {
+      tgx101SetBottomBarShare(1f);
       if (tgx101SelectBar.getVisibility() != View.GONE) {
         tgx101SelectBar.setVisibility(View.GONE);
         bottomWrap.setAlpha(1f);
@@ -8513,7 +8526,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // the field's content and the buttons trade places
     boolean classic = !floatingLook;
     tgx101SelectBar.setCompact(!classic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q); // older: the full bar covers the field's buttons
-    int wantHeight = classic ? Math.max(Screen.dp(TGX101_FIELD_HEIGHT), Math.round(fieldHeight)) : Screen.dp(Tgx101SelectBar.HEIGHT);
+    // (2026-12-29) a channel without a field: the classic bar stands exactly in its bottom button's place, down to the screen's
+    // edge — the post showed through under the system buttons
+    boolean noField = classic && bottomWrap.getVisibility() != View.VISIBLE;
+    int underBar = noField ? extraBottomInsetWithoutIme : 0;
+    if (noField) fieldBottom = contentView.getHeight();
+    int wantHeight = noField ? Screen.dp(48f) + underBar : classic ? Math.max(Screen.dp(TGX101_FIELD_HEIGHT), Math.round(fieldHeight)) : Screen.dp(Tgx101SelectBar.HEIGHT);
     ViewGroup.MarginLayoutParams barParams = (ViewGroup.MarginLayoutParams) tgx101SelectBar.getLayoutParams();
     int wantSide = classic ? 0 : Screen.dp(FLOATING_INPUT_SIDE);
     if (tgx101SelectBarClassic != classic || barParams.height != wantHeight || barParams.leftMargin != wantSide) {
@@ -8524,6 +8542,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       tgx101SelectBar.setGlass(classic ? tgx101ClassicSelectBack() : tgx101RecordBarBackground(tgx101SelectBar, false));
       org.thunderdog.challegram.Tgx101Diag.mark("select bar: " + (classic ? "classic panel, " + wantHeight + " px" : "floating"));
     }
+    if (tgx101SelectBar.getPaddingBottom() != underBar) Views.setPaddingBottom(tgx101SelectBar, underBar);
     if (classic) {
       barHeight = wantHeight;
       fieldHeight = wantHeight;
@@ -8557,6 +8576,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     if (bottomWrap.getAlpha() != fieldAlpha) bottomWrap.setAlpha(fieldAlpha);
     tgx101FadeFieldParts(fieldAlpha);
+    tgx101SetBottomBarShare(fieldAlpha);
+  }
+
+  // (group 2026-12-29 20:56 «плашка, где есть пересылка, скрывается за кнопкой Follow»): the channel's bottom button (Follow,
+  // Mute, Discuss, and the bell it folds into) is raised, so it was drawn over the selection bar and took its taps. It gives
+  // its place to the bar and comes back as the field does
+  private float tgx101BottomBarShare = 1f;
+
+  private void tgx101SetBottomBarShare (float share) {
+    if (tgx101BottomBarShare == share) return;
+    tgx101BottomBarShare = share;
+    updateBottomBarStyle();
   }
 
   /** the field's buttons stand beside it, not in it: they go with it under the selection capsule (it no longer covers them) */
@@ -9339,7 +9370,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
         pinUnpinMessage(selectedMessage, id == R.id.btn_messagePin);
         return true;
       } else if (id == R.id.btn_messageReply) {
-        TdApi.Message message = selectedMessage.getNewestMessage();
+        TdApi.Message child = selectedMessage.tgx101MenuChildId != 0 ? selectedMessage.getMessage(selectedMessage.tgx101MenuChildId) : null;
+        TdApi.Message message = child != null ? child : selectedMessage.getNewestMessage();
         selectedMessage.getMessageProperties(message.id, properties -> runOnUiThreadOptional(() -> {
           if (properties != null) {
             showReply(new MessageWithProperties(message, properties), null, 0, "", true, true);
@@ -9388,6 +9420,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
         if (message == null) message = selectedMessage.getNewestMessage();
         TdApi.FormattedText text = selectedMessage.isTranslated() ? selectedMessage.getTranslatedText() : selectedMessage.tgx101TextToCopy(message);
         ShareController.tgx101ShareAsQuote(this, text);
+        return true;
+      } else if (id == R.id.btn_tgx101TranscribeFile) {
+        TdApi.Message audioFile = selectedMessage.getMessage();
+        if (org.thunderdog.challegram.data.Tgx101SpeechModels.active() == null && org.thunderdog.challegram.data.Tgx101Transcription.doneText(tdlib, audioFile) == null) {
+          UI.showToast(R.string.Tgx101SpeechEngineNeedModel, Toast.LENGTH_LONG);
+          navigateTo(new Tgx101SpeechPacksController(context, tdlib));
+        } else {
+          org.thunderdog.challegram.data.Tgx101Transcription.toggle(tdlib, audioFile, selectedMessage.isSecretChat());
+        }
         return true;
       } else if (id == R.id.btn_messageTranscribe) {
         String transcription = org.thunderdog.challegram.data.Tgx101Transcription.doneText(tdlib, selectedMessage.getMessage());
@@ -9716,7 +9757,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     // TGx101: with «Bell while scrolling» off the «Mute» bar stays a bar at the bottom
     float detachFactor = tgx101MuteBarPinned() ? 0f : scrollToBottomVisible.getFloatValue();
     float fromY = getBottomBarY();
-    float alpha = (1f - 1f * detachFactor * (1f - bottomButtonFactor)) * (1f - searchControlsFactor);
+    float alpha = (1f - 1f * detachFactor * (1f - bottomButtonFactor)) * (1f - searchControlsFactor) * tgx101BottomBarShare;
     int moveBy = Screen.dp(74f) - Screen.dp(16f);
     float toY = -getButtonsOffset() - Screen.dp(16f) - moveBy - moveBy * mentionButtonFactor + (bottomWrap.getVisibility() == View.VISIBLE ? 0 : extraBottomInsetWithoutIme); //  -getReplyOffset() - (Screen.dp(74f) - Screen.dp(48f)) / 2f;
     bottomBar.setCollapseFactor(detachFactor);
@@ -9724,7 +9765,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     int dx = (int) ((bottomBar.getMeasuredWidth() / 2f - Screen.dp(16f) - Screen.dp(48f) / 2f) * detachFactor);
     bottomBar.setTranslationY(bottomButtonFactor == 1f && detachFactor == 0f ? fromY : fromY + (toY - fromY) * detachFactor);
     bottomBar.setTranslationX(dx);
-    int desiredVisibility = (bottomButtonFactor > 0f && searchControlsFactor != 1f) ? View.VISIBLE : View.GONE;
+    int desiredVisibility = (bottomButtonFactor > 0f && searchControlsFactor != 1f && tgx101BottomBarShare > 0f) ? View.VISIBLE : View.GONE;
     if (bottomBar.getVisibility() != desiredVisibility) {
       bottomBar.setVisibility(desiredVisibility);
     }
@@ -16817,11 +16858,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   /** TGx101 (user 2026-12-11 «пузырёк должен быть такой же формы, как наше поле ввода»): the field's glass, round all around */
   public android.graphics.drawable.Drawable tgx101FieldBackground (View view) {
-    return tgx101RecordBarBackground(view, false);
+    return tgx101RecordBarBackground(view, false, true);
   }
 
   public android.graphics.drawable.Drawable tgx101RecordBarBackground (View view) {
-    return tgx101RecordBarBackground(view, true);
+    return tgx101RecordBarBackground(view, true, true);
   }
 
   /** {@code join} false: always rounded all around (the selection bar — the quote steps aside for it) */
@@ -16833,6 +16874,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private android.graphics.drawable.Drawable tgx101RecordBarBackground (View view, boolean join) {
+    return tgx101RecordBarBackground(view, join, false);
+  }
+
+  /** {@code recording}: the bar, the text's box and the buttons over it while a voice is recorded — (user 2026-12-30 «у меню фон
+   *  такой сероватый… во время записи голосового нужно сделать так же само, всё в один цвет») the menus' ground and line */
+  private android.graphics.drawable.Drawable tgx101RecordBarBackground (View view, boolean join, boolean recording) {
     if (join) tgx101VoiceGlass = view;
     final FloatingBlur blur = new FloatingBlur();
     return new android.graphics.drawable.Drawable() {
@@ -16855,12 +16902,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
         path.reset();
         path.addRoundRect(rect, radii, android.graphics.Path.Direction.CW);
         boolean blurred = blur.draw(c, view, rect, path);
-        c.drawPath(path, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(tgx101FieldAlpha(blurred, c), Theme.fillingColor())));
-        float half = Math.max(1, Screen.dp(.5f)) / 2f;
+        c.drawPath(path, Paints.fillingPaint(me.vkryl.core.ColorUtils.alphaColor(recording ? Math.max(.92f, tgx101FieldAlpha(blurred, c)) : tgx101FieldAlpha(blurred, c), recording ? Theme.tgx101WindowColor() : Theme.fillingColor())));
+        float half = (recording ? Theme.tgx101WindowEdgeWidth() : Math.max(1, Screen.dp(.5f))) / 2f;
         rect.inset(half, half);
         path.reset();
         path.addRoundRect(rect, radii, android.graphics.Path.Direction.CW);
-        c.drawPath(path, Paints.strokeSeparatorPaint(Theme.separatorColor()));
+        c.drawPath(path, recording ? Paints.strokeSmallPaint(Theme.tgx101WindowEdge(Theme.isDark())) : Paints.strokeSeparatorPaint(Theme.separatorColor()));
       }
 
       @android.annotation.TargetApi(21)
@@ -17562,7 +17609,19 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  private int tgx101TopRoom; // what the oldest message left above itself last time
+
+  /** the rows under the header came, went or changed their height: the oldest message's room follows, if it is on the screen */
+  private void tgx101CheckTopRoom () {
+    if (messagesView == null || topBar == null || topBar.getTotalVisualHeight() == tgx101TopRoom) return;
+    RecyclerView.LayoutManager lm = messagesView.getLayoutManager();
+    if (lm == null || lm.getItemCount() < 2 || lm.findViewByPosition(lm.getItemCount() - 1) == null) return;
+    if (messagesView.isComputingLayout()) messagesView.post(messagesView::invalidateItemDecorations);
+    else messagesView.invalidateItemDecorations();
+  }
+
   public final void onMessagesFrameChanged () {
+    tgx101CheckTopRoom();
     tgx101PlaceTranslateButton();
     tgx101UpdateVeil();
     context().updateHackyOverlaysPositions();
@@ -19320,10 +19379,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(java.util.Locale.getDefault()) + s.substring(1);
   }
 
-  public boolean sendPhotosAndVideosCompressed (final ImageGalleryFile[] files, final boolean needGroupMedia, final TdApi.MessageSendOptions modifiedSendOptions, boolean disableMarkdown, boolean asFiles, boolean showCaptionAboveMedia, boolean hasSpoiler) {
+  public boolean sendPhotosAndVideosCompressed (final ImageGalleryFile[] files, final boolean needGroupMedia, final TdApi.MessageSendOptions modifiedSendOptions, boolean disableMarkdown, boolean sendAsFiles, boolean showCaptionAboveMedia, boolean hasSpoiler) {
     if (files == null || files.length == 0) {
       return false;
     }
+    // a paid post (Tgx101PaidPost): the price came with the files, for this send only
+    long price = 0;
+    for (ImageGalleryFile f : files) {
+      price = Math.max(price, f.tgx101PaidStars);
+      f.tgx101PaidStars = 0;
+    }
+    final long paidStars = price;
+    final boolean asFiles = sendAsFiles && paidStars == 0; // files can't be paid
     if (!tgx101MediaConfirmed) {
       // TGx101 «Подтверждение» (user 2026-11-13): how many photos and videos, asked first when switched on
       int videos = 0;
@@ -19333,6 +19400,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         : videos > 0 ? tgx101Capital(Lang.getString(R.string.Tgx101ConfirmVideos, videos)) : Lang.getString(R.string.Tgx101ConfirmPhotos, photos);
       if (Tgx101SendConfirmSheet.ask(this, org.thunderdog.challegram.unsorted.Settings.CONFIRM_MEDIA, getChatId(), null, null, detail, () -> {
         tgx101MediaConfirmed = true;
+        files[0].tgx101PaidStars = paidStars;
         try {
           sendPhotosAndVideosCompressed(files, needGroupMedia, modifiedSendOptions, disableMarkdown, asFiles, showCaptionAboveMedia, hasSpoiler);
         } finally {
@@ -19414,7 +19482,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
           TdApi.FormattedText caption = file.getCaption(true, !disableMarkdown);
           if (asFiles && !forceVideo) {
             content = tdlib.filegen().createThumbnail(TD.toInputMessageContent(file.getFilePath(), inputVideo, fileInfo, caption, showCaptionAboveMedia, hasSpoiler), isSecretChat);
-          } else if (sendAsAnimation && file.getSelfDestructType() == null && (files.length == 1 || !needGroupMedia)) {
+          } else if (sendAsAnimation && paidStars == 0 && file.getSelfDestructType() == null && (files.length == 1 || !needGroupMedia)) {
             content = tdlib.filegen().createThumbnail(new TdApi.InputMessageAnimation(new TdApi.InputAnimation(inputVideo, null, null, file.getVideoDuration(true), width, height), caption, showCaptionAboveMedia, hasSpoiler), isSecretChat);
           } else {
             content = tdlib.filegen().createThumbnail(new TdApi.InputMessageVideo(new TdApi.InputVideo(inputVideo, null, null, 0, null, file.getVideoDuration(true), width, height, U.canStreamVideo(inputVideo)), caption, showCaptionAboveMedia, file.getSelfDestructType(), hasSpoiler), isSecretChat);
@@ -19445,7 +19513,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
         inputContent[i] = content;
         i++;
       }
-      List<TdApi.Function<?>> functions = TD.toFunctions(chatId, topicId, replyTo, finalSendOptions, inputContent, needGroupMedia);
+      List<TdApi.Function<?>> functions = TD.toFunctions(chatId, topicId, replyTo, finalSendOptions,
+        paidStars > 0 ? new TdApi.InputMessageContent[] {org.thunderdog.challegram.data.Tgx101Stars.paidPost(inputContent, paidStars, showCaptionAboveMedia)} : inputContent, needGroupMedia);
+      if (paidStars > 0) org.thunderdog.challegram.Tgx101Diag.mark("paid post: " + inputContent.length + " for " + paidStars);
       UI.post(() -> {
         for (TdApi.Function<?> function : functions) {
           tdlib.client().send(function, tdlib.messageHandler());
@@ -21574,7 +21644,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   // Translate
 
-  TranslationControllerV2.Wrapper translationPopup;
+  private @Nullable Tgx101TranslateCard translationPopup;
 
   public void startTranslateMessages (TGMessage message) {
     startTranslateMessages(message, false);
@@ -21584,21 +21654,20 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (message.translationStyleMode() == Settings.TRANSLATE_MODE_INLINE && !(message instanceof TGMessageBotInfo) && !forcePopup) {
       message.startTranslated();
     } else {
-      translationPopup = new TranslationControllerV2.Wrapper(context, tdlib, this);
-      translationPopup.setArguments(new TranslationControllerV2.Args(message));
-      translationPopup.setClickCallback(message.clickCallback());
-      translationPopup.setTextColorSet(TextColorSets.Regular.NORMAL);
-      translationPopup.show();
-      translationPopup.setDismissListener(popup -> translationPopup = null);
+      tgx101ShowTranslation(message, message.canBeSaved());
       hideCursorsForInputView();
     }
+  }
+
+  private void tgx101ShowTranslation (org.thunderdog.challegram.data.TranslationsManager.Translatable source, boolean canCopy) {
+    translationPopup = new Tgx101TranslateCard(this, source, canCopy);
+    translationPopup.show(() -> translationPopup = null);
   }
 
   /** TGx101 (4PDA request 2026-11-30): the words recognised in a voice or round message, in the translation window */
   private void tgx101TranslateSpoken (String text) {
     final TdApi.FormattedText words = new TdApi.FormattedText(text, new TdApi.TextEntity[0]);
-    translationPopup = new TranslationControllerV2.Wrapper(context, tdlib, this);
-    translationPopup.setArguments(new TranslationControllerV2.Args(new org.thunderdog.challegram.data.TranslationsManager.Translatable() {
+    tgx101ShowTranslation(new org.thunderdog.challegram.data.TranslationsManager.Translatable() {
       @Override
       public String getOriginalMessageLanguage () {
         return null;
@@ -21608,10 +21677,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       public TdApi.FormattedText getTextToTranslate () {
         return words;
       }
-    }));
-    translationPopup.setTextColorSet(TextColorSets.Regular.NORMAL);
-    translationPopup.show();
-    translationPopup.setDismissListener(popup -> translationPopup = null);
+    }, true);
     hideCursorsForInputView();
     org.thunderdog.challegram.Tgx101Diag.mark("translate: the words of a voice / round message, " + text.length() + " chars");
   }

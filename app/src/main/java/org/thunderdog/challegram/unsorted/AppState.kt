@@ -45,12 +45,15 @@ private fun initApplicationImpl() {
   trace("CrashManager") {
     CrashManager.instance().register()
   }
+  org.thunderdog.challegram.Tgx101Diag.mark("start: crash handler ready")
   trace("native") {
     N.init()
   }
+  org.thunderdog.challegram.service.Tgx101CrashReport.recordNativeCrashes(org.thunderdog.challegram.unsorted.AppContext.get())
   trace("Settings") {
     Settings.instance()
   }
+  org.thunderdog.challegram.Tgx101Diag.mark("start: settings ready")
   trace("TdlibNotificationUtils") {
     DeviceTokenRetrieverInstance.initialize()
   }

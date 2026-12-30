@@ -845,8 +845,31 @@ public final class Tgx101Diag {
   }
 
   private static String time () {
-    return new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(new Date());
+    // (Lenovo S820, Android 4.2, 2026-12-30: 80–190 lines while a chat opens, 4.5 ms each on the main thread, nearly all of
+    // it a new SimpleDateFormat): the date is made once a minute, seconds and milliseconds are added by hand
+    final long now = System.currentTimeMillis();
+    final long minute = now / 60000;
+    TimePrefix prefix = timePrefix;
+    if (prefix == null || prefix.minute != minute) {
+      timePrefix = prefix = new TimePrefix(minute, new SimpleDateFormat("MM-dd HH:mm:", Locale.US).format(new Date(now)));
+    }
+    final int ms = (int) (now % 60000);
+    final int s = ms / 1000, rest = ms % 1000;
+    final char[] tail = {(char) ('0' + s / 10), (char) ('0' + s % 10), '.', (char) ('0' + rest / 100), (char) ('0' + rest / 10 % 10), (char) ('0' + rest % 10)};
+    return prefix.text.concat(new String(tail));
   }
+
+  private static final class TimePrefix {
+    final long minute;
+    final String text;
+
+    TimePrefix (long minute, String text) {
+      this.minute = minute;
+      this.text = text;
+    }
+  }
+
+  private static volatile TimePrefix timePrefix;
 
   /**
    * What wakes the app (user 2026-11-08: a 4PDA reader saw the app ping more often than Telegram, also in deep sleep):
@@ -1027,6 +1050,14 @@ public final class Tgx101Diag {
     static void setEnabled (boolean enable) {
       if (enabled == enable) return;
       enabled = enable;
+      if (Build.VERSION.SDK_INT < 21) {
+        if (enable && (sampler == null || !sampler.isAlive())) {
+          sampler = new Thread(StallWatch::samplePings, "TGx101Stall");
+          sampler.setDaemon(true);
+          sampler.start();
+        }
+        return;
+      }
       Looper main = Looper.getMainLooper();
       if (enable) {
         main.setMessageLogging(line -> {
@@ -1055,6 +1086,58 @@ public final class Tgx101Diag {
       }
     }
 
+    /**
+     * Android 4 (2026-12-30): the main thread's message log makes several strings for every message, a quarter of all the
+     * main thread did while a chat was scrolled on the 4.2 emulator — the journal itself held the phone. There the thread
+     * is asked to answer instead: no answer in time is a stall (up to PING_MS of it may be missed)
+     */
+    private static final long PING_MS = 60;
+    private static volatile long pingAt; // 0 = answered
+
+    private static void samplePings () {
+      final Thread mainThread = Looper.getMainLooper().getThread();
+      final Handler handler = new Handler(Looper.getMainLooper());
+      final Runnable answer = () -> {
+        long duration = SystemClock.uptimeMillis() - pingAt;
+        String s = stack;
+        stack = null;
+        pingAt = 0;
+        if (duration >= STALL_MS) mark("UI STALL " + duration + " ms: ping" + (s != null ? "\n" + s : ""));
+      };
+      while (enabled) {
+        if (pingAt == 0) {
+          pingAt = SystemClock.uptimeMillis();
+          handler.postAtFrontOfQueue(answer);
+        }
+        try {
+          Thread.sleep(25);
+          long start = pingAt;
+          if (start == 0) {
+            Thread.sleep(PING_MS);
+          } else if (stack == null && SystemClock.uptimeMillis() - start >= STALL_STACK_MS) {
+            String s = stackOf(mainThread);
+            if (s != null && pingAt == start) stack = s;
+          }
+        } catch (InterruptedException e) {
+          return;
+        }
+      }
+    }
+
+    private static String stackOf (Thread thread) {
+      StackTraceElement[] trace;
+      try {
+        trace = thread.getStackTrace();
+      } catch (OutOfMemoryError e) {
+        return null; // no memory for the picture of the stack (tester's crash 2026-11-30)
+      }
+      StringBuilder b = new StringBuilder("    main thread at:");
+      for (int i = 0; i < Math.min(trace.length, BuildConfig.TGX101_TEST ? 40 : 18); i++) {
+        b.append("\n      ").append(trace[i]);
+      }
+      return b.toString();
+    }
+
     private static void sample () {
       Thread mainThread = Looper.getMainLooper().getThread();
       while (enabled) {
@@ -1071,17 +1154,8 @@ public final class Tgx101Diag {
         }
         long start = dispatchStart;
         if (start != 0 && stack == null && SystemClock.uptimeMillis() - start >= STALL_STACK_MS) {
-          StackTraceElement[] trace;
-          try {
-            trace = mainThread.getStackTrace();
-          } catch (OutOfMemoryError e) {
-            continue; // no memory for the picture of the stack (tester's crash 2026-11-30)
-          }
-          StringBuilder b = new StringBuilder("    main thread at:");
-          for (int i = 0; i < Math.min(trace.length, BuildConfig.TGX101_TEST ? 40 : 18); i++) {
-            b.append("\n      ").append(trace[i]);
-          }
-          stack = b.toString();
+          String s = stackOf(mainThread);
+          if (s != null) stack = s;
         }
       }
     }

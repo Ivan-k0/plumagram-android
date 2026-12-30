@@ -119,9 +119,9 @@ public class OptionsLayout extends LinearLayout implements Animated, RootFrameLa
           rect.set(0, height, getMeasuredWidth(), getMeasuredHeight() - getPaddingBottom());
           float r = Screen.dp(TGX101_CARD_RADIUS);
           c.drawRoundRect(rect, r, r, Paints.fillingPaint(color));
-          float half = Math.max(1, Screen.dp(.5f)) / 2f;
+          float half = Theme.tgx101WindowEdgeWidth() / 2f;
           rect.inset(half, half);
-          c.drawRoundRect(rect, r, r, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
+          c.drawRoundRect(rect, r - half, r - half, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
           // (user 2026-11-01 «убрать ручки везде»): no grip — it promised a drag these sheets don't have; the dim says enough
           return;
         }

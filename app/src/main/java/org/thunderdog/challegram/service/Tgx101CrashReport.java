@@ -78,11 +78,18 @@ public final class Tgx101CrashReport {
             if (exit.getTimestamp() <= seen) break;
             if (exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE || exit.getReason() == ApplicationExitInfo.REASON_CRASH || exit.getReason() == ApplicationExitInfo.REASON_ANR) {
               report = header() + "\nExit: reason " + exit.getReason() + " status " + exit.getStatus() + " at " + exit.getTimestamp()
-                + "\n" + exit.getDescription() + trace(exit) + crashLog(exit);
+                + "\n" + exit.getDescription() + trace(exit) + nativePlace(exit) + crashLog(exit);
               when = exit.getTimestamp();
               break;
             }
           }
+        }
+      }
+      if (report == null && Build.VERSION.SDK_INT < 30) { // the system tells nothing at all: only what we wrote ourselves
+        File fell = nativeFile(context);
+        if (fell.exists() && fell.lastModified() > seen) {
+          report = read(fell, true);
+          when = fell.lastModified();
         }
       }
       if (report == null) return;
@@ -150,6 +157,35 @@ public final class Tgx101CrashReport {
   private static String read (File f, boolean withHeader) throws Exception {
     try (InputStream in = new FileInputStream(f)) {
       return (withHeader ? header() + "\n\n" : "") + readAll(in);
+    }
+  }
+
+  private static File nativeFile (Context context) {
+    return new File(org.thunderdog.challegram.Tgx101CrashScreen.reportDir(context), "native-place.txt");
+  }
+
+  /**
+   * TGx101 (2026-12-30, the same Redmi Note 8 Pro again, and {@link #crashLog} came empty): the app itself writes down where
+   * its native code falls — jni/tgx101_crash.cpp. The addresses are offsets in the library's file (in the apk's, where the
+   * library is loaded from it)
+   */
+  public static void recordNativeCrashes (Context context) {
+    try {
+      org.thunderdog.challegram.N.tgx101RecordCrashes(nativeFile(context).getAbsolutePath());
+    } catch (Throwable t) {
+      Log.i("Can't record native crashes", t);
+    }
+  }
+
+  /** what the app wrote as this very run was falling, or empty */
+  public static String nativePlace (ApplicationExitInfo exit) {
+    if (Build.VERSION.SDK_INT < 30 || exit.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE) return "";
+    try {
+      File file = nativeFile(org.thunderdog.challegram.unsorted.AppContext.get());
+      String text = file.exists() ? read(file, false) : "";
+      return text.startsWith("pid: " + exit.getPid() + ",") ? "\n\n" + text : "";
+    } catch (Throwable ignored) {
+      return "";
     }
   }
 

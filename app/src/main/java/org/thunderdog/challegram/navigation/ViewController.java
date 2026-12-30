@@ -2187,9 +2187,9 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
       float r = Screen.dp(OptionsLayout.TGX101_CARD_RADIUS);
       tgx101TintRect.set(0, top, getWidth(), getHeight());
       c.drawRoundRect(tgx101TintRect, r, r, Paints.fillingPaint(dark ? me.vkryl.core.ColorUtils.alphaColor(.07f, 0xffffffff) : me.vkryl.core.ColorUtils.alphaColor(.07f, 0xff5b7290)));
-      float half = Math.max(1, Screen.dp(.5f)) / 2f;
+      float half = Theme.tgx101WindowEdgeWidth() / 2f;
       tgx101TintRect.inset(half, half);
-      c.drawRoundRect(tgx101TintRect, r, r, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
+      c.drawRoundRect(tgx101TintRect, r - half, r - half, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
     }
 
     private final android.view.ViewOutlineProvider tgx101Outline = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP ? new android.view.ViewOutlineProvider() {
@@ -3676,7 +3676,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     bg.setColor(dark ? me.vkryl.core.ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : filling);
     final float radius = Screen.dp(16f);
     bg.setCornerRadius(radius);
-    bg.setStroke(Math.max(1, Screen.dp(.5f)), forcedTheme != null ? forcedTheme.getColor(ColorId.separator) : Theme.separatorColor());
+    bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(dark));
     card.setBackground(bg);
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
       card.setElevation(Screen.dp(8f));

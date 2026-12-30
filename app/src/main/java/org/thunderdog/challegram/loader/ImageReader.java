@@ -794,10 +794,7 @@ public class ImageReader {
   }
 
   public static Bitmap decodeLottieFrame (String path, int maxSize) {
-    String json = U.gzipFileToString(path);
-    if (StringUtils.isEmpty(json))
-      return null;
-    long ptr = N.createLottieDecoder(path, json, null, 0);
+    long ptr = N.createLottieDecoder(path, null, 0);
     if (ptr == 0)
       return null;
     int[] size = new int[2];
@@ -829,16 +826,13 @@ public class ImageReader {
   }
 
   public static Bitmap decodeLottieFrame (String path, int width, int height, int maxSize) {
-    String json = U.gzipFileToString(path);
-    if (StringUtils.isEmpty(json))
-      return null;
     if (maxSize != 0 && Math.max(width, height) > maxSize) {
       float ratio = Math.min((float) maxSize / (float) width, (float) maxSize / (float) height);
       width *= ratio;
       height *= ratio;
     }
     Bitmap result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-    if (N.decodeLottieFirstFrame(path, json, result)) {
+    if (N.decodeLottieFirstFrame(path, result)) {
       return result;
     }
     result.recycle();

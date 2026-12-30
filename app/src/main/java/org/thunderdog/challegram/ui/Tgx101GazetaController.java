@@ -1046,7 +1046,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
           moved = false;
           startedAt = holder.getBindingAdapterPosition();
           holder.itemView.animate().scaleX(1.04f).scaleY(1.04f).setDuration(120).start();
-          holder.itemView.setBackground(Tgx101MessageMenu.rounded(me.vkryl.core.ColorUtils.fromToArgb(menuColor(), pal[2], .1f), Screen.dp(12f)));
+          holder.itemView.setBackground(Tgx101MessageMenu.roundedPart(me.vkryl.core.ColorUtils.fromToArgb(menuColor(), pal[2], .1f), Screen.dp(12f)));
           Tgx101MessageMenu.elevate(holder.itemView, Screen.dp(12f));
           UI.forceVibrate(holder.itemView, false);
         }
@@ -1178,12 +1178,12 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     text.setTextColor(on && color != 0 ? color : pal[2]);
     View stripe = row.getChildAt(1);
     stripe.setVisibility(color != 0 ? View.VISIBLE : View.GONE);
-    if (color != 0) stripe.setBackground(Tgx101MessageMenu.rounded(color, Screen.dp(1.5f)));
+    if (color != 0) stripe.setBackground(Tgx101MessageMenu.roundedPart(color, Screen.dp(1.5f)));
     // the open one: a soft pill of its colour (the letters' for «Все»); a press ripples inside the pill's shape
     int lit = me.vkryl.core.ColorUtils.alphaColor(.14f, color != 0 ? color : pal[2]);
-    android.graphics.drawable.Drawable shape = Tgx101MessageMenu.rounded(on ? lit : 0, Screen.dp(12f));
+    android.graphics.drawable.Drawable shape = Tgx101MessageMenu.roundedPart(on ? lit : 0, Screen.dp(12f));
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-      row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(me.vkryl.core.ColorUtils.alphaColor(.12f, pal[2])), shape, Tgx101MessageMenu.rounded(0xffffffff, Screen.dp(12f))));
+      row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(me.vkryl.core.ColorUtils.alphaColor(.12f, pal[2])), shape, Tgx101MessageMenu.roundedPart(0xffffffff, Screen.dp(12f))));
     } else {
       row.setBackground(shape); // Android 4: no ripple
     }

@@ -55,38 +55,38 @@ public class GifBridge {
   private GifBridge () {
     thread = new GifBridgeThread(this);
     // TODO: rework to executors
+    // TGx101: each thread is made on its first file, by the thread above — the first chat's emoji made all nine on the main one
     threads = new GifThread[THREAD_POOL_SIZE];
-    for (int i = 0; i < threads.length; i++) {
-      threads[i] = new GifThread(i);
-    }
     emojiThreads = new GifThread[THREAD_POOL_SIZE];
-    for (int i = 0; i < emojiThreads.length; i++) {
-      emojiThreads[i] = new GifThread(i);
-    }
     lottieThreads = new GifThread[5];
-    for (int i = 0; i < lottieThreads.length; i++) {
-      lottieThreads[i] = new GifThread(i);
+  }
+
+  private static GifThread frameThread (GifThread[] pool, int index) {
+    GifThread thread = pool[index];
+    if (thread == null) {
+      thread = pool[index] = new GifThread(index);
     }
+    return thread;
   }
 
   private GifThread obtainFrameThread (GifFile file) {
     if (file.getGifType() == GifFile.TYPE_TG_LOTTIE) {
       if (file.isHighPriorityForDecode()) {
-        return lottieThreads[lottieThreads.length - 1];
+        return frameThread(lottieThreads, lottieThreads.length - 1);
       }
-      return lottieThreads[file.getOptimizationMode()];
+      return frameThread(lottieThreads, file.getOptimizationMode());
     } else {
       // TODO rework to executors
       if (file.getOptimizationMode() == GifFile.OptimizationMode.EMOJI) {
         if (++lastUsedEmojiThread == THREAD_POOL_SIZE) {
           lastUsedEmojiThread = 0;
         }
-        return emojiThreads[lastUsedEmojiThread];
+        return frameThread(emojiThreads, lastUsedEmojiThread);
       } else {
         if (++lastUsedThread == THREAD_POOL_SIZE) {
           lastUsedThread = 0;
         }
-        return threads[lastUsedThread];
+        return frameThread(threads, lastUsedThread);
       }
     }
   }

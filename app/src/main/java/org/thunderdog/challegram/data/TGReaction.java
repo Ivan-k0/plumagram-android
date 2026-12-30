@@ -81,6 +81,11 @@ public class TGReaction {
       _staticCenterAnimationSicker.getPreviewAnimation().setPlayOnce(true);
       _staticCenterAnimationSicker.getPreviewAnimation().setLooped(true);
     }
+    // (Android 4.2 beside the plain Telegram X, 2026-12-30): for the one still frame of a reaction all its frames were drawn
+    // and packed into a file — over a second of the processor while the list of chats was scrolled
+    if (android.os.Build.VERSION.SDK_INT < 21 && _staticCenterAnimationSicker.getPreviewAnimation() != null) {
+      _staticCenterAnimationSicker.getPreviewAnimation().setIsStill(true);
+    }
 
     loadAllAnimationsAndCache();
   }
@@ -147,29 +152,26 @@ public class TGReaction {
   }
 
   public void loadAllAnimationsAndCache () {
-    if (emojiReaction != null) {
-      loadAnimationAndCache(emojiReaction.staticIcon.sticker);
-      loadAnimationAndCache(emojiReaction.effectAnimation.sticker);
-      loadAnimationAndCache(emojiReaction.activateAnimation.sticker);
-
+    if (emojiReaction == null) return;
+    // TGx101 (profile of Android 4.2, 2026-12-29): one trip to TDLib's thread for all of them — one for each file of each
+    // reaction made ~700 requests on the main thread as «Quick reaction» opened first
+    tdlib.executeOnTdlibThread(() -> {
+      loadAnimationIfNeeded(emojiReaction.staticIcon.sticker);
+      loadAnimationIfNeeded(emojiReaction.effectAnimation.sticker);
+      loadAnimationIfNeeded(emojiReaction.activateAnimation.sticker);
       if (emojiReaction.aroundAnimation != null) {
-        loadAnimationAndCache(emojiReaction.aroundAnimation.sticker);
+        loadAnimationIfNeeded(emojiReaction.aroundAnimation.sticker);
       }
-
       if (emojiReaction.centerAnimation != null) {
-        loadAnimationAndCache(emojiReaction.centerAnimation.sticker);
-      }
-    } else if (customReaction != null) {
-
-    }
-  }
-
-  private void loadAnimationAndCache (TdApi.File file) {
-    tdlib.files().isFileLoadedAndExists(file, loadedAndExists -> {
-      if (!loadedAndExists) {
-        tdlib.files().downloadFile(file);
+        loadAnimationIfNeeded(emojiReaction.centerAnimation.sticker);
       }
     });
+  }
+
+  private void loadAnimationIfNeeded (TdApi.File file) {
+    if (!TD.isFileLoadedAndExists(file)) {
+      tdlib.files().downloadFile(file);
+    }
   }
 
   public int getId () {

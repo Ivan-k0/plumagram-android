@@ -40,7 +40,6 @@ import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TGMessage;
 import org.thunderdog.challegram.data.TGReaction;
 import org.thunderdog.challegram.navigation.ViewController;
-import org.thunderdog.challegram.support.RippleSupport;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Drawables;
@@ -337,7 +336,8 @@ public final class Tgx101MessageMenu {
     @Nullable LinearLayout column;
     @Nullable Runnable hoverExpand;
     final List<View> bottomViews = new ArrayList<>(); // «Delete» and its divider: hidden inside «More…»
-    boolean moreShown, moreLoading;
+    boolean moreLoading;
+    @Nullable org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreCover moreCover; // the actions under «More», once asked for
     TextView readDateView;
     View readDateDivider;
     @Nullable LinearLayout cardMain; // the card's main page
@@ -779,7 +779,7 @@ public final class Tgx101MessageMenu {
           expand.setImageDrawable(arrow);
         }
         expand.setScaleType(ImageView.ScaleType.CENTER);
-        expand.setBackground(rounded(Theme.getColor(ColorId.background), Screen.dp(16f)));
+        expand.setBackground(roundedPart(Theme.getColor(ColorId.background), Screen.dp(16f)));
         host.expandView = expand;
         expand.setOnClickListener(v -> toggleReactionsGrid(context, host, state, onExpandReactions));
         LinearLayout.LayoutParams expandParams = new LinearLayout.LayoutParams(Screen.dp(32f), Screen.dp(32f));
@@ -967,14 +967,14 @@ public final class Tgx101MessageMenu {
     host.list = list;
     for (ViewController.OptionItem item : sorted) {
       TextView row = row(context, host, item, delegate, item.id == R.id.btn_messageDelete);
-      if (item.id == R.id.btn_messageMore) accentIcon(row); // (as the chat's ⋮) «More…» stands out a little
+      if (item.id == R.id.btn_messageMore) moreChevron(host, row);
       host.mainRows.add(row);
       list.addView(row);
     }
     if (bottomItem != null) {
       list.addView(divider(context));
       TextView row = row(context, host, bottomItem, delegate, bottomItem.id == R.id.btn_messageDelete);
-      if (bottomItem.id == R.id.btn_messageMore) accentIcon(row);
+      if (bottomItem.id == R.id.btn_messageMore) moreChevron(host, row);
       host.mainRows.add(row);
       list.addView(row);
     }
@@ -1148,7 +1148,7 @@ public final class Tgx101MessageMenu {
       faces[0] = new Faces(context, message.tdlib(), senders);
       row.addView(faces[0], new LinearLayout.LayoutParams(Screen.dp(22f + 14f * (senders.size() - 1) + 4f), Screen.dp(22f)));
       Views.setClickable(row);
-      RippleSupport.setTransparentSelector(row);
+      org.thunderdog.challegram.support.Tgx101PressBubble.set(row);
       row.setOnClickListener(v -> {
         if (host.popup != null) host.popup.hideWindow(true);
         if (count > 1) {
@@ -1228,7 +1228,7 @@ public final class Tgx101MessageMenu {
     }
     if (onClick != null && message.canGetAddedReactions()) {
       Views.setClickable(row);
-      RippleSupport.setTransparentSelector(row);
+      org.thunderdog.challegram.support.Tgx101PressBubble.set(row);
       row.setOnClickListener(v -> onClick.run());
     }
     return row;
@@ -1872,7 +1872,7 @@ public final class Tgx101MessageMenu {
     backTextParams.leftMargin = Screen.dp(16f);
     back.addView(backText, backTextParams);
     Views.setClickable(back);
-    RippleSupport.setTransparentSelector(back);
+    org.thunderdog.challegram.support.Tgx101PressBubble.set(back);
     back.setOnClickListener(v -> closeReactors(host)); // user 2026-10-18: out of the list only by the arrow
     page.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(44f)));
     page.addView(divider(context));
@@ -1991,7 +1991,7 @@ public final class Tgx101MessageMenu {
     Settings.tgx101MenuText(emoji, 19f);
     row.addView(emoji);
     Views.setClickable(row);
-    RippleSupport.setTransparentSelector(row);
+    org.thunderdog.challegram.support.Tgx101PressBubble.set(row);
     row.setOnClickListener(v -> {
       dismiss(host);
       message.tdlib().ui().openSenderProfile(c, r.senderId, null);
@@ -2119,7 +2119,7 @@ public final class Tgx101MessageMenu {
   }
 
   private static TextView row (Context context, Host host, ViewController.OptionItem item, OptionDelegate delegate, boolean isDelete) {
-    TextView row = new TextView(context);
+    TextView row = item.id == R.id.btn_messageMore ? new org.thunderdog.challegram.navigation.Tgx101MoreMorph.Row(context) : new TextView(context);
     row.setId(item.id);
     row.setTypeface(Fonts.getRobotoRegular());
     row.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
@@ -2139,8 +2139,8 @@ public final class Tgx101MessageMenu {
       if (icon != null) {
         icon = icon.mutate();
         // (user 2026-11-23 «значки внизу не должны отличаться по контрасту — сделай везде одинаковые»): every icon of the
-        // menu in the text's colour, «Delete» too
-        icon.setColorFilter(Paints.getColorFilter(item.id == R.id.btn_messageSelect ? Theme.chatSendButtonColor() : tgx101IconColor()));
+        // menu in the text's colour; (user 2026-12-30 «покрась всё-таки корзинку в красный цвет») «Delete» alone is red
+        icon.setColorFilter(Paints.getColorFilter(item.id == R.id.btn_messageSelect ? Theme.chatSendButtonColor() : iconColorOf(item.id)));
         int size = Math.round(Screen.dp(21f) * Math.max(1f, Settings.tgx101UiScale())); // grows with the text (user 2026-11-23)
         icon.setBounds(0, 0, size, size);
         if (Lang.rtl()) {
@@ -2152,7 +2152,7 @@ public final class Tgx101MessageMenu {
     }
     row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Settings.tgx101MenuRow(44f)));
     Views.setClickable(row);
-    RippleSupport.setTransparentSelector(row);
+    org.thunderdog.challegram.support.Tgx101PressBubble.set(row);
     Tgx101FullText.attach(row, null, item.name); // «Цитатой в…»: a hold shows the whole item
     row.setOnClickListener(v -> {
       if (item.id == R.id.btn_tgx101SelectInPlace && host.selectInPlace != null) {
@@ -2165,7 +2165,7 @@ public final class Tgx101MessageMenu {
         return;
       }
       if (item.id == R.id.btn_messageMore && host.moreLoader != null) {
-        showMore(context, host); // inside this card: the dimmed screen behind stays as it is
+        showMore(context, host, (TextView) v); // inside this card: the dimmed screen behind stays as it is
         return;
       }
       // Close right away, then act: "Share" and "Pin" open their own windows, which the closing
@@ -2184,6 +2184,10 @@ public final class Tgx101MessageMenu {
   /** TGx101 (user 2026-11-23 «меньше значков с заливкой — бросается в глаза; значки везде одинаковые по контрасту»):
    *  the menu draws outlined icons in place of the filled ones, all in the text's colour */
   /** The menu's icons: the text's colour, softened (80 %) — between the old grey and full white */
+  private static int iconColorOf (int id) {
+    return id == R.id.btn_messageDelete ? Theme.getColor(ColorId.iconNegative) : tgx101IconColor();
+  }
+
   static int tgx101IconColor () {
     return me.vkryl.core.ColorUtils.alphaColor(.8f, Theme.getColor(ColorId.text));
   }
@@ -2318,7 +2322,7 @@ public final class Tgx101MessageMenu {
     Drawable icon = item.icon != 0 ? Drawables.get(context.getResources(), outlined(item.icon)) : null;
     if (icon != null) {
       icon = icon.mutate();
-      icon.setColorFilter(Paints.getColorFilter(tgx101IconColor())); // (user 2026-11-23) «Delete» not red; as the words' icons
+      icon.setColorFilter(Paints.getColorFilter(iconColorOf(item.id)));
       button.setImageDrawable(icon);
     }
     button.setContentDescription(item.name);
@@ -2346,7 +2350,7 @@ public final class Tgx101MessageMenu {
   private static void paintIcon (View icon, boolean on) {
     if (!(icon instanceof ImageView) || !(icon.getParent() instanceof ViewGroup)) return;
     Drawable d = ((ImageView) icon).getDrawable();
-    if (d != null) d.setColorFilter(Paints.getColorFilter(on ? hoverColorOf((ViewGroup) icon.getParent(), icon) : tgx101IconColor()));
+    if (d != null) d.setColorFilter(Paints.getColorFilter(on ? hoverColorOf((ViewGroup) icon.getParent(), icon) : iconColorOf(icon.getId())));
     icon.invalidate();
   }
 
@@ -2476,142 +2480,44 @@ public final class Tgx101MessageMenu {
   }
 
   /**
-   * «More…» (user 2026-11-28 18:45–18:46: «пункт „Ещё“ во всплывающем меню делать по аналогии, как в трёх точках в чатах.
-   * Нажатие на него заменяет соседние кнопки. Если в пункте ещё больше кнопок, чем на замену, то пункт просто разъезжается
-   * и становится больше. Но кнопка „Назад“ находится в том же месте, где и кнопка „Ещё“»; 2026-11-29 «да, меню сообщений»):
-   * «More…» turns into «← Back» where it stands; the extra actions take the places of its nearest rows, half above and
-   * half below (the rest stay); more of them than places — the card grows under them. «Back» puts the rows back.
+   * «More»: its actions slide over the rows of the menu and take their place, «Back» in the place of «More» takes them away
+   * (user 2026-12-30; on 2026-12-29 they came in between, and the menu was as tall as the screen).
    */
-  private static void showMore (Context context, Host host) {
-    if (host.moreShown || host.moreLoading || host.dismissing) return;
+  private static void showMore (Context context, Host host, TextView moreRow) {
+    if (host.moreLoading || host.dismissing) return;
+    if (host.moreCover != null) {
+      host.moreCover.toggle(moreRow);
+      return;
+    }
     host.moreLoading = true;
     host.moreLoader.load((items, moreDelegate) -> {
       host.moreLoading = false;
-      if (host.dismissing || host.popup.isDestroyed() || items.isEmpty()) return;
-      LinearLayout list = host.list;
-      final List<View> before = new ArrayList<>();
-      for (int i = 0; i < list.getChildCount(); i++) before.add(list.getChildAt(i));
-      int moreAt = -1;
-      for (int i = 0; i < before.size(); i++) if (before.get(i).getId() == R.id.btn_messageMore) moreAt = i;
+      if (host.dismissing || host.popup.isDestroyed() || items.isEmpty() || host.moreCover != null) return;
+      final LinearLayout list = host.list;
+      final int moreAt = list.indexOfChild(moreRow);
       if (moreAt == -1) return;
-      List<View> extras = new ArrayList<>();
+      final org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreCover cover = new org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreCover(list, moreAt, Theme.getColor(ColorId.filling), Theme.isDark());
+      LinearLayout group = cover.group();
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) group.setClipToOutline(true); // the press stays inside its round corners
       for (ViewController.OptionItem item : items) {
         if (item.id == R.id.btn_messageMore) continue;
         TextView extra = row(context, host, item, moreDelegate, item.id == R.id.btn_messageDelete);
-        accentIcon(extra); // the rows «More…» brought: it is clear this is another menu (as in the chat's ⋮)
-        extras.add(extra);
+        extra.setPadding(Math.max(0, extra.getPaddingLeft() - Screen.dp(8f)), extra.getPaddingTop(), Math.max(0, extra.getPaddingRight() - Screen.dp(8f)), extra.getPaddingBottom()); // the card inside takes 8 dp at each side: the icons stay in line with the rest
+        group.addView(extra);
       }
-      ViewController.OptionItem back = new ViewController.OptionItem(R.id.btn_back, Lang.getString(R.string.Tgx101MenuBack), ViewController.OptionColor.NORMAL, R.drawable.baseline_arrow_back_24);
-      TextView backRow = row(context, host, back, null, false);
-      accentIcon(backRow);
-      backRow.setOnClickListener(v -> morphRows(host, before, false));
-      // the places to take: the rows of the list, nearest first, taking turns below and above («Select» and the bottom
-      // row under its line stay)
-      List<Integer> above = new ArrayList<>(), below = new ArrayList<>();
-      for (int i = moreAt - 1; i >= 0; i--) if (replaceable(host, before, i)) above.add(i);
-      for (int i = moreAt + 1; i < before.size(); i++) if (replaceable(host, before, i)) below.add(i);
-      // (user 2026-11-29 21:41 «кнопки из „Ещё“ плавно вытекают вверх и заменяют кнопки… снизу вверх»): «More…» stands at
-      // the bottom — its rows take the places above it, nearest first; more than those: the card grows upwards
-      int wantAbove = Math.min(above.size(), extras.size()), wantBelow = 0;
-      List<Integer> places = new ArrayList<>();
-      for (int k = wantAbove - 1; k >= 0; k--) places.add(above.get(k)); // top to bottom
-      for (int k = 0; k < wantBelow; k++) places.add(below.get(k));
-      List<View> after = new ArrayList<>(before);
-      after.set(moreAt, backRow);
-      int e = 0;
-      for (int place : places) after.set(place, extras.get(e++));
-      // more actions than places: the card grows upwards — the rest come above the topmost place taken (or above «Back»)
-      if (e < extras.size()) {
-        int insertAt = places.isEmpty() ? moreAt : places.get(0);
-        // the list keeps its order top to bottom: the first actions go into the new rows on top, the next into the places
-        int restCount = extras.size() - e;
-        for (int k = 0; k < places.size(); k++) after.set(places.get(k), extras.get(restCount + k));
-        for (int k = 0; k < restCount; k++) after.add(insertAt + k, extras.get(k));
-        e = extras.size();
-      }
-      org.thunderdog.challegram.Tgx101Diag.mark("menu: «More» — " + extras.size() + " actions, " + places.size() + " in place of rows, " + (extras.size() - places.size()) + " added");
-      morphRows(host, after, true);
+      host.moreCover = cover;
+      // more of them than the screen holds: «Back» stays in sight
+      list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+        if (host.scroll != null && cover.isMoving()) host.scroll.scrollTo(0, Math.max(0, b - t - host.scroll.getHeight()));
+      });
+      org.thunderdog.challegram.Tgx101Diag.mark("menu: «More» — " + group.getChildCount() + " actions");
+      cover.toggle(moreRow);
     });
   }
 
-  private static boolean replaceable (Host host, List<View> rows, int i) {
-    View v = rows.get(i);
-    if (!(v instanceof TextView) || v == host.selectRow) return false;
-    // the bottom row stands apart under its line («Delete»): it stays
-    return !(i > 0 && !(rows.get(i - 1) instanceof TextView) && i == lastRowIndex(rows));
-  }
-
-  private static int lastRowIndex (List<View> rows) {
-    for (int i = rows.size() - 1; i >= 0; i--) {
-      View v = rows.get(i);
-      if (v instanceof TextView && v.getId() != R.id.btn_messageSelect) return i;
-    }
-    return -1;
-  }
-
-  private static void accentIcon (TextView row) {
-    Drawable[] drawables = row.getCompoundDrawables();
-    for (Drawable d : drawables) if (d != null) d.setColorFilter(Paints.getColorFilter(Theme.getColor(ColorId.iconActive)));
-  }
-
-  /** The card's rows become {@code target}: a row that stays doesn't move, a changed one fades from the old to the new
-   *  where it stands (the old gone first), added ones open the card below */
-  private static void morphRows (Host host, List<View> target, boolean moreShown) {
-    host.moreShown = moreShown;
-    LinearLayout list = host.list;
-    final List<View> current = new ArrayList<>();
-    for (int i = 0; i < list.getChildCount(); i++) current.add(list.getChildAt(i));
-    final java.util.Set<View> changed = new java.util.HashSet<>();
-    for (int i = 0; i < target.size(); i++) if (i >= current.size() || current.get(i) != target.get(i)) changed.add(target.get(i));
-    final float scale = org.thunderdog.challegram.U.getAnimationScale(list.getContext()) > 0f ? org.thunderdog.challegram.U.getAnimationScale(list.getContext()) : 1f;
-    final long duration = (long) (220 / scale);
-    final android.view.animation.Interpolator curve = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
-    for (int i = 0; i < current.size(); i++) {
-      View v = current.get(i);
-      if (i >= target.size() || target.get(i) != v) v.animate().alpha(0f).setDuration((long) (duration * .4f)).setInterpolator(curve).start();
-    }
-    list.postDelayed(() -> {
-      if (host.dismissing) return;
-      View card = (View) list.getParent().getParent();
-      int fromHeight = card.getHeight();
-      list.removeAllViews();
-      // (user 2026-11-29 21:41 «вытекают вверх… снизу вверх, без миганий»): the new rows come one after another from the
-      // lowest changed one up, each rising a little into its place
-      int lowest = -1;
-      for (int i = 0; i < target.size(); i++) if (changed.contains(target.get(i))) lowest = i;
-      final long step = (long) (32 / scale);
-      for (int i = 0; i < target.size(); i++) {
-        View v = target.get(i);
-        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
-        v.animate().cancel();
-        v.setTranslationY(0f);
-        v.setAlpha(changed.contains(v) ? 0f : 1f);
-        list.addView(v);
-        if (changed.contains(v)) {
-          v.setTranslationY(Screen.dp(10f));
-          v.animate().alpha(1f).translationY(0f).setStartDelay(step * Math.max(0, lowest - i)).setDuration((long) (duration * .7f)).setInterpolator(curve).start();
-        }
-      }
-      card.measure(View.MeasureSpec.makeMeasureSpec(card.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-      int toHeight = Math.min(card.getMeasuredHeight(), (int) (Screen.currentHeight() * 0.62f));
-      if (fromHeight <= 0 || toHeight == fromHeight) return;
-      ViewGroup.LayoutParams params = card.getLayoutParams();
-      android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofInt(fromHeight, toHeight);
-      animator.setDuration(duration);
-      animator.setInterpolator(curve);
-      animator.addUpdateListener(a -> {
-        params.height = (int) a.getAnimatedValue();
-        card.setLayoutParams(params);
-      });
-      animator.addListener(new android.animation.AnimatorListenerAdapter() {
-        @Override
-        public void onAnimationEnd (android.animation.Animator animation) {
-          params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-          card.setLayoutParams(params);
-        }
-      });
-      animator.start();
-    }, (long) (duration * .4f));
+  /** «More» is the chat menu's: dots that flow into «Back», a grey arrow up, where its actions come out */
+  private static void moreChevron (Host host, TextView row) {
+    if (host.moreLoader != null) org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreFold.dress(row, true, tgx101IconColor(), null);
   }
 
   private static final class OptionsLayoutColor {
@@ -2643,12 +2549,19 @@ public final class Tgx101MessageMenu {
 
   private static final float REACTIONS_OVERHANG = 16f, REACTION_ITEM_WIDTH = 38f; // item: 40dp view with -1dp decoration on each side
 
+  /** a part inside a window (a button, a stripe, a lit row): the hairline; the windows have {@link #rounded} */
+  static GradientDrawable roundedPart (int color, float radius) {
+    GradientDrawable drawable = rounded(color, radius);
+    drawable.setStroke(Math.max(1, Screen.dp(.5f)), Theme.getColor(ColorId.separator));
+    return drawable;
+  }
+
   static GradientDrawable rounded (int color, float radius) {
     GradientDrawable drawable = new GradientDrawable();
     drawable.setColor(color);
     drawable.setCornerRadius(radius);
     // A thin edge instead of an elevation shadow: some firmwares (Vivo) draw that shadow with square corners
-    drawable.setStroke(Math.max(1, Screen.dp(.5f)), Theme.getColor(ColorId.separator));
+    drawable.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
     return drawable;
   }
 

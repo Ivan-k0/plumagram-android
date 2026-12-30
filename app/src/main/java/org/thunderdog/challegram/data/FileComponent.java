@@ -1059,31 +1059,41 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
   private me.vkryl.android.animator.BoolAnimator tgx101ShownAnimator;
 
-  private static final android.graphics.Rect tgx101MarkBounds = new android.graphics.Rect();
+  private static final android.graphics.Path tgx101MarkPath = new android.graphics.Path();
   private static final android.graphics.Paint tgx101MarkStroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
   /**
    * The «→A» of the transcribe buttons (user 2026-11-04 15:33 «буква и стрелка выглядят плохо, не оцентровано»): as one string the
    * arrow glyph sat off the letter's middle — the arrow is drawn, and both stand on the exact centre by the letter's real outline
    */
-  static void tgx101DrawTranscribeMark (Canvas c, float cx, float cy, int color, boolean pending) {
-    android.text.TextPaint paint = Paints.getBoldPaint14(false, color);
+  static void tgx101DrawTranscribeMark (Canvas c, float cx, float cy, int color) {
     // (user 2026-11-10 «в кнопке 3 точки по-прежнему? не годится»): the button keeps its «→A» while the text is on its way —
     // the hopping dots stand where the text will be
-    String letter = "A";
-    paint.getTextBounds(letter, 0, letter.length(), tgx101MarkBounds);
-    float arrow = Screen.dp(8f), gap = Screen.dp(2f), head = Screen.dp(3f);
-    float total = arrow + gap + tgx101MarkBounds.width();
-    float left = cx - total / 2f, right = left + arrow;
+    // (user 2026-12-29 «подведи их под единый дизайн… сделай её более современной»): the letter isn't a font's any more, it is
+    // drawn with the arrow's own round line, one sign on the voice messages and the round videos
+    float arrow = Screen.dp(7.5f), gap = Screen.dp(3f), head = Screen.dp(2.75f);
+    float width = Screen.dp(9f), height = Screen.dp(10f);
+    float left = cx - (arrow + gap + width) / 2f, right = left + arrow;
+    float foot = right + gap, top = cy - height / 2f, bottom = cy + height / 2f, middle = foot + width / 2f;
+    float bar = top + height * .66f, inset = width / 2f * (1f - .66f);
     tgx101MarkStroke.setStyle(android.graphics.Paint.Style.STROKE);
-    tgx101MarkStroke.setStrokeWidth(Screen.dp(1.6f));
+    tgx101MarkStroke.setStrokeWidth(Screen.dp(1.75f));
     tgx101MarkStroke.setStrokeCap(android.graphics.Paint.Cap.ROUND);
     tgx101MarkStroke.setStrokeJoin(android.graphics.Paint.Join.ROUND);
     tgx101MarkStroke.setColor(color);
-    c.drawLine(left, cy, right, cy, tgx101MarkStroke);
-    c.drawLine(right - head, cy - head, right, cy, tgx101MarkStroke);
-    c.drawLine(right - head, cy + head, right, cy, tgx101MarkStroke);
-    c.drawText(letter, right + gap - tgx101MarkBounds.left, cy - tgx101MarkBounds.exactCenterY(), paint);
+    // one path: where its lines meet, a see-through colour isn't laid twice
+    tgx101MarkPath.rewind();
+    tgx101MarkPath.moveTo(left, cy);
+    tgx101MarkPath.lineTo(right, cy);
+    tgx101MarkPath.moveTo(right - head, cy - head);
+    tgx101MarkPath.lineTo(right, cy);
+    tgx101MarkPath.lineTo(right - head, cy + head);
+    tgx101MarkPath.moveTo(foot, bottom);
+    tgx101MarkPath.lineTo(middle, top);
+    tgx101MarkPath.lineTo(foot + width, bottom);
+    tgx101MarkPath.moveTo(foot + inset, bar);
+    tgx101MarkPath.lineTo(foot + width - inset, bar);
+    c.drawPath(tgx101MarkPath, tgx101MarkStroke);
   }
 
   private static double tgx101Luminance (int color) {
@@ -1134,9 +1144,11 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     tgx101ShownAnimator.setValue(shown, context.needAnimateChanges());
     float shownFactor = tgx101ShownAnimator.getFloatValue();
     int textColor = Theme.getColor(outgoing ? ColorId.bubbleOut_text : (context.useBubbles() ? ColorId.bubbleIn_text : ColorId.text));
-    int letter = active; // (user 2026-12-10, the reference: «→A» in the accent, not dark)
+    // (user 2026-12-29 «буква невзрачная… чуть-чуть цвет темы, не такую яркую, как кнопка»): ▶'s colour, a little held back
+    int plate = Theme.getColor(context.useBubbles() ? (outgoing ? ColorId.bubbleOut_background : ColorId.bubbleIn_background) : ColorId.filling);
+    int letter = tgx101Readable(ColorUtils.alphaColor(.75f, Theme.getColor(outgoing ? ColorId.bubbleOut_file : ColorId.file)), plate, textColor);
     if (shownFactor < 1f) {
-      tgx101DrawTranscribeMark(c, cx, cy, ColorUtils.alphaColor(alpha * (1f - shownFactor), letter), result != null && result.state == Tgx101Transcription.STATE_PENDING);
+      tgx101DrawTranscribeMark(c, cx, cy, ColorUtils.alphaColor(alpha * (1f - shownFactor), letter));
     }
     if (shownFactor > 0f) {
       android.graphics.drawable.Drawable arrow = org.thunderdog.challegram.tool.Drawables.get(R.drawable.baseline_keyboard_arrow_up_24);

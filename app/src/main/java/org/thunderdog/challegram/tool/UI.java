@@ -415,8 +415,20 @@ public class UI {
     ViewUtils.hapticVibrate(view, isForce, Settings.instance().useCustomVibrations());
   }
 
+  // (Lenovo S820, Android 4.2, stacks of 2026-12-30): its firmware does work of its own in every Context.getResources(),
+  // and dp() asks for them thousands of times while a chat opens. Before Android 5 the app has one Resources object, which
+  // the system updates in place when the configuration changes
+  private static Resources tgx101Resources;
+
   public static Resources getResources () {
-    return AppContext.get().getResources();
+    if (android.os.Build.VERSION.SDK_INT >= 21) {
+      return AppContext.get().getResources();
+    }
+    Resources resources = tgx101Resources;
+    if (resources == null) {
+      tgx101Resources = resources = AppContext.get().getResources();
+    }
+    return resources;
   }
 
   public static void removePendingRunnable (Runnable runnable) {

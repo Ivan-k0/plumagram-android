@@ -773,7 +773,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
   }
 
   private void loadAnimation (@Nullable TdApi.ChatPhoto photo, boolean allowAnimation, @Options int options) {
-    if (photo != null && allowAnimation) {
+    if (photo != null && allowAnimation && org.thunderdog.challegram.unsorted.Settings.instance().tgx101AnimatedAvatars()) {
       boolean fullSize = BitwiseUtils.hasFlag(options, Options.FULL_SIZE);
       TdApi.AnimatedChatPhoto smallAnimation = photo.smallAnimation == null ? photo.animation : photo.smallAnimation;
       TdApi.AnimatedChatPhoto fullAnimation = photo.smallAnimation != null ? photo.animation : null;
@@ -860,10 +860,27 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     enabledReceivers = BitwiseUtils.setFlag(enabledReceivers, ReceiverType.FULL_PHOTO, file != null);
   }
 
+  // TGx101 (2026-12-29, measured: ten moving photos in a list that just stands took a whole core, a list at rest takes nothing):
+  // the photo of a channel, a group or a person without Premium moves three times and rests; it moves again when it comes on the screen anew. In the
+  // profile (FORCE_ANIMATION) it goes on without end
+  private static final int TGX101_REPEATS = 3;
+
+  private boolean tgx101RestsAfterRepeats () {
+    if (BitwiseUtils.hasFlag(options, Options.FORCE_ANIMATION)) return false;
+    long chatId = dataType == DataType.CHAT ? dataId : dataType == DataType.SPECIFIC_PHOTO && specificPhoto != null ? specificPhoto.chatId : 0;
+    long userId = dataType == DataType.USER ? dataId : tdlib.chatUserId(chatId);
+    if (userId != 0) { // Premium: without end, as before
+      TdApi.User user = tdlib.cache().user(userId);
+      return user == null || !user.isPremium;
+    }
+    return chatId != 0;
+  }
+
   private void loadPreviewAnimation (TdApi.AnimatedChatPhoto animatedChatPhoto) {
     GifFile file;
     if (animatedChatPhoto != null) {
       file = new GifFile(tdlib, animatedChatPhoto);
+      if (tgx101RestsAfterRepeats()) file.setRepeatCount(TGX101_REPEATS);
       // TODO setRequestedSize?
     } else {
       file = null;
@@ -876,6 +893,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     GifFile file;
     if (animatedChatPhoto != null) {
       file = new GifFile(tdlib, animatedChatPhoto);
+      if (tgx101RestsAfterRepeats()) file.setRepeatCount(TGX101_REPEATS);
       // TODO setRequestedSize?
     } else {
       file = null;

@@ -401,7 +401,7 @@ final class Tgx101BirthdayBar extends LinearLayout {
       setClickable(true); // a tap between the emoji doesn't go through to the messages
       GradientDrawable bg = new GradientDrawable();
       bg.setColor(Theme.tgx101WindowColor());
-      bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.tgx101WindowEdge(Theme.isDark()));
+      bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
       bg.setCornerRadius(Screen.dp(22f));
       setBackgroundDrawable(bg);
       Tgx101LiveSticker cake = low ? null : new Tgx101LiveSticker(context).setEmoji(tdlib, Tgx101Birthdays.CAKE, 2);

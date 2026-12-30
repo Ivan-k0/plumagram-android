@@ -2048,6 +2048,20 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     }
   }
 
+  /** the message changes its width by a move of its own, frame by frame: the glide, begun anew on each frame, held it where it was */
+  protected boolean tgx101WidthMovesItself () {
+    return false;
+  }
+
+  protected float tgx101BubbleShadow () {
+    return 1f;
+  }
+
+  /** the bubble's corners: top left, top right, bottom right, bottom left */
+  protected final float tgx101BubbleRadius (int corner) {
+    return corner == 0 ? topLeftRadius : corner == 1 ? topRightRadius : corner == 2 ? bottomRightRadius : bottomLeftRadius;
+  }
+
   protected void drawBubble (Canvas c, Paint paint, boolean stroke, int padding) {
     if (paint.getAlpha() == 0) {
       return;
@@ -2120,6 +2134,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         // TGx101: the row under the bubble darkens once more, so the selected message stands out as in the reference (user 2026-12-08 21:47 «сделай выделенные пузыри более явные… еле еле темнеют»: the reference's row −31, ours −16; the bubble itself stays as it was, −21 against the reference's −19)
         drawSelection(view, c, getSelectionColor(1f));
       }
+      if (useBubbles() && tgx101TintUnder > 0f) drawSelection(view, c, getSelectionColor(tgx101TintUnder));
     }
     if (highlightFactor != 0f) {
       drawHighlight(view, c);
@@ -2397,7 +2412,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         c.restore();
       }*/
       if (lineFactor != 1f && !(tgx101Journal() && !isOutgoing())) {
-        drawBubbleShadow(c, 1f - lineFactor);
+        drawBubbleShadow(c, (1f - lineFactor) * tgx101BubbleShadow());
       }
       if (lineFactor != 0f) {
         int outlineColor = getOutlineColor();
@@ -2968,7 +2983,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     // TGx101 (user 2026-11-18 «когда выделено сообщение, то подсветка должна ложиться на сам пузырь или медиа тоже»):
     // the selection tint lies over the whole row — wallpaper, bubble and media alike; the check box stays clear on top
     if (useBubbles && selectionFactor != 0f) {
-      drawSelection(view, c);
+      if (tgx101TintUnder < 1f) drawSelection(view, c, getSelectionColor(1f - tgx101TintUnder));
       if (selectableFactor > 0 && canBeSelected()) {
         c.save();
         if (savedTranslation) c.translate(translation, 0);
@@ -4633,7 +4648,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
         // TGx101 (user 2026-11-07 14:02, screenshots of the official app: «пузыри тоньше, короткие на одну строку, иначе часы»):
         // why the time takes a line of its own — the numbers of each text message's decision
-        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && (this instanceof TGMessageText || this instanceof TGMessageFile) && android.os.SystemClock.uptimeMillis() - tgx101MadeAt < 3000) {
+        if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG && android.os.Build.VERSION.SDK_INT >= 21 && (this instanceof TGMessageText || this instanceof TGMessageFile) && android.os.SystemClock.uptimeMillis() - tgx101MadeAt < 3000) {
           String tgx101Line = "time line: " + msg.chatId + "/" + msg.id + " last line " + bottomLineContentWidth + " + time " + bubbleTimePartWidth
             + " vs max " + (allowHorizontalExtend ? pRealContentMaxWidth : Math.min(pRealContentMaxWidth, bubbleWidth)) + " (bubble " + defaultBubbleWidth + "), own line " + (timeAddedHeight > 0)
             + ", reactions vis " + messageReactions.getVisibility() + " expand " + messageReactions.getTimeHeightExpand() + " big " + useReactionBubbles()
@@ -4672,7 +4687,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
         }
 
         if (tgx101WidthTarget != bubbleWidth) {
-          boolean glide = tgx101WidthTarget > 0 && !useCircleBubble() && android.os.SystemClock.uptimeMillis() < tgx101WidthGlideUntil && needAnimateChanges();
+          boolean glide = tgx101WidthTarget > 0 && !useCircleBubble() && !tgx101WidthMovesItself() && android.os.SystemClock.uptimeMillis() < tgx101WidthGlideUntil && needAnimateChanges();
           tgx101WidthTarget = bubbleWidth;
           if (glide) {
             tgx101WidthValue.animateTo(bubbleWidth);
@@ -7808,6 +7823,24 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   private static final Paint tgx101SelectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+  // (user 2026-12-29 «когда выделен текст, оно мутноватое, бледноватое… и сам пузырь»): the tick's tint lay over the letters and
+  // over the selected words. While words are selected it goes under the bubble: the row stays marked, the text is clear
+  private float tgx101TintUnder;
+  private @Nullable android.animation.ValueAnimator tgx101TintAnimator;
+
+  public final void tgx101SetWordsSelected (boolean selected) {
+    if (tgx101TintAnimator != null) tgx101TintAnimator.cancel();
+    float to = selected ? 1f : 0f;
+    if (tgx101TintUnder == to) return;
+    tgx101TintAnimator = android.animation.ValueAnimator.ofFloat(tgx101TintUnder, to);
+    tgx101TintAnimator.setDuration(200);
+    tgx101TintAnimator.addUpdateListener(a -> {
+      tgx101TintUnder = (float) a.getAnimatedValue();
+      invalidateParentOrSelf(false);
+    });
+    tgx101TintAnimator.start();
+  }
+
   private void drawSelection (View view, Canvas c) {
     drawSelection(view, c, getSelectionColor(1f));
   }
@@ -7902,6 +7935,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   public final float getSelectionFactor (FactorAnimator childAnimator) {
     return childAnimator == null || (childAnimator.getIntValue() & ANIMATION_FLAG_IGNORE_CHILD) != 0f || shouldApplySelectionFully() ? 0f : childAnimator.getFactor();
   }
+
+  /** TGx101: the photo / file of a group its menu was opened on, 0 — the message itself. «Reply» goes to it, as a swipe's does */
+  public long tgx101MenuChildId;
 
   public final long findMessageIdUnder (float x, float y) {
     x -= getSelectableContentOffset(manager.getSelectableFactor());
@@ -8411,9 +8447,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   }
 
   public void tgx101SetHighlightedChild (long messageId) {
-    // (vivo 21:16 «не подсвечивается пузырь с файлами»): only a photo album draws one item's outline — a group of files
-    // took the item and drew nothing; it lights up whole
-    tgx101HighlightedChildId = this instanceof TGMessageMedia && combinedMessages != null && combinedMessages.size() > 1 && getMessage(messageId) != null ? messageId : 0;
+    // (vivo 21:16 «не подсвечивается пузырь с файлами»): a group of files took the item and drew nothing, then lit up whole;
+    // (user 2026-12-30 recording «где тут выделение конкретного файла»): it draws the frame round the one file now
+    tgx101HighlightedChildId = (this instanceof TGMessageMedia || this instanceof TGMessageFile) && combinedMessages != null && combinedMessages.size() > 1 && getMessage(messageId) != null ? messageId : 0;
   }
 
   /** TGx101: a light bluish wash over the bubble (or one album item), ~12 % lighter */

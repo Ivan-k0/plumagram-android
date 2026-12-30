@@ -68,7 +68,7 @@ public final class Tgx101Sheet {
     card.setOrientation(LinearLayout.VERTICAL);
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(Theme.tgx101WindowColor());
-    bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.tgx101WindowEdge(Theme.isDark()));
+    bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
     bg.setCornerRadius(Screen.dp(16f));
     card.setBackground(bg);
     card.setPadding(0, Screen.dp(2f), 0, Screen.dp(2f));
@@ -167,7 +167,7 @@ public final class Tgx101Sheet {
       GradientDrawable bg = new GradientDrawable();
       // (user 2026-11-29, variant В): a tone of its own, a hairline and a soft shadow — no dim under it any more
       bg.setColor(Theme.tgx101WindowColor());
-      bg.setStroke(Math.max(1, Screen.dp(.5f)), Theme.tgx101WindowEdge(Theme.isDark()));
+      bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
       bg.setCornerRadius(Screen.dp(22f));
       sheet.setBackground(bg);
       if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) sheet.setElevation(Screen.dp(10f));

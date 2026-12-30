@@ -64,6 +64,45 @@ final class Tgx101ShareOrder {
 
   /** place (0 — the second row's first) → chat, in the order of the places */
   static TreeMap<Integer, Long> places (Tdlib tdlib) {
+    restoreOldPins(tdlib);
+    return readPlaces(tdlib);
+  }
+
+  // (4PDA, nyan_ame, 2026-12-30: a pinned channel went to the 8th–14th place) the pins made before 2026-12-24 were left
+  // behind without a word. The menu pinned two rows at most, ten chats; a longer list is one frozen by a drag, where the
+  // pinned ones can't be told from the rest — it stays unread
+
+  private static final int OLD_PINS_LIMIT = 10;
+
+  private static void restoreOldPins (Tdlib tdlib) {
+    LevelDB pmc = Settings.instance().pmc();
+    String doneKey = "tgx101_share_old_pins_done_" + tdlib.id();
+    if (pmc.getInt(doneKey, 0) != 0) return;
+    pmc.putInt(doneKey, 1);
+    String value = pmc.getString("tgx101_share_pinned_" + tdlib.id(), "");
+    if (value == null || value.isEmpty()) return;
+    List<Long> old = new ArrayList<>();
+    for (String part : value.split(",")) {
+      try {
+        long id = Long.parseLong(part);
+        if (!tdlib.isSelfChat(id) && !old.contains(id)) old.add(id);
+      } catch (NumberFormatException ignored) { }
+    }
+    if (old.isEmpty() || old.size() > OLD_PINS_LIMIT) return;
+    TreeMap<Integer, Long> places = readPlaces(tdlib);
+    List<Long> age = byAge(tdlib, places);
+    int at = 0;
+    for (int i = 0; i < old.size(); i++) {
+      if (places.containsValue(old.get(i))) continue;
+      while (places.containsKey(at)) at++;
+      places.put(at, old.get(i));
+      age.add(old.get(i));
+    }
+    savePlaces(tdlib, places);
+    saveAge(tdlib, age);
+  }
+
+  private static TreeMap<Integer, Long> readPlaces (Tdlib tdlib) {
     TreeMap<Integer, Long> places = new TreeMap<>();
     String value = Settings.instance().pmc().getString(placesKey(tdlib), "");
     if (value != null && !value.isEmpty()) {
@@ -133,16 +172,20 @@ final class Tgx101ShareOrder {
     return new ArrayList<>(age.subList(0, need));
   }
 
-  /** Free places are filled from the last row's end to the second row's start; past them a chat takes the place it replaces. */
+  /**
+   * Free places are filled from the second row's start on, right under the first row (user 2026-12-30, after nyan_ame's
+   * «the pinned one stands 8th–14th»; 2026-12-24 it was from the last row's end); past them a chat takes the place it replaces.
+   */
   static void pin (Tdlib tdlib, List<Long> chatIds, List<Long> replaced, int limit) {
     TreeMap<Integer, Long> places = places(tdlib);
     List<Long> age = byAge(tdlib, places);
     int taken = 0;
     for (long chatId : chatIds) {
       if (places.containsValue(chatId)) continue;
-      int at = limit - 1;
-      while (at >= 0 && places.containsKey(at)) at--;
-      if (at < 0) {
+      int at = 0;
+      while (at < limit && places.containsKey(at)) at++;
+      if (at >= limit) {
+        at = -1;
         if (taken >= replaced.size()) break;
         Long gone = replaced.get(taken++);
         for (Map.Entry<Integer, Long> e : places.entrySet()) if (e.getValue().equals(gone)) { at = e.getKey(); break; }
@@ -187,7 +230,7 @@ final class Tgx101ShareOrder {
   // (user 2026-12-18): the chats the user was in last — «был в чате, ушёл по ссылке, оплатил — поделиться тому же
   // человеку, а его нет, мы мало общаемся». Ids only, newest first
 
-  private static final int OPENED_LIMIT = 8;
+  private static final int OPENED_LIMIT = 30; // most of them stand in the rows below and are passed over
   static final int OPENED_SHOWN = 3;
 
   private static String openedKey (Tdlib tdlib) {
@@ -262,6 +305,7 @@ final class Tgx101ShareOrder {
 
   /** Counts a share sent through the Share sheet. */
   static void recordShare (Tdlib tdlib, long chatId) {
+    recordOpened(tdlib, chatId); // (nyan_ame, 2026-12-30) the chat shared to is one of the last ones too, opened or not
     LevelDB pmc = Settings.instance().pmc();
     pmc.putInt(countKey(tdlib, chatId), pmc.getInt(countKey(tdlib, chatId), 0) + 1);
     List<Long> ids = countedIds(tdlib);

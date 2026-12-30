@@ -140,7 +140,8 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     {R.id.btn_tgx101RoundCamera, R.string.Tgx101RoundAskCamera},
     {R.id.btn_tgx101ViewerOrientation, R.string.Tgx101PhotoOrientation},
     {R.id.btn_tgx101ViewerOrientation, R.string.Tgx101VideoOrientation},
-    {R.id.btn_tgx101RingRamp, R.string.Tgx101RingRampTime}
+    {R.id.btn_tgx101RingRamp, R.string.Tgx101RingRampTime},
+    {R.id.btn_tgx101NoAnimation, R.string.Tgx101NoAnimation}
   };
 
   /** never shown: what people call these parts, in the app's own languages */
@@ -218,7 +219,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       return c;
     }).icon(R.drawable.tgx101_magix_24));
     list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Backup), Tgx101BackupController::new).icon(R.drawable.baseline_import_export_24));
-    final int[] sections = {Tgx101MagixMap.LIST, Tgx101MagixMap.CHAT, Tgx101MagixMap.FIELD, Tgx101MagixMap.CHANNELS, Tgx101MagixMap.MEDIA, Tgx101MagixMap.CALLS, Tgx101MagixMap.TEXT,
+    final int[] sections = {Tgx101MagixMap.LIST, Tgx101MagixMap.CHAT, Tgx101MagixMap.FIELD, Tgx101MagixMap.CHANNELS, Tgx101MagixMap.MEDIA, Tgx101MagixMap.MOTION, Tgx101MagixMap.CALLS, Tgx101MagixMap.TEXT,
       Tgx101MagixMap.GESTURES, Tgx101MagixMap.FEATURES, Tgx101MagixMap.LANGUAGE, Tgx101MagixMap.NOTIFICATIONS, Tgx101MagixMap.REPLIES, Tgx101MagixMap.EARLIER};
     for (final int section : sections) {
       final String from = section == Tgx101MagixMap.REPLIES ? magix + " → " + Lang.getString(Tgx101MagixMap.title(Tgx101MagixMap.CALLS)) : magix;

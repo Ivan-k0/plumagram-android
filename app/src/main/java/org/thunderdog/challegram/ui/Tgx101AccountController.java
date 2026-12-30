@@ -39,7 +39,7 @@ import tgx.td.Td;
  * TGx101 (approved mockup «Профиль и Настройки» Я3, user 2026-10-26): «Edit» — the account screen. Your name, about,
  * phone, @username, birthday, name colour; add an account, log out. Everything that hung under the big photo in Settings.
  */
-public class Tgx101AccountController extends RecyclerViewController<Void> implements View.OnClickListener, TdlibCache.MyUserDataChangeListener, TdlibCache.UserDataChangeListener {
+public class Tgx101AccountController extends RecyclerViewController<Void> implements View.OnClickListener, org.thunderdog.challegram.util.OptionDelegate, TdlibCache.MyUserDataChangeListener, TdlibCache.UserDataChangeListener {
   public Tgx101AccountController (Context context, Tdlib tdlib) {
     super(context, tdlib);
   }
@@ -185,8 +185,15 @@ public class Tgx101AccountController extends RecyclerViewController<Void> implem
     } else if (id == R.id.btn_addAccount) {
       tdlib.ui().addAccount(context, true, false);
     } else if (id == R.id.btn_logout) {
-      tdlib.ui().handleProfileOption(this, R.id.more_btn_logout, tdlib.myUser());
+      tdlib.ui().logOut(this, true); // handleProfileOption knows no log out: the row did nothing
     }
+  }
+
+  // (forum 2026-12-29 «нельзя сменить телефон и имя пользователя, кнопки есть, но реакции нет»): the menus of the phone and
+  // the username opened, but nobody here took the chosen item
+  @Override
+  public boolean onOptionItemPressed (View optionItemView, int id) {
+    return tdlib.ui().handleProfileOption(this, id, tdlib.myUser());
   }
 
   @Override

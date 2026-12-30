@@ -103,6 +103,8 @@ public class TGMessageText extends TGMessage {
   private final ReplaceAnimator<TextWrapper> visibleText = new ReplaceAnimator<>(new ReplaceAnimator.Callback() {
     @Override
     public void onItemChanged (ReplaceAnimator<?> animator) {
+      // TGx101 (2026-12-30): leaving a chat clears the texts of all its messages, and each was measured anew before going away
+      if (isDestroyed()) return;
       if (rebuildContentDimensions()) {
         requestLayout();
       } else {

@@ -1707,6 +1707,7 @@
   <item name="btn_tgx101TabLeft" type="id"/>
   <item name="btn_tgx101GazetaKeepScreen" type="id"/>
   <item name="btn_tgx101TabRight" type="id"/>
+  <item name="btn_tgx101TranscribeFile" type="id"/>
   <item name="btn_tgx101ProfileMusicToggle" type="id"/>
   <item name="btn_tgx101PersonalChannelOpen" type="id"/>
   <item name="btn_tgx101PersonalChannelRemove" type="id"/>
@@ -1765,6 +1766,7 @@
   <item name="btn_tgx101NextChannelBackToList" type="id"/>
   <item name="btn_tgx101CaptionAbove" type="id"/>
   <item name="btn_tgx101SendHd" type="id"/>
+  <item name="btn_tgx101PaidPost" type="id"/>
   <item name="btn_tgx101StoryHide" type="id"/>
   <item name="btn_tgx101StoryLess" type="id"/>
   <item name="btn_tgx101StoryNotify" type="id"/>
@@ -1954,6 +1956,7 @@
   <item name="btn_tgx101AiMissed" type="id"/>
   <item name="btn_tgx101AiSort" type="id"/>
   <item name="btn_tgx101AiMusic" type="id"/>
+  <item name="btn_tgx101AnimatedAvatars" type="id"/>
   <item name="btn_tgx101NoAnimation" type="id"/>
   <item name="btn_tgx101SectionFeatures" type="id"/>
   <item name="btn_tgx101SectionNav" type="id"/>
@@ -1985,6 +1988,7 @@
   <item name="menu_btn_tgx101Quality" type="id"/>
   <item name="btn_tgx101RememberChatPlace" type="id"/>
   <item name="controller_tgx101ForegroundNotif" type="id"/>
+  <item name="controller_tgx101ChatMedia" type="id"/>
   <item name="btn_tgx101FgSystem" type="id"/>
   <item name="btn_tgx101FgCapsule" type="id"/>
   <item name="btn_tgx101FgNone" type="id"/>
@@ -2107,6 +2111,7 @@
   <item name="btn_tgx101MoreNotifications" type="id"/>
   <item name="btn_tgx101MoreLanguage" type="id"/>
   <item name="btn_tgx101MoreMedia" type="id"/>
+  <item name="btn_tgx101MoreMotion" type="id"/>
   <item name="btn_tgx101QuickReplies" type="id"/>
   <item name="btn_tgx101ChangedEarlier" type="id"/>
   <item name="btn_tgx101RoundCamera" type="id"/>

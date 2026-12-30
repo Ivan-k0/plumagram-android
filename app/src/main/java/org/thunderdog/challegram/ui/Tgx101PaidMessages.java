@@ -176,6 +176,7 @@ public final class Tgx101PaidMessages {
     GradientDrawable bg = new GradientDrawable();
     bg.setColor(Theme.tgx101WindowColor());
     bg.setCornerRadius(Screen.dp(22f));
+    bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
     card.setBackground(bg);
     card.setClickable(true);
     if (android.os.Build.VERSION.SDK_INT >= 21) card.setElevation(Screen.dp(10f));

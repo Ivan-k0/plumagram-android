@@ -1783,7 +1783,7 @@ public class Lang {
   }
 
   public static Pack getLanguagePack (@NonNull TdApi.LanguagePackInfo languageInfo) {
-    String[][] keys = LangUtils.getAllKeys();
+    String[][] keys = LangKeys.getAllKeys();
     List<PackString> strings = new ArrayList<>();
     PluralizationRules untranslatedRules = getPluralizationRules(makeLanguageCode(getStringImpl(null, R.string.language_code, false)));
     TdApi.LanguagePackStringValueOrdinary languageCodeCloud = queryTdlibStringValue(INTERNAL_ID_KEY, languageInfo.id);
@@ -2384,25 +2384,6 @@ public class Lang {
   // a time or a date otherwise
   private static final long RELATIVE_DURATION_FROM_SECONDS = -5 * 60;
   private static final int RELATIVE_DURATION_HOURS = 4;
-
-  private static boolean tgx101Warmed;
-
-  /**
-   * TGx101 (journal 2026-12-27, measured on Android 4.2): the old runtime checks a class whole on its first use, and LangUtils is
-   * a giant — the first «yesterday at…» (Gazeta, a profile) stood for 0.8–2 s on the screen's thread. Checked ahead, aside
-   */
-  public static void tgx101WarmUp () {
-    if (tgx101Warmed || android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) return;
-    tgx101Warmed = true;
-    Thread thread = new Thread(() -> {
-      try {
-        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND - 1);
-        Thread.sleep(3000); // the chats come first
-        LangUtils.getRelativeDateForm(0, RelativeDateForm.TODAY); // an unknown text: it throws, the class is ready
-      } catch (Throwable ignored) { }
-    }, "TGx101WarmUp");
-    thread.start();
-  }
 
   public static String getRelativeDate (long unixTime, TimeUnit unit, long fromUnixTime, TimeUnit fromUnit, boolean allowDuration, int justNowSeconds, @StringRes int res, boolean approximate) {
     if (allowDuration) {

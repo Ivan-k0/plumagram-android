@@ -31,6 +31,7 @@ extern "C" {
 }
 
 #include <lz4.h>
+#include <zlib.h>
 #include <unistd.h>
 #include <pthread.h>
 
@@ -632,9 +633,34 @@ JNI_FUNC(void, cancelLottieDecoder, jlong ptr) {
   }
 }
 
-JNI_FUNC(jboolean, decodeLottieFirstFrame, jstring jPath, jstring jsonData, jobject bitmap) {
-  std::string json = jni::from_jstring(env, jsonData);
+/* TGx101 (Android 4.2, «Quick reaction» stood 5 s): the sticker's text is unpacked here. Java made two copies of it, up to
+ * several hundred KB each, and each made the old heap collect with all threads stopped */
+static bool tgx101ReadLottie (const std::string &path, std::string &json) {
+  constexpr size_t maxSize = 16 * 1024 * 1024;
+  gzFile file = gzopen(path.c_str(), "rb");
+  if (file == nullptr) {
+    return false;
+  }
+  char buffer[16 * 1024];
+  int count;
+  while ((count = gzread(file, buffer, sizeof(buffer))) > 0) {
+    if (json.size() + (size_t) count > maxSize) {
+      count = -1;
+      break;
+    }
+    json.append(buffer, (size_t) count);
+  }
+  const bool packed = gzdirect(file) == 0; // plain text isn't a sticker
+  const bool closed = gzclose(file) == Z_OK; // a file cut short is an error too
+  return count == 0 && packed && closed && !json.empty();
+}
+
+JNI_FUNC(jboolean, decodeLottieFirstFrame, jstring jPath, jobject bitmap) {
   std::string path = jni::from_jstring(env, jPath);
+  std::string json;
+  if (!tgx101ReadLottie(path, json)) {
+    return JNI_FALSE;
+  }
   std::unique_ptr<rlottie::Animation> animation = rlottie::Animation::loadFromData(json, path, nullptr);
   if (animation == nullptr || animation->totalFrame() == 0) {
     return JNI_FALSE;
@@ -651,9 +677,12 @@ JNI_FUNC(jboolean, decodeLottieFirstFrame, jstring jPath, jstring jsonData, jobj
   return JNI_TRUE;
 }
 
-JNI_FUNC(jlong, createLottieDecoder, jstring jPath, jstring jsonData, jdoubleArray data, jint fitzpatrickType) {
-  std::string json = jni::from_jstring(env, jsonData);
+JNI_FUNC(jlong, createLottieDecoder, jstring jPath, jdoubleArray data, jint fitzpatrickType) {
   std::string path = jni::from_jstring(env, jPath);
+  std::string json;
+  if (!tgx101ReadLottie(path, json)) {
+    return 0;
+  }
 
   /*int color = 0;
   std::map<int32_t, int32_t> *colorReplacement = nullptr;
