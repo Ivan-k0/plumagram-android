@@ -758,6 +758,7 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
   private void setBitmap (Bitmap bitmap) {
     if (this.bitmap != bitmap) {
       this.bitmap = bitmap;
+      org.thunderdog.challegram.Tgx101LagBox.picture(bitmap);
       if (bitmapShader != null) {
         bitmapShader = null;
         if (roundPaint != null) {

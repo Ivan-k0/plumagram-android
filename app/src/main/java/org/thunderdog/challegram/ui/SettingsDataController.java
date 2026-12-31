@@ -1128,7 +1128,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     final int tip = Tgx101MagixMap.tip(item.getId(), item.getLongId());
     final Runnable link = mode == MODE_TGX101 && tgx101Section >= 0 ? Tgx101SettingLink.copy(item.getId(), item.getLongId()) : null; // (user 2026-12-31) «Copy link»
     if (tip != 0 || link != null) {
-      Tgx101ChoiceDrop.explain(this, view, view.getName(), tip != 0 ? Lang.getString(tip) : null, tip != 0 ? Tgx101Look.samples(context, item.getId()) : null, Lang.getString(R.string.CopyLink), link);
+      Tgx101ChoiceDrop.explain(this, view, Tgx101MagixMap.hintIcon(item, mode == MODE_TGX101 ? tgx101Section : -1), view.getName(), tip != 0 ? Lang.getString(tip) : null, tip != 0 ? Tgx101Look.samples(context, item.getId()) : null, Lang.getString(R.string.CopyLink), link);
       return true;
     }
     if (view.isNameEllipsized()) {

@@ -519,9 +519,9 @@ public final class Tgx101Sheet {
       fadeIn.cancel();
       final int from = android.os.Build.VERSION.SDK_INT >= 19 ? background.getAlpha() : 255;
       // goes as the message menu does: the dim and the menu together, on one curve
-      final android.view.animation.Interpolator curve = new android.view.animation.DecelerateInterpolator(1.4f);
+      final android.view.animation.Interpolator curve = PopupLayout.TGX101_DIM_CURVE;
       android.animation.ValueAnimator out = android.animation.ValueAnimator.ofInt(from, 0);
-      out.setDuration(150);
+      out.setDuration(PopupLayout.TGX101_MENU_OUT_MS);
       out.setInterpolator(curve);
       out.addUpdateListener(a -> {
         background.setAlpha((int) a.getAnimatedValue());
@@ -534,7 +534,7 @@ public final class Tgx101Sheet {
         }
       });
       scroll.animate().cancel();
-      scroll.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(150).setInterpolator(curve).start();
+      scroll.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(PopupLayout.TGX101_MENU_OUT_MS).setInterpolator(curve).start();
       out.start();
     };
     popup.setBackListener((fromTop, commit) -> {
@@ -546,7 +546,7 @@ public final class Tgx101Sheet {
     tgx101GuardGaps(body);
 
     fadeIn.setDuration(Tgx101MessageMenu.ENTER_MS);
-    fadeIn.setInterpolator(Tgx101MessageMenu.ENTER);
+    fadeIn.setInterpolator(PopupLayout.TGX101_DIM_CURVE);
     fadeIn.addUpdateListener(a -> {
       background.setAlpha((int) a.getAnimatedValue());
       popup.tgx101SetBlurFactor((int) a.getAnimatedValue() / 255f);

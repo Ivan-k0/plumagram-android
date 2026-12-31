@@ -196,6 +196,8 @@ public class RtlViewPager extends ViewPager implements RtlCheckListener {
         if (org.thunderdog.challegram.BuildConfig.TGX101_DIAG) {
           // test builds: how each scroll of the pages starts and ends — to see what left them off their place
           org.thunderdog.challegram.Tgx101Diag.mark("pager: " + (state == SCROLL_STATE_DRAGGING ? "dragging" : state == SCROLL_STATE_SETTLING ? "settling" : "idle") + " at " + getScrollX() + " px, page " + RtlViewPager.super.getCurrentItem() + ", width " + getWidth());
+          org.thunderdog.challegram.Tgx101LagBox.swipe(state == SCROLL_STATE_DRAGGING ? org.thunderdog.challegram.Tgx101LagBox.SWIPE : state == SCROLL_STATE_SETTLING ? org.thunderdog.challegram.Tgx101LagBox.SETTLE : org.thunderdog.challegram.Tgx101LagBox.STILL);
+          if (state == SCROLL_STATE_DRAGGING) org.thunderdog.challegram.Tgx101Diag.watchMainFrames("pages swiped", 1200);
         }
         tgx101ScrollState = state;
         if (state == SCROLL_STATE_IDLE) {

@@ -1937,6 +1937,7 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingHolder> impleme
 
   @Override
   public void onBindViewHolder (SettingHolder holder, int position) {
+    org.thunderdog.challegram.Tgx101LagBox.event(org.thunderdog.challegram.Tgx101LagBox.ROW, position);
     updateView(holder, position, holder.getItemViewType());
     if (holder.itemView instanceof SettingView) ((SettingView) holder.itemView).setTgx101Dot(Tgx101NewMarks.shows(items.get(position).getId()));
   }

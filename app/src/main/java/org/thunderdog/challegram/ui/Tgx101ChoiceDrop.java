@@ -12,7 +12,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -22,6 +21,7 @@ import android.widget.TextView;
 import androidx.annotation.Nullable;
 
 import org.thunderdog.challegram.R;
+import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.navigation.HeaderView;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.theme.ColorId;
@@ -38,16 +38,16 @@ import me.vkryl.core.lambda.RunnableInt;
 
 /**
  * TGx101 (user 2026-12-28 «выпадающее меню снизу — нет», «под пальцем и не сливаются с фоном»): the choices of a setting in a small
- * card right at its row, and by holding the row — what the setting does. The screen behind isn't dimmed: the card has the
- * windows' own tone, an edge and a shadow.
+ * card right at its row, and by holding the row — what the setting does. The card has the windows' own tone, an edge and a shadow.
+ * (user 2026-12-31, approved mockup «А. Карточка»): rounder, a tinted icon by its title, the action as a button, the screen
+ * dimmed softly behind; the bookmarks of a chat are such a card too, near the middle of the screen.
  */
 public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider {
-  private static final long OPEN_MS = 170, CLOSE_MS = 130;
-  private static final float RADIUS = 16f;
+  private static final float RADIUS = 26f;
 
   private final ViewController<?> c;
   private final Context context;
-  private final View row;
+  private final @Nullable View row; // null: near the middle of the screen
   private final PopupLayout popup;
   private final FrameLayout root;
   private final Holder card;
@@ -55,8 +55,10 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   private final int fingerX;
   private boolean closing;
   private boolean overFinger;
+  private final android.graphics.drawable.ColorDrawable dim;
+  private int middleTop = -1;
 
-  private Tgx101ChoiceDrop (ViewController<?> c, View row) {
+  private Tgx101ChoiceDrop (ViewController<?> c, @Nullable View row) {
     this.c = c;
     this.context = c.context();
     this.row = row;
@@ -69,9 +71,15 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     root = new FrameLayout(context);
     root.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     root.setOnClickListener(v -> popup.hideWindow(true));
+    dim = new android.graphics.drawable.ColorDrawable(PopupLayout.tgx101Dim());
+    dim.setAlpha(0);
+    root.setBackground(dim);
+    popup.tgx101Background = dim;
+    Rect bars = c.context().getRootView().getSystemInsetsWithoutIme();
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && Settings.instance().useEdgeToEdge() && bars != null && bars.bottom > 0) popup.tgx101CoverNavigation(); // the dim to the very edge
     column = new LinearLayout(context);
     column.setOrientation(LinearLayout.VERTICAL);
-    column.setPadding(0, Screen.dp(8f), 0, Screen.dp(8f));
+    column.setPadding(0, Screen.dp(10f), 0, Screen.dp(10f));
     ScrollView scroll = new ScrollView(context);
     scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
     scroll.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -96,18 +104,120 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   }
 
   /** what the held setting does, with a small picture of it where there is one */
-  static void explain (ViewController<?> c, View row, CharSequence title, @Nullable CharSequence text, @Nullable View picture, @Nullable CharSequence action, @Nullable Runnable onAction) {
+  static void explain (ViewController<?> c, View row, int icon, CharSequence title, @Nullable CharSequence text, @Nullable View picture, @Nullable CharSequence action, @Nullable Runnable onAction) {
     Tgx101ChoiceDrop drop = new Tgx101ChoiceDrop(c, row);
-    TextView name = drop.text(16f, Theme.textAccentColor());
-    name.setTypeface(Fonts.getRobotoMedium());
-    name.setText(title);
-    name.setPadding(Screen.dp(18f), Screen.dp(6f), Screen.dp(18f), Screen.dp(2f));
-    drop.column.addView(name);
-    if (!TextUtils.isEmpty(text)) drop.words(text, false);
-    if (picture != null) drop.column.addView(picture);
-    if (action != null && onAction != null) drop.option(action, null, false, onAction);
+    drop.column.setPadding(0, Screen.dp(PAD), 0, Screen.dp(PAD));
+    drop.head(icon, title, null);
+    if (!TextUtils.isEmpty(text)) {
+      TextView view = drop.text(14f, Theme.textDecentColor());
+      view.setText(text);
+      view.setPadding(Screen.dp(PAD), Screen.dp(14f), Screen.dp(PAD), 0);
+      drop.column.addView(view);
+    }
+    if (picture != null) {
+      LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      pp.topMargin = Screen.dp(8f);
+      drop.column.addView(picture, pp);
+    }
+    if (action != null && onAction != null) drop.button(R.drawable.baseline_link_24, action, onAction);
     drop.overFinger = true; // (user 2026-12-28): the finger is still on the row and covers what is under it
     drop.show(null, null);
+  }
+
+  private static final float PAD = 18f;
+
+  /** what fills a card in the middle of the screen */
+  interface Filler {
+    void fill (LinearLayout rows, TextView count, Runnable close);
+  }
+
+  /** a list in the middle of the screen, under its icon and name */
+  static void list (ViewController<?> c, int icon, CharSequence title, Filler filler) {
+    Tgx101ChoiceDrop drop = new Tgx101ChoiceDrop(c, null);
+    drop.column.setPadding(0, Screen.dp(PAD), 0, Screen.dp(10f));
+    TextView count = drop.text(14f, Theme.textDecentColor());
+    drop.head(icon, title, count);
+    LinearLayout rows = new LinearLayout(drop.context);
+    rows.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    rp.topMargin = Screen.dp(8f);
+    drop.column.addView(rows, rp);
+    filler.fill(rows, count, () -> drop.popup.hideWindow(true));
+    drop.show(null, null);
+  }
+
+  private static GradientDrawable tint (float radius) {
+    GradientDrawable d = new GradientDrawable();
+    d.setColor(ColorUtils.alphaColor(Theme.isDark() ? .17f : .11f, Theme.getColor(ColorId.textNeutral)));
+    d.setCornerRadius(Screen.dp(radius));
+    return d;
+  }
+
+  private void head (int icon, CharSequence title, @Nullable View end) {
+    LinearLayout line = new LinearLayout(context);
+    line.setOrientation(LinearLayout.HORIZONTAL);
+    line.setGravity(Gravity.CENTER_VERTICAL);
+    line.setPadding(Screen.dp(PAD), 0, Screen.dp(PAD), 0);
+    ImageView chip = new ImageView(context);
+    chip.setImageResource(Tgx101MessageMenu.outlined(icon));
+    chip.setColorFilter(Theme.getColor(ColorId.textNeutral));
+    chip.setScaleType(ImageView.ScaleType.CENTER);
+    me.vkryl.android.ViewUtils.setBackground(chip, tint(14f));
+    TextView name = text(17f, Theme.textAccentColor());
+    name.setTypeface(Fonts.getRobotoBold());
+    name.setText(title);
+    name.setGravity(Lang.gravity());
+    LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    np.leftMargin = np.rightMargin = Screen.dp(12f);
+    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(Screen.dp(42f), Screen.dp(42f));
+    final boolean rtl = Lang.rtl();
+    if (rtl && end != null) line.addView(end);
+    if (!rtl) line.addView(chip, cp);
+    if (end == null) {
+      if (rtl) np.leftMargin = 0; else np.rightMargin = 0;
+    }
+    line.addView(name, np);
+    if (rtl) line.addView(chip, cp);
+    if (!rtl && end != null) line.addView(end);
+    column.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+  }
+
+  private void button (int icon, CharSequence name, Runnable onPick) {
+    final int accent = Theme.getColor(ColorId.textNeutral);
+    LinearLayout line = new LinearLayout(context);
+    line.setOrientation(LinearLayout.HORIZONTAL);
+    line.setGravity(Gravity.CENTER);
+    line.setPadding(Screen.dp(12f), Screen.dp(6f), Screen.dp(12f), Screen.dp(6f));
+    line.setMinimumHeight(Settings.tgx101MenuRow(46f));
+    ImageView sign = new ImageView(context);
+    sign.setImageResource(Tgx101MessageMenu.outlined(icon));
+    sign.setColorFilter(accent);
+    line.addView(sign, new LinearLayout.LayoutParams(Screen.dp(22f), Screen.dp(22f)));
+    TextView label = text(15f, accent);
+    label.setTypeface(Fonts.getRobotoBold());
+    label.setText(name);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.leftMargin = Screen.dp(10f);
+    line.addView(label, lp);
+    final int pressed = ColorUtils.alphaColor(.14f, accent);
+    GradientDrawable over = new GradientDrawable();
+    over.setColor(pressed);
+    over.setCornerRadius(Screen.dp(16f));
+    android.graphics.drawable.StateListDrawable touch = new android.graphics.drawable.StateListDrawable();
+    touch.addState(new int[] {android.R.attr.state_pressed}, over);
+    touch.addState(new int[0], new android.graphics.drawable.ColorDrawable(0));
+    touch.setEnterFadeDuration(120);
+    touch.setExitFadeDuration(200);
+    me.vkryl.android.ViewUtils.setBackground(line, new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {tint(16f), touch}));
+    line.setClickable(true);
+    line.setOnClickListener(v -> {
+      if (closing) return;
+      popup.hideWindow(true);
+      onPick.run();
+    });
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    bp.setMargins(Screen.dp(PAD), Screen.dp(16f), Screen.dp(PAD), 0);
+    column.addView(line, bp);
   }
 
   private TextView text (float size, int color) {
@@ -158,7 +268,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   /** wide enough for the longest choice, not for the whole screen */
   private int width (@Nullable CharSequence[] names, @Nullable Typeface[] faces) {
     final float scale = Math.max(1f, Settings.tgx101UiScale());
-    int most = Math.min(Math.round(Screen.dp(320f) * scale), Screen.currentWidth() - Screen.dp(24f));
+    int most = Math.min(Math.round(Screen.dp(340f) * scale), Math.min(Screen.currentWidth(), Screen.currentHeight()) - Screen.dp(44f));
     if (names == null) return most;
     float widest = 0;
     TextView probe = text(16f, 0);
@@ -175,7 +285,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     root.addView(card, new FrameLayout.LayoutParams(width + shade * 2, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
     root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
     card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
-    org.thunderdog.challegram.Tgx101Diag.mark("settings: " + (names != null ? names.length + " choices" : "a hint") + " at the row");
+    org.thunderdog.challegram.Tgx101Diag.mark("settings: " + (names != null ? names.length + " choices" : row != null ? "a hint" : "a list") + (row != null ? " at the row" : " in the middle"));
     popup.showAnimatedPopupView(root, this);
   }
 
@@ -185,6 +295,10 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     int[] at = new int[2];
     root.getLocationOnScreen(at);
     final int left = at[0], top = at[1];
+    if (row == null) {
+      placeInMiddle();
+      return;
+    }
     row.getLocationOnScreen(at);
     final int rowTop = at[1] - top, rowBottom = rowTop + row.getHeight();
     final int shade = Holder.shade(), gap = Screen.dp(8f);
@@ -209,36 +323,96 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     card.setPivotY(above ? height + shade : shade);
   }
 
+  private void placeInMiddle () {
+    final int shade = Holder.shade(), gap = Screen.dp(12f);
+    Rect bars = c.context().getRootView().getSystemInsetsWithoutIme();
+    final int minY = Math.max(HeaderView.getTopOffset(), bars != null ? bars.top : 0) + gap;
+    final int maxY = root.getHeight() - (bars != null ? bars.bottom : 0) - gap;
+    if (card.setMost(maxY - minY + shade * 2)) return;
+    final int height = card.getHeight() - shade * 2;
+    if (middleTop == -1) middleTop = minY + Math.max(0, Math.round((maxY - minY - height) * .45f)); // a row taken away: the rest stays where it is
+    card.setTranslationX((root.getWidth() - card.getWidth()) / 2f);
+    card.setTranslationY(Math.max(minY, Math.min(middleTop, maxY - height)) - shade);
+    card.setPivotX(card.getWidth() / 2f);
+    card.setPivotY(card.getHeight() / 2f);
+  }
+
+  private float shown; // the dim, 0…1
+  private android.animation.ValueAnimator animator;
+
+  /** the dim and the card on one clock, the one of every menu */
+  private void animateTo (float to, Runnable after) {
+    if (animator != null) animator.cancel();
+    final boolean in = to == 1f;
+    final float from = shown, fromAlpha = card.getAlpha(), fromScale = card.getScaleX();
+    animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    animator.setInterpolator(new android.view.animation.LinearInterpolator());
+    animator.setDuration(in ? PopupLayout.TGX101_MENU_IN_MS : PopupLayout.TGX101_MENU_OUT_MS);
+    animator.addUpdateListener(a -> {
+      final float t = (float) a.getAnimatedValue();
+      shown = from + (to - from) * PopupLayout.TGX101_DIM_CURVE.getInterpolation(t);
+      dim.setAlpha(Math.round(255 * shown));
+      final float scale = fromScale + ((in ? 1f : .94f) - fromScale) * (in ? PopupLayout.TGX101_IN_CURVE : PopupLayout.TGX101_OUT_CURVE).getInterpolation(t);
+      card.setScaleX(scale);
+      card.setScaleY(scale);
+      card.setAlpha(fromAlpha + (to - fromAlpha) * (in ? Math.min(1f, t * 5f) : PopupLayout.TGX101_DIM_CURVE.getInterpolation(t)));
+    });
+    animator.addListener(new android.animation.AnimatorListenerAdapter() {
+      private boolean cancelled;
+
+      @Override
+      public void onAnimationCancel (android.animation.Animator animation) {
+        cancelled = true;
+      }
+
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        if (!cancelled) after.run();
+      }
+    });
+    animator.start();
+  }
+
   @Override
   public void prepareShowAnimation () {
     card.setAlpha(0f);
-    card.setScaleX(.9f);
-    card.setScaleY(.9f);
+    card.setScaleX(.86f);
+    card.setScaleY(.86f);
   }
 
   @Override
   public void launchShowAnimation (PopupLayout popup) {
     place();
-    card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(OPEN_MS).setInterpolator(new DecelerateInterpolator()).withEndAction(popup::onCustomShowComplete).start();
+    animateTo(1f, popup::onCustomShowComplete);
   }
 
   @Override
   public boolean launchHideAnimation (PopupLayout popup, FactorAnimator originalAnimator) {
     closing = true;
-    card.animate().cancel();
-    card.animate().alpha(0f).scaleX(.96f).scaleY(.96f).setDuration(CLOSE_MS).withEndAction(popup::onCustomHideAnimationComplete).start();
+    animateTo(0f, popup::onCustomHideAnimationComplete);
     return true;
+  }
+
+  /** the card itself: the tone, the light rim (user 2026-12-31 «с нашим фирменным ободочком») and the round corners */
+  static GradientDrawable ground () {
+    GradientDrawable d = new GradientDrawable();
+    d.setColor(Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()));
+    d.setCornerRadius(Screen.dp(RADIUS));
+    d.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
+    return d;
   }
 
   /** the card with its shadow drawn by hand: the same on every Android */
   private static final class Holder extends FrameLayout {
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private final GradientDrawable ground = new GradientDrawable();
+    private final GradientDrawable ground = ground();
     private int most;
 
+    private static final int SHADES = 14;
+
     static int shade () {
-      return Screen.dp(12f);
+      return Screen.dp(20f);
     }
 
     Holder (Context context) {
@@ -246,10 +420,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
       setWillNotDraw(false);
       final int s = shade();
       setPadding(s, s, s, s);
-      shadow.setColor(ColorUtils.alphaColor(Theme.isDark() ? .11f : .035f, 0xff000000));
-      ground.setColor(Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()));
-      ground.setCornerRadius(Screen.dp(RADIUS));
-      ground.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
+      shadow.setColor(ColorUtils.alphaColor(Theme.isDark() ? .045f : .014f, 0xff000000));
     }
 
     /** a long list scrolls inside; true — it has to be measured again */
@@ -270,8 +441,8 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     protected void onDraw (Canvas canvas) {
       final int s = shade();
       final float radius = Screen.dp(RADIUS);
-      for (int i = 5; i >= 1; i--) {
-        final float g = s * i / 6f;
+      for (int i = SHADES; i >= 1; i--) { // closer together at the card, no steps to be seen
+        final float g = s * (i * i) / (float) (SHADES * SHADES);
         rect.set(s - g, s - g * .4f, getWidth() - s + g, getHeight() - s + g);
         canvas.drawRoundRect(rect, radius + g, radius + g, shadow);
       }

@@ -303,6 +303,21 @@ final class Tgx101MagixMap {
     }
   }
 
+  /** the sign by the title of a setting's hint: its own, or of the section it is in */
+  static int hintIcon (ListItem item, int section) {
+    switch (tryOf(item.getId())) {
+      case Settings.TGX101_TRY_RECENT: return R.drawable.baseline_history_24;
+      case Settings.TGX101_TRY_ORDER: return R.drawable.tgx101_sort_24;
+      case Settings.TGX101_TRY_ADMIN: return R.drawable.tgx101_o_shield_24;
+      case Settings.TGX101_TRY_FORWARD_EDIT: return R.drawable.baseline_edit_24;
+      case Settings.TGX101_TRY_MARKS: return R.drawable.tgx101_flag_24;
+      case Settings.TGX101_TRY_OWN_NAMES: return R.drawable.baseline_person_24;
+      case Settings.TGX101_TRY_WHO: return R.drawable.baseline_visibility_24;
+      case Settings.TGX101_TRY_LINKS: return R.drawable.baseline_link_24;
+    }
+    return item.getIconResource() != 0 ? item.getIconResource() : section >= 0 ? icon(section) : R.drawable.baseline_info_24;
+  }
+
   static int icon (int section) {
     switch (section) {
       case LIST: return R.drawable.baseline_format_list_bulleted_type_24;

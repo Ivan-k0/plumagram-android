@@ -91,6 +91,7 @@ public class MessagesAdapter extends RecyclerView.Adapter<MessagesHolder> {
 
   @Override
   public void onBindViewHolder (MessagesHolder holder, int position) {
+    org.thunderdog.challegram.Tgx101LagBox.event(org.thunderdog.challegram.Tgx101LagBox.ROW, position);
     switch (holder.getItemViewType()) {
       case ListItem.TYPE_CHAT_EMPTY: {
         manager.setEmptyText((TextView) holder.itemView, items != null);

@@ -661,7 +661,7 @@ public final class Tgx101MessageMenu {
     host.background = background;
     android.animation.ValueAnimator fadeIn = android.animation.ValueAnimator.ofInt(0, 255);
     fadeIn.setDuration(ENTER_MS); // (user 2026-12-16 «как в exteraGram»): the dim grows with the card, one curve
-    fadeIn.setInterpolator(ENTER);
+    fadeIn.setInterpolator(PopupLayout.TGX101_DIM_CURVE);
     fadeIn.addUpdateListener(a -> {
       background.setAlpha((int) a.getAnimatedValue());
       popup.tgx101SetBlurFactor((int) a.getAnimatedValue() / 255f);
@@ -1311,10 +1311,10 @@ public final class Tgx101MessageMenu {
       // the blur melts away together with the menu instead of vanishing in one frame
       // (user 2026-11-24 video «как отрабатывает затухание»: the card was gone in 150 ms while the dim, on an accelerating
       // curve, still stood almost full — then the screen lit up at once): the dim and the card go together, one curve
-      final android.view.animation.Interpolator out = new android.view.animation.DecelerateInterpolator(1.4f);
+      final android.view.animation.Interpolator out = PopupLayout.TGX101_DIM_CURVE;
       android.animation.ValueAnimator fadeOut = android.animation.ValueAnimator.ofInt(host.fadeIn != null && host.fadeIn.isRunning() ? (int) host.fadeIn.getAnimatedValue() : 255, 0); // closed while still coming: from where it got to
       if (host.fadeIn != null) host.fadeIn.cancel();
-      fadeOut.setDuration(150); // (user 2026-12-10 «слишком плавно уходит»: 200 → 150, as quick as the reference)
+      fadeOut.setDuration(PopupLayout.TGX101_MENU_OUT_MS); // (user 2026-12-31): the same in every menu, was 150
       fadeOut.setInterpolator(out);
       fadeOut.addUpdateListener(a -> {
         background.setAlpha((int) a.getAnimatedValue());
@@ -1328,7 +1328,7 @@ public final class Tgx101MessageMenu {
       });
       if (host.content != null) {
         host.content.animate().cancel();
-        host.content.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(150).setInterpolator(out).start();
+        host.content.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(PopupLayout.TGX101_MENU_OUT_MS).setInterpolator(out).start();
       }
       fadeOut.start();
     } else if (host.content != null) {
@@ -1548,7 +1548,7 @@ public final class Tgx101MessageMenu {
   // an even start (the first curve jumped most of the way in two frames — 0.2.32 recorded on the vivo)
   // (user 2026-12-16 «да, заметнее»: on .05/.7/.1/1 the card was 95 % grown in the first 40 ms — still «there at once»):
   // a gentler curve, the growth seen for ~0.2 s as the reference's
-  static final long ENTER_MS = 280;
+  static final long ENTER_MS = PopupLayout.TGX101_MENU_IN_MS;
   static final android.view.animation.Interpolator ENTER = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
 
   private static final android.view.animation.Interpolator MORPH = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);

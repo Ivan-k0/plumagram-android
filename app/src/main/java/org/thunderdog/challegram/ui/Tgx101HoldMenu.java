@@ -14,7 +14,6 @@ package org.thunderdog.challegram.ui;
 
 import android.content.Context;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -82,7 +81,7 @@ abstract class Tgx101HoldMenu {
     popup.setOverlayStatusBar(true);
     final boolean systemBlur = Settings.instance().tgx101MenuBlur() && PopupLayout.tgx101SystemBlurAvailable(context);
     popup.tgx101SetSystemBlur(systemBlur);
-    background = new android.graphics.drawable.ColorDrawable(systemBlur ? 0x33000000 : 0x66000000);
+    background = new android.graphics.drawable.ColorDrawable(systemBlur ? 0x33000000 : PopupLayout.tgx101Dim());
     popup.tgx101Background = background;
     // «back» goes the same soft way; whatever else takes the window away, the turned arrow doesn't stay turned (test 2026-12-31)
     popup.setBackListener((fromTop, commit) -> {
@@ -98,12 +97,8 @@ abstract class Tgx101HoldMenu {
 
     card = new LinearLayout(context);
     card.setOrientation(LinearLayout.VERTICAL);
-    GradientDrawable bg = new GradientDrawable();
-    bg.setColor(Theme.getColor(ColorId.filling));
-    bg.setCornerRadius(Screen.dp(16f));
-    bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
-    card.setBackground(bg);
-    card.setPadding(0, Screen.dp(6f), 0, Screen.dp(6f));
+    card.setBackground(Tgx101ChoiceDrop.ground()); // (user 2026-12-31): one look with the small cards
+    card.setPadding(0, Screen.dp(10f), 0, Screen.dp(10f));
     card.setClickable(true);
     // left of the button, at its height: where the thumb is
     int[] at = new int[2];
@@ -137,8 +132,7 @@ abstract class Tgx101HoldMenu {
   }
 
   // (user 2026-12-31 «затемнение сильно резкое… должно появляться и исчезать очень плавно», «из неё выезжает меню»): one clock
-  // for the dim, the card and the button's icon, in real time — at 0.5× animations of the phone 200 ms were 100
-  private static final long IN_MS = 340, OUT_MS = 260;
+  // for the dim, the card and the button's icon; the time is the one of every such menu
 
   /** the icon that turns while the menu is open (the header's arrow points down at its menu), and how far */
   protected @Nullable View turned;
@@ -154,10 +148,10 @@ abstract class Tgx101HoldMenu {
     final float fromAlpha = card.getAlpha(), fromScale = in ? .4f : card.getScaleX(), fromTurn = turned != null ? turned.getRotation() : 0f;
     animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
     animator.setInterpolator(new android.view.animation.LinearInterpolator());
-    animator.setDuration(PopupLayout.tgx101RealDuration(c.context(), ms));
+    animator.setDuration(ms);
     animator.addUpdateListener(a -> {
       final float t = (float) a.getAnimatedValue();
-      shown = from + (to - from) * (t * t * (3f - 2f * t)); // slow at both ends: neither a flash nor a drop
+      shown = from + (to - from) * PopupLayout.TGX101_DIM_CURVE.getInterpolation(t);
       background.setAlpha(Math.round(255 * shown));
       popup.tgx101SetBlurFactor(shown);
       final float move = (in ? PopupLayout.TGX101_IN_CURVE : PopupLayout.TGX101_OUT_CURVE).getInterpolation(t);
@@ -194,7 +188,7 @@ abstract class Tgx101HoldMenu {
       anchor.getLocationOnScreen(at);
       card.setPivotX(at[0] - rootAt[0] + anchor.getWidth() / 2f - card.getLeft());
       card.setPivotY(at[1] - rootAt[1] + anchor.getHeight() / 2f - card.getTop() - card.getTranslationY());
-      animateTo(1f, IN_MS);
+      animateTo(1f, PopupLayout.TGX101_MENU_IN_MS);
     });
 
     // the finger that held the button goes on to the menu
@@ -407,6 +401,6 @@ abstract class Tgx101HoldMenu {
     dismissing = true;
     armed = false;
     card.animate().cancel();
-    animateTo(0f, OUT_MS);
+    animateTo(0f, PopupLayout.TGX101_MENU_OUT_MS);
   }
 }

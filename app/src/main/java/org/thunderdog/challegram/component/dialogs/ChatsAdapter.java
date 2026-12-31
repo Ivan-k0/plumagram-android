@@ -345,6 +345,7 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
 
   @Override
   public void onBindViewHolder (@NonNull ChatsViewHolder holder, int position) {
+    org.thunderdog.challegram.Tgx101LagBox.event(org.thunderdog.challegram.Tgx101LagBox.ROW, position);
     int viewType = getItemViewType(position);
     switch (viewType) {
       case VIEW_TYPE_CHAT: {

@@ -161,6 +161,14 @@ public final class Tgx101Diag {
     }
   }
 
+  static Handler writer () {
+    return writer;
+  }
+
+  static String topScreen () {
+    return topScreen;
+  }
+
   private static String heap () {
     Runtime r = Runtime.getRuntime();
     long mb = 1024 * 1024;
@@ -1528,6 +1536,7 @@ public final class Tgx101Diag {
       }
       if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1) return;
       RateWatch.onFrame(m);
+      Tgx101LagBox.onFrame(m, RateWatch.hz);
       if (windowStart == 0) windowStart = now;
       if (now - windowStart >= 1000) report();
       if (windowStart == 0) windowStart = now;

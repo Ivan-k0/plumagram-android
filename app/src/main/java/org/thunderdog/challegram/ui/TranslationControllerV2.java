@@ -777,6 +777,7 @@ public class TranslationControllerV2 extends BottomSheetViewController.BottomShe
       languageRecyclerView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
       languageRecyclerView.setAdapter(new LanguageAdapter(context, themeProvider, this::onOptionClick, selected, original));
       languageRecyclerView.setItemAnimator(null);
+      languageRecyclerView.setPadding(0, Screen.dp(2f), 0, Screen.dp(2f)); // nothing is drawn over the rim
 
       languageRecyclerWrap = new MenuMoreWrap(context) {
         @Override
@@ -925,7 +926,7 @@ public class TranslationControllerV2 extends BottomSheetViewController.BottomShe
       super(context);
 
       Views.setClickable(this);
-      RippleSupport.setSimpleWhiteBackground(this, themeProvider);
+      org.thunderdog.challegram.support.Tgx101PressBubble.set(this); // (test 2026-12-31): the rows' own square ground lay over the card's rim and round corners
 
       titleView = new TextView(context);
       titleView.setTextColor(Theme.getColor(ColorId.text));

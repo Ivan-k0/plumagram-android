@@ -185,6 +185,7 @@ public final class Tgx101DiagHooks {
 
   /** High-frequency updates are counted and written as one summary line every 10 s */
   private static void count (String type) {
+    Tgx101LagBox.event(Tgx101LagBox.UPDATE, 0);
     synchronized (updateCounts) {
       int[] c = updateCounts.get(type);
       if (c == null) {

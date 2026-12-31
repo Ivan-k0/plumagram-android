@@ -1057,9 +1057,9 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
     tgx101HandoffFrom = null;
     android.animation.ValueAnimator fade = android.animation.ValueAnimator.ofFloat(1f, 0f);
-    fade.setDuration(200);
+    fade.setDuration(TGX101_MENU_OUT_MS);
     // even, with the card (user 2026-12-08 «незаметно всегда»): the decelerating curve took most of the dim in the first frame
-    fade.setInterpolator(me.vkryl.android.AnimatorUtils.LINEAR_INTERPOLATOR);
+    fade.setInterpolator(TGX101_DIM_CURVE);
     fade.addUpdateListener(a -> menu.tgx101SetDimFactor((float) a.getAnimatedValue()));
     fade.addListener(new AnimatorListenerAdapter() {
       @Override
@@ -1598,6 +1598,12 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   public static final android.view.animation.Interpolator TGX101_OUT_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
 
   private static final long TGX101_OUT_MS = 220;
+
+  /** (user 2026-12-31 «почему в одном месте так, в другом по-другому»): one clock and one curve of the dim for every menu that
+   *  dims the screen — the messages', the held buttons', the small cards. At the speed the phone is set to */
+  public static final long TGX101_MENU_IN_MS = 320, TGX101_MENU_OUT_MS = 220;
+  /** slow at both ends: neither a flash nor a drop */
+  public static final android.view.animation.Interpolator TGX101_DIM_CURVE = t -> t * t * (3f - 2f * t);
 
   /** (user 2026-12-24 «и даже крестиком… надо сделать всё плавно»): at 0.5× animations a window from below and its dim left in
    *  0.1 s, a jerk — it takes its 220 ms at any scale below 1. The duration to give an animation for that */
