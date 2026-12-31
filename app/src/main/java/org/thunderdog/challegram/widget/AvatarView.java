@@ -314,7 +314,8 @@ public class AvatarView extends View implements Destroyable, TdlibCache.UserData
 
   private void setPhoto (Tdlib tdlib, TdApi.User user, boolean allowSavedMessages) {
     this.allowSavedMessages = allowSavedMessages;
-    if (hasPhoto = (user.profilePhoto != null)) {
+    final boolean isSaved = allowSavedMessages && tdlib.isSelfUserId(user.id); // the bookmark even when I have a photo
+    if (hasPhoto = (user.profilePhoto != null && !isSaved)) {
       setPhotoImpl(tdlib, user.profilePhoto.small, user.profilePhoto.big);
     } else {
       avatarPlaceholderMetadata = tdlib.cache().userPlaceholderMetadata(user, allowSavedMessages);

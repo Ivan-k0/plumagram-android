@@ -170,7 +170,8 @@ final class Tgx101RecentMenu extends Tgx101HoldMenu {
 
     AvatarView avatar = new AvatarView(context);
     avatar.setNeedFull(false);
-    avatar.setChat(tdlib, chat);
+    if (tdlib.isSelfChat(chat)) avatar.setUser(tdlib, tdlib.myUserId(), true); // «Saved Messages»: the bookmark, not my photo
+    else avatar.setChat(tdlib, chat);
     avatars.add(avatar);
 
     LinearLayout texts = new LinearLayout(context);

@@ -31,6 +31,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.attach.CustomItemAnimator;
 import org.thunderdog.challegram.component.attach.MediaToReplacePickerManager;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.helper.LinkPreview;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.support.ViewSupport;
@@ -990,7 +991,9 @@ public class PinnedMessagesBar extends ViewGroup implements Destroyable, Message
         // (vivo 2026-12-27) a reply to the very message that had just been forwarded kept «Forward message · With name» over the
         // field: only the message's number was looked at. The same goes for another quote of it and another file
         return this.message.chatId == b.message.chatId && this.message.id == b.message.id && StringUtils.equalsOrBothEmpty(this.tgx101Title, b.tgx101Title) &&
-          tgx.td.Td.equalsTo(this.quote, b.quote) && this.localPickedFile == b.localPickedFile;
+          tgx.td.Td.equalsTo(this.quote, b.quote) && this.localPickedFile == b.localPickedFile &&
+          // (2026-12-31) the words changed before forwarding: the same message, other text
+          (this.tgx101Title == null || StringUtils.equalsOrBothEmpty(TD.getTextFromMessage(this.message), TD.getTextFromMessage(b.message)));
       } else {
         throw new UnsupportedOperationException();
       }
