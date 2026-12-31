@@ -41,7 +41,7 @@ import androidx.annotation.RequiresApi;
 public final class Tgx101GlassProbe {
   private Tgx101GlassProbe () { }
 
-  public static final boolean ON = BuildConfig.TGX101_DIAG && !BuildConfig.TGX101_TEST && Build.VERSION.SDK_INT >= 31;
+  public static final boolean ON = BuildConfig.TGX101_DIAG && !BuildConfig.TGX101_TEST && Build.VERSION.SDK_INT >= 34; // (31.12.2026) up to Android 13 the copy is made right in the main thread: 100–130 ms at every return to a chat, the probe's own
 
   /** what the next draw of the glass is asked to renew */
   public static final int STEP_NONE = 0, STEP_REDRAW = 1, STEP_FILTER = 2, STEP_SURFACE = 3, STEP_SURFACE_BACK = 4, STEP_NODE = 5;

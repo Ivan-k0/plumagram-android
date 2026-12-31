@@ -800,6 +800,21 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
   private float tgx101SeekRate; // per ms
   private float tgx101SeekRateCandidate;
 
+  /** (31.12.2026) the line asked for a frame after each frame: the header was drawn 120 times a second all the while a track
+   *  played, for a line that moves a pixel in 20–200 ms. The next frame comes once it has half a dp to go */
+  private final Runnable tgx101SeekFrame = this::invalidateOngoingBar;
+
+  private void tgx101NextSeekFrame () {
+    float rate = tgx101TrackRate > 0f ? tgx101TrackRate : tgx101SeekRate;
+    long wait = rate > 0f && width > 0 ? (long) Math.min(500f, Screen.dpf(.5f) / (rate * width)) : 100;
+    headerView.removeCallbacks(tgx101SeekFrame);
+    if (wait <= 16) {
+      invalidateOngoingBar();
+    } else {
+      headerView.postDelayed(tgx101SeekFrame, wait);
+    }
+  }
+
   private float tgx101ShownSeek () {
     float rate = tgx101TrackRate > 0f ? tgx101TrackRate : tgx101SeekRate;
     float shown;
@@ -954,7 +969,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
       lineAlpha *= MathUtils.clamp((showFactor - .6f) / .4f);
       lineAlpha *= Math.max(0f, 1f - tgx101BarFold / .4f); // the same under a header that folds up
       c.drawRect(0, shownBottom - (Screen.dp(1f) + 1) - (int) (Screen.dp(1f) * tgx101BarCollapse), width * shownSeek, shownBottom, Paints.fillingPaint(ColorUtils.alphaColor(dropShadowAlpha * lineAlpha, seekColor)));
-      if (shownSeek != seekFactor) invalidateOngoingBar(); // the next frame — the line glides between the updates
+      if (shownSeek != seekFactor) tgx101NextSeekFrame(); // the line glides between the updates
     }
     if (tgx101BarCollapse >= 1f) return;
 
