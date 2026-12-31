@@ -57,6 +57,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   private boolean overFinger;
   private final android.graphics.drawable.ColorDrawable dim;
   private int middleTop = -1;
+  private @Nullable org.thunderdog.challegram.widget.Tgx101Morph morph; // the ⋮ menu it was chosen in: the card stands in its place
 
   private Tgx101ChoiceDrop (ViewController<?> c, @Nullable View row) {
     this.c = c;
@@ -143,6 +144,8 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     rp.topMargin = Screen.dp(8f);
     drop.column.addView(rows, rp);
     filler.fill(rows, count, () -> drop.popup.hideWindow(true));
+    drop.morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
+    if (drop.morph != null) drop.dim.setColor(0); // the menu had none, no card after it has
     drop.show(null, null);
   }
 
@@ -329,6 +332,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     final int minY = Math.max(HeaderView.getTopOffset(), bars != null ? bars.top : 0) + gap;
     final int maxY = root.getHeight() - (bars != null ? bars.bottom : 0) - gap;
     if (card.setMost(maxY - minY + shade * 2)) return;
+    if (morph != null && morph.place()) return;
     final int height = card.getHeight() - shade * 2;
     if (middleTop == -1) middleTop = minY + Math.max(0, Math.round((maxY - minY - height) * .45f)); // a row taken away: the rest stays where it is
     card.setTranslationX((root.getWidth() - card.getWidth()) / 2f);
@@ -383,12 +387,18 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   @Override
   public void launchShowAnimation (PopupLayout popup) {
     place();
+    final int shade = Holder.shade();
+    if (morph != null && morph.start(root, card, new Rect(shade, shade, shade, shade), true, false, Screen.dp(RADIUS), Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), Holder::shade, popup::onCustomShowComplete)) {
+      shown = 1f;
+      return;
+    }
     animateTo(1f, popup::onCustomShowComplete);
   }
 
   @Override
   public boolean launchHideAnimation (PopupLayout popup, FactorAnimator originalAnimator) {
     closing = true;
+    if (morph != null) morph.finish();
     animateTo(0f, popup::onCustomHideAnimationComplete);
     return true;
   }
@@ -404,8 +414,6 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
 
   /** the card with its shadow drawn by hand: the same on every Android */
   private static final class Holder extends FrameLayout {
-    private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
     private final GradientDrawable ground = ground();
     private int most;
 
@@ -415,12 +423,23 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
       return Screen.dp(20f);
     }
 
+    private static final Paint SHADOW = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final RectF RING = new RectF(), SHADED = new RectF();
+
+    static void shade (Canvas canvas, RectF at, float radius, float share) {
+      SHADOW.setColor(ColorUtils.alphaColor((Theme.isDark() ? .045f : .014f) * share, 0xff000000));
+      for (int i = SHADES; i >= 1; i--) { // closer together at the card, no steps to be seen
+        final float g = shade() * (i * i) / (float) (SHADES * SHADES);
+        RING.set(at.left - g, at.top - g * .4f, at.right + g, at.bottom + g);
+        canvas.drawRoundRect(RING, radius + g, radius + g, SHADOW);
+      }
+    }
+
     Holder (Context context) {
       super(context);
       setWillNotDraw(false);
       final int s = shade();
       setPadding(s, s, s, s);
-      shadow.setColor(ColorUtils.alphaColor(Theme.isDark() ? .045f : .014f, 0xff000000));
     }
 
     /** a long list scrolls inside; true — it has to be measured again */
@@ -440,12 +459,8 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     @Override
     protected void onDraw (Canvas canvas) {
       final int s = shade();
-      final float radius = Screen.dp(RADIUS);
-      for (int i = SHADES; i >= 1; i--) { // closer together at the card, no steps to be seen
-        final float g = s * (i * i) / (float) (SHADES * SHADES);
-        rect.set(s - g, s - g * .4f, getWidth() - s + g, getHeight() - s + g);
-        canvas.drawRoundRect(rect, radius + g, radius + g, shadow);
-      }
+      SHADED.set(s, s, getWidth() - s, getHeight() - s);
+      shade(canvas, SHADED, Screen.dp(RADIUS), 1f);
       ground.setBounds(s, s, getWidth() - s, getHeight() - s);
       ground.draw(canvas);
     }

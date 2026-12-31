@@ -308,6 +308,7 @@ public final class Tgx101M3Sheets {
     cardParams.topMargin = cardParams.bottomMargin = Screen.dp(48f);
     root.addView(card, cardParams);
 
+    final org.thunderdog.challegram.widget.Tgx101Morph morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
     popup.showAnimatedPopupView(root, new PopupLayout.AnimatedPopupProvider() {
       private android.animation.ValueAnimator animator;
       private float factor;
@@ -343,11 +344,17 @@ public final class Tgx101M3Sheets {
 
       @Override
       public void launchShowAnimation (PopupLayout p) {
+        if (morph != null && morph.start(root, card, new android.graphics.Rect(), true, false, Screen.dp(28f), surface(forcedTheme), null, p::onCustomShowComplete)) {
+          factor = 1f; // the ⋮ menu turned into this question
+          popup.setRevealFactor(1f);
+          return;
+        }
         run(1f, 240, org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE, p::onCustomShowComplete);
       }
 
       @Override
       public boolean launchHideAnimation (PopupLayout p, me.vkryl.android.animator.FactorAnimator originalAnimator) {
+        if (morph != null) morph.finish();
         run(0f, 200, org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE, p::onCustomHideAnimationComplete);
         return true;
       }
@@ -637,6 +644,8 @@ public final class Tgx101M3Sheets {
     root.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
     final org.thunderdog.challegram.ui.Tgx101Sheet.DragSheet sheet = new org.thunderdog.challegram.ui.Tgx101Sheet.DragSheet(context); // a swipe down closes it, as the other sheets
+    final org.thunderdog.challegram.widget.Tgx101Morph morph = org.thunderdog.challegram.widget.Tgx101Morph.take(); // chosen in the ⋮ menu: a card in its place
+    sheet.still = morph != null;
     sheet.popup = popup;
     sheet.upGive = 0f;
     sheet.setOrientation(LinearLayout.VERTICAL);
@@ -647,11 +656,16 @@ public final class Tgx101M3Sheets {
     android.view.Window window = controller.context().getWindow();
     androidx.core.view.WindowInsetsCompat insets = window != null ? androidx.core.view.ViewCompat.getRootWindowInsets(window.getDecorView()) : null;
     if (insets != null) navigationBar = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
-    sheet.setPadding(0, Screen.dp(24f), 0, Screen.dp(16f) + Math.max(Math.max(0, bottomInset), navigationBar));
+    if (morph != null) sheet.setPadding(0, Screen.dp(22f), 0, Screen.dp(12f)); else sheet.setPadding(0, Screen.dp(24f), 0, Screen.dp(16f) + Math.max(Math.max(0, bottomInset), navigationBar));
     GradientDrawable background = new GradientDrawable();
     background.setColor(surface(forcedTheme));
     float r = Screen.dp(28f);
-    background.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+    if (morph != null) {
+      background.setCornerRadius(r);
+      background.setStroke(org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth(), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(isDark(forcedTheme)));
+    } else {
+      background.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+    }
     sheet.setBackground(background);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) sheet.setElevation(Screen.dp(8f));
 
@@ -742,7 +756,8 @@ public final class Tgx101M3Sheets {
     scroll.addView(list);
     sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-    root.addView(sheet, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+    if (morph != null) root.addView(sheet, FrameLayoutFix.newParams(Math.min(Screen.dp(300f), Screen.currentWidth() - Screen.dp(48f)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT));
+    else root.addView(sheet, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
 
     popup.showAnimatedPopupView(root, new PopupLayout.AnimatedPopupProvider() {
       private android.animation.ValueAnimator animator;
@@ -780,12 +795,21 @@ public final class Tgx101M3Sheets {
 
       @Override
       public void launchShowAnimation (PopupLayout p) {
+        if (morph != null && morph.start(root, sheet, new android.graphics.Rect(), true, false, r, surface(forcedTheme), null, p::onCustomShowComplete)) {
+          factor = 1f;
+          popup.setRevealFactor(1f);
+          return;
+        }
         apply(0f);
         run(1f, 280, org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE, p::onCustomShowComplete);
       }
 
       @Override
       public boolean launchHideAnimation (PopupLayout p, me.vkryl.android.animator.FactorAnimator originalAnimator) {
+        if (animator == null && morph != null) {
+          morph.close(p::onCustomHideAnimationComplete);
+          return true;
+        }
         if (animator != null) animator.cancel();
         sheet.animate().cancel();
         // pulled down: it goes on from under the finger, and the dim with it

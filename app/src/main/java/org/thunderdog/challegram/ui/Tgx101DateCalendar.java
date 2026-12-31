@@ -111,6 +111,7 @@ public final class Tgx101DateCalendar {
       popup.hideWindow(true);
     }, () -> popup.hideWindow(true));
     card.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, height, Gravity.BOTTOM));
+    final org.thunderdog.challegram.widget.Tgx101Morph morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
     popup.showAnimatedPopupView(card, new PopupLayout.AnimatedPopupProvider() {
       private android.animation.ValueAnimator animator;
       private float factor;
@@ -147,12 +148,17 @@ public final class Tgx101DateCalendar {
 
       @Override
       public void launchShowAnimation (PopupLayout p) {
+        if (morph != null) { // the ⋮ menu grows into it
+          apply(1f);
+          if (morph.start(popup, card, new android.graphics.Rect(), false, true, Screen.dp(OptionsLayout.TGX101_CARD_RADIUS), Theme.getColor(ColorId.filling), null, p::onCustomShowComplete)) return;
+        }
         apply(0f);
         run(1f, 340, new android.view.animation.DecelerateInterpolator(2.2f), p::onCustomShowComplete);
       }
 
       @Override
       public boolean launchHideAnimation (PopupLayout p, me.vkryl.android.animator.FactorAnimator originalAnimator) {
+        if (morph != null) morph.finish();
         run(0f, 300, new androidx.interpolator.view.animation.FastOutSlowInInterpolator(), () -> {
           p.onCustomHideAnimationComplete();
           if (afterHide[0] != null) {

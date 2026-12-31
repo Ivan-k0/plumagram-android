@@ -1186,6 +1186,11 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     ((BaseActivity) getContext()).showPopupWindow(this);
   }
 
+  /** a card has taken this menu's place ({@link Tgx101Morph}) and stands over it */
+  void tgx101GoneIntoMorph () {
+    dismissWindow();
+  }
+
   private boolean tgx101FadeOutOnHide;
 
   /** The menu goes by a soft fade rather than its circular reveal (its choice opened another window) */
@@ -1199,6 +1204,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     if (menuWrap == null) {
       return;
     }
+    if (Tgx101Morph.holds(this, this::hideMoreWrap)) return; // its choice is being done: a card may take its place
 
     final AnimatorListenerAdapter listener = new AnimatorListenerAdapter() {
       @Override

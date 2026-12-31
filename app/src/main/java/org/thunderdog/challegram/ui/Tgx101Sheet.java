@@ -651,6 +651,8 @@ public final class Tgx101Sheet {
     private final int touchSlop;
     private float downX, downY;
     private boolean dragging;
+    /** a card in its place, not a sheet: a swipe doesn't move it */
+    public boolean still;
     private VelocityTracker velocity;
 
     public DragSheet (Context context) {
@@ -679,6 +681,7 @@ public final class Tgx101Sheet {
 
     @Override
     public boolean onInterceptTouchEvent (MotionEvent e) {
+      if (still) return false;
       switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
           downX = e.getRawX();
@@ -701,6 +704,7 @@ public final class Tgx101Sheet {
 
     @Override
     public boolean onTouchEvent (MotionEvent e) {
+      if (still) return super.onTouchEvent(e);
       if (velocity == null) velocity = VelocityTracker.obtain();
       velocity.addMovement(e);
       switch (e.getActionMasked()) {

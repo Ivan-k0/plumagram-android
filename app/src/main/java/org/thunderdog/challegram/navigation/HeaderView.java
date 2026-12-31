@@ -1131,10 +1131,18 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         if (cur instanceof org.thunderdog.challegram.mediaview.MediaViewController && ((org.thunderdog.challegram.mediaview.MediaViewController) cur).tgx101MenuPage(v.getId(), this)) {
           return; // (user 2026-11-29 «найти в интернете мигает») the search services come in the same menu
         }
-        ((PopupLayout) v.getParent().getParent()).hideWindow(true);
-        ViewController<?> c = stack.getCurrent();
-        if (c instanceof MoreDelegate) {
-          ((MoreDelegate) c).onMoreItemPressed(v.getId());
+        final PopupLayout popup = (PopupLayout) v.getParent().getParent();
+        final android.graphics.Rect pad = new android.graphics.Rect();
+        if (moreWrap.getBackground() != null) moreWrap.getBackground().getPadding(pad);
+        org.thunderdog.challegram.widget.Tgx101Morph.offer(popup, moreWrap, pad, Screen.dp(MenuMoreWrap.TGX101_RADIUS), Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()));
+        popup.hideWindow(true);
+        try {
+          ViewController<?> c = stack.getCurrent();
+          if (c instanceof MoreDelegate) {
+            ((MoreDelegate) c).onMoreItemPressed(v.getId());
+          }
+        } finally {
+          org.thunderdog.challegram.widget.Tgx101Morph.settle();
         }
       };
     }

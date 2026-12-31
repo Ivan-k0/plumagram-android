@@ -14205,8 +14205,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
       float gone = full > 0 ? Math.max(0f, 1f - topBar.getTotalVisualHeight() / (float) full) : 1f;
       // not off the screen with the row: it comes to stand 6 dp from the edge as the row goes
       y = Math.max(y, topBar.getTop() + topBar.getTranslationY() + rest + (Screen.dp(6f) - rest) * gone);
+      final float room = h - Screen.dp(4f);
+      tgx101TrButton.setMost(room > 0 && room < size ? room + (size - room) * Math.min(1f, gone) : 0);
     } else {
       y = topBar.getTop() + topBar.getTranslationY() + topBar.getTotalVisualHeight() + Screen.dp(6f);
+      tgx101TrButton.setMost(0);
     }
     if (tgx101TrButton.getTranslationY() != y) tgx101TrButton.setTranslationY(y);
     if (tgx101TrTip != null) tgx101TrTip.setTranslationY(y + size + Screen.dp(6f));

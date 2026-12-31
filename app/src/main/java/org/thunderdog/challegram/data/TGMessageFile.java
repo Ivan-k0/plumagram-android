@@ -838,10 +838,10 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     return edge + Math.round((Screen.dp(isOutgoingBubble() ? -1f : 1.5f) - tgx101ForwardField()) * tgx101VoiceTimeFactor());
   }
 
-  /** its time on the duration's line, which is centred together with the wave */
+  /** (user 2026-12-31, as the official app) its time in the very corner, lower than the duration */
   @Override
   protected int getBubbleTimePartOffsetY () {
-    return super.getBubbleTimePartOffsetY() + Math.round((Screen.dp(2f) + tgx101ForwardField()) * tgx101VoiceTimeFactor());
+    return super.getBubbleTimePartOffsetY() + Math.round((Screen.dp(-1.5f) + tgx101ForwardField()) * tgx101VoiceTimeFactor());
   }
 
   /** a forwarded message's bubble has 2 dp wider fields than any other */

@@ -629,13 +629,18 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
   }
 
   private void trimSubtitle (int maxWidth) {
-    trimmedSubtitle = !StringUtils.isEmpty(subtitle) ? new Text.Builder(subtitle, maxWidth, Paints.getSubtitleStyleProvider(), context.getDecentColorSet()).singleLine().highlight(context.getHighlightedText(Highlight.Pool.KEY_FILE_SUBTITLE, subtitle)).build() : null;
+    trimmedSubtitle = !StringUtils.isEmpty(subtitle) ? new Text.Builder(subtitle, maxWidth, tgx101SubtitleStyle(), context.getDecentColorSet()).singleLine().highlight(context.getHighlightedText(Highlight.Pool.KEY_FILE_SUBTITLE, subtitle)).build() : null;
     if (!StringUtils.isEmpty(subtitleMeasure)) {
-      Text trimmedBigSubtitle = new Text.Builder(subtitleMeasure, maxWidth, Paints.getSubtitleStyleProvider(), context.getDecentColorSet()).singleLine().highlight(context.getHighlightedText(Highlight.Pool.KEY_FILE_SUBTITLE, subtitleMeasure)).build();
+      Text trimmedBigSubtitle = new Text.Builder(subtitleMeasure, maxWidth, tgx101SubtitleStyle(), context.getDecentColorSet()).singleLine().highlight(context.getHighlightedText(Highlight.Pool.KEY_FILE_SUBTITLE, subtitleMeasure)).build();
       sizeWidth = Math.max(Math.max(sizeWidth, getSubtitleWidth()), trimmedBigSubtitle.getWidth());
     } else {
       sizeWidth = Math.max(sizeWidth, getSubtitleWidth());
     }
+  }
+
+  /** (user 2026-12-31 «сделай как в оф телеграм»): a voice's duration a little smaller, close under the wave */
+  private org.thunderdog.challegram.util.text.TextStyleProvider tgx101SubtitleStyle () {
+    return tgx101TwoRowVoice() ? Paints.robotoStyleProvider(12f) : Paints.getSubtitleStyleProvider();
   }
 
   private void initSubtitle () {
@@ -1335,7 +1340,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         if (twoRows) {
           // after the duration, on the bottom row
           x = waveformLeft + sizeWidth + Screen.dp(6f) + innerRadius;
-          y = startY + Screen.dp(TGX101_VOICE_HEIGHT - 5f);
+          y = startY + Screen.dp(TGX101_VOICE_HEIGHT - 7.5f);
         }
 
         // c.drawCircle(x, y, outerRadius * unreadFactor, Paints.fillingPaint(context.getContentReplaceColor()));
@@ -1343,8 +1348,8 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       }
       if (trimmedSubtitle != null) {
         if (twoRows) {
-          // on the bubble time's baseline (user's screenshot 14:44: the duration sat higher than the time)
-          trimmedSubtitle.draw(c, waveformLeft, waveformLeft + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(TGX101_VOICE_HEIGHT - 13f), null, alpha);
+          // (user 2026-12-31, as the official app) under the wave itself, above the time's line; on one line with it before
+          trimmedSubtitle.draw(c, waveformLeft, waveformLeft + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(TGX101_VOICE_HEIGHT - 14.5f), null, alpha);
         } else {
           int textX = startX + previewSize + getPreviewOffset() + waveform.getWidth() + Screen.dp(12f);
           trimmedSubtitle.draw(c, textX, textX + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(18f), null, alpha);

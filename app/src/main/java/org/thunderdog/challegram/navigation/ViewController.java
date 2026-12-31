@@ -2180,6 +2180,8 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     // Theme.tgx101WindowColor), with a hairline round it
     private final android.graphics.RectF tgx101TintRect = new android.graphics.RectF();
 
+    private boolean tgx101EdgeOff; // the picture of the card is taken without its edge
+
     private void tgx101DrawTint (Canvas c) {
       if (!OptionsLayout.TGX101_CARD || recyclerView == null || getChildCount() == 0) return;
       boolean dark = Theme.isDark();
@@ -2187,6 +2189,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
       float r = Screen.dp(OptionsLayout.TGX101_CARD_RADIUS);
       tgx101TintRect.set(0, top, getWidth(), getHeight());
       c.drawRoundRect(tgx101TintRect, r, r, Paints.fillingPaint(dark ? me.vkryl.core.ColorUtils.alphaColor(.07f, 0xffffffff) : me.vkryl.core.ColorUtils.alphaColor(.07f, 0xff5b7290)));
+      if (tgx101EdgeOff) return;
       float half = Theme.tgx101WindowEdgeWidth() / 2f;
       tgx101TintRect.inset(half, half);
       c.drawRoundRect(tgx101TintRect, r - half, r - half, Paints.strokeSmallPaint(Theme.tgx101WindowEdge(dark)));
@@ -2627,6 +2630,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
       popupLayout.tgx101UseSheetBlur(); // and the same blur, when it is on (a menu's own blur is taken over in place of it)
       // a long list keeps to the screen (with room above and below) and scrolls inside the card
       settingsLayout.tgx101CenterHeight = () -> Math.min(settings.adapter.measureHeight(-1) + tgx101FooterHeight(), Screen.currentHeight() - Screen.dp(140f));
+      final org.thunderdog.challegram.widget.Tgx101Morph morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
       popupLayout.showAnimatedPopupView(settingsLayout, new PopupLayout.AnimatedPopupProvider() {
         @Override
         public void prepareShowAnimation () {
@@ -2638,6 +2642,15 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
         @Override
         public void launchShowAnimation (PopupLayout popup) {
           popup.animateRevealFactor(1f);
+          if (morph != null) { // the ⋮ menu turns into this card
+            settingsLayout.tgx101EdgeOff = true;
+            final boolean started = morph.start(popup, settingsLayout, new Rect(0, settingsLayout.tgx101CardTop(), 0, 0), true, true, Screen.dp(OptionsLayout.TGX101_CARD_RADIUS), Theme.tgx101WindowColor(Theme.fillingColor(), Theme.isDark()), null, popup::onCustomShowComplete);
+            settingsLayout.tgx101EdgeOff = false;
+            if (started) return;
+            settingsLayout.setAlpha(0f);
+            settingsLayout.setScaleX(.92f);
+            settingsLayout.setScaleY(.92f);
+          }
           // (user 2026-12-09 recording «окошко „Удалить“ мигает очень резко»): it comes in a little after the menu starts
           // fading under it, slower and softer
           settingsLayout.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(70).setDuration(340).setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f))
@@ -2648,6 +2661,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
         public boolean launchHideAnimation (PopupLayout popup, me.vkryl.android.animator.FactorAnimator originalAnimator) {
           // as the reference: it fades where it stands, quickly — no slide down
           popup.animateRevealFactor(0f);
+          if (morph != null) morph.finish();
           settingsLayout.animate().alpha(0f).scaleX(.98f).scaleY(.98f).setDuration(140).setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR)
             .withEndAction(popup::onCustomHideAnimationComplete).start();
           return true;

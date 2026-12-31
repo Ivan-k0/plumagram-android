@@ -181,7 +181,7 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     };
   }
 
-  private static final float TGX101_RADIUS = 18f;
+  public static final float TGX101_RADIUS = 18f;
 
   public void setRightNumber (int number) {
     setTranslationX(-Screen.dp(49f) * number);

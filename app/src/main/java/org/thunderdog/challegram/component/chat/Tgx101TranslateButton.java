@@ -82,6 +82,15 @@ public final class Tgx101TranslateButton extends View {
     invalidate();
   }
 
+  private float most; // the circle's largest size, 0 — its own
+
+  /** (user 2026-12-31 «иконка обрезается»): in a row lower than the circle it is smaller, whole in it */
+  public void setMost (float size) {
+    if (most == size) return;
+    most = size;
+    invalidate();
+  }
+
   public void setState (int state) {
     if (this.state == state) return;
     this.state = state;
@@ -153,6 +162,8 @@ public final class Tgx101TranslateButton extends View {
       }
       return;
     }
+    final float k = most > 0 && most < r * 2f ? most / (r * 2f) : 1f;
+    r *= k;
     paint.setStyle(Paint.Style.FILL);
     paint.setColor(on ? accent : ColorUtils.alphaColor(.9f, Theme.fillingColor()));
     c.drawCircle(cx, cy, r, paint);
@@ -170,7 +181,7 @@ public final class Tgx101TranslateButton extends View {
     }
     paint.setStyle(Paint.Style.FILL);
     if (icon != null) {
-      int s = Screen.dp(22f);
+      int s = Math.round(Screen.dp(22f) * k);
       int left = Math.round(cx - s / 2f), top = Math.round(cy - s / 2f);
       icon.setColorFilter(new PorterDuffColorFilter(on ? 0xffffffff : accent, PorterDuff.Mode.SRC_IN));
       icon.setBounds(left, top, left + s, top + s);
