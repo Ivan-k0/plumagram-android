@@ -1887,6 +1887,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     scrollToBottomButton.setId(R.id.btn_scroll);
     scrollToBottomButton.setOnClickListener(this);
     scrollToBottomButton.setOnLongClickListener(v -> {
+      // (user 2026-12-30, from Plus): with bookmarks in the chat — «To the bottom» or one of them
+      if (Tgx101MarksMenu.show(this, v, () -> { if (!isDestroyed()) manager.scrollToStart(true); })) return true;
       manager.scrollToStart(true);
       return true;
     });
@@ -3591,6 +3593,41 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return Tgx101RecentMenu.show(this, back);
   }
 
+  // Bookmarks (user 2026-12-30, from Plus)
+
+  java.util.List<org.thunderdog.challegram.data.Tgx101Marks.Mark> tgx101Marks () {
+    if (areScheduledOnly() || messageThread != null && !tgx101InForumTopic()) return java.util.Collections.emptyList();
+    return org.thunderdog.challegram.data.Tgx101Marks.list(tdlib, getChatId(), tgx101InForumTopic() ? ((TdApi.MessageTopicForum) getMessageTopicId()).forumTopicId : 0);
+  }
+
+  private void tgx101ToggleMark (TGMessage message) {
+    if (!message.tgx101CanMark()) return;
+    TdApi.Message[] messages = message.getAllMessages();
+    String text = null;
+    try {
+      TdApi.Message best = messages[0];
+      for (TdApi.Message m : messages) if (TD.canCopyText(m)) { best = m; break; }
+      text = ContentPreview.getChatListPreview(tdlib, best.chatId, best, true).buildText(true);
+    } catch (Throwable ignored) { }
+    boolean on = org.thunderdog.challegram.data.Tgx101Marks.toggle(tdlib, messages, text);
+    org.thunderdog.challegram.Tgx101Diag.mark("bookmark: " + (on ? "set" : "removed"));
+    UI.showToast(on ? R.string.Tgx101MarkDone : R.string.Tgx101MarkRemoved, on ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT);
+  }
+
+  void tgx101GoToMark (org.thunderdog.challegram.data.Tgx101Marks.Mark mark) {
+    final long chatId = getChatId();
+    tdlib.send(new TdApi.GetMessage(chatId, mark.messageId), (message, error) -> runOnUiThreadOptional(() -> {
+      if (chatId != getChatId()) return;
+      if (error != null && error.code == 404) { // deleted since
+        org.thunderdog.challegram.data.Tgx101Marks.remove(tdlib, chatId, mark.messageId);
+        UI.showToast(R.string.Tgx101MarkGone, Toast.LENGTH_SHORT);
+        return;
+      }
+      org.thunderdog.challegram.Tgx101Diag.mark("bookmark: jump");
+      highlightMessage(new MessageId(chatId, mark.messageId));
+    }));
+  }
+
   /** a chat opened as a whole, not looked at in a preview */
   public void tgx101Opened (long chatId) {
     Tgx101RecentMenu.opened(tdlib, chatId);
@@ -4116,6 +4153,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (chat.videoChat != null && chat.videoChat.groupCallId != 0) {
         Tgx101GroupCallController.join(this, chat.id, chat.videoChat.groupCallId, null);
       }
+    } else if (id == R.id.btn_tgx101Marks) {
+      Tgx101MarksMenu.sheet(this);
     } else if (id == R.id.btn_tgx101DeleteMine) {
       if (chat != null) tgx101DeleteMine(chat.id);
     } else if (id == R.id.btn_tgx101AutoDelete) {
@@ -7263,6 +7302,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
       strings.append(R.string.Tgx101VoiceChatStart);
     }
 
+    // (2026-12-31) the bookmarks of this chat: at its very bottom there is no button «down» to hold
+    if (!tgx101Marks().isEmpty()) {
+      ids.append(R.id.btn_tgx101Marks);
+      strings.append(R.string.Tgx101Marks);
+    }
+
     // TGx101 (task from 4PDA 2026-11-26 «как массово удалить все свои отправленные сообщения в заданном канале»): every
     // message of mine in this chat (its comments / a group), for everyone
     if (!inTopic && !areScheduledOnly() && messageThread == null && !tdlib.isSelfChat(chat.id) && !isSecretChat()) {
@@ -7367,6 +7412,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (id == R.id.menu_btn_tgx101SavedSettings) return R.drawable.baseline_settings_24;
     if (id == R.id.btn_deleteThread) return R.drawable.baseline_delete_24;
     if (id == R.id.btn_tgx101DeleteMine) return R.drawable.baseline_backspace_24;
+    if (id == R.id.btn_tgx101Marks) return R.drawable.deproko_baseline_flag_filled_24;
     if (id == R.id.btn_tgx101ChatMore) return R.drawable.tgx101_more_dots_24;
     if (id == R.id.btn_tgx101ChatMoreBack) return R.drawable.baseline_arrow_back_24; // «стереть своё» — not the clear-history broom (user 2026-11-27 «иконку придумай другую»)
     if (id == R.id.btn_sendScreenshotNotification) return R.drawable.baseline_info_24;
@@ -9422,6 +9468,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
         TdApi.FormattedText text = id == R.id.btn_copyTranslation ? selectedMessage.getTranslatedText() : selectedMessage.tgx101TextToCopy(message);
         if (text != null)
           UI.copyText(TD.toCopyText(text), R.string.CopiedText);
+        return true;
+      } else if (id == R.id.btn_tgx101Mark) {
+        tgx101ToggleMark(selectedMessage);
         return true;
       } else if (id == R.id.btn_tgx101QuoteShare) {
         TdApi.Message message = null;

@@ -6555,6 +6555,11 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     return errors.isEmpty() ? null : errors.toArray(new String[0]);
   }
 
+  /** TGx101: a bookmark can stand on it */
+  public final boolean tgx101CanMark () {
+    return !isNotSent() && !isScheduled() && !isSponsoredMessage() && !isFakeMessage() && !isEventLog() && msg.chatId != 0;
+  }
+
   public final boolean isNotSent () {
     return msg.sendingState != null;
   }
@@ -11072,6 +11077,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
             if (isSent && canBeSaved() && org.thunderdog.challegram.component.chat.MessageView.Tgx101MessageMenuHelper.hasSavableFile(getAllMessages())) {
               action = tgx101SwipeAction(R.drawable.baseline_file_download_24, R.id.btn_tgx101DownloadSave);
             }
+            break;
+          case org.thunderdog.challegram.ui.Tgx101BarOrder.SWIPE_MARK:
+            if (tgx101CanMark()) action = tgx101SwipeAction(R.drawable.deproko_baseline_flag_filled_24, R.id.btn_tgx101Mark);
             break;
           case org.thunderdog.challegram.ui.Tgx101BarOrder.SWIPE_REPORT:
             if (canBeReported()) action = tgx101SwipeAction(R.drawable.baseline_report_24, R.id.btn_messageReport);

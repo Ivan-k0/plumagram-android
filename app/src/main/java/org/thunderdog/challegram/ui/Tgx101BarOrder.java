@@ -163,13 +163,13 @@ public final class Tgx101BarOrder {
     SWIPE_REPLY = "reply", SWIPE_COPY = "copy", SWIPE_EDIT = "edit", SWIPE_SELECT = "select", SWIPE_DELETE = "delete";
   // TGx101 (user 2026-10-11): more actions for the column, off until switched on
   public static final String SWIPE_REACTION = "reaction", SWIPE_DELETE_ALL = "deleteAll", SWIPE_LINK = "link",
-    SWIPE_SAVE_FILE = "saveFile", SWIPE_REPORT = "report";
-  private static final String[] SWIPE_OFF_BY_DEFAULT = {SWIPE_REACTION, SWIPE_DELETE_ALL, SWIPE_LINK, SWIPE_SAVE_FILE, SWIPE_REPORT};
+    SWIPE_SAVE_FILE = "saveFile", SWIPE_REPORT = "report", SWIPE_MARK = "mark";
+  private static final String[] SWIPE_OFF_BY_DEFAULT = {SWIPE_REACTION, SWIPE_DELETE_ALL, SWIPE_LINK, SWIPE_SAVE_FILE, SWIPE_REPORT, SWIPE_MARK};
   static final String[][] KEYS = {
     {QUOTE, COPY, SELECT_ALL, EDITOR, QUOTE_SHARE, APPS},
     {CUT, COPY, PASTE, SELECT_ALL, APPS},
     {SWIPE_PIN, SWIPE_TRANSLATE, SWIPE_SAVE, SWIPE_FORWARD, SWIPE_REPLY, SWIPE_COPY, SWIPE_EDIT, SWIPE_SELECT, SWIPE_DELETE,
-      SWIPE_REACTION, SWIPE_DELETE_ALL, SWIPE_LINK, SWIPE_SAVE_FILE, SWIPE_REPORT},
+      SWIPE_REACTION, SWIPE_DELETE_ALL, SWIPE_LINK, SWIPE_SAVE_FILE, SWIPE_REPORT, SWIPE_MARK},
     // (user 2026-11-20 «ночной режим вообще убери из меню — в боковом уже есть кнопка ☀»): no «Night mode» row for anyone
     {DRAWER_CREATE, DRAWER_GAZETA, DRAWER_STORY, DRAWER_CONTACTS, DRAWER_CALLS, DRAWER_SAVED, DRAWER_SAVED_BY_CHATS, DRAWER_SETTINGS, DRAWER_PROXY, DRAWER_PEEK, DRAWER_PLAYER, DRAWER_STORAGE},
     {CHAT_CALL, CHAT_VIDEO_CALL, CHAT_SEARCH, CHAT_DATE, CHAT_SAVED_BY_CHATS, CHAT_BACKGROUND, CHAT_MUTE, CHAT_NOTIFICATIONS, CHAT_MEDIA, CHAT_TRANSLATE,
@@ -439,6 +439,7 @@ public final class Tgx101BarOrder {
       case SWIPE_LINK: return R.string.CopyLink;
       case SWIPE_SAVE_FILE: return R.string.Tgx101SwipeSaveFile;
       case SWIPE_REPORT: return R.string.MessageReport;
+      case SWIPE_MARK: return R.string.Tgx101Mark;
       case SWIPE_DELETE: default: return R.string.Delete;
     }
   }
@@ -458,6 +459,7 @@ public final class Tgx101BarOrder {
       case SWIPE_LINK: return R.drawable.baseline_link_24;
       case SWIPE_SAVE_FILE: return R.drawable.baseline_file_download_24;
       case SWIPE_REPORT: return R.drawable.baseline_report_24;
+      case SWIPE_MARK: return R.drawable.deproko_baseline_flag_filled_24;
       case SWIPE_DELETE: default: return R.drawable.baseline_delete_24;
     }
   }

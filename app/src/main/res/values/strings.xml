@@ -7434,6 +7434,14 @@
   <string name="Tgx101FwdEditHint">A copy goes, without the sender\'s name.</string>
   <string name="Tgx101FwdEditBack">As it was</string>
   <string name="Tgx101FwdEditCaptionHint">Caption</string>
+  <string name="Tgx101Mark">Bookmark</string>
+  <string name="Tgx101MarkRemove">Remove bookmark</string>
+  <string name="Tgx101Marks">Bookmarks</string>
+  <string name="Tgx101MarksAll">All bookmarks: %1$s</string>
+  <string name="Tgx101MarksBottom">To the bottom</string>
+  <string name="Tgx101MarkDone">Bookmark set. To return, hold the «down» button</string>
+  <string name="Tgx101MarkRemoved">Bookmark removed</string>
+  <string name="Tgx101MarkGone">This message has been deleted</string>
   <string name="Tgx101VpnPause">Pause while a VPN is on</string>
   <string name="ProxyAutoSwitchHintTgx101">Switch automatically: try other connections when the app takes too long to connect. Return to direct connection: after switching networks (Wi-Fi, mobile), when you come back to the app and every 10 minutes, if Telegram works without a proxy, the proxy is turned off (Switch automatically turns a working proxy back on if the direct connection fails). Don\'t turn it on if your provider slows Telegram down: the check won\'t notice it. Hide proxy sponsor channel: the channel that the proxy owner pins to your chat list is not shown. Restart the app to apply. Pause while a VPN is on: the proxy turns off when a VPN starts and comes back when the VPN is off.</string>
   <string name="ProxyHideSponsor">Hide proxy sponsor channel</string>

@@ -87,13 +87,14 @@ public final class Tgx101MessageMenu {
     R.id.btn_messageShowSource, // «To the original» / «Clear cache» (user's video 22:42): orderable, can go to «More…» / be hidden
     R.id.btn_deleteFile,
     R.id.btn_messageMore, // user 2026-10-06: «More…» is ordered too, by default third from the end: More, Delete, Select
-    R.id.btn_messageDelete // TGx101 (user 2026-10-05): «Delete» is ordered like the rest; «Select» is always last
+    R.id.btn_messageDelete, // TGx101 (user 2026-10-05): «Delete» is ordered like the rest; «Select» is always last
+    R.id.btn_tgx101Mark // (user 2026-12-30) a bookmark; the places are saved by number — new ones go to the end
   };
   public static final int[] ORDERABLE_NAMES = {
     R.string.Reply, R.string.Copy, R.string.Tgx101SelectInPlace, R.string.edit, R.string.Share, R.string.Tgx101SaveFavorite, R.string.Tgx101QuoteShare, R.string.MessagePin,
     R.string.Tgx101MenuSelectText, R.string.Translate, R.string.Tgx101AiShort, R.string.CopyLink, R.string.Save, R.string.MessageReport,
     R.string.Tgx101FilterSimilar, R.string.Tgx101MenuEditorOwn, R.string.Tgx101MenuMessagesFrom,
-    R.string.Tgx101MenuThread, R.string.Tgx101MenuToOriginal, R.string.DeleteFromCache, R.string.MoreMessageOptions, R.string.Delete
+    R.string.Tgx101MenuThread, R.string.Tgx101MenuToOriginal, R.string.DeleteFromCache, R.string.MoreMessageOptions, R.string.Delete, R.string.Tgx101Mark
   };
   public static final int[] ORDERABLE_ICONS = {
     R.drawable.baseline_reply_24, R.drawable.baseline_content_copy_24, R.drawable.tgx101_select_all_24, R.drawable.baseline_edit_24,
@@ -101,7 +102,7 @@ public final class Tgx101MessageMenu {
     R.drawable.baseline_translate_24, R.drawable.baseline_stars_24, R.drawable.baseline_link_24, R.drawable.baseline_file_download_24,
     R.drawable.baseline_report_24, R.drawable.baseline_filter_variant_remove_24, R.drawable.baseline_format_text_24,
     R.drawable.baseline_person_24, R.drawable.outline_forum_24, R.drawable.baseline_forum_24, R.drawable.templarian_baseline_broom_24,
-    R.drawable.baseline_more_horiz_24, R.drawable.baseline_delete_24
+    R.drawable.baseline_more_horiz_24, R.drawable.baseline_delete_24, R.drawable.deproko_baseline_flag_filled_24
   };
 
   /** (user 2026-11-20, the default menu): reply, copy, share, edit, copy link, to Saved Messages, save, More…, Delete (and
@@ -121,7 +122,7 @@ public final class Tgx101MessageMenu {
     R.id.btn_messagePin, R.id.btn_chatTranslate, R.id.btn_tgx101FilterSimilar, R.id.btn_messageReplies, R.id.btn_deleteFile,
     R.id.btn_messageReport, R.id.btn_messageShowSource,
     R.id.btn_tgx101SelectInPlace, R.id.btn_messageSelectText, R.id.btn_tgx101QuoteShare, R.id.btn_tgx101EditorWindow,
-    R.id.btn_messageViewList, R.id.btn_tgx101Summary,
+    R.id.btn_messageViewList, R.id.btn_tgx101Summary, R.id.btn_tgx101Mark,
     R.id.btn_messageMore, R.id.btn_messageDelete
   };
 
@@ -203,7 +204,15 @@ public final class Tgx101MessageMenu {
   /** The «More…» list in effect (the user's, or the default one) */
   public static int[] moreIds () {
     int[] saved = Settings.instance().getTgx101MessageMenuMore();
-    if (saved != null) return saved;
+    if (saved != null) {
+      // «Bookmark» came later than the user's own setup: it starts under «More…», till they move it themselves
+      int[] order = Settings.instance().getTgx101MessageMenuOrder();
+      if (order != null) for (int id : order) if (id == R.id.btn_tgx101Mark) return saved;
+      for (int id : saved) if (id == R.id.btn_tgx101Mark) return saved;
+      int[] more = java.util.Arrays.copyOf(saved, saved.length + 1);
+      more[saved.length] = R.id.btn_tgx101Mark;
+      return more;
+    }
     ArrayList<Integer> result = new ArrayList<>();
     for (int id : defaultOrder()) {
       boolean shown = false;
@@ -2200,6 +2209,7 @@ public final class Tgx101MessageMenu {
     if (icon == R.drawable.baseline_delete_24) return R.drawable.tgx101_o_delete_24;
     if (icon == R.drawable.baseline_delete_forever_24) return R.drawable.tgx101_o_delete_24;
     if (icon == R.drawable.baseline_edit_24) return R.drawable.tgx101_o_edit_24;
+    if (icon == R.drawable.deproko_baseline_flag_filled_24) return R.drawable.deproko_baseline_flag_outline_24;
     if (icon == R.drawable.baseline_bookmark_24) return R.drawable.tgx101_o_bookmark_24;
     if (icon == R.drawable.baseline_forward_24) return R.drawable.tgx101_o_forward_24;
     if (icon == R.drawable.deproko_baseline_pin_24) return R.drawable.tgx101_o_pin_24;
