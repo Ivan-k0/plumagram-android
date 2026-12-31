@@ -3204,8 +3204,12 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
    *  on, TDLib tells about every message by itself */
   private void tgx101NotifyOfWords (TdApi.Message message) {
     if (message.schedulingState != null || message.containsUnreadMention) return;
-    if (tdlib.messageNotificationsEnabled(message) || message.date < System.currentTimeMillis() / 1000 - 86400) return;
+    if (message.date < System.currentTimeMillis() / 1000 - 86400) return;
     TdApi.Chat chat = tdlib.chat(message.chatId);
+    if (tdlib.messageNotificationsEnabled(message)) {
+      org.thunderdog.challegram.data.Tgx101MessageFilters.notifying(tdlib, message, chat); // only counted: «met this week»
+      return;
+    }
     if (chat == null || message.id <= chat.lastReadInboxMessageId) return;
     if (tgx101OnScreen(message)) return;
     if (chat.type instanceof TdApi.ChatTypeSupergroup || chat.type instanceof TdApi.ChatTypeBasicGroup) {

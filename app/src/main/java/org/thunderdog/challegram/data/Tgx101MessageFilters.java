@@ -499,7 +499,7 @@ public final class Tgx101MessageFilters {
 
   /** Short label for a rule in lists and on the strip */
   public static String label (String text) {
-    String oneLine = text.replace("\n", " · ").trim();
+    String oneLine = text.replace("\\Q", "").replace("\\E", "").replace("\n", " · ").trim(); // the quotes of a pattern say nothing to a reader
     return oneLine.length() > 40 ? oneLine.substring(0, 39) + "…" : oneLine;
   }
 

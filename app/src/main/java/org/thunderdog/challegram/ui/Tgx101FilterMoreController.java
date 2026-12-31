@@ -102,8 +102,9 @@ public class Tgx101FilterMoreController extends RecyclerViewController<Void> imp
     if (rule == null) return;
     if (id == R.id.btn_tgx101FilterDelete) {
       editor.delete();
+      // (2026-12-31, seen on vivo) going back twice stopped at the filter's page: empty, or with the next filter on it
+      destroyPreviousStackItem();
       navigateBack();
-      editor.navigateBack();
       return;
     }
     boolean value = adapter.toggleView(v);

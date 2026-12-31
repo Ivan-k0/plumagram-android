@@ -70,7 +70,10 @@ public class Tgx101FilterEditController extends ViewController<Integer> {
     return org.thunderdog.challegram.navigation.BackHeaderButton.TYPE_BACK;
   }
 
+  private boolean deleted; // its number belongs to the next filter now
+
   private int index () {
+    if (deleted) return -1;
     Integer index = getArguments();
     return index != null ? index : -1;
   }
@@ -98,6 +101,7 @@ public class Tgx101FilterEditController extends ViewController<Integer> {
     int index = index();
     if (index >= 0 && index < rules.size()) {
       rules.remove(index);
+      deleted = true;
       Tgx101MessageFilters.setRules(rules);
     }
   }
