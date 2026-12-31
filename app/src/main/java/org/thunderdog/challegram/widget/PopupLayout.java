@@ -470,6 +470,14 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   private void removeWindow () {
     if (needRootInsets) {
+      if (getParent() instanceof RootFrameLayout && ((RootFrameLayout) getParent()).tgx101IsLayingOut()) {
+        // the root goes through its children right now and would meet a hole in place of one: out of sight at once, out of it after
+        setVisibility(INVISIBLE);
+        UI.post(() -> {
+          if (isDismissed || isTemporarilyHidden) UI.getContext(getContext()).removeFromRoot(this);
+        });
+        return;
+      }
       UI.getContext(getContext()).removeFromRoot(this);
     } else if (window != null) {
       try {
@@ -497,7 +505,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     if (isTemporarilyHidden) {
       isTemporarilyHidden = false;
       if (needRootInsets) {
-        UI.getContext(getContext()).addToRoot(this, shouldOverlayStatusBar());
+        setVisibility(VISIBLE);
+        if (getParent() == null) UI.getContext(getContext()).addToRoot(this, shouldOverlayStatusBar());
       } else if (windowAnchorView != null) {
         showSystemWindow(windowAnchorView);
       }
@@ -708,9 +717,16 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
 
     runOnceViewBecomesReady(this, () -> {
-      if (!isHidden) {
+      if (isHidden) return;
+      if (org.thunderdog.challegram.U.getAnimationScale(getContext()) > 0f) {
         launchRevealAnimation();
+        return;
       }
+      // (crash from the group, 2027-01-01, «Share» in the message menu): with the system's animations off the window is in at
+      // once — here, inside the layout of the activity's root — and the menu it came from was taken out of the root under its loop
+      UI.post(() -> {
+        if (!isHidden && !isDismissed) launchRevealAnimation();
+      });
     });
   }
 

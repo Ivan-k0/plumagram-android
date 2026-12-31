@@ -708,13 +708,23 @@ public class RootFrameLayout extends FrameLayoutFix {
     }
   }
 
+  private boolean tgx101LayingOut;
+
+  /** it goes through its children now: none of them may be taken out until it is done (FrameLayout asks for each by its number) */
+  final boolean tgx101IsLayingOut () {
+    return tgx101LayingOut;
+  }
+
   @Override
   protected void onLayout (boolean changed, int left, int top, int right, int bottom) {
+    tgx101LayingOut = true;
     try {
       super.onLayout(changed, left, top, right, bottom);
     } catch (Throwable t) {
       Log.critical(t);
       throw t;
+    } finally {
+      tgx101LayingOut = false;
     }
   }
 

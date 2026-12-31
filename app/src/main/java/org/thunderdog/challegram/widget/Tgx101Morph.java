@@ -375,7 +375,7 @@ public final class Tgx101Morph {
     card.setAlpha(1f);
     place();
     final Bitmap picture = card.getWidth() > 0 && card.getHeight() > 0 ? picture(card, in, whole, radius) : null;
-    if (picture == null || rows == null || U.getAnimationScale(root.getContext()) <= 0f) {
+    if (picture == null || rows == null) {
       dropMenu();
       card.setTranslationX(0f);
       card.setTranslationY(0f);
@@ -386,6 +386,15 @@ public final class Tgx101Morph {
     while (up != null && !(up instanceof PopupLayout)) up = up.getParent() instanceof View ? (View) up.getParent() : null;
     popup = (PopupLayout) up;
     if (popup != null) popup.tgx101Morph = this;
+    if (U.getAnimationScale(root.getContext()) <= 0f) { // the system's animations are off: at once in its place, over the same dim
+      whenOnScreen(card, () -> {
+        if (goingBack || (popup != null && popup.isWindowHidden())) return;
+        hideMenu();
+        if (!canGoBack) dropMenu();
+        if (onDone != null) onDone.run();
+      });
+      return true;
+    }
     sheet = new Sheet(root.getContext(), false, menuRect(), cardRect(), rows, picture);
     lay(sheet);
     // the menu may be in another window of the system, the two are not shown in one frame: the sheet first stands over the menu
@@ -447,7 +456,8 @@ public final class Tgx101Morph {
     final Bitmap was = picture(card, in, whole, cardRadius), will = picture(menuCard, menuPad, false, fromRadius);
     org.thunderdog.challegram.Tgx101Diag.mark("morph: back to the menu");
     goingBack = true;
-    if (was == null || will == null) {
+    if (was == null || will == null || U.getAnimationScale(root.getContext()) <= 0f) {
+      if (stay != null) stay.coming();
       finish();
       return;
     }
