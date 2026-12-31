@@ -234,7 +234,9 @@ public class EditText extends android.widget.EditText {
       switch (e.getAction()) {
         case KeyEvent.ACTION_DOWN: {
           BaseActivity context = UI.getContext(getContext());
-          if (context != null && context.dismissLastOpenWindow(true, true, false, true)) {
+          // TGx101 (2026-12-31, Android 16): from 13 on «back» comes to the activity by a way of its own as well — the field closed
+          // the menu over the chat, and the same «back» then closed the chat too
+          if (Build.VERSION.SDK_INT < 33 && context != null && context.dismissLastOpenWindow(true, true, false, true)) {
             return true;
           }
           if (onKeyboardBackPress()) {
