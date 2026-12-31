@@ -1602,9 +1602,14 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   /** (user 2026-12-24 «и даже крестиком… надо сделать всё плавно»): at 0.5× animations a window from below and its dim left in
    *  0.1 s, a jerk — it takes its 220 ms at any scale below 1. The duration to give an animation for that */
   public static long tgx101OutDuration (Context context) {
+    return tgx101RealDuration(context, TGX101_OUT_MS);
+  }
+
+  /** the duration to give an animation so that it takes this long at 0.5× animations too */
+  public static long tgx101RealDuration (Context context, long ms) {
     float scale = 1f;
     try { scale = android.provider.Settings.Global.getFloat(context.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); } catch (Throwable ignored) { }
-    return scale > 0f && scale < 1f ? Math.round(TGX101_OUT_MS / scale) : TGX101_OUT_MS;
+    return scale > 0f && scale < 1f ? Math.round(ms / scale) : ms;
   }
 
   private static final int REVEAL_ANIMATOR = 0;

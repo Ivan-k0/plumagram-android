@@ -133,7 +133,9 @@ final class Tgx101RecentMenu extends Tgx101HoldMenu {
     cp.leftMargin = cp.rightMargin = Screen.dp(10f);
     cp.bottomMargin = 0;
     cp.topMargin = at[1] + back.getHeight() + Screen.dp(4f);
-    growsDown = true;
+    // (user 2026-12-31 «стрелка должна поворачиваться вниз, и из неё выезжает меню»)
+    turned = back;
+    turnBy = Lang.rtl() ? 90f : -90f;
     open();
   }
 

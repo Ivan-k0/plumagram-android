@@ -84,6 +84,12 @@ abstract class Tgx101HoldMenu {
     popup.tgx101SetSystemBlur(systemBlur);
     background = new android.graphics.drawable.ColorDrawable(systemBlur ? 0x33000000 : 0x66000000);
     popup.tgx101Background = background;
+    // «back» goes the same soft way; whatever else takes the window away, the turned arrow doesn't stay turned (test 2026-12-31)
+    popup.setBackListener((fromTop, commit) -> {
+      if (commit) dismiss();
+      return true;
+    });
+    popup.setDismissListener(p -> gone());
     background.setAlpha(0);
 
     root = new FrameLayout(context);
@@ -130,33 +136,71 @@ abstract class Tgx101HoldMenu {
     root.addView(card, cp);
   }
 
-  /** the button stands above the card */
-  protected boolean growsDown;
+  // (user 2026-12-31 «затемнение сильно резкое… должно появляться и исчезать очень плавно», «из неё выезжает меню»): one clock
+  // for the dim, the card and the button's icon, in real time — at 0.5× animations of the phone 200 ms were 100
+  private static final long IN_MS = 340, OUT_MS = 260;
+
+  /** the icon that turns while the menu is open (the header's arrow points down at its menu), and how far */
+  protected @Nullable View turned;
+  protected float turnBy;
+
+  private float shown; // the dim, 0…1
+  private android.animation.ValueAnimator animator;
+
+  private void animateTo (float to, long ms) {
+    if (animator != null) animator.cancel();
+    final boolean in = to == 1f;
+    final float from = shown;
+    final float fromAlpha = card.getAlpha(), fromScale = in ? .4f : card.getScaleX(), fromTurn = turned != null ? turned.getRotation() : 0f;
+    animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    animator.setInterpolator(new android.view.animation.LinearInterpolator());
+    animator.setDuration(PopupLayout.tgx101RealDuration(c.context(), ms));
+    animator.addUpdateListener(a -> {
+      final float t = (float) a.getAnimatedValue();
+      shown = from + (to - from) * (t * t * (3f - 2f * t)); // slow at both ends: neither a flash nor a drop
+      background.setAlpha(Math.round(255 * shown));
+      popup.tgx101SetBlurFactor(shown);
+      final float move = (in ? PopupLayout.TGX101_IN_CURVE : PopupLayout.TGX101_OUT_CURVE).getInterpolation(t);
+      final float scale = fromScale + ((in ? 1f : .4f) - fromScale) * move;
+      card.setScaleX(scale);
+      card.setScaleY(scale);
+      // seen through only for a moment: longer, its words lay over the chat's words
+      card.setAlpha(fromAlpha + (to - fromAlpha) * Math.max(0f, Math.min(1f, in ? t * 5f : (t - .2f) * 2.5f)));
+      if (turned != null) turned.setRotation(fromTurn + ((in ? turnBy : 0f) - fromTurn) * PopupLayout.TGX101_OUT_CURVE.getInterpolation(t));
+    });
+    if (!in) animator.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        popup.hideWindow(false);
+        gone();
+        Runnable after = afterDismiss;
+        afterDismiss = null;
+        if (after != null) org.thunderdog.challegram.tool.UI.post(after);
+      }
+    });
+    animator.start();
+  }
 
   /** Called once by the menu itself, when it's ready to fill the first page */
   protected final void open () {
     mainPage();
 
-    FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) card.getLayoutParams();
-    card.setPivotX((cp.gravity & Gravity.LEFT) == Gravity.LEFT && (cp.gravity & Gravity.RIGHT) != Gravity.RIGHT ? 0 : cp.width);
     card.setAlpha(0f);
-    card.setScaleX(.92f);
-    card.setScaleY(.92f);
-    card.post(() -> {
-      card.setPivotY(growsDown ? 0 : card.getHeight());
-      card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-    });
-    android.animation.ValueAnimator fadeIn = android.animation.ValueAnimator.ofInt(0, 255);
-    fadeIn.setDuration(200);
-    fadeIn.addUpdateListener(a -> {
-      background.setAlpha((int) a.getAnimatedValue());
-      popup.tgx101SetBlurFactor((int) a.getAnimatedValue() / 255f);
-    });
-    fadeIn.start();
     popup.showNonAnimatedView(root);
+    card.post(() -> {
+      // out of the button itself, wherever it stands
+      int[] rootAt = new int[2], at = new int[2];
+      root.getLocationOnScreen(rootAt);
+      anchor.getLocationOnScreen(at);
+      card.setPivotX(at[0] - rootAt[0] + anchor.getWidth() / 2f - card.getLeft());
+      card.setPivotY(at[1] - rootAt[1] + anchor.getHeight() / 2f - card.getTop() - card.getTranslationY());
+      animateTo(1f, IN_MS);
+    });
 
     // the finger that held the button goes on to the menu
     startX = -1;
+    // its way to a row is not a swipe «back»: the chat slid away under the menu and the pick was lost (test 2026-12-31)
+    if (anchor.getParent() != null) anchor.getParent().requestDisallowInterceptTouchEvent(true);
     anchor.setOnTouchListener((v, e) -> {
       if (!armed) return false;
       int action = e.getActionMasked();
@@ -179,6 +223,7 @@ abstract class Tgx101HoldMenu {
       fill.run();
       return;
     }
+    if (animator != null) animator.end(); // still opening
     // the new list takes the old one's place (user: the keyboard doesn't blink or jump — only the card changes)
     card.animate().cancel();
     card.animate().alpha(0f).setDuration(90).withEndAction(() -> {
@@ -290,7 +335,8 @@ abstract class Tgx101HoldMenu {
     View found = null;
     int foundIndex = -1;
     int[] loc = new int[2];
-    for (int i = 0; i < rows.size(); i++) {
+    // the card grows out of the button, under a finger that rests: its rows answer only to one that has set off
+    for (int i = 0; moved && i < rows.size(); i++) {
       View r = rows.get(i);
       if (!r.isShown()) continue;
       r.getLocationOnScreen(loc);
@@ -344,30 +390,23 @@ abstract class Tgx101HoldMenu {
   /** the window is gone */
   protected void onDismissed () { }
 
+  private boolean isGone;
+
+  private void gone () {
+    if (isGone) return;
+    isGone = dismissing = true;
+    armed = false;
+    if (turned != null) turned.setRotation(0f);
+    onDismissed();
+  }
+
   private @Nullable Runnable afterDismiss;
 
   public final void dismiss () {
     if (dismissing) return;
     dismissing = true;
     armed = false;
-    android.animation.ValueAnimator fadeOut = android.animation.ValueAnimator.ofInt(255, 0);
-    fadeOut.setDuration(160);
-    fadeOut.addUpdateListener(a -> {
-      background.setAlpha((int) a.getAnimatedValue());
-      popup.tgx101SetBlurFactor((int) a.getAnimatedValue() / 255f);
-    });
-    fadeOut.addListener(new android.animation.AnimatorListenerAdapter() {
-      @Override
-      public void onAnimationEnd (android.animation.Animator animation) {
-        popup.hideWindow(false);
-        onDismissed();
-        Runnable after = afterDismiss;
-        afterDismiss = null;
-        if (after != null) org.thunderdog.challegram.tool.UI.post(after);
-      }
-    });
     card.animate().cancel();
-    card.animate().alpha(0f).scaleX(.96f).scaleY(.96f).setDuration(140).start();
-    fadeOut.start();
+    animateTo(0f, OUT_MS);
   }
 }
