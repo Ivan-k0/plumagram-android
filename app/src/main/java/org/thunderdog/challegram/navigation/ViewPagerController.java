@@ -715,6 +715,10 @@ public abstract class ViewPagerController<T> extends TelegramViewController<T> i
 
   protected void tgx101OnPageScrollState (int state) { }
 
+  protected final boolean tgx101PagesStill () {
+    return scrollState == ViewPager.SCROLL_STATE_IDLE;
+  }
+
   protected abstract int getPagerItemCount ();
   protected long getPagerItemId (int position) {
     return position;

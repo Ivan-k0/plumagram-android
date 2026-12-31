@@ -2626,6 +2626,34 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     return android.os.Build.VERSION.SDK_INT >= 21;
   }
 
+  // (user 2026-12-31 09:30 and 15:56 «пролаг при переключении между папками», journal of Vivo): with one page kept on each side
+  // the pager took the far folder out of the window and put the next one in at the very moment a swipe came to rest — both lists
+  // attached and laid out again in that one frame, 12–18 ms of it, and a frame of 120 Hz was lost at the stop. Every folder is
+  // kept in the window instead (held still while not on screen, see tgx101PausePagesBeside), added one by one in pauses
+  private static final int TGX101_FOLDERS_KEPT = 8; // on each side; with more folders the farthest come and go as before
+  private final Runnable tgx101KeepFoldersLater = this::tgx101KeepFolders;
+
+  private void tgx101KeepFoldersSoon (long delay) {
+    View own = getWrapUnchecked();
+    if (own == null || !tgx101MakesAhead()) return;
+    own.removeCallbacks(tgx101KeepFoldersLater);
+    own.postDelayed(tgx101KeepFoldersLater, delay);
+  }
+
+  private void tgx101KeepFolders () {
+    ViewPager pager = getViewPager();
+    if (isDestroyed() || pager == null || !hasFolders() || !isFocused()) return; // asked again with the focus
+    int limit = pager.getOffscreenPageLimit();
+    if (limit >= Math.min(getPagerItemCount() - 1, TGX101_FOLDERS_KEPT)) return;
+    NavigationController navigation = context().navigation();
+    boolean busy = navigation == null || navigation.isAnimating() || !tgx101PagesStill() || org.thunderdog.challegram.BaseActivity.tgx101RecentlyTouched(600);
+    if (!busy) {
+      pager.setOffscreenPageLimit(limit + 1);
+      tgx101PausePagesBeside(getCurrentPagerItemPosition()); // the one just made is not on screen
+    }
+    tgx101KeepFoldersSoon(busy ? 700 : 250);
+  }
+
   private void tgx101PrepareTabs () {
     if (isDestroyed() || tgx101Capsule == null || !Settings.instance().tgx101NavCapsule()) return;
     NavigationController navigation = context().navigation();
@@ -3135,6 +3163,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       getValue().postDelayed(tgx101RefreshStorage, 900);
       getValue().removeCallbacks(tgx101PrepareTabsLater);
       if (tgx101MakesAhead()) getValue().postDelayed(tgx101PrepareTabsLater, 2500); // the bottom menu's screens, ready before their tap
+      tgx101KeepFoldersSoon(1200);
     }
     Tgx101Bird.sync(this); // back from MagiX: shown or not, and the ring
     tgx101CheckTries();
@@ -5155,6 +5184,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     if (pager != null) {
       onPageSelected(pager.getCurrentItem());
     }
+    tgx101KeepFoldersSoon(1200); // a folder may have been added
     if (oldHasFolders != hasFolders() && pagerWrap != null) {
       checkTabs();
       checkMenu();
