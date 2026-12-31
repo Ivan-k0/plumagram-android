@@ -38,7 +38,6 @@ import org.thunderdog.challegram.v.MessagesRecyclerView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -241,17 +240,9 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
   }
 
   public void setReactions (ArrayList<TdApi.Message> combinedMessages) {
-    this.reactionsListEntry.clear();
-    this.chosenReactions.clear();
-    this.tgx101ChosenHidden = false;
-    this.totalCount = 0;
-
+    // the last one taken off an album: the old reactions stayed in here, and the menu showed ours as still put
     CombineResult result = combineReactions(combinedMessages);
-    if (result != null) {
-      this.totalCount = result.totalCount;
-      Collections.addAll(this.chosenReactions, result.chosenReactions);
-      setReactions(result.reactions);
-    }
+    setReactions(result != null ? result.reactions : null);
   }
 
   @Nullable
