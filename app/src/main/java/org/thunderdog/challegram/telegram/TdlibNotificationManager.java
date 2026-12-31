@@ -3045,6 +3045,7 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
     if (update.message.isOutgoing || update.message.sendingState != null)
       return;
     tgx101NotifyOfTopic(update.message);
+    tgx101NotifyOfWords(update.message);
     ViewController<?> c = null;
     try {
       c = UI.getCurrentStackItem();
@@ -3183,13 +3184,40 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
     if (message.id <= tdlib.listeners().tgx101TopicLastRead(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId)) return;
     TdApi.ChatMemberStatus status = tdlib.chatStatus(chatId);
     if (status == null || !TD.isMember(status, false)) return;
-    if (UI.isResumed()) {
-      ViewController<?> c = null;
-      try {
-        c = UI.getCurrentStackItem();
-      } catch (IndexOutOfBoundsException ignored) { }
-      if (c instanceof MessagesController && c.isSameTdlib(tdlib) && c.getChatId() == chatId && ((MessagesController) c).tgx101Shows(message)) return; // it's on the screen
+    if (tgx101OnScreen(message)) return;
+    if (tdlib.listeners().tgx101TopicSettings(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId) == null) {
+      tdlib.send(new TdApi.GetForumTopic(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId), (topic, error) -> { }); // its read mark — for the tap, and to take this away once read elsewhere
     }
+    tgx101Tell(message, "a topic is on in the muted chat");
+  }
+
+  private boolean tgx101OnScreen (TdApi.Message message) {
+    if (!UI.isResumed()) return false;
+    ViewController<?> c = null;
+    try {
+      c = UI.getCurrentStackItem();
+    } catch (IndexOutOfBoundsException ignored) { }
+    return c instanceof MessagesController && c.isSameTdlib(tdlib) && c.getChatId() == message.chatId && ((MessagesController) c).tgx101Shows(message);
+  }
+
+  /** (user 2026-12-30, from Plus): the filter «Notify me» — its words in a chat whose notifications are off. Where they are
+   *  on, TDLib tells about every message by itself */
+  private void tgx101NotifyOfWords (TdApi.Message message) {
+    if (message.schedulingState != null || message.containsUnreadMention) return;
+    if (tdlib.messageNotificationsEnabled(message) || message.date < System.currentTimeMillis() / 1000 - 86400) return;
+    TdApi.Chat chat = tdlib.chat(message.chatId);
+    if (chat == null || message.id <= chat.lastReadInboxMessageId) return;
+    if (tgx101OnScreen(message)) return;
+    if (chat.type instanceof TdApi.ChatTypeSupergroup || chat.type instanceof TdApi.ChatTypeBasicGroup) {
+      TdApi.ChatMemberStatus status = tdlib.chatStatus(message.chatId);
+      if (status == null || !TD.isMember(status, false)) return;
+    }
+    if (org.thunderdog.challegram.data.Tgx101MessageFilters.notifying(tdlib, message, chat) == null) return;
+    tgx101Tell(message, "the words of a filter in the muted chat");
+  }
+
+  private void tgx101Tell (TdApi.Message message, String why) {
+    final long chatId = message.chatId;
     final int id = TGX101_TOPIC_IDS + (int) (message.id >> 20);
     final int total;
     synchronized (tgx101TopicMessages) {
@@ -3198,15 +3226,12 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
       if (shown.put(id, message) != null) return;
       total = shown.size();
     }
-    if (tdlib.listeners().tgx101TopicSettings(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId) == null) {
-      tdlib.send(new TdApi.GetForumTopic(chatId, ((TdApi.MessageTopicForum) message.topicId).forumTopicId), (topic, error) -> { }); // its read mark — for the tap, and to take this away once read elsewhere
-    }
-    org.thunderdog.challegram.Tgx101Diag.mark("notifications: a topic is on in the muted chat " + chatId + " — told by the app");
+    org.thunderdog.challegram.Tgx101Diag.mark("notifications: " + why + " " + chatId + " — told by the app");
     onUpdateNotificationGroup(new TdApi.UpdateNotificationGroup(tgx101TopicGroupId(chatId), new TdApi.NotificationGroupTypeMessages(), chatId, chatId, -1, total,
       new TdApi.Notification[] {new TdApi.Notification(id, message.date, false, new TdApi.NotificationTypeNewMessage(message, true))}, new int[0]));
   }
 
-  /** the topic was read up to this message (0 as the topic — the whole chat): its notifications made above leave */
+  /** the topic was read up to this message (0 as the topic — the whole chat, -1 — what is in no topic): its notifications made above leave */
   public void tgx101TopicRead (long chatId, int forumTopicId, long lastReadMessageId) {
     final int[] removed;
     final int total;
@@ -3216,7 +3241,8 @@ public class TdlibNotificationManager implements UI.StateListener, Passcode.Lock
       java.util.ArrayList<Integer> ids = new java.util.ArrayList<>();
       for (java.util.Map.Entry<Integer, TdApi.Message> e : shown.entrySet()) {
         TdApi.Message m = e.getValue();
-        if (m.id <= lastReadMessageId && (forumTopicId == 0 || ((TdApi.MessageTopicForum) m.topicId).forumTopicId == forumTopicId)) ids.add(e.getKey());
+        final int topicId = m.topicId instanceof TdApi.MessageTopicForum ? ((TdApi.MessageTopicForum) m.topicId).forumTopicId : -1;
+        if (m.id <= lastReadMessageId && (forumTopicId == 0 || topicId == forumTopicId)) ids.add(e.getKey());
       }
       if (ids.isEmpty()) return;
       removed = new int[ids.size()];

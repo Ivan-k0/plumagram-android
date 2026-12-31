@@ -161,7 +161,12 @@ public class Tgx101FilterEditController extends ViewController<Integer> {
     postText.setText(Lang.getString(R.string.Tgx101FilterPreviewPost));
     post.addView(postText);
     preview.addView(post, wrapWidth());
-    if (rule.hideFully) {
+    if (rule.notify) {
+      TextView told = text(context, 13f, Theme.textAccentColor(), false);
+      told.setText(Lang.getString(R.string.Tgx101FilterPreviewNotify));
+      told.setPadding(Screen.dp(2f), Screen.dp(10f), Screen.dp(2f), Screen.dp(2f));
+      preview.addView(told, matchWidth());
+    } else if (rule.hideFully) {
       post.setAlpha(.35f); // this post won't be there
       TextView gone = text(context, 13f, Theme.textDecentColor(), false);
       gone.setText(Lang.getString(R.string.Tgx101FilterPreviewGone));
@@ -239,12 +244,13 @@ public class Tgx101FilterEditController extends ViewController<Integer> {
     what.addView(tags, matchWidth());
     TextView week = text(context, 13f, Theme.textDecentColor(), false);
     int count = Tgx101MessageFilters.weekCount(rule);
-    week.setText(count > 0 ? Lang.getString(R.string.Tgx101FilterWeek, count) : Lang.getString(R.string.Tgx101FilterWeekNone));
+    week.setText(rule.notify ? (count > 0 ? Lang.getString(R.string.Tgx101FilterWeekMet, count) : Lang.getString(R.string.Tgx101FilterWeekNotMet))
+      : count > 0 ? Lang.getString(R.string.Tgx101FilterWeek, count) : Lang.getString(R.string.Tgx101FilterWeekNone));
     week.setPadding(Screen.dp(16f), Screen.dp(6f), Screen.dp(16f), 0);
     what.addView(week, matchWidth());
     column.addView(what, cardParams());
     if (!rule.regex) {
-      column.addView(hint(context, Lang.getString(R.string.Tgx101FilterWhatHint)));
+      column.addView(hint(context, Lang.getString(rule.notify ? R.string.Tgx101FilterWhatHintNotify : R.string.Tgx101FilterWhatHint)));
     }
 
     // 3. where
@@ -273,17 +279,24 @@ public class Tgx101FilterEditController extends ViewController<Integer> {
     // 4. what to do
     column.addView(header(context, Lang.getString(R.string.Tgx101FilterAction)));
     LinearLayout action = card(context);
-    action.addView(radio(context, Lang.getString(R.string.Tgx101FilterActionStrip), !rule.hideFully, () -> {
-      rule.hideFully = false;
+    action.addView(radio(context, Lang.getString(R.string.Tgx101FilterActionStrip), !rule.hideFully && !rule.notify, () -> {
+      rule.hideFully = rule.notify = false;
       store(rule);
       rebuild();
     }), matchWidth());
-    action.addView(radio(context, Lang.getString(R.string.Tgx101FilterActionRemove), rule.hideFully, () -> {
+    action.addView(radio(context, Lang.getString(R.string.Tgx101FilterActionRemove), rule.hideFully && !rule.notify, () -> {
       rule.hideFully = true;
+      rule.notify = false;
+      store(rule);
+      rebuild();
+    }), matchWidth());
+    action.addView(radio(context, Lang.getString(R.string.Tgx101FilterActionNotify), rule.notify, () -> {
+      rule.notify = true;
       store(rule);
       rebuild();
     }), matchWidth());
     column.addView(action, cardParams());
+    if (rule.notify) column.addView(hint(context, Lang.getString(R.string.Tgx101FilterNotifyHint)));
 
     // 5. more
     LinearLayout more = card(context);

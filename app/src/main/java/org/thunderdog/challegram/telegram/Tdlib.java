@@ -9189,6 +9189,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       org.thunderdog.challegram.Tgx101Diag.mark("read elsewhere: chat " + update.chatId + " — its place left is forgotten");
     }
     if (update.unreadCount == 0) notifications().tgx101TopicRead(update.chatId, 0, Long.MAX_VALUE);
+    else notifications().tgx101TopicRead(update.chatId, -1, update.lastReadInboxMessageId);
     listeners.updateChatReadInbox(update, availabilityChanged, chat, chatLists);
   }
 

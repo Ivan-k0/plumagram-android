@@ -50,6 +50,9 @@ public final class Tgx101MessageFilters {
     public boolean regex, matchCase, wholeWord, checkAuthor;
     /** No «Hidden by filter» strip: the message is left out of the chat entirely (4PDA request 2026-10-04) */
     public boolean hideFully;
+    /** «Notify me» (user 2026-12-30, from Plus): nothing is hidden — a new message with these words is told about, also in a
+     *  muted chat */
+    public boolean notify;
     public int scope = SCOPE_ALL;
     public long chatId;
     public String chatTitle;
@@ -108,6 +111,7 @@ public final class Tgx101MessageFilters {
       rule.wholeWord = wholeWord;
       rule.checkAuthor = checkAuthor;
       rule.hideFully = hideFully;
+      rule.notify = notify;
       rule.scope = scope;
       rule.chatId = chatId;
       rule.chatTitle = chatTitle;
@@ -219,6 +223,7 @@ public final class Tgx101MessageFilters {
         rule.wholeWord = o.optBoolean("word");
         rule.checkAuthor = o.optBoolean("author");
         rule.hideFully = o.optBoolean("hide");
+        rule.notify = o.optBoolean("notify");
         rule.scope = o.optInt("scope", SCOPE_ALL);
         rule.chatId = o.optLong("chat");
         rule.chatTitle = o.optString("title", null);
@@ -247,6 +252,7 @@ public final class Tgx101MessageFilters {
         o.put("word", rule.wholeWord);
         o.put("author", rule.checkAuthor);
         o.put("hide", rule.hideFully);
+        if (rule.notify) o.put("notify", true);
         o.put("scope", rule.scope);
         if (rule.scope == SCOPE_CHAT) {
           o.put("chat", rule.chatId);
@@ -332,6 +338,21 @@ public final class Tgx101MessageFilters {
     if (!isEnabled()) {
       return null;
     }
+    return find(tdlib, msg, chat, false);
+  }
+
+  /** The rule that tells about this new message; one hidden by another rule isn't told about */
+  @Nullable
+  public static Rule notifying (Tdlib tdlib, TdApi.Message msg, @Nullable TdApi.Chat chat) {
+    if (chat == null || msg == null || msg.isOutgoing || msg.content == null || !isEnabled()) return null;
+    boolean any = false;
+    for (Rule rule : getRules()) any |= rule.notify;
+    if (!any || match(tdlib, msg, chat) != null) return null;
+    return find(tdlib, msg, chat, true);
+  }
+
+  @Nullable
+  private static Rule find (Tdlib tdlib, TdApi.Message msg, TdApi.Chat chat, boolean notify) {
     List<Rule> list = getRules();
     if (list.isEmpty()) {
       return null;
@@ -341,6 +362,7 @@ public final class Tgx101MessageFilters {
     String author = null;
     boolean authorLoaded = false;
     for (Rule rule : list) {
+      if (rule.notify != notify) continue;
       if (rule.text.trim().isEmpty() || !inScope(rule, chat)) continue; // a new filter with no words yet hides nothing
       Pattern pattern = rule.pattern();
       if (pattern == null) continue;

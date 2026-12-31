@@ -84,7 +84,7 @@ public class Tgx101FiltersController extends RecyclerViewController<Void> implem
             Tgx101MessageFilters.Rule rule = rules.get(index);
             // mockup В: where it works and how much it hid this week — a filter that finds nothing is seen at once
             int count = Tgx101MessageFilters.weekCount(rule);
-            view.setData(scopeName(rule) + " · " + (count > 0 ? Lang.getString(R.string.Tgx101FilterListWeek, count) : Lang.getString(R.string.Tgx101FilterListWeekNone)));
+            view.setData(scopeName(rule) + " · " + (rule.notify ? (count > 0 ? Lang.getString(R.string.Tgx101FilterWeekMet, count) : Lang.getString(R.string.Tgx101FilterActionNotify)) : count > 0 ? Lang.getString(R.string.Tgx101FilterListWeek, count) : Lang.getString(R.string.Tgx101FilterListWeekNone)));
           }
         }
       }
