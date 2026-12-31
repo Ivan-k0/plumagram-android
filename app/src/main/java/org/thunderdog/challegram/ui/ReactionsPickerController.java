@@ -923,6 +923,10 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
     tgx101Search(null, false);
   }
 
+  public @Nullable android.widget.EditText tgx101Field () {
+    return tgx101Field;
+  }
+
   public void tgx101HideKeyboard () {
     if (tgx101Field != null && tgx101Field.isFocused()) org.thunderdog.challegram.tool.Keyboard.hide(tgx101Field);
   }

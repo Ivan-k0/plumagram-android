@@ -189,7 +189,8 @@ public class EmojiCategoriesRecyclerView extends CustomRecyclerView implements D
   private int getFirstItemX () {
     View view = layoutManager.findViewByPosition(0);
     if (view == null) {
-      return 0;
+      // (31.12.2026) the kinds aren't here yet: the empty strip covered the word «Search» and took its taps
+      return emojiSearchTypesAdapter == null || emojiSearchTypesAdapter.getItemCount() == 0 ? getMeasuredWidth() : 0;
     }
     return view.getLeft();
   }

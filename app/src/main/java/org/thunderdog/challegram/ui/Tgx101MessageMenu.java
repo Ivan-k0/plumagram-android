@@ -617,6 +617,7 @@ public final class Tgx101MessageMenu {
       popup.setNeedRootInsets();
     } else {
       popup.tgx101CoverNavigation();
+      popup.tgx101MayMoveIntoActivity(); // to search in all the reactions
       org.thunderdog.challegram.Tgx101Diag.mark("menu: over the keyboard (own window)");
     }
     popup.setOverlayStatusBar(true);
@@ -1607,8 +1608,31 @@ public final class Tgx101MessageMenu {
       @Override
       public void closeAdditionalKeyboards () { }
     });
+    // (vivo, 31.12.2026): opened with the keyboard up, the menu is a window over it, and a tap on the search did nothing
+    final android.widget.EditText field = picker.tgx101Field();
+    if (field != null) field.setOnTouchListener((v, e) -> {
+      if (!host.popup.tgx101IsMovableOverKeyboard()) return false;
+      if (e.getAction() == android.view.MotionEvent.ACTION_UP) typeOverKeyboard(host, params, top, full, minTop, field);
+      return true;
+    });
     animatePanel(host, true, null);
     org.thunderdog.challegram.Tgx101Diag.mark("menu: all reactions unfolded");
+  }
+
+  /** The card rises off the keyboard first; then the menu goes on in the activity, under the keyboard, where a field can have it */
+  private static void typeOverKeyboard (Host host, FrameLayout.LayoutParams params, int top, int full, int minTop, android.widget.EditText field) {
+    final GrowPanel panel = host.panel;
+    if (panel == null || host.animating || host.dismissing || panel.typing) return;
+    panel.typing = true;
+    liftPanel(host, params, top, full, minTop);
+    UI.post(() -> {
+      panel.typing = false;
+      if (host.panel != panel || host.animating || host.dismissing) return;
+      host.popup.tgx101MoveIntoActivityForInput();
+      UI.post(() -> {
+        if (host.panel == panel && !host.dismissing) org.thunderdog.challegram.tool.Keyboard.show(field);
+      });
+    }, 260);
   }
 
   private static void liftPanel (Host host, FrameLayout.LayoutParams params, int top, int full, int minTop) {
@@ -1735,6 +1759,7 @@ public final class Tgx101MessageMenu {
     // what moves inside while it grows; the offsets are from the places in the open card to those in the pill
     @Nullable View arrow, list, strip;
     float lift; // how far the keyboard has pushed it up
+    boolean typing; // rising for the search
     boolean coversMenu; // nothing of the menu looks out from under the open card
     boolean scrolled; // folded from the middle of the list: its rows go before the pill's come
     float arrowX, arrowY;
