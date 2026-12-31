@@ -285,17 +285,6 @@ abstract class GenerateLangFunctions : DefaultTask() {
       kt.append("  else -> 0\n")
         .append("}\n\n")
 
-      // TGx101: a table, not a «when» of 22 000 instructions (see LangKeys above): the text's id, then its forms
-      kt.append("private val PLURALS = intArrayOf(\n")
-      for (entry in foundPlurals) {
-        kt.append("  R.string.").append(entry.key)
-        pluralForms.forEach { form ->
-          kt.append(", R.string.").append(entry.key).append("_").append(form)
-        }
-        kt.append(",\n")
-      }
-      kt.append(")\n\n")
-
       kt.append("@StringRes fun getPluralForm (@StringRes res: Int, @Lang.PluralForm form: Int): Int {\n")
         .append("  val offset = when (form) {\n")
       pluralForms.forEachIndexed { index, form ->
@@ -303,10 +292,38 @@ abstract class GenerateLangFunctions : DefaultTask() {
       }
       kt.append("    else -> throw IllegalArgumentException(form.toString())\n")
         .append("  }\n")
-        .append("  for (i in PLURALS.indices step ${pluralForms.size + 1}) {\n")
-        .append("    if (PLURALS[i] == res) return PLURALS[i + offset]\n")
+        .append("  if (android.os.Build.VERSION.SDK_INT < 21) {\n")
+        .append("    val byName = Lang.tgx101PluralFormByName(res, form)\n")
+        .append("    if (byName != 0) return byName\n")
+        .append("  }\n")
+        .append("  val plurals = LangPlurals.TABLE\n")
+        .append("  for (i in plurals.indices step ${pluralForms.size + 1}) {\n")
+        .append("    if (plurals[i] == res) return plurals[i + offset]\n")
         .append("  }\n")
         .append("  throw IllegalArgumentException(Lang.getResourceEntryName(res))\n")
+        .append("}\n")
+    }
+
+    // LangPlurals.kt
+    // TGx101: a table, not a «when» of 22 000 instructions (see LangKeys above): the text's id, then its forms.
+    // (2026-12-31) on its own too: Android 4 looks for every one of its 3 600 ids through the whole list of 10 000 names, so
+    // the first use froze the app for seconds. There a form is asked by its name, this table is only a fallback
+
+    writeToFile(
+      kotlin.resolve("org/thunderdog/challegram/core/LangPlurals.kt")
+    ) { kt ->
+      kt.append("package org.thunderdog.challegram.core\n\n")
+        .append("import org.thunderdog.challegram.R\n\n")
+        .append("internal object LangPlurals {\n")
+        .append("  @JvmField val TABLE = intArrayOf(\n")
+      for (entry in foundPlurals) {
+        kt.append("    R.string.").append(entry.key)
+        pluralForms.forEach { form ->
+          kt.append(", R.string.").append(entry.key).append("_").append(form)
+        }
+        kt.append(",\n")
+      }
+      kt.append("  )\n")
         .append("}\n")
     }
   }

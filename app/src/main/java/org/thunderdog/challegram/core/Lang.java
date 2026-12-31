@@ -1911,6 +1911,24 @@ public class Lang {
     }
   }
 
+  private static android.util.SparseIntArray tgx101PluralForms;
+
+  /** Android 4: the form of a string by its name, see LangPlurals; 0 if there is no such name */
+  static int tgx101PluralFormByName (@StringRes int res, @PluralForm int form) {
+    synchronized (Lang.class) {
+      if (tgx101PluralForms == null) tgx101PluralForms = new android.util.SparseIntArray();
+      final int key = res * 8 + form;
+      int found = tgx101PluralForms.get(key);
+      if (found == 0) {
+        final String name = getResourceEntryName(res);
+        if (StringUtils.isEmpty(name)) return 0;
+        found = getStringResourceIdentifier(name + pluralSuffix(form));
+        if (found != 0) tgx101PluralForms.put(key, found);
+      }
+      return found;
+    }
+  }
+
   private static String pluralSuffix (@PluralForm int form) {
     switch (form) {
       case PluralForm.ZERO: return "_zero";
