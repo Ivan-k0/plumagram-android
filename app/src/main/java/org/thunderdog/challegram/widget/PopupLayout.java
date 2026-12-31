@@ -739,6 +739,10 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       if (tgx101StandsAsDim) tgx101LetInputGo(); else removeWindow();
       tgx101CloseMenuUnder();
       tgx101DropDimUnder();
+      if (tgx101Morph != null) {
+        tgx101Morph.cardGone();
+        tgx101Morph = null;
+      }
 
       if (dismissListener != null) {
         dismissListener.onPopupDismiss(this);
@@ -1191,6 +1195,17 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     dismissWindow();
   }
 
+  /** this card's way back into the menu it was chosen in */
+  @Nullable Tgx101Morph tgx101Morph;
+
+  /** the card turned back into this menu: it is open again, as if nothing was chosen */
+  void tgx101BackFromMorph () {
+    isHidden = false;
+    hideAnimationLaunched = false;
+    tgx101FadeOutOnHide = false;
+    setAlpha(1f);
+  }
+
   private boolean tgx101FadeOutOnHide;
 
   /** The menu goes by a soft fade rather than its circular reveal (its choice opened another window) */
@@ -1213,7 +1228,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       }
     };
 
-    backgroundView.animate().alpha(0f).setDuration(MenuMoreWrap.REVEAL_DURATION).setInterpolator(TGX101_OUT_CURVE).start();
+    backgroundView.animate().alpha(0f).setDuration(tgx101RealDuration(getContext(), MenuMoreWrap.REVEAL_DURATION)).setInterpolator(TGX101_OUT_CURVE).start();
 
     Animator menuAnimator = null;
 
@@ -1230,7 +1245,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       try {
         menuAnimator = android.view.ViewAnimationUtils.createCircularReveal(menuWrap, (int) menuWrap.getPivotX(), (int) menuWrap.getPivotY(), menuWrap.getRevealRadius(), 0);
         menuAnimator.setInterpolator(MenuMoreWrap.REVEAL_INTERPOLATOR);
-        menuAnimator.setDuration(MenuMoreWrap.REVEAL_DURATION);
+        menuAnimator.setDuration(tgx101RealDuration(getContext(), MenuMoreWrap.REVEAL_DURATION)); // at 0.5× animations it was 0.13 s, a jerk
       } catch (Throwable t) {
         Log.w("Cannot create circular reveal", t);
         menuAnimator = null;
@@ -1459,7 +1474,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
         case ANIMATION_TYPE_MORE_SCALE:
         case ANIMATION_TYPE_MORE_REVEAL: {
           // the dim starts at alpha 0 and only sheets' animation ever raised it: a ⋮ menu had none at all
-          backgroundView.animate().alpha(1f).setDuration(MenuMoreWrap.REVEAL_DURATION).setInterpolator(TGX101_IN_CURVE).start();
+          backgroundView.animate().alpha(1f).setDuration(tgx101RealDuration(getContext(), MenuMoreWrap.REVEAL_DURATION)).setInterpolator(TGX101_IN_CURVE).start();
           Animator.AnimatorListener listener = new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd (Animator animation) {
@@ -1499,7 +1514,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
               Animator animator = android.view.ViewAnimationUtils.createCircularReveal(menuWrap, newCx, newCy, 0, menuWrap.getRevealRadius());
               animator.addListener(listener);
               animator.setInterpolator(MenuMoreWrap.REVEAL_INTERPOLATOR);
-              animator.setDuration(MenuMoreWrap.REVEAL_DURATION);
+              animator.setDuration(tgx101RealDuration(getContext(), MenuMoreWrap.REVEAL_DURATION));
               animationType = ANIMATION_TYPE_MORE_REVEAL;
               cx = newCx;
               cy = newCy;

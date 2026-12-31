@@ -2124,6 +2124,10 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
       super(context);
     }
 
+    /** the title and the question of a card in a menu's place, over its rows; and the menu's width */
+    private @Nullable View tgx101Head;
+    private int tgx101Width;
+
     /** the card's own height (rows and buttons) when it stands in the middle of the screen, else null */
     @Nullable me.vkryl.core.lambda.FutureInt tgx101CenterHeight;
 
@@ -2132,8 +2136,8 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
       if (OptionsLayout.TGX101_CARD && tgx101CenterHeight != null) {
         // TGx101 (as the reference, 2026-11-23): narrow, in the middle of the screen
         // as wide as the reference's (~86 % of the phone, 360 dp at most): at 320 «Уведомление всем участникам» was cut
-        int width = Math.min(Screen.dp(360f), Screen.currentWidth() - Screen.dp(40f));
-        int side = Math.max(Screen.dp(20f), (Screen.currentWidth() - width) / 2);
+        int width = tgx101Width > 0 ? tgx101Width : Math.min(Screen.dp(360f), Screen.currentWidth() - Screen.dp(40f));
+        int side = Math.max(tgx101Width > 0 ? 0 : Screen.dp(20f), (Screen.currentWidth() - width) / 2);
         int h = tgx101CenterHeight.getIntValue();
         int bottom = Math.max(insetsWithoutIme.bottom + Screen.dp(24f), (Screen.currentHeight() - h) / 2);
         // the card's top too: a long list is held to the screen and scrolls inside, instead of running up to the status bar
@@ -2221,7 +2225,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     }
 
     private int tgx101CardTop () {
-      if (recyclerView == null) return 0;
+      if (recyclerView == null || tgx101Head != null) return 0;
       int top = recyclerView.getTop();
       RecyclerView.LayoutManager manager = recyclerView.getLayoutManager();
       View first = null;
@@ -2300,8 +2304,33 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     // ticks and choices with buttons stands narrow in the middle, its buttons at the hand's side, leaving by a fade
     final boolean tgx101Center = OptionsLayout.TGX101_CARD && !b.disableFooter;
 
-    items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
-    if (b.headerItems != null && !b.headerItems.isEmpty()) {
+    final org.thunderdog.challegram.widget.Tgx101Morph morph = tgx101Center ? org.thunderdog.challegram.widget.Tgx101Morph.take() : null; // chosen in the ⋮ menu: a card in its place
+    final android.widget.LinearLayout tgx101Head = morph != null ? new android.widget.LinearLayout(context) : null;
+    if (morph != null) {
+      tgx101Head.setOrientation(android.widget.LinearLayout.VERTICAL);
+      tgx101Head.setBackgroundColor(Theme.fillingColor());
+      tgx101Head.addView(morph.head(context, Theme.getColor(ColorId.text), Theme.getColor(ColorId.icon), null), new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      if (b.headerItems != null) for (ListItem item : b.headerItems) {
+        if (item.getViewType() != ListItem.TYPE_INFO) { // it goes with the rows
+          items.add(item);
+          continue;
+        }
+        TextView question = new TextView(context);
+        question.setText(item.getString());
+        question.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
+        question.setTextColor(me.vkryl.core.ColorUtils.alphaColor(.82f, Theme.getColor(ColorId.text)));
+        question.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+        question.setLineSpacing(Screen.dp(3f), 1f);
+        question.setGravity(Lang.gravity());
+        question.setPadding(Screen.dp(18f), Screen.dp(4f), Screen.dp(18f), Screen.dp(6f));
+        tgx101Head.addView(question, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      }
+      tgx101Head.measure(View.MeasureSpec.makeMeasureSpec(morph.width(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    } else {
+      items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+    }
+    final int tgx101HeadHeight = tgx101Head != null ? tgx101Head.getMeasuredHeight() : 0;
+    if (morph == null && b.headerItems != null && !b.headerItems.isEmpty()) {
       items.addAll(b.headerItems);
       items.add(new ListItem(ListItem.TYPE_SEPARATOR_FULL));
     }
@@ -2591,6 +2620,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
 
     FrameLayoutFix.LayoutParams params = FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
     params.bottomMargin = footerView != null ? tgx101FooterHeight() + footerInset : 0;
+    params.topMargin = tgx101HeadHeight;
 
     Views.applyBottomInset(recyclerView, footerView == null ? footerInset : 0);
     recyclerView.setAdapter(settings.adapter);
@@ -2600,6 +2630,11 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     SeparatorView shadowView = null;
 
     settingsLayout.addView(recyclerView);
+    if (tgx101Head != null) {
+      settingsLayout.addView(tgx101Head, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, tgx101HeadHeight, Gravity.TOP));
+      settingsLayout.tgx101Head = tgx101Head;
+      settingsLayout.tgx101Width = morph.width();
+    }
     if (footerView != null) {
       settingsLayout.addView(footerView);
     }
@@ -2629,8 +2664,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
       popupLayout.tgx101SetStrongDim(true); // the same dim as the menu and the sheets
       popupLayout.tgx101UseSheetBlur(); // and the same blur, when it is on (a menu's own blur is taken over in place of it)
       // a long list keeps to the screen (with room above and below) and scrolls inside the card
-      settingsLayout.tgx101CenterHeight = () -> Math.min(settings.adapter.measureHeight(-1) + tgx101FooterHeight(), Screen.currentHeight() - Screen.dp(140f));
-      final org.thunderdog.challegram.widget.Tgx101Morph morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
+      settingsLayout.tgx101CenterHeight = () -> Math.min(tgx101HeadHeight + settings.adapter.measureHeight(-1) + tgx101FooterHeight(), Screen.currentHeight() - Screen.dp(140f));
       popupLayout.showAnimatedPopupView(settingsLayout, new PopupLayout.AnimatedPopupProvider() {
         @Override
         public void prepareShowAnimation () {
@@ -2661,7 +2695,10 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
         public boolean launchHideAnimation (PopupLayout popup, me.vkryl.android.animator.FactorAnimator originalAnimator) {
           // as the reference: it fades where it stands, quickly — no slide down
           popup.animateRevealFactor(0f);
-          if (morph != null) morph.finish();
+          if (morph != null) { // it goes as the menus do
+            morph.close(popup::onCustomHideAnimationComplete);
+            return true;
+          }
           settingsLayout.animate().alpha(0f).scaleX(.98f).scaleY(.98f).setDuration(140).setInterpolator(AnimatorUtils.LINEAR_INTERPOLATOR)
             .withEndAction(popup::onCustomHideAnimationComplete).start();
           return true;

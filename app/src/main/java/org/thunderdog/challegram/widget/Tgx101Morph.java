@@ -12,9 +12,6 @@
  */
 package org.thunderdog.challegram.widget;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
@@ -25,22 +22,36 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Build;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AnimationUtils;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
 
+import org.thunderdog.challegram.R;
+import org.thunderdog.challegram.U;
+import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.navigation.MenuMoreWrap;
 import org.thunderdog.challegram.theme.Theme;
+import org.thunderdog.challegram.tool.Fonts;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
+import org.thunderdog.challegram.unsorted.Settings;
 
 import me.vkryl.core.ColorUtils;
 
 /**
  * TGx101 (user 2026-12-31 «надо, чтобы одно меню входило в другое, а не сворачивалось одно и появлялось другое… на месте старого
- * появляется новое»): a menu whose choice opens a card turns into that card. The menu's corner stays where it is, its sheet grows
- * or shrinks to the card's size, the old rows give way to the new ones. One sheet is drawn all the way, there is nothing to blink.
+ * появляется новое», then «давай как Family»): a menu whose choice opens a card turns into that card. It is one sheet in one place:
+ * its width stays, its height moves, the old rows give way to the new ones, and «‹» by the card's title turns it back.
  *
  * The menu offers itself around its choice ({@link #offer}, {@link #settle}); a card that opens in between takes it
  * ({@link #take}) and starts from it ({@link #start}). Nobody took it — the menu goes the usual way, in the same frame.
@@ -48,7 +59,15 @@ import me.vkryl.core.ColorUtils;
 public final class Tgx101Morph {
   private static @Nullable Tgx101Morph offered;
 
+  /** real time, whatever speed the phone's animations are set to: at 0.5× it was 160 ms, a jerk */
+  private static final long MS = 290, FAR_MS = 360;
+  /** a frame that comes late moves the sheet by this at most: it goes on a little longer, it doesn't leap */
+  private static final long MOST_STEP_MS = 20;
+
   private final PopupLayout menu;
+  private final ViewGroup menuCard;
+  private final Rect menuPad;
+  private final CharSequence title;
   private final Rect from = new Rect(); // on the screen
   private final float fromRadius;
   private final int fromColor;
@@ -56,22 +75,29 @@ public final class Tgx101Morph {
   private @Nullable Runnable usualWay;
   private boolean taken, menuGone;
 
-  private Tgx101Morph (PopupLayout menu, ViewGroup card, Rect pad, float radius, int color) {
+  private Tgx101Morph (PopupLayout menu, ViewGroup card, Rect pad, float radius, int color, CharSequence title) {
     this.menu = menu;
+    this.menuCard = card;
+    this.menuPad = pad;
     this.fromRadius = radius;
     this.fromColor = color;
-    int[] at = new int[2];
-    card.getLocationOnScreen(at);
-    from.set(at[0] + pad.left, at[1] + pad.top, at[0] + card.getWidth() - pad.right, at[1] + card.getHeight() - pad.bottom);
+    this.title = title;
+    findMenu();
     rows = picture(card, pad, false, radius);
   }
 
-  /** the menu is about to do what was chosen in it */
-  public static void offer (PopupLayout menu, ViewGroup card, Rect pad, float radius, int color) {
+  private void findMenu () {
+    int[] at = new int[2];
+    menuCard.getLocationOnScreen(at);
+    from.set(at[0] + menuPad.left, at[1] + menuPad.top, at[0] + menuCard.getWidth() - menuPad.right, at[1] + menuCard.getHeight() - menuPad.bottom);
+  }
+
+  /** the menu is about to do what was chosen in it; {@code title} — the chosen row's words */
+  public static void offer (PopupLayout menu, ViewGroup card, Rect pad, float radius, int color, CharSequence title) {
     offered = null;
     org.thunderdog.challegram.Tgx101Diag.mark("morph: offered " + card.getWidth() + "x" + card.getHeight() + " alpha " + card.getAlpha() + ", room " + pad);
     if (card.getWidth() <= pad.left + pad.right || card.getHeight() <= pad.top + pad.bottom || card.getAlpha() < 1f) return;
-    Tgx101Morph morph = new Tgx101Morph(menu, card, pad, radius, color);
+    Tgx101Morph morph = new Tgx101Morph(menu, card, pad, radius, color, title);
     if (morph.rows != null) offered = morph;
   }
 
@@ -90,7 +116,9 @@ public final class Tgx101Morph {
     if (!morph.taken) {
       if (morph.usualWay != null) morph.usualWay.run();
     } else {
-      UI.post(morph::dropMenu, 700); // the card never came on the screen
+      UI.post(() -> {
+        if (morph.root == null) morph.dropMenu(); // the card never came on the screen
+      }, 700);
     }
   }
 
@@ -102,10 +130,78 @@ public final class Tgx101Morph {
     return offered;
   }
 
+  /** the card is as wide as the menu was */
+  public int width () {
+    return Math.min(from.width(), Screen.currentWidth() - Screen.dp(16f));
+  }
+
+  public float radius () {
+    return fromRadius;
+  }
+
+  public CharSequence title () {
+    return title;
+  }
+
+  private boolean canGoBack;
+
+  /** the card's first row: «‹» and the words that were chosen, over the icons and the words of the menu. It turns back into the menu */
+  public View head (Context context, int textColor, int iconColor, @Nullable View end) {
+    canGoBack = true;
+    final boolean rtl = Lang.rtl();
+    final float scale = Math.max(1f, Settings.tgx101UiScale());
+    LinearLayout line = new LinearLayout(context);
+    line.setOrientation(LinearLayout.HORIZONTAL);
+    line.setGravity(Gravity.CENTER_VERTICAL);
+    line.setMinimumHeight(Settings.tgx101MenuRow(48f));
+    final int before = Screen.dp(14f), after = Screen.dp(14f), arrowSize = Math.round(Screen.dp(24f) * scale), gap = Screen.dp(10f);
+    line.setPadding(rtl ? after : before, Screen.dp(2f), rtl ? before : after, 0);
+    ImageView arrow = new ImageView(context);
+    arrow.setImageResource(rtl ? R.drawable.round_keyboard_arrow_right_24 : R.drawable.round_keyboard_arrow_left_24);
+    arrow.setColorFilter(iconColor);
+    TextView words = new TextView(context);
+    words.setText(title);
+    words.setTextColor(textColor);
+    words.setTypeface(Fonts.getRobotoMedium());
+    words.setSingleLine(true);
+    words.setEllipsize(TextUtils.TruncateAt.END);
+    words.setGravity(Lang.gravity());
+    // the whole name, a little smaller if it has to be
+    float size = 16f * scale;
+    float room = width() - before - after - arrowSize - gap;
+    if (end != null) {
+      end.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+      room -= end.getMeasuredWidth() + Screen.dp(20f);
+    }
+    words.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
+    while (size > 13f && words.getPaint().measureText(title.toString()) > room) words.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size -= .5f);
+    LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(arrowSize, arrowSize);
+    LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    if (rtl) wp.rightMargin = gap; else wp.leftMargin = gap;
+    if (end != null) {
+      LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      if (rtl) ep.rightMargin = Screen.dp(12f); else ep.leftMargin = Screen.dp(12f);
+      line.addView(end, ep);
+    }
+    line.addView(words, rtl ? line.getChildCount() : 0, wp);
+    line.addView(arrow, rtl ? line.getChildCount() : 0, ap);
+    line.setContentDescription(Lang.getString(R.string.Tgx101MenuBack) + ", " + title);
+    line.setId(R.id.btn_tgx101ChatMoreBack);
+    org.thunderdog.challegram.tool.Views.setClickable(line);
+    org.thunderdog.challegram.support.Tgx101PressBubble.set(line);
+    line.setOnClickListener(v -> back());
+    return line;
+  }
+
   private void dropMenu () {
     if (menuGone) return;
     menuGone = true;
     menu.tgx101GoneIntoMorph();
+  }
+
+  /** the card's window is gone: the menu under it goes too, unless the card has just turned back into it */
+  void cardGone () {
+    if (!cameBack) dropMenu();
   }
 
   /** what is on a card, without the card; a clear pixel around it, so the shader has nothing to smear over the edge */
@@ -116,18 +212,23 @@ public final class Tgx101Morph {
       Canvas c = new Canvas(bitmap);
       c.clipRect(1, 1, width + 1, height + 1);
       android.graphics.Path round = new android.graphics.Path(); // the card is larger on its way: its corners would be seen inside it
-      round.addRoundRect(new RectF(1, 1, width + 1, height + 1), radius, radius, android.graphics.Path.Direction.CW);
+      final float edge = whole ? Theme.tgx101WindowEdgeWidth() + 1f : 0f; // its own edge would be seen as a line inside the sheet
+      round.addRoundRect(new RectF(1 + edge, 1 + edge, width + 1 - edge, height + 1 - edge), radius - edge, radius - edge, android.graphics.Path.Direction.CW);
       c.clipPath(round);
       settleTexts(card);
       c.translate(1 - pad.left, 1 - pad.top);
-      if (whole) card.draw(c); else for (int i = 0; i < card.getChildCount(); i++) {
-        View child = card.getChildAt(i);
-        if (child.getVisibility() != View.VISIBLE) continue;
-        final int save = c.save();
-        c.translate(child.getLeft() + child.getTranslationX(), child.getTop() + child.getTranslationY());
-        child.draw(c);
-        c.restoreToCount(save);
+      if (whole) card.draw(c); else {
+        for (int i = 0; i < card.getChildCount(); i++) {
+          View child = card.getChildAt(i);
+          if (child.getVisibility() != View.VISIBLE) continue;
+          final int save = c.save();
+          c.translate(child.getLeft() + child.getTranslationX(), child.getTop() + child.getTranslationY());
+          child.draw(c);
+          c.restoreToCount(save);
+        }
+        if (card instanceof MenuMoreWrap) ((MenuMoreWrap) card).tgx101DrawSeparators(c);
       }
+      bitmap.prepareToDraw(); // it goes to the graphics memory before the sheet moves, not in the middle of the way
       return bitmap;
     } catch (Throwable t) {
       org.thunderdog.challegram.Tgx101Diag.mark("morph: no picture of " + card.getClass().getSimpleName() + " — " + t);
@@ -139,18 +240,22 @@ public final class Tgx101Morph {
   private static void settleTexts (ViewGroup group) {
     for (int i = 0; i < group.getChildCount(); i++) {
       View child = group.getChildAt(i);
-      if (child instanceof android.widget.TextView) ((android.widget.TextView) child).onPreDraw();
+      if (child instanceof TextView) ((TextView) child).onPreDraw();
       else if (child instanceof ViewGroup) settleTexts((ViewGroup) child);
     }
   }
 
   private ViewGroup root;
   private ViewGroup card;
+  private @Nullable PopupLayout popup; // the card's window
   private Rect in;
-  private boolean inPlace;
+  private boolean inPlace, whole;
+  private float cardRadius;
+  private int cardColor;
+  private @Nullable Shade shade;
   private boolean leftSide;
   private @Nullable Sheet sheet;
-  private @Nullable ValueAnimator animator;
+  private boolean goingBack, cameBack;
   private @Nullable Runnable onDone;
 
   /** the card stands in the menu's place: the same upper corner. Again after it changed its size */
@@ -170,6 +275,17 @@ public final class Tgx101Morph {
     return true;
   }
 
+  private RectF cardRect () {
+    final float x = card.getLeft() + card.getTranslationX() + in.left, y = card.getTop() + card.getTranslationY() + in.top;
+    return new RectF(x, y, x + card.getWidth() - in.left - in.right, y + card.getHeight() - in.top - in.bottom);
+  }
+
+  private RectF menuRect () {
+    int[] at = new int[2];
+    root.getLocationOnScreen(at);
+    return new RectF(from.left - at[0], from.top - at[1], from.right - at[0], from.bottom - at[1]);
+  }
+
   /**
    * The card is measured and laid out in root, not seen yet
    * @param in the card's own room around what is seen of it (its shadow)
@@ -183,6 +299,10 @@ public final class Tgx101Morph {
     this.card = card;
     this.in = in;
     this.inPlace = inPlace;
+    this.whole = whole;
+    this.cardRadius = radius;
+    this.cardColor = color;
+    this.shade = shade;
     this.onDone = onDone;
     int[] at = new int[2];
     root.getLocationOnScreen(at);
@@ -192,55 +312,111 @@ public final class Tgx101Morph {
     card.setAlpha(1f);
     place();
     final Bitmap picture = card.getWidth() > 0 && card.getHeight() > 0 ? picture(card, in, whole, radius) : null;
-    if (picture == null || rows == null) {
+    if (picture == null || rows == null || U.getAnimationScale(root.getContext()) <= 0f) {
       dropMenu();
       card.setTranslationX(0f);
       card.setTranslationY(0f);
       this.root = null;
       return false;
     }
-    final RectF a = new RectF(from.left - at[0], from.top - at[1], from.right - at[0], from.bottom - at[1]);
-    final float x = card.getLeft() + card.getTranslationX() + in.left, y = card.getTop() + card.getTranslationY() + in.top;
-    final RectF b = new RectF(x, y, x + card.getWidth() - in.left - in.right, y + card.getHeight() - in.top - in.bottom);
-    sheet = new Sheet(root.getContext(), a, b, radius, color, picture, shade, shade == null && Build.VERSION.SDK_INT >= 21 ? card.getElevation() : 0f);
-    root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    card.setVisibility(View.INVISIBLE);
+    View up = root;
+    while (up != null && !(up instanceof PopupLayout)) up = up.getParent() instanceof View ? (View) up.getParent() : null;
+    popup = (PopupLayout) up;
+    if (popup != null) popup.tgx101Morph = this;
+    sheet = new Sheet(root.getContext(), false, menuRect(), cardRect(), rows, picture);
+    lay(sheet);
     // the menu may be in another window of the system, the two are not shown in one frame: the sheet first stands over the menu
-    // as it is, then the menu goes from under it, and only then the sheet moves
+    // as it is, then the menu goes from under it, and only then the sheet moves. The menu's window itself stays: to take a window
+    // away is 20 ms of the main thread (the user's Vivo), and it is there for «back»
     final Sheet sheet = this.sheet;
-    androidx.core.view.ViewCompat.postOnAnimation(sheet, () -> androidx.core.view.ViewCompat.postOnAnimation(sheet, () -> {
-      dropMenu();
+    whenOnScreen(sheet, () -> {
       if (this.sheet != sheet) return;
-      animator = ValueAnimator.ofFloat(0f, 1f);
-      animator.setInterpolator(new android.view.animation.LinearInterpolator());
-      animator.setDuration(PopupLayout.TGX101_MENU_IN_MS);
-      animator.addUpdateListener(v -> sheet.set((float) v.getAnimatedValue()));
-      animator.addListener(new AnimatorListenerAdapter() {
-        @Override
-        public void onAnimationEnd (Animator animation) {
-          finish();
-        }
-      });
-      animator.start();
-    }));
+      menu.setAlpha(0f);
+      sheet.go();
+    });
     return true;
+  }
+
+  /** two windows of the system are not shown in one frame: what is under goes only when this view's next frame is on the screen */
+  private static void whenOnScreen (View view, Runnable then) {
+    final boolean[] done = new boolean[1];
+    final Runnable once = () -> {
+      if (done[0]) return;
+      done[0] = true;
+      then.run();
+    };
+    if (Build.VERSION.SDK_INT >= 29 && view.isAttachedToWindow() && view.isHardwareAccelerated()) {
+      view.getViewTreeObserver().registerFrameCommitCallback(() -> UI.post(() -> ViewCompat.postOnAnimation(view, once)));
+      view.invalidate();
+      UI.post(once, 200); // no frame came: it isn't waited for
+    } else {
+      view.invalidate();
+      ViewCompat.postOnAnimation(view, () -> ViewCompat.postOnAnimation(view, () -> ViewCompat.postOnAnimation(view, once)));
+    }
+  }
+
+  /** over the card, in its place at once: the window may be in the middle of its own layout and not come back to a new child soon */
+  private void lay (Sheet sheet) {
+    root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    sheet.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.getHeight(), View.MeasureSpec.EXACTLY));
+    sheet.layout(0, 0, root.getWidth(), root.getHeight());
+    card.setVisibility(View.INVISIBLE);
+  }
+
+  /** the card turns into the menu it came from */
+  public void back () {
+    if (root == null || goingBack || cameBack || popup == null || popup.isWindowHidden()) return;
+    if (menuGone || !canGoBack) {
+      popup.hideWindow(true);
+      return;
+    }
+    finish();
+    menuCard.setPressed(false);
+    for (int i = 0; i < menuCard.getChildCount(); i++) menuCard.getChildAt(i).jumpDrawablesToCurrentState();
+    findMenu();
+    final Bitmap was = picture(card, in, whole, cardRadius), will = picture(menuCard, menuPad, false, fromRadius);
+    org.thunderdog.challegram.Tgx101Diag.mark("morph: back to the menu");
+    goingBack = true;
+    if (was == null || will == null) {
+      finish();
+      return;
+    }
+    sheet = new Sheet(root.getContext(), true, cardRect(), menuRect(), was, will);
+    lay(sheet);
+    final Sheet sheet = this.sheet;
+    ViewCompat.postOnAnimation(sheet, () -> {
+      if (this.sheet == sheet) sheet.go();
+    });
   }
 
   /** it goes as the other menus do, into the corner it came from */
   public void close (Runnable gone) {
     finish();
-    card.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(PopupLayout.TGX101_MENU_OUT_MS).setInterpolator(PopupLayout.TGX101_DIM_CURVE).withEndAction(gone).start();
+    card.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(PopupLayout.tgx101RealDuration(card.getContext(), PopupLayout.TGX101_MENU_OUT_MS)).setInterpolator(PopupLayout.TGX101_DIM_CURVE).withEndAction(gone).start();
   }
 
-  /** the card itself from here on; also when it is closed half-way */
+  /** the card itself from here on (or the menu, when it was on its way back); also when it is closed half-way */
   public void finish () {
+    if (goingBack) {
+      if (cameBack) return;
+      cameBack = true;
+      final Sheet over = sheet;
+      sheet = null;
+      if (over != null) over.stop();
+      menu.tgx101BackFromMorph();
+      // the menu's window shows it again first, then this one goes from over it
+      final PopupLayout popup = this.popup;
+      whenOnScreen(menu, () -> popup.hideWindow(false));
+      return;
+    }
     if (sheet == null) return;
     final Sheet gone = sheet;
     sheet = null;
-    if (animator != null) animator.cancel();
-    dropMenu();
+    gone.stop();
+    menu.setAlpha(0f);
     card.setVisibility(View.VISIBLE);
     root.removeView(gone);
+    if (!canGoBack) UI.post(this::dropMenu, 80); // nothing leads back to it; its window goes when nothing moves
     if (onDone != null) onDone.run();
   }
 
@@ -248,37 +424,39 @@ public final class Tgx101Morph {
     void draw (Canvas c, RectF rect, float radius, float share);
   }
 
-  private final class Sheet extends View implements RootFrameLayout.MarginModifier {
+  private final class Sheet extends View implements RootFrameLayout.MarginModifier, Runnable {
     @Override
     public void onApplyMarginInsets (View child, FrameLayout.LayoutParams params, Rect legacyInsets, Rect insets, Rect insetsWithoutIme) {
       // it covers all of the window
     }
 
+    private final boolean back;
     private final RectF a, b, now = new RectF();
-    private final float toRadius, elevation;
-    private final int toColor;
-    private final @Nullable Shade shade;
+    private final float elevation;
     private final Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG), rim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint oldPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG), newPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final BitmapShader oldShader, newShader;
     private final Matrix matrix = new Matrix();
-    private final int newWidth;
+    private final int oldWidth, newWidth;
+    private final long duration;
+    private long passed, last;
+    private boolean stopped;
     private float t, f, radius;
 
-    Sheet (Context context, RectF a, RectF b, float toRadius, int toColor, Bitmap picture, @Nullable Shade shade, float elevation) {
+    Sheet (Context context, boolean back, RectF a, RectF b, Bitmap was, Bitmap will) {
       super(context);
+      this.back = back;
       this.a = a;
       this.b = b;
-      this.toRadius = toRadius;
-      this.toColor = toColor;
-      this.shade = shade;
-      this.elevation = elevation;
-      this.newWidth = picture.getWidth();
-      oldPaint.setShader(oldShader = new BitmapShader(rows, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-      newPaint.setShader(newShader = new BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+      this.elevation = shade == null && Build.VERSION.SDK_INT >= 21 ? card.getElevation() : 0f;
+      this.oldWidth = was.getWidth();
+      this.newWidth = will.getWidth();
+      this.duration = Math.round((inPlace ? MS : FAR_MS) * Math.max(1f, U.getAnimationScale(context)));
+      oldPaint.setShader(oldShader = new BitmapShader(was, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+      newPaint.setShader(newShader = new BitmapShader(will, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
       rim.setStyle(Paint.Style.STROKE);
       rim.setStrokeWidth(Theme.tgx101WindowEdgeWidth());
-      rim.setColor(Theme.tgx101WindowEdge(androidx.core.graphics.ColorUtils.calculateLuminance(toColor) < .5));
+      rim.setColor(Theme.tgx101WindowEdge(androidx.core.graphics.ColorUtils.calculateLuminance(cardColor) < .5));
       if (elevation > 0f && Build.VERSION.SDK_INT >= 21) {
         setOutlineProvider(new android.view.ViewOutlineProvider() {
           @Override
@@ -290,17 +468,43 @@ public final class Tgx101Morph {
       set(0f);
     }
 
+    void go () {
+      last = AnimationUtils.currentAnimationTimeMillis();
+      ViewCompat.postOnAnimation(this, this);
+    }
+
+    void stop () {
+      stopped = true;
+    }
+
+    @Override
+    public void run () {
+      if (stopped) return;
+      final long time = AnimationUtils.currentAnimationTimeMillis();
+      passed += Math.min(MOST_STEP_MS, Math.max(0, time - last));
+      last = time;
+      if (passed >= duration) {
+        set(1f);
+        ViewCompat.postOnAnimation(this, () -> {
+          if (sheet == this) finish();
+        });
+        return;
+      }
+      set(passed / (float) duration);
+      ViewCompat.postOnAnimation(this, this);
+    }
+
     private float between (float from, float to) {
       return from + (to - from) * f;
     }
 
     void set (float t) {
       this.t = t;
-      f = PopupLayout.TGX101_IN_CURVE.getInterpolation(t);
+      f = t >= 1f ? 1f : 1f - (float) Math.pow(1f - t, 4.2f); // most of the way at once, a long soft end
       now.set(between(a.left, b.left), between(a.top, b.top), between(a.right, b.right), between(a.bottom, b.bottom));
-      radius = between(fromRadius, toRadius);
+      radius = back ? between(cardRadius, fromRadius) : between(fromRadius, cardRadius);
       if (elevation > 0f && Build.VERSION.SDK_INT >= 21) {
-        setElevation(elevation * f);
+        setElevation(elevation * (back ? 1f - f : f));
         invalidateOutline();
       }
       invalidate();
@@ -310,16 +514,12 @@ public final class Tgx101Morph {
       return PopupLayout.TGX101_DIM_CURVE.getInterpolation(Math.max(0f, Math.min(1f, (t - start) / (end - start))));
     }
 
-    /** the old rows keep to the corner that stands still, the new ones are as wide as the card: nothing is cut off at its side */
-    private void content (Canvas c, Paint paint, BitmapShader shader, int width, boolean fit, float alpha) {
+    /** the picture is as wide as the sheet is now: nothing is cut off at its side */
+    private void content (Canvas c, Paint paint, BitmapShader shader, int width, float dy, float size, float alpha) {
       if (alpha <= 0f) return;
-      if (fit) {
-        final float scale = now.width() / (width - 2f);
-        matrix.setScale(scale, scale);
-        matrix.postTranslate(now.left - scale, now.top - scale);
-      } else {
-        matrix.setTranslate(leftSide ? now.left - 1f : now.right + 1f - width, now.top - 1f);
-      }
+      final float scale = now.width() / (width - 2f) * size;
+      matrix.setScale(scale, scale);
+      matrix.postTranslate(now.centerX() - width * scale / 2f, now.top - scale + dy);
       shader.setLocalMatrix(matrix);
       paint.setAlpha(Math.round(255 * alpha));
       c.drawRoundRect(now, radius, radius, paint);
@@ -327,11 +527,14 @@ public final class Tgx101Morph {
 
     @Override
     protected void onDraw (Canvas c) {
-      if (shade != null) shade.draw(c, now, radius, f);
-      ground.setColor(ColorUtils.fromToArgb(fromColor, toColor, f));
+      final float gone = share(0f, .4f), come = share(.04f, .5f), rest = 1f - f;
+      if (shade != null) shade.draw(c, now, radius, back ? 1f - f : f);
+      ground.setColor(ColorUtils.fromToArgb(back ? cardColor : fromColor, back ? fromColor : cardColor, f));
       c.drawRoundRect(now, radius, radius, ground);
-      content(c, oldPaint, oldShader, rows.getWidth(), false, 1f - share(0f, .3f));
-      content(c, newPaint, newShader, newWidth, true, share(.12f, .5f));
+      // forth: the old rows go up a little, the new ones come from below; back — the same the other way
+      final float low = Screen.dp(10f), high = -Screen.dp(6f);
+      content(c, oldPaint, oldShader, oldWidth, (back ? low : high) * f, 1f - (back ? .03f : .015f) * f, 1f - gone);
+      content(c, newPaint, newShader, newWidth, (back ? high : low) * rest, 1f - (back ? .015f : .03f) * rest, Math.max(1f / 255f, come)); // its picture is ready from the first frame on
       final float half = rim.getStrokeWidth() / 2f;
       now.inset(half, half);
       c.drawRoundRect(now, radius - half, radius - half, rim);

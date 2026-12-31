@@ -57,7 +57,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   private boolean overFinger;
   private final android.graphics.drawable.ColorDrawable dim;
   private int middleTop = -1;
-  private @Nullable org.thunderdog.challegram.widget.Tgx101Morph morph; // the ⋮ menu it was chosen in: the card stands in its place
+  private @Nullable org.thunderdog.challegram.widget.Tgx101Morph morph; // the ⋮ menu it was chosen in: the menu goes to the middle of the screen and turns into the card (user 2026-12-31 «ближе к центру»)
 
   private Tgx101ChoiceDrop (ViewController<?> c, @Nullable View row) {
     this.c = c;
@@ -135,16 +135,18 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   /** a list in the middle of the screen, under its icon and name */
   static void list (ViewController<?> c, int icon, CharSequence title, Filler filler) {
     Tgx101ChoiceDrop drop = new Tgx101ChoiceDrop(c, null);
-    drop.column.setPadding(0, Screen.dp(PAD), 0, Screen.dp(10f));
+    drop.morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
+    drop.column.setPadding(0, drop.morph != null ? 0 : Screen.dp(PAD), 0, Screen.dp(drop.morph != null ? 6f : 10f));
     TextView count = drop.text(14f, Theme.textDecentColor());
-    drop.head(icon, title, count);
+    if (drop.morph != null) count.setText("00"); // its room, till it is filled
+    if (drop.morph != null) drop.column.addView(drop.morph.head(drop.context, Theme.textAccentColor(), Theme.getColor(ColorId.icon), count), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    else drop.head(icon, title, count);
     LinearLayout rows = new LinearLayout(drop.context);
     rows.setOrientation(LinearLayout.VERTICAL);
     LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    rp.topMargin = Screen.dp(8f);
+    if (drop.morph == null) rp.topMargin = Screen.dp(8f);
     drop.column.addView(rows, rp);
     filler.fill(rows, count, () -> drop.popup.hideWindow(true));
-    drop.morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
     if (drop.morph != null) drop.dim.setColor(0); // the menu had none, no card after it has
     drop.show(null, null);
   }
@@ -272,6 +274,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   private int width (@Nullable CharSequence[] names, @Nullable Typeface[] faces) {
     final float scale = Math.max(1f, Settings.tgx101UiScale());
     int most = Math.min(Math.round(Screen.dp(340f) * scale), Math.min(Screen.currentWidth(), Screen.currentHeight()) - Screen.dp(44f));
+    if (morph != null) return morph.width();
     if (names == null) return most;
     float widest = 0;
     TextView probe = text(16f, 0);
@@ -332,7 +335,6 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     final int minY = Math.max(HeaderView.getTopOffset(), bars != null ? bars.top : 0) + gap;
     final int maxY = root.getHeight() - (bars != null ? bars.bottom : 0) - gap;
     if (card.setMost(maxY - minY + shade * 2)) return;
-    if (morph != null && morph.place()) return;
     final int height = card.getHeight() - shade * 2;
     if (middleTop == -1) middleTop = minY + Math.max(0, Math.round((maxY - minY - height) * .45f)); // a row taken away: the rest stays where it is
     card.setTranslationX((root.getWidth() - card.getWidth()) / 2f);
@@ -388,10 +390,11 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   public void launchShowAnimation (PopupLayout popup) {
     place();
     final int shade = Holder.shade();
-    if (morph != null && morph.start(root, card, new Rect(shade, shade, shade, shade), true, false, Screen.dp(RADIUS), Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), Holder::shade, popup::onCustomShowComplete)) {
+    if (morph != null && morph.start(root, card, new Rect(shade, shade, shade, shade), false, false, Screen.dp(RADIUS), Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), Holder::shade, popup::onCustomShowComplete)) {
       shown = 1f;
       return;
     }
+    if (morph != null) place(); // it came without the menu: its place again
     animateTo(1f, popup::onCustomShowComplete);
   }
 

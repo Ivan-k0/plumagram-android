@@ -1131,10 +1131,10 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         if (cur instanceof org.thunderdog.challegram.mediaview.MediaViewController && ((org.thunderdog.challegram.mediaview.MediaViewController) cur).tgx101MenuPage(v.getId(), this)) {
           return; // (user 2026-11-29 «найти в интернете мигает») the search services come in the same menu
         }
-        final PopupLayout popup = (PopupLayout) v.getParent().getParent();
+        final PopupLayout popup = (PopupLayout) moreWrap.getParent();
         final android.graphics.Rect pad = new android.graphics.Rect();
         if (moreWrap.getBackground() != null) moreWrap.getBackground().getPadding(pad);
-        org.thunderdog.challegram.widget.Tgx101Morph.offer(popup, moreWrap, pad, Screen.dp(MenuMoreWrap.TGX101_RADIUS), Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()));
+        org.thunderdog.challegram.widget.Tgx101Morph.offer(popup, moreWrap, pad, Screen.dp(MenuMoreWrap.TGX101_RADIUS), Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), v instanceof TextView ? ((TextView) v).getText().toString() : "");
         popup.hideWindow(true);
         try {
           ViewController<?> c = stack.getCurrent();
@@ -1265,6 +1265,41 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     }
   }
 
+  /** «More…» of the open ⋮ menu: its rows come over the ones above it on a grey card and go back, the menu doesn't get longer */
+  public void tgx101ToggleMore (int[] ids, String[] titles, int[] icons) {
+    if (moreWrap == null || onMoreItemClick == null) return;
+    final View more = moreWrap.findViewById(R.id.btn_tgx101ChatMore);
+    if (!(more instanceof TextView)) return;
+    Tgx101CompactMenu.MoreCover cover = moreWrap.tgx101Cover();
+    if (cover == null) {
+      cover = moreWrap.tgx101MakeCover(more);
+      final LinearLayout group = cover.group();
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) group.setClipToOutline(true); // the press stays inside its round corners
+      for (int i = 0; i < ids.length; i++) {
+        TextView row = moreWrap.addItem(ids[i], titles[i], icons[i], null, onMoreItemClick);
+        moreWrap.removeView(row);
+        if (tgx101IsDanger(ids[i])) tgx101TintDanger(row, icons[i]);
+        final int side = Screen.dp(8f); // the grey card stands so far from the edges: the icons stay in line with the rest
+        row.setPadding(Math.max(0, row.getPaddingLeft() - side), row.getPaddingTop(), Math.max(0, row.getPaddingRight() - side), row.getPaddingBottom());
+        group.addView(row);
+      }
+      org.thunderdog.challegram.Tgx101Diag.mark("⋮: «More» — " + ids.length + " actions");
+    }
+    cover.toggle((TextView) more);
+  }
+
+  private static boolean tgx101IsDanger (int id) {
+    return id == R.id.btn_removeChatFromList || id == R.id.btn_removeChatFromListAndStop || id == R.id.btn_removeChatFromListOrClearHistory || id == R.id.btn_tgx101NotifOff || id == R.id.btn_deleteThread;
+  }
+
+  private void tgx101TintDanger (TextView item, int icon) {
+    item.setTextColor(Theme.getColor(ColorId.textNegative));
+    if (icon == 0) return;
+    android.graphics.drawable.Drawable drawable = org.thunderdog.challegram.tool.Drawables.get(getResources(), org.thunderdog.challegram.ui.Tgx101MessageMenu.outlined(icon)).mutate();
+    drawable.setColorFilter(Paints.getColorFilter(Theme.getColor(ColorId.iconNegative)));
+    MenuMoreWrap.tgx101SetIcon(item, drawable);
+  }
+
   /**
    * TGx101 (user 2026-11-27 «кнопки из ещё меняют соседние кнопки незаметно»): the open ⋮ menu changes some rows in place —
    * a row that stays doesn't move, a changed one fades from the old to the new where it stands, added rows open the card
@@ -1359,6 +1394,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
   }
 
   private void tgx101FillMore (int[] ids, String[] titles, int[] icons, View.OnClickListener onItemClick, @Nullable ThemeListenerList themeListeners) {
+    moreWrap.tgx101DropCover();
     int size = ids.length;
     int childCount = moreWrap.getChildCount();
     // the rows keep the menu's own text colour (the photo viewer's menu is dark whatever the theme); the first row is never red
@@ -1393,8 +1429,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       View child = moreWrap.getChildAt(k);
       if (!(child instanceof TextView)) continue;
       int id = ids[k];
-      boolean danger = id == R.id.btn_removeChatFromList || id == R.id.btn_removeChatFromListAndStop || id == R.id.btn_removeChatFromListOrClearHistory
-        || id == R.id.btn_tgx101NotifOff || id == R.id.btn_deleteThread;
+      boolean danger = tgx101IsDanger(id);
       TextView item = (TextView) child;
       item.setAlpha(1f);
       item.setTranslationX(0f);
@@ -1415,7 +1450,13 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         }
         continue;
       }
-      if ((id == R.id.btn_tgx101ChatMore || id == R.id.btn_tgx101ChatMoreBack || tgx101IsAccent(id)) && icons != null && icons[k] != 0) {
+      if (item instanceof Tgx101MoreMorph.Row) { // the message menu's «More»: three dots that flow into «Back», an arrow to where its rows come from
+        Tgx101CompactMenu.MoreFold.dress(item, true, MenuMoreWrap.tgx101IconColor(null), null);
+        android.graphics.drawable.Drawable up = item.getCompoundDrawables()[Lang.rtl() ? 0 : 2];
+        if (up != null && item.getTag() instanceof Integer) item.setTag((Integer) item.getTag() + up.getBounds().width() + item.getCompoundDrawablePadding());
+        continue;
+      }
+      if ((id == R.id.btn_tgx101ChatMoreBack || tgx101IsAccent(id)) && icons != null && icons[k] != 0) {
         // (user 2026-11-27 «"ещё" можно чуть выделить… можно иконку сделать цветную»): the accent icon, the usual text
         android.graphics.drawable.Drawable drawable = org.thunderdog.challegram.tool.Drawables.get(getResources(), org.thunderdog.challegram.ui.Tgx101MessageMenu.outlined(icons[k])).mutate();
         drawable.setColorFilter(Paints.getColorFilter(Theme.getColor(ColorId.iconActive)));
@@ -1423,15 +1464,13 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         continue;
       }
       if (!danger || icons == null || icons[k] == 0) continue;
-      android.graphics.drawable.Drawable drawable = org.thunderdog.challegram.tool.Drawables.get(getResources(), org.thunderdog.challegram.ui.Tgx101MessageMenu.outlined(icons[k])).mutate();
-      drawable.setColorFilter(Paints.getColorFilter(Theme.getColor(ColorId.iconNegative)));
-      item.setTextColor(Theme.getColor(ColorId.textNegative));
-      MenuMoreWrap.tgx101SetIcon(item, drawable);
+      tgx101TintDanger(item, icons[k]);
     }
   }
 
   private void showMore (int[] ids, String[] titles, int[] icons, View.OnClickListener onItemClick, boolean isLayered, @Nullable ThemeListenerList themeListeners) {
     int size = ids == null ? titles.length : ids.length;
+    moreWrap.tgx101DropCover();
     moreWrap.setMinimumWidth(0); // a page turn of the last menu kept its width
     moreWrap.tgx101SetForcedHeight(-1);
     moreWrap.tgx101SetSeparators();

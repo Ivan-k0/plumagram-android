@@ -1324,7 +1324,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       // user 2026-10-07 20:10 «секунды нужно подтянуть к полосе, выглядит куцо»: the Web-style bars stand on a line,
       // so they go lower — right above the duration — while «A» stays at the top right
       // (user 2026-12-10, the reference's screenshot 11:40): the wave's middle a little above ▶'s, level with «→A»
-      int barsCy = twoRows ? tgx101VoiceAxis(startY) + Screen.dp(1.5f) - waveform.getBaseOffset() : cy; // the cubes and the duration's row are centred together (2026-12-31) // (user 2026-12-22, mockup «3а»): on one line with ▶ and «→A»
+      int barsCy = twoRows ? tgx101VoiceAxis(startY) + Screen.dp(.5f) - waveform.getBaseOffset() : cy; // the cubes and the duration's row are centred together (2026-12-31) // (user 2026-12-22, mockup «3а»): on one line with ▶ and «→A»
       if (twoRows) waveform.setActiveColor(Theme.getColor(context.isOutgoingBubble() ? ColorId.bubbleOut_file : ColorId.file));
       waveform.setCubes(Settings.instance().tgx101VoiceCubes()); // the look was changed with this chat open
       waveform.draw(c, seek, waveformLeft, barsCy, isPlaying && TD.isSelfDestructTypeImmediately(message));
@@ -1340,7 +1340,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         if (twoRows) {
           // after the duration, on the bottom row
           x = waveformLeft + sizeWidth + Screen.dp(6f) + innerRadius;
-          y = startY + Screen.dp(TGX101_VOICE_HEIGHT - 7.5f);
+          y = startY + Screen.dp(TGX101_VOICE_HEIGHT - 6.5f);
         }
 
         // c.drawCircle(x, y, outerRadius * unreadFactor, Paints.fillingPaint(context.getContentReplaceColor()));
@@ -1349,7 +1349,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       if (trimmedSubtitle != null) {
         if (twoRows) {
           // (user 2026-12-31, as the official app) under the wave itself, above the time's line; on one line with it before
-          trimmedSubtitle.draw(c, waveformLeft, waveformLeft + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(TGX101_VOICE_HEIGHT - 14.5f), null, alpha);
+          trimmedSubtitle.draw(c, waveformLeft, waveformLeft + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(TGX101_VOICE_HEIGHT - 13.5f), null, alpha); // 8 dp from the wave (user 2026-12-31 «слишком близко к ней»; 6 before)
         } else {
           int textX = startX + previewSize + getPreviewOffset() + waveform.getWidth() + Screen.dp(12f);
           trimmedSubtitle.draw(c, textX, textX + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(18f), null, alpha);

@@ -419,7 +419,7 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
   }
 
   public TextView addItem (int id, CharSequence title, int iconRes, Drawable icon, OnClickListener listener) {
-    TextView menuItem = new NoScrollTextView(getContext());
+    TextView menuItem = id == R.id.btn_tgx101ChatMore ? new Tgx101MoreMorph.Row(getContext()) : new NoScrollTextView(getContext());
     menuItem.setId(id);
     menuItem.setTypeface(Fonts.getRobotoRegular());
     menuItem.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
@@ -592,8 +592,48 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
   @Override
   protected void dispatchDraw (Canvas canvas) {
     super.dispatchDraw(canvas);
+    tgx101DrawSeparators(canvas);
+  }
+
+  private static int tgx101SepColor () {
+    return ColorUtils.alphaColor(Theme.isDark() ? .22f : .06f, 0xff000000);
+  }
+
+  private @Nullable Tgx101CompactMenu.MoreCover tgx101Cover;
+
+  public @Nullable Tgx101CompactMenu.MoreCover tgx101Cover () {
+    return tgx101Cover;
+  }
+
+  /** (user 2026-12-31 «когда „ещё“ нажимаешь, вот там должно быть так же… должно быть с фоном»): the rows over «More…» give their
+   *  place to its own rows on a grey card, as in the message menu */
+  public Tgx101CompactMenu.MoreCover tgx101MakeCover (View more) {
+    final int at = indexOfChild(more);
+    final java.util.List<Integer> inside = new java.util.ArrayList<>();
+    final java.util.List<Integer> after = new java.util.ArrayList<>();
+    for (int i : tgx101SepAfter) if (i < at) inside.add(i); else if (i < getChildCount() - 1) after.add(i - at + 1);
+    setMinimumWidth(getWidth()); // only the height moves
+    setLayerType(LAYER_TYPE_NONE, null); // a layer of another size in every frame
+    tgx101Cover = new Tgx101CompactMenu.MoreCover(this, at, Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), Theme.isDark(), TGX101_RADIUS);
+    java.util.Collections.sort(inside, java.util.Collections.reverseOrder());
+    for (int i : inside) tgx101Cover.band(i, Screen.dp(TGX101_SEP), tgx101SepColor());
+    int[] left = new int[after.size()];
+    for (int i = 0; i < left.length; i++) left[i] = after.get(i);
+    tgx101SetSeparators(left);
+    return tgx101Cover;
+  }
+
+  /** the rows are about to be others: with «More…»'s card, or its row, nothing can be used again */
+  public void tgx101DropCover () {
+    if (tgx101Cover == null && findViewById(R.id.btn_tgx101ChatMore) == null) return;
+    tgx101Cover = null;
+    itemsLayout.removeAllViews();
+    setLayerType(LAYER_TYPE_HARDWARE, Views.getLayerPaint());
+  }
+
+  public void tgx101DrawSeparators (Canvas canvas) {
     if (tgx101SepAfter.isEmpty()) return;
-    tgx101SepPaint.setColor(ColorUtils.alphaColor(Theme.isDark() ? .22f : .06f, 0xff000000));
+    tgx101SepPaint.setColor(tgx101SepColor());
     for (int i : tgx101SepAfter) {
       if (i >= getChildCount() - 1) continue;
       View v = getChildAt(i);

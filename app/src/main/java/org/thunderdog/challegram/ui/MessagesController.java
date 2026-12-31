@@ -7565,53 +7565,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
       return true;
     }
     if (id == R.id.btn_tgx101ChatMore && tgx101MoreIds != null && tgx101MoreIds.length > 0) {
-      header.tgx101MorphMore(tgx101MoreOpened());
-      return true;
-    }
-    if (id == R.id.btn_tgx101ChatMoreBack) {
-      header.tgx101MorphMore(new Object[] {tgx101MenuIds, tgx101MenuTitles, tgx101MenuIcons});
+      final int[] icons = new int[tgx101MoreIds.length];
+      for (int i = 0; i < icons.length; i++) icons[i] = tgx101ChatMenuIcon(tgx101MoreIds[i]);
+      header.tgx101ToggleMore(tgx101MoreIds, tgx101MoreTitles, icons);
       return true;
     }
     return false;
   }
-
-  /**
-   * (user 2026-11-27 «при нажатии на кнопку ещё она превращается в стрелочку "назад", а снизу и сверху кнопки из ещё меняют
-   * соседние кнопки незаметно. только соседние поровну выше и ниже»): the opened menu — «More…» turned «Back» in its place,
-   * the extra rows over its nearest neighbours, half above and half below; when the neighbours run out, the rest are added
-   */
-  private Object[] tgx101MoreOpened () {
-    int[] base = tgx101MenuIds;
-    int m = -1;
-    for (int i = 0; i < base.length; i++) if (base[i] == R.id.btn_tgx101ChatMore) m = i;
-    int from = 0, to = base.length;
-    while (from < to && (base[from] == R.id.btn_tgx101SavedByChats || base[from] == R.id.btn_tgx101NotifMenu)) from++;
-    if (to > from && Tgx101BarOrder.CHAT_LEAVE.equals(Tgx101BarOrder.chatKeyOf(base[to - 1]))) to--;
-    int k = tgx101MoreIds.length;
-    // (user 2026-11-29 21:41 «кнопки из „Ещё“ плавно вытекают вверх и заменяют кнопки… снизу вверх»): «More…» stands at
-    // the bottom now — its rows take the places above it, the nearest first; the rest come above them
-    int above = Math.min(k, m - from), below = 0;
-    int extra = k - above;
-    java.util.List<Integer> ids = new java.util.ArrayList<>();
-    java.util.List<String> titles = new java.util.ArrayList<>();
-    int e = 0;
-    for (int i = 0; i < base.length; i++) {
-      if (i == m - above) for (int x = 0; x < extra; x++) { ids.add(tgx101MoreIds[e]); titles.add(tgx101MoreTitles[e]); e++; } // the rest, above
-      if (i >= m - above && i < m) { ids.add(tgx101MoreIds[e]); titles.add(tgx101MoreTitles[e]); e++; continue; }
-      if (i == m) { ids.add(R.id.btn_tgx101ChatMoreBack); titles.add(Lang.getString(R.string.Tgx101MenuBack)); continue; }
-      if (i > m && i <= m + below) {
-        ids.add(tgx101MoreIds[e]); titles.add(tgx101MoreTitles[e]); e++;
-        if (i == m + below) for (int x = 0; x < extra; x++) { ids.add(tgx101MoreIds[e]); titles.add(tgx101MoreTitles[e]); e++; }
-        continue;
-      }
-      ids.add(base[i]); titles.add(tgx101MenuTitles[i]);
-    }
-    // (nothing above to take — m == from — the rest came right above «Back» in the loop)
-    int[] outIds = new int[ids.size()], outIcons = new int[ids.size()];
-    for (int i = 0; i < outIds.length; i++) { outIds[i] = ids.get(i); outIcons[i] = tgx101ChatMenuIcon(outIds[i]); }
-    return new Object[] {outIds, titles.toArray(new String[0]), outIcons, tgx101MoreIds.clone()};
-  }
-
 
   // TGx101: the ⋮ «Proxy» — switch it on/off at once, or open the list of proxies
   private void tgx101ShowChatProxy () {

@@ -213,14 +213,17 @@ public final class Tgx101M3Sheets {
     root.setOnClickListener(v -> popup.hideWindow(true)); // a tap beside the dialog
     root.setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+    final org.thunderdog.challegram.widget.Tgx101Morph morph = org.thunderdog.challegram.widget.Tgx101Morph.take(); // chosen in the ⋮ menu: a card in its place
+    final float corner = morph != null ? morph.radius() : Screen.dp(28f);
     final LinearLayout card = new LinearLayout(context);
     card.setOrientation(LinearLayout.VERTICAL);
     card.setClickable(true);
-    card.setPadding(Screen.dp(24f), Screen.dp(24f), Screen.dp(24f), Screen.dp(18f));
+    if (morph != null) card.setPadding(Screen.dp(18f), 0, Screen.dp(18f), Screen.dp(10f));
+    else card.setPadding(Screen.dp(24f), Screen.dp(24f), Screen.dp(24f), Screen.dp(18f));
     GradientDrawable background = new GradientDrawable();
     background.setColor(surface(forcedTheme));
     background.setStroke(org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth(), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(isDark(forcedTheme))); // (variant В) a hairline
-    background.setCornerRadius(Screen.dp(28f));
+    background.setCornerRadius(corner);
     card.setBackground(background);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) card.setElevation(Screen.dp(6f));
 
@@ -235,7 +238,11 @@ public final class Tgx101M3Sheets {
     int accent = accent(forcedTheme);
     int mainColor = main != null ? itemColor(forcedTheme, main, accent) : accent;
 
-    if (main != null && main.icon != 0) {
+    if (morph != null) {
+      LinearLayout.LayoutParams headParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      headParams.leftMargin = headParams.rightMargin = -Screen.dp(18f);
+      card.addView(morph.head(context, text, color(forcedTheme, ColorId.icon), null), headParams);
+    } else if (main != null && main.icon != 0) {
       Drawable icon = Drawables.get(context.getResources(), main.icon);
       if (icon != null) {
         icon = icon.mutate();
@@ -250,11 +257,13 @@ public final class Tgx101M3Sheets {
     }
 
     // a short question is the headline; a long text reads as a paragraph
-    boolean headline = options.info.length() <= 80;
+    boolean headline = morph == null && options.info.length() <= 80;
     TextView infoView = new TextView(context);
     infoView.setText(options.info);
     infoView.setTextColor(headline ? text : ColorUtils.alphaColor(.82f, text));
-    infoView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, headline ? 21f : 16f);
+    infoView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, headline ? 21f : morph != null ? 15f : 16f);
+    if (morph != null) infoView.setTypeface(Fonts.getRobotoRegular());
+    if (morph != null) infoView.setPadding(0, Screen.dp(4f), 0, 0);
     infoView.setLineSpacing(Screen.dp(headline ? 4f : 3f), 1f);
     infoView.setGravity(headline && main != null && main.icon != 0 ? Gravity.CENTER_HORIZONTAL : Lang.gravity());
     infoView.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
@@ -270,6 +279,14 @@ public final class Tgx101M3Sheets {
 
     // the buttons: «Cancel» and one action in a row at the right; two actions stack, «Cancel» last
     boolean stacked = items.size() > 2;
+    if (morph != null && !stacked) { // the menu's width may be too little for two of them in a row
+      android.text.TextPaint probe = new android.text.TextPaint();
+      probe.setTypeface(Fonts.getRobotoMedium());
+      probe.setTextSize(Screen.dp(15f));
+      float need = 0f;
+      for (ViewController.OptionItem item : items) need += probe.measureText(item.name.toString()) + Screen.dp(28f);
+      stacked = need + Screen.dp(8f) > morph.width() - Screen.dp(16f);
+    }
     LinearLayout buttons = new LinearLayout(context);
     buttons.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
     buttons.setGravity(Lang.rtl() ? Gravity.LEFT : Gravity.RIGHT);
@@ -298,17 +315,16 @@ public final class Tgx101M3Sheets {
       buttons.addView(button, params);
     }
     LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    buttonsParams.topMargin = Screen.dp(20f);
+    buttonsParams.topMargin = Screen.dp(morph != null ? 12f : 20f);
     buttonsParams.rightMargin = -Screen.dp(10f); // the text of the last button lines up with the text above
     buttonsParams.leftMargin = -Screen.dp(10f);
     card.addView(buttons, buttonsParams);
 
-    int width = Math.min(Screen.currentWidth() - Screen.dp(48f), Screen.dp(400f));
+    int width = morph != null ? morph.width() : Math.min(Screen.currentWidth() - Screen.dp(48f), Screen.dp(400f));
     FrameLayoutFix.LayoutParams cardParams = FrameLayoutFix.newParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
     cardParams.topMargin = cardParams.bottomMargin = Screen.dp(48f);
     root.addView(card, cardParams);
 
-    final org.thunderdog.challegram.widget.Tgx101Morph morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
     popup.showAnimatedPopupView(root, new PopupLayout.AnimatedPopupProvider() {
       private android.animation.ValueAnimator animator;
       private float factor;
@@ -344,7 +360,7 @@ public final class Tgx101M3Sheets {
 
       @Override
       public void launchShowAnimation (PopupLayout p) {
-        if (morph != null && morph.start(root, card, new android.graphics.Rect(), true, false, Screen.dp(28f), surface(forcedTheme), null, p::onCustomShowComplete)) {
+        if (morph != null && morph.start(root, card, new android.graphics.Rect(), true, false, corner, surface(forcedTheme), null, p::onCustomShowComplete)) {
           factor = 1f; // the ⋮ menu turned into this question
           popup.setRevealFactor(1f);
           return;
@@ -354,7 +370,10 @@ public final class Tgx101M3Sheets {
 
       @Override
       public boolean launchHideAnimation (PopupLayout p, me.vkryl.android.animator.FactorAnimator originalAnimator) {
-        if (morph != null) morph.finish();
+        if (morph != null) { // it goes as the menus do
+          morph.close(p::onCustomHideAnimationComplete);
+          return true;
+        }
         run(0f, 200, org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE, p::onCustomHideAnimationComplete);
         return true;
       }
@@ -656,10 +675,11 @@ public final class Tgx101M3Sheets {
     android.view.Window window = controller.context().getWindow();
     androidx.core.view.WindowInsetsCompat insets = window != null ? androidx.core.view.ViewCompat.getRootWindowInsets(window.getDecorView()) : null;
     if (insets != null) navigationBar = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
-    if (morph != null) sheet.setPadding(0, Screen.dp(22f), 0, Screen.dp(12f)); else sheet.setPadding(0, Screen.dp(24f), 0, Screen.dp(16f) + Math.max(Math.max(0, bottomInset), navigationBar));
+    if (morph != null) sheet.setPadding(0, 0, 0, Screen.dp(8f)); else sheet.setPadding(0, Screen.dp(24f), 0, Screen.dp(16f) + Math.max(Math.max(0, bottomInset), navigationBar));
     GradientDrawable background = new GradientDrawable();
     background.setColor(surface(forcedTheme));
-    float r = Screen.dp(28f);
+    final float r = morph != null ? morph.radius() : Screen.dp(28f);
+    final float side = morph != null ? 18f : 24f;
     if (morph != null) {
       background.setCornerRadius(r);
       background.setStroke(org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth(), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(isDark(forcedTheme)));
@@ -675,7 +695,19 @@ public final class Tgx101M3Sheets {
 
     CharSequence title = options.title != null ? options.title : options.info;
     CharSequence subtitle = options.title != null ? options.info : null;
-    if (!TextUtils.isEmpty(title)) {
+    if (morph != null) {
+      sheet.addView(morph.head(context, text, color(forcedTheme, ColorId.icon), null), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      if (!TextUtils.isEmpty(title) && !title.toString().trim().equalsIgnoreCase(morph.title().toString().trim())) { // what the chosen words don't say
+        TextView titleView = new TextView(context);
+        titleView.setText(title);
+        titleView.setTextColor(textLight);
+        titleView.setTypeface(Fonts.getRobotoRegular());
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+        titleView.setGravity(Lang.gravity());
+        titleView.setPadding(Screen.dp(side), Screen.dp(2f), Screen.dp(side), Screen.dp(8f));
+        sheet.addView(titleView);
+      }
+    } else if (!TextUtils.isEmpty(title)) {
       TextView titleView = new TextView(context);
       titleView.setText(title);
       titleView.setTextColor(text);
@@ -690,7 +722,7 @@ public final class Tgx101M3Sheets {
       subtitleView.setTextColor(textLight);
       subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
       subtitleView.setGravity(Lang.gravity());
-      subtitleView.setPadding(Screen.dp(24f), 0, Screen.dp(24f), Screen.dp(12f));
+      subtitleView.setPadding(Screen.dp(side), 0, Screen.dp(side), Screen.dp(12f));
       sheet.addView(subtitleView);
     }
 
@@ -709,8 +741,8 @@ public final class Tgx101M3Sheets {
       row.setId(item.id);
       row.setOrientation(LinearLayout.HORIZONTAL);
       row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setMinimumHeight(Screen.dp(56f));
-      row.setPadding(Screen.dp(24f), Screen.dp(8f), Screen.dp(24f), Screen.dp(8f));
+      row.setMinimumHeight(Screen.dp(morph != null ? 48f : 56f));
+      row.setPadding(Screen.dp(side), Screen.dp(morph != null ? 4f : 8f), Screen.dp(side), Screen.dp(morph != null ? 4f : 8f));
       if (delegate != null) row.setTag(delegate.getTagForItem(i));
       row.setBackgroundColor(checked ? highlight : 0);
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -725,7 +757,7 @@ public final class Tgx101M3Sheets {
       label.setText(name);
       label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
       label.setTextColor(itemColor(forcedTheme, item, text));
-      if (checked) label.setTypeface(Fonts.getRobotoMedium());
+      if (checked) label.setTypeface(Fonts.getRobotoMedium()); else if (morph != null) label.setTypeface(Fonts.getRobotoRegular());
       label.setGravity(Lang.gravity());
       LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
       if (Lang.rtl()) labelParams.rightMargin = Screen.dp(16f); else labelParams.leftMargin = Screen.dp(16f);
@@ -756,7 +788,7 @@ public final class Tgx101M3Sheets {
     scroll.addView(list);
     sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-    if (morph != null) root.addView(sheet, FrameLayoutFix.newParams(Math.min(Screen.dp(300f), Screen.currentWidth() - Screen.dp(48f)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT));
+    if (morph != null) root.addView(sheet, FrameLayoutFix.newParams(morph.width(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT));
     else root.addView(sheet, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
 
     popup.showAnimatedPopupView(root, new PopupLayout.AnimatedPopupProvider() {

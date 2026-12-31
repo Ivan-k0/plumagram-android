@@ -781,6 +781,10 @@ public final class Tgx101CompactMenu {
 
     /** takes the first {@code count} rows of the list */
     public MoreCover (LinearLayout list, int count, int cardColor, boolean dark) {
+      this(list, count, cardColor, dark, 16f);
+    }
+
+    public MoreCover (LinearLayout list, int count, int cardColor, boolean dark, float cornerDp) {
       super(list.getContext());
       setClipChildren(true);
       setClipToPadding(true);
@@ -796,7 +800,7 @@ public final class Tgx101CompactMenu {
       // nothing of the rows under it is seen through; the card's own rim stays open around it
       android.graphics.drawable.GradientDrawable ground = new android.graphics.drawable.GradientDrawable();
       ground.setColor(cardColor);
-      float corner = Screen.dp(16f);
+      float corner = Screen.dp(cornerDp);
       ground.setCornerRadii(new float[] {corner, corner, corner, corner, 0f, 0f, 0f, 0f});
       int edge = org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth();
       window.setBackground(new android.graphics.drawable.InsetDrawable(ground, edge, edge, edge, 0));
@@ -811,6 +815,15 @@ public final class Tgx101CompactMenu {
 
     public LinearLayout group () {
       return group;
+    }
+
+    /** a band after one of the covered rows */
+    void band (int row, int height, int color) {
+      View over = own.getChildAt(row);
+      ((LinearLayout.LayoutParams) over.getLayoutParams()).bottomMargin = 0;
+      View band = new View(getContext());
+      band.setBackgroundColor(color);
+      own.addView(band, row + 1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
     }
 
     public boolean isMoving () {
