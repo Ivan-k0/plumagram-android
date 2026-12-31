@@ -1422,10 +1422,17 @@ public class TdlibListeners {
 
   // updateChatIsMarkedAsUnread
 
-  void updateChatIsMarkedAsUnread (TdApi.UpdateChatIsMarkedAsUnread update) {
+  void updateChatIsMarkedAsUnread (TdApi.UpdateChatIsMarkedAsUnread update, TdApi.Chat chat, @Nullable TdlibChatList[] chatLists) {
     runChatUpdate(update.chatId, listener -> {
       listener.onChatMarkedAsUnread(update.chatId, update.isMarkedAsUnread);
     });
+    if (chatLists != null) { // TGx101: «unread on top» puts it among the unread ones
+      for (TdlibChatList chatList : chatLists) {
+        runChatListUpdate(chatList, listener ->
+          listener.onChatListItemChanged(chatList, chat, ChatListListener.ItemChangeType.UNREAD_AVAILABILITY_CHANGED)
+        );
+      }
+    }
   }
 
   // updateChatBackground

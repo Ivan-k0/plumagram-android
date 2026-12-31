@@ -50,7 +50,97 @@ public final class TdlibChatListSlice implements Destroyable {
   private int maxSize;
   private int displayCount;
 
+  // TGx101 (user 2026-12-31, mockups 3 and 4): the order the person chose — pinned chats stay on top in any of them
+  public static final int ORDER_TIME = 0, ORDER_UNREAD = 1, ORDER_NAME = 2;
+  /** «Where I'm an admin»: channels, then groups */
+  public static final int ORDER_KIND = 3;
+  private int tgx101Order;
+
+  /** before {@link #initializeList} */
+  public void tgx101SetOrder (int order) {
+    if (listener != null) throw new IllegalStateException();
+    this.tgx101Order = order;
+    if (order != ORDER_TIME) this.haveCustomModifications = true;
+  }
+
+  public int tgx101Order () {
+    return tgx101Order;
+  }
+
+  private java.text.Collator tgx101Collator;
+
+  /** what the entry is sorted by, taken from the chat as it is now; true — it differs from what it was sorted by before */
+  @TdlibThread
+  private boolean tgx101Rank (Entry entry) {
+    if (tgx101Order == ORDER_TIME) return false;
+    final TdApi.Chat chat = entry.chat;
+    final TdApi.ChatPosition position = ChatPosition.findPosition(chat, chatList());
+    if (position != null && position.order != 0) {
+      entry.effectivePosition.order = Tgx101LocalPins.effectiveOrder(tdlib, chatList(), chat.id, position);
+      entry.effectivePosition.isPinned = position.isPinned;
+      entry.effectivePosition.source = position.source;
+    }
+    final int rank;
+    java.text.CollationKey name = null;
+    if (tgx101Order == ORDER_KIND) {
+      rank = tdlib.isChannelChat(chat) ? 1 : 2;
+    } else if (entry.effectivePosition.isPinned || entry.effectivePosition.source != null || Tgx101LocalPins.isPinned(tdlib, chatList(), chat.id)) {
+      rank = 0;
+    } else if (tgx101Order == ORDER_UNREAD) {
+      rank = !tgx101Unread(chat) ? 3 : tdlib.chatNotificationsEnabled(chat) || chat.unreadMentionCount > 0 ? 1 : 2;
+    } else {
+      rank = 1;
+      if (tgx101Collator == null) tgx101Collator = java.text.Collator.getInstance(org.thunderdog.challegram.core.Lang.locale());
+      name = tgx101Collator.getCollationKey(tdlib.chatTitle(chat));
+    }
+    final boolean changed = rank != entry.rank || (name != null && (entry.name == null || name.compareTo(entry.name) != 0));
+    entry.rank = rank;
+    entry.name = name;
+    return changed;
+  }
+
+  public static boolean tgx101Unread (TdApi.Chat chat) {
+    return chat.unreadCount > 0 || chat.isMarkedAsUnread;
+  }
+
+  /** the chat became read, got a message or another name: to its place */
+  @TdlibThread
+  private void tgx101Reorder (TdlibChatList chatList, TdApi.Chat chat) {
+    if (tgx101Order == ORDER_TIME) return;
+    final int fromIndex = indexOfChat(chat.id);
+    if (fromIndex == -1) return;
+    final Entry entry = filteredList.get(fromIndex);
+    final long order = entry.effectivePosition.order;
+    if (!tgx101Rank(entry) && order == entry.effectivePosition.order) return;
+    filteredList.remove(fromIndex);
+    final int toIndex = findInsertIndex(entry);
+    filteredList.add(toIndex, entry);
+    if (fromIndex != toIndex) {
+      tgx101Moved(chatList, chat, fromIndex, toIndex, new Tdlib.ChatChange(entry.effectivePosition, Tdlib.ChatChange.ORDER));
+    }
+  }
+
+  @TdlibThread
+  private void tgx101Moved (TdlibChatList chatList, TdApi.Chat chat, int fromIndex, int toIndex, Tdlib.ChatChange changeInfo) {
+    if (fromIndex < displayCount && toIndex < displayCount) {
+      subListener.onChatMoved(chatList, chat, fromIndex, toIndex, changeInfo);
+      subListener.onChatListChanged(chatList, ChatListListener.ChangeFlags.ITEM_MOVED);
+    } else if (fromIndex < displayCount) {
+      subListener.onChatRemoved(chatList, chat, fromIndex, changeInfo);
+      displayCount--;
+      dispatchChats(ChatListListener.ChangeFlags.ITEM_REMOVED);
+    } else if (toIndex < displayCount) {
+      subListener.onChatAdded(chatList, chat, toIndex, changeInfo);
+      displayCount++;
+      subListener.onChatListChanged(chatList, ChatListListener.ChangeFlags.ITEM_ADDED);
+    } else {
+      // Do nothing, as the chat is outside of displaying range
+    }
+  }
+
   public static class Entry extends TdlibChatList.Entry {
+    private int rank;
+    private @Nullable java.text.CollationKey name;
     private long broughtToTopTime;
     private boolean keepPosition;
 
@@ -69,6 +159,14 @@ public final class TdlibChatListSlice implements Destroyable {
       long otherTime = other instanceof Entry ? ((Entry) other).broughtToTopTime : 0;
       if (this.broughtToTopTime != otherTime) {
         return Long.compare(otherTime, this.broughtToTopTime);
+      }
+      if (other instanceof Entry) {
+        final Entry o = (Entry) other;
+        if (rank != o.rank) return rank < o.rank ? -1 : 1;
+        if (name != null && o.name != null) {
+          final int byName = name.compareTo(o.name);
+          if (byName != 0) return byName;
+        }
       }
       return super.compareTo(other);
     }
@@ -156,6 +254,7 @@ public final class TdlibChatListSlice implements Destroyable {
             subListener.onChatListChanged(chatList, ChangeFlags.ITEM_METADATA_CHANGED);
           }
         }
+        tgx101Reorder(chatList, chat);
       }
 
       @Override
@@ -166,6 +265,7 @@ public final class TdlibChatListSlice implements Destroyable {
             return;
         }
         Entry entry = new Entry(chat, chatList.chatList(), changeInfo.position, keepPositions);
+        tgx101Rank(entry);
         final int insertIndex;
         try {
           if (needSort()) {
@@ -218,6 +318,7 @@ public final class TdlibChatListSlice implements Destroyable {
           movedEntry.effectivePosition.isPinned = changeInfo.position.isPinned;
           movedEntry.effectivePosition.source = changeInfo.position.source;
         }
+        tgx101Rank(movedEntry);
         if (needSort) {
           toIndex = findInsertIndex(movedEntry);
           if (toIndex == fromIndex) {
@@ -230,20 +331,7 @@ public final class TdlibChatListSlice implements Destroyable {
           }
         }
         filteredList.add(toIndex, movedEntry);
-        if (fromIndex < displayCount && toIndex < displayCount) {
-          subListener.onChatMoved(chatList, chat, fromIndex, toIndex, changeInfo);
-          subListener.onChatListChanged(chatList, ChangeFlags.ITEM_MOVED);
-        } else if (fromIndex < displayCount) {
-          subListener.onChatRemoved(chatList, chat, fromIndex, changeInfo);
-          displayCount--;
-          dispatchChats(ChangeFlags.ITEM_REMOVED);
-        } else if (toIndex < displayCount) {
-          subListener.onChatAdded(chatList, chat, toIndex, changeInfo);
-          displayCount++;
-          subListener.onChatListChanged(chatList, ChangeFlags.ITEM_ADDED);
-        } else {
-          // Do nothing, as the chat is outside of displaying range
-        }
+        tgx101Moved(chatList, chat, fromIndex, toIndex, changeInfo);
       }
 
       @Override
@@ -266,6 +354,7 @@ public final class TdlibChatListSlice implements Destroyable {
             TdApi.ChatPosition position = ChatPosition.findPosition(chat, chatList.chatList());
             if (position != null && position.order != 0) {
               final Entry entry = new Entry(chat, chatList.chatList(), position, keepPositions);
+              tgx101Rank(entry);
               int atIndex = findInsertIndex(entry);
               if (atIndex >= displayCount) {
                 filteredList.add(atIndex, entry);
@@ -285,6 +374,7 @@ public final class TdlibChatListSlice implements Destroyable {
           subListener.onChatListItemChanged(chatList, chat, changeType);
           subListener.onChatListChanged(chatList, ChangeFlags.ITEM_METADATA_CHANGED);
         }
+        tgx101Reorder(chatList, chat);
       }
     };
 
@@ -295,7 +385,9 @@ public final class TdlibChatListSlice implements Destroyable {
         List<Entry> addedEntries = new ArrayList<>(moreChats.size());
         for (TdlibChatList.Entry entry : moreChats) {
           if ((filter == null || filter.accept(entry.chat)) && (!haveCustomModifications || indexOfChat(entry.chat.id) == -1)) {
-            addedEntries.add(new Entry(entry.chat, entry.chatList, entry.effectivePosition, keepPositions));
+            final Entry added = new Entry(entry.chat, entry.chatList, entry.effectivePosition, keepPositions);
+            tgx101Rank(added);
+            addedEntries.add(added);
           }
         }
         if (addedEntries.isEmpty()) {
@@ -303,6 +395,7 @@ public final class TdlibChatListSlice implements Destroyable {
         }
         boolean haveCustomModifications = modifier != null && modifier.modifySlice(this, addedEntries, filteredList.size());
         filteredList.addAll(addedEntries);
+        if (tgx101Order != ORDER_TIME) Collections.sort(filteredList);
         if (haveCustomModifications) {
           this.haveCustomModifications = true;
         }
@@ -311,13 +404,22 @@ public final class TdlibChatListSlice implements Destroyable {
     };
 
     loadingInitialChunk = true;
-    sourceList.initializeList(filter, listener, callback, this.maxSize = initialChunkSize, () -> {
+    this.maxSize = initialChunkSize;
+    final boolean[] shown = new boolean[1];
+    final Runnable onFirstLoaded = () -> {
+      if (shown[0]) return;
+      shown[0] = true;
       loadingInitialChunk = false;
       dispatchChats(0);
       if (!isDestroyed() && onLoadInitialChunk != null) {
         onLoadInitialChunk.run();
       }
-    });
+    };
+    // TGx101: another order than Telegram's needs all the chats before the first one is known; they come from the phone's own
+    // base — with a slow network the list doesn't wait for the rest, those take their places as they come
+    final boolean all = tgx101Order != ORDER_TIME;
+    sourceList.initializeList(filter, listener, callback, all ? Integer.MAX_VALUE : initialChunkSize, onFirstLoaded);
+    if (all) tdlib.runOnTdlibThread(onFirstLoaded, 1.2, false);
   }
 
   private boolean loadingInitialChunk;

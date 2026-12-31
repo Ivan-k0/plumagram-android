@@ -9321,15 +9321,18 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   @TdlibThread
   private void updateChatIsMarkedAsUnread (TdApi.UpdateChatIsMarkedAsUnread update) {
+    final TdApi.Chat chat;
+    final TdlibChatList[] chatLists;
     synchronized (dataLock) {
-      final TdApi.Chat chat = chats.get(update.chatId);
+      chat = chats.get(update.chatId);
       if (TdlibUtils.assertChat(update.chatId, chat, update)) {
         return;
       }
       chat.isMarkedAsUnread = update.isMarkedAsUnread;
+      chatLists = chatListsImpl(chat.positions);
     }
 
-    listeners.updateChatIsMarkedAsUnread(update);
+    listeners.updateChatIsMarkedAsUnread(update, chat, chatLists);
   }
 
   @TdlibThread

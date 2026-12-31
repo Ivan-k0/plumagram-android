@@ -1083,6 +1083,18 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
       emojiStatus.draw(c, chat.getEmojiStatusLeft(), getTitleTop2(chatListMode) + EmojiStatusHelper.tgx101LowerFor((chatListMode == Settings.CHAT_MODE_3LINE ? 16f : 17f) * textScale()), 1f, emojiStatusReceiver);
     }
 
+    if (chat.tgx101Role() != null && title != null) {
+      android.text.TextPaint p = TGChat.tgx101TagPaint();
+      float l = chat.tgx101RoleLeft(), w = chat.tgx101RoleWidth(), h = Screen.dp(17f);
+      if (rtl) l = viewWidth - l - w;
+      float cy = getTitleTop2(chatListMode) + title.getHeight() / 2f;
+      int color = Theme.getColor(ColorId.textNeutral);
+      tgx101TagRect.set(l, cy - h / 2f, l + w, cy + h / 2f);
+      c.drawRoundRect(tgx101TagRect, Screen.dp(5f), Screen.dp(5f), Paints.fillingPaint(ColorUtils.alphaColor(Theme.isDark() ? .2f : .13f, color)));
+      p.setColor(color);
+      c.drawText(chat.tgx101Role(), l + Screen.dp(6f), cy - (p.ascent() + p.descent()) / 2f, p);
+    }
+
     if (chat.showVerify()) {
       Icons.drawBitmapRtl(
         c,

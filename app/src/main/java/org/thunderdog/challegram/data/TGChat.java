@@ -1093,6 +1093,20 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
 
   private int lastAvailWidth = -1;
 
+  // TGx101 «Where I'm an admin» (mockup 4): «owner» or «admin» in a small plate by the name
+  private boolean tgx101RoleShown;
+  private @androidx.annotation.Nullable String tgx101Role;
+  private int tgx101RoleWidth, tgx101RoleLeft;
+
+  public void tgx101ShowRole () {
+    tgx101RoleShown = true;
+    if (currentWidth > 0) layoutTitle(true);
+  }
+
+  public @androidx.annotation.Nullable String tgx101Role () { return tgx101Role; }
+  public int tgx101RoleWidth () { return tgx101RoleWidth; }
+  public int tgx101RoleLeft () { return tgx101RoleLeft; }
+
   public void layoutTitle (boolean changed) {
     int avail = currentWidth - ChatView.getLeftPadding(listMode) - timeWidth - ChatView.getTimePaddingRight() - ChatView.getTimePaddingLeft();
     final boolean isSecret = isSecretChat();
@@ -1140,6 +1154,12 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
     }
     tgx101LayoutTags(); // (user 2026-11-26 «можем их размещать снизу как у эталона?»): a line of their own under the text
     if (tgx101ShowPin()) avail -= tgx101PinWidth();
+    if (tgx101RoleShown && chat != null) {
+      int role = org.thunderdog.challegram.telegram.ChatFilter.tgx101Role(tdlib, chat.id);
+      tgx101Role = role != 0 ? Lang.getString(role) : null;
+      tgx101RoleWidth = role != 0 ? (int) Math.ceil(tgx101TagPaint().measureText(tgx101Role)) + Screen.dp(12f) : 0;
+      if (role != 0) avail -= tgx101RoleWidth + Screen.dp(8f);
+    }
 
     if (changed || lastAvailWidth != avail) {
       lastAvailWidth = avail;
@@ -1172,6 +1192,10 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
     if (isSecret) {
       verifyLeft += Screen.dp(14f);
       muteLeft += Screen.dp(14f);
+    }
+    if (tgx101Role != null) {
+      tgx101RoleLeft = muteLeft + Screen.dp(4f);
+      muteLeft += tgx101RoleWidth + Screen.dp(8f);
     }
     if (changed && avatarPlaceholder != null) {
       setAvatar();

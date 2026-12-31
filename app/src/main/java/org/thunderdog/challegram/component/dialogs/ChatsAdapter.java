@@ -174,7 +174,7 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
   /** what puts the unpinned storage's row among the chats: the date of the last message (Telegram's order isn't a date),
    *  pinned chats above any date */
   private static long tgx101DateKey (TGChat chat) {
-    if (chat.tgx101IsStorage()) return chat.tgx101StorageDate();
+    if (chat.tgx101IsStorage()) return org.thunderdog.challegram.unsorted.Settings.instance().tgx101ChatOrder() != 0 ? Long.MAX_VALUE - 1 : chat.tgx101StorageDate(); // chats not by date: right under the pinned
     if (chat.isPinnedOrSpecial()) return Long.MAX_VALUE;
     TdApi.Chat c = chat.getChat();
     return c != null && c.lastMessage != null ? c.lastMessage.date : 0;
@@ -817,6 +817,7 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
   }
 
   private boolean needShadowDecoration (TGChat a, TGChat b) {
+    if (context.tgx101HasParts()) return true; // the parts' names stand over other chats after any change
     return a != null && b != null && (a.isArchive() != b.isArchive() || a.isPinnedOrSpecial() != b.isPinnedOrSpecial());
   }
 
@@ -886,6 +887,7 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
 
   public int addChat (TdApi.Chat chat, int atIndex, Tdlib.ChatChange changeInfo) {
     TGChat newChat = new TGChat(context.getParentOrSelf(), context.chatList(), chat, false);
+    if (context.tgx101AdminOnly()) newChat.tgx101ShowRole();
     int index = tgx101InsertIndex(atIndex, newChat);
     newChat.makeMeasures();
     int flags = changeInfo.metadataChanged() ? ORDER_INVALIDATE_DECORATIONS : 0;

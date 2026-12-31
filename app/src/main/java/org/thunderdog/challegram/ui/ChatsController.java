@@ -322,6 +322,15 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
         int viewType = viewHolder.getItemViewType();
         final int offsetTop, right;
         if (view instanceof ChatView) {
+          final int partPosition = parent.getChildAdapterPosition(view);
+          final int partTitle = partPosition != RecyclerView.NO_POSITION ? context.tgx101PartTitle(partPosition) : 0;
+          if (partTitle != 0) {
+            // TGx101 (mockups 3 and 4): «Unread», «Others» over their chats, as headers in the settings
+            android.text.TextPaint p = Paints.getMediumTextPaint(15f, Theme.getColor(ColorId.textNeutral), false);
+            String words = Lang.getString(partTitle);
+            float x = Lang.rtl() ? view.getMeasuredWidth() - Screen.dp(16f) - p.measureText(words) : Screen.dp(16f);
+            c.drawText(words, x, view.getTop() + view.getTranslationY() - Screen.dp(9f), p);
+          }
           offsetTop = ((ChatView) view).isDragging() || (context.animatorFlags & ANIMATOR_FLAG_DRAGGING) != 0 ? 0 : (int) view.getTranslationY();
           TGChat chat = ((ChatView) view).getChat();
           right = view.getMeasuredWidth();
@@ -491,6 +500,8 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
         }
       }
 
+      if (context.tgx101PartTitle(position) != 0) outRect.top += tgx101PartHeight();
+
       if (context.archiveCollapsed && outRect.top == 0 && (current.isArchive() || current.tgx101IsStoriesRow())) {
         // folded: the row and whatever follows it (gap, separator) take no room — the stories' row folds with the archive
         // (both then stand in the same place above the top; a pull lifts the archive above it, see tgx101SetShift)
@@ -506,9 +517,48 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
   private LiveLocationHelper liveLocationHelper;
   private TdlibChatListSlice list;
 
+  private boolean tgx101AdminOnly;
+
+  /** «Where I'm an admin»: the chats in two parts, with the person's role by the name */
+  ChatsController tgx101SetAdminOnly () {
+    tgx101AdminOnly = true;
+    return this;
+  }
+
+  public boolean tgx101AdminOnly () {
+    return tgx101AdminOnly;
+  }
+
+  /** The words over the part of the list this chat begins, 0 — the chat goes on with the part before it */
+  private int tgx101PartTitle (int position) {
+    final int order = list != null ? list.tgx101Order() : TdlibChatListSlice.ORDER_TIME;
+    if (order != TdlibChatListSlice.ORDER_UNREAD && order != TdlibChatListSlice.ORDER_KIND) return 0;
+    final int part = tgx101Part(order, adapter.getChatByItemPosition(position));
+    if (part == 0 || part == tgx101Part(order, position > 0 ? adapter.getChatByItemPosition(position - 1) : null)) return 0;
+    if (order == TdlibChatListSlice.ORDER_KIND) return part == 1 ? R.string.CategoryChannels : R.string.CategoryGroup;
+    return part == 1 ? R.string.Tgx101ChatOrderUnreadPart : R.string.Tgx101ChatOrderOthers;
+  }
+
+  private int tgx101Part (int order, @Nullable TGChat chat) {
+    if (chat == null || chat.isArchive() || chat.tgx101IsStoriesRow() || chat.tgx101IsStorage()) return 0;
+    if (order == TdlibChatListSlice.ORDER_KIND) return tdlib.isChannelChat(chat.getChat()) ? 1 : 2;
+    if (chat.isPinnedOrSpecial() || org.thunderdog.challegram.telegram.Tgx101LocalPins.isPinned(tdlib, chatList(), chat.getChatId())) return 0;
+    return TdlibChatListSlice.tgx101Unread(chat.getChat()) ? 1 : 2;
+  }
+
+  public boolean tgx101HasParts () {
+    final int order = list != null ? list.tgx101Order() : TdlibChatListSlice.ORDER_TIME;
+    return order == TdlibChatListSlice.ORDER_UNREAD || order == TdlibChatListSlice.ORDER_KIND;
+  }
+
+  private static int tgx101PartHeight () {
+    return Screen.dp(34f);
+  }
+
   public TdlibChatListSlice list () {
     if (list == null) {
       this.list = tdlib.chatList(chatList()).slice(Tgx101Proxies.chatListFilter(filter)); // TGx101
+      if (pickerDelegate == null) list.tgx101SetOrder(tgx101AdminOnly() ? TdlibChatListSlice.ORDER_KIND : Settings.instance().tgx101ChatOrder());
     }
     return list;
   }
@@ -926,7 +976,9 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     int initialLoadCount = chatsView.getInitialLoadCount();
     List<TGChat> parsedChats = new ArrayList<>(entries.size());
     for (TdlibChatList.Entry entry : entries) {
-      parsedChats.add(new TGChat(this, chatList(), entry.chat, initialLoadCount-- >= 0));
+      TGChat parsedChat = new TGChat(this, chatList(), entry.chat, initialLoadCount-- >= 0);
+      if (tgx101AdminOnly) parsedChat.tgx101ShowRole();
+      parsedChats.add(parsedChat);
     }
     runOnUiThreadOptional(() -> {
       initialLoadFinished = true;

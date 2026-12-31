@@ -446,6 +446,8 @@ public final class TdlibChatList implements Comparator<TdlibChatList.Entry> {
     }
     if (newIndex != prevIndex) {
       tdlib.listeners().updateChatMoved(this, entry.chat, prevIndex, newIndex, new Tdlib.ChatChange(entry.effectivePosition, Tdlib.ChatChange.ORDER));
+    } else {
+      tdlib.listeners().updateChatChanged(this, entry.chat, newIndex, new Tdlib.ChatChange(entry.effectivePosition, Tdlib.ChatChange.ORDER));
     }
   }
 

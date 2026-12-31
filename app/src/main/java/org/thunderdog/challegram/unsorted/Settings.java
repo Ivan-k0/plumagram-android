@@ -4418,6 +4418,16 @@ public class Settings {
   public boolean tgx101BirdMoveLearned () { return pmc.getBoolean(KEY_TGX101_BIRD_MOVED, false); }
   public void setTgx101BirdMoveLearned (boolean v) { pmc.putBoolean(KEY_TGX101_BIRD_MOVED, v); }
 
+  // TGx101 (user 2026-12-31, from Plus): the chats' order, TdlibChatListSlice.ORDER_*
+  private static final String KEY_TGX101_CHAT_ORDER = "tgx101_chat_order";
+  private volatile int tgx101ChatOrder = -1;
+  public int tgx101ChatOrder () {
+    int v = tgx101ChatOrder;
+    if (v == -1) tgx101ChatOrder = v = pmc.getInt(KEY_TGX101_CHAT_ORDER, 0);
+    return v;
+  }
+  public void setTgx101ChatOrder (int v) { pmc.putInt(KEY_TGX101_CHAT_ORDER, v); tgx101ChatOrder = v; }
+
   // TGx101 (user 2026-10-06, mockup «Капсула» B): bottom navigation capsule instead of the side menu button
   private static final String KEY_TGX101_NAV_CAPSULE = "tgx101_nav_capsule";
   private static final String KEY_TGX101_CAPSULE_SCROLL_HIDE = "tgx101_capsule_scroll_hide";

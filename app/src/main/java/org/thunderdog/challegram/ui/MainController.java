@@ -98,6 +98,7 @@ import org.thunderdog.challegram.support.RippleSupport;
 import org.thunderdog.challegram.support.ViewSupport;
 import org.thunderdog.challegram.sync.SyncAdapter;
 import org.thunderdog.challegram.telegram.ChatFilter;
+import org.thunderdog.challegram.telegram.TdlibChatListSlice;
 import org.thunderdog.challegram.telegram.ChatFolderStyle;
 import org.thunderdog.challegram.telegram.ChatFoldersListener;
 import org.thunderdog.challegram.telegram.CounterChangeListener;
@@ -458,7 +459,11 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
           if (apply && selectedSection != -1) {
             View selectedView = menu.getChildAt(selectedSection);
             int selectedFilter = (int) selectedView.getTag(R.id.btn_filter);
-            requestChatsFilter(selectedFilter, selectedPagerItemId);
+            if (selectedFilter >= TGX101_ORDER_TAG) {
+              tgx101ApplyOrder(selectedFilter - TGX101_ORDER_TAG);
+            } else {
+              requestChatsFilter(selectedFilter, selectedPagerItemId);
+            }
             setSelectedSection(-1, event, offsetX, offsetY, true);
           } else {
             setSelectedSection(-1, event, offsetX, offsetY, false);
@@ -483,7 +488,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
             } else if (y < menu.getHeight()) {
               for (int section = 1; section < menu.getChildCount(); section++) {
                 View child = menu.getChildAt(section);
-                if (y >= child.getTop() && y < child.getBottom() && child.getVisibility() != View.GONE) {
+                if (y >= child.getTop() && y < child.getBottom() && child.getVisibility() != View.GONE && (int) child.getTag(R.id.btn_filter) != TGX101_ORDER_TITLE_TAG) {
                   selectedSection = section;
                   break;
                 }
@@ -783,6 +788,76 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     return x;
   }
 
+  // TGx101 «Order» (user 2026-12-31, mockup 3): under the filters, for all the lists at once
+
+  private static final int TGX101_ORDER_TAG = 100, TGX101_ORDER_TITLE_TAG = -100;
+  private static final int[] TGX101_ORDERS = {TdlibChatListSlice.ORDER_TIME, TdlibChatListSlice.ORDER_UNREAD, TdlibChatListSlice.ORDER_NAME};
+  private static final int[] TGX101_ORDER_NAMES = {R.string.Tgx101ChatOrderTime, R.string.Tgx101ChatOrderUnread, R.string.Tgx101ChatOrderName};
+  private static final int[] TGX101_ORDER_ICONS = {R.drawable.tgx101_sort_24, R.drawable.baseline_mark_chat_unread_24, R.drawable.tgx101_sort_name_24};
+
+  private void tgx101AddOrderSections () {
+    TextView title = new AppCompatTextView(context);
+    title.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+    title.setGravity(Lang.gravity(Gravity.CENTER_VERTICAL));
+    title.setTag(R.id.btn_filter, TGX101_ORDER_TITLE_TAG);
+    Views.setMediumText(title, Lang.getString(bindLocaleChanger(R.string.Tgx101ChatOrder, title, false, true)));
+    menu.addView(title);
+    for (int i = 0; i < TGX101_ORDERS.length; i++) {
+      TextView row = new AppCompatTextView(context);
+      row.setId(R.id.btn_filter);
+      row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      row.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+      row.setGravity(Lang.gravity(Gravity.CENTER_VERTICAL));
+      row.setTypeface(Fonts.getRobotoMedium());
+      row.setTag(R.id.btn_filter, TGX101_ORDER_TAG + TGX101_ORDERS[i]);
+      row.setOnClickListener(v -> { });
+      row.setCompoundDrawablePadding(Screen.dp(16));
+      row.setCompoundDrawablesWithIntrinsicBounds(Lang.rtl() ? 0 : TGX101_ORDER_ICONS[i], 0, Lang.rtl() ? TGX101_ORDER_ICONS[i] : 0, 0);
+      Views.setMediumText(row, Lang.getString(bindLocaleChanger(TGX101_ORDER_NAMES[i], row, false, true)));
+      RippleSupport.setTransparentBlackSelector(row);
+      menu.addView(row);
+    }
+  }
+
+  /** the rows closer together where the screen is too low for all of them (an old phone, a phone on its side) */
+  private void tgx101FitMenu () {
+    int rows = 0;
+    for (int i = 0; i < menu.getChildCount(); i++) if (menu.getChildAt(i).getVisibility() == View.VISIBLE) rows++;
+    final int room = pagerWrap.getMeasuredHeight() - menu.getPaddingTop() - menu.getPaddingBottom() - Screen.dp(8f);
+    int padding = Screen.dp(11.5f);
+    if (rows > 0 && room > 0) padding = Math.max(Screen.dp(2f), Math.min(padding, (room / rows - Screen.dp(24f)) / 2));
+    for (int i = 0; i < menu.getChildCount(); i++) {
+      View row = menu.getChildAt(i);
+      boolean title = (int) row.getTag(R.id.btn_filter) == TGX101_ORDER_TITLE_TAG;
+      row.setPadding(Screen.dp(Lang.rtl() ? 24f : 16f), padding, Screen.dp(Lang.rtl() ? 16f : 24f), title ? padding / 2 : padding);
+    }
+  }
+
+  private void tgx101ApplyOrder (int order) {
+    if (Settings.instance().tgx101ChatOrder() == order) return;
+    Settings.instance().setTgx101ChatOrder(order);
+    cancelPendingFilter();
+    final int count = getPagerItemCount(), current = getCurrentPagerItemPosition();
+    for (int position = 0; position < count; position++) {
+      ViewController<?> cached = getCachedControllerForPosition(position);
+      if (!(cached instanceof ChatsController)) continue;
+      final ChatsController old = (ChatsController) cached;
+      if (old.tgx101AdminOnly()) continue; // in parts of its own
+      final TdApi.ChatList chatList = old.chatList();
+      final long itemId = getPagerItemId(position);
+      final int filter = getSelectedFilter(itemId);
+      if (position == current) {
+        postApplyFilter(itemId, chatList, filter);
+      } else {
+        ChatsController controller = newChatsController(chatList, filter);
+        modifyNewPagerItemController(controller);
+        replaceController(itemId, controller, /* notifyAdapter */ false);
+      }
+    }
+    notifyPagerItemsChanged();
+  }
+
   private void setMenuVisible (View anchorView, long pagerItemId, boolean visible) {
     if (!visible && menu == null)
       return;
@@ -830,6 +905,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         RippleSupport.setTransparentBlackSelector(sectionView);
         menu.addView(sectionView);
       }
+      tgx101AddOrderSections();
       pagerWrap.addView(menu, 1);
       parent = pagerWrap;
     }
@@ -857,7 +933,9 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
           continue;
         int filter = (int) sectionView.getTag(R.id.btn_filter);
         boolean isSelected;
-        if (filter == FILTER_NONE && pagerItemId == MAIN_PAGER_ITEM_ID) {
+        if (filter >= TGX101_ORDER_TAG) {
+          isSelected = filter - TGX101_ORDER_TAG == Settings.instance().tgx101ChatOrder();
+        } else if (filter == FILTER_NONE && pagerItemId == MAIN_PAGER_ITEM_ID) {
           isSelected = selectedFilter == FILTER_NONE && !menuNeedArchive;
         } else if (filter == FILTER_ARCHIVE && pagerItemId == MAIN_PAGER_ITEM_ID) {
           isSelected = menuNeedArchive;
@@ -871,6 +949,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         addThemeTextColorListener(sectionView, textColorId);
         addThemeCompoundDrawableColorListener(sectionView, iconColorId);
       }
+      tgx101FitMenu();
       layoutMenu(anchorView);
     } else {
       for (int index = 0; index < menu.getChildCount(); index++) {
@@ -3212,11 +3291,11 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   private static final int POSITION_PEOPLE = 2;
 
   @Retention(RetentionPolicy.SOURCE)
-  @IntDef({FILTER_NONE, FILTER_ARCHIVE, FILTER_PRIVATE, FILTER_GROUPS, FILTER_CHANNELS, FILTER_BOTS, FILTER_UNREAD})
+  @IntDef({FILTER_NONE, FILTER_ARCHIVE, FILTER_PRIVATE, FILTER_GROUPS, FILTER_CHANNELS, FILTER_BOTS, FILTER_UNREAD, FILTER_ADMIN})
   private @interface Filter { }
 
   @Retention(RetentionPolicy.SOURCE)
-  @IntDef({FILTER_NONE, FILTER_PRIVATE, FILTER_GROUPS, FILTER_CHANNELS, FILTER_BOTS, FILTER_UNREAD, NO_PENDING_FILTER})
+  @IntDef({FILTER_NONE, FILTER_PRIVATE, FILTER_GROUPS, FILTER_CHANNELS, FILTER_BOTS, FILTER_UNREAD, FILTER_ADMIN, NO_PENDING_FILTER})
   private @interface PendingFilter { }
 
   private static final int FILTER_NONE = 0;
@@ -3226,6 +3305,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   private static final int FILTER_CHANNELS = 4;
   private static final int FILTER_BOTS = 5;
   private static final int FILTER_UNREAD = 6;
+  private static final int FILTER_ADMIN = 7; // TGx101 (user 2026-12-31, mockup 4)
 
   private static final int[] FILTERS = {
     FILTER_NONE,
@@ -3235,6 +3315,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     FILTER_CHANNELS,
     FILTER_BOTS,
     FILTER_UNREAD,
+    FILTER_ADMIN,
   };
 
   private static final int[] GLOBAL_FILTERS = {
@@ -3244,6 +3325,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     FILTER_CHANNELS,
     FILTER_BOTS,
     FILTER_UNREAD,
+    FILTER_ADMIN,
   };
 
   private boolean useGlobalFilter () {
@@ -3340,6 +3422,10 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       case FILTER_BOTS:
         chatFilter = ChatFilter.botsFilter(tdlib);
         break;
+      case FILTER_ADMIN:
+        chatFilter = ChatFilter.tgx101AdminFilter(tdlib);
+        chats.tgx101SetAdminOnly();
+        break;
       case FILTER_ARCHIVE:
       default:
         throw new IllegalArgumentException();
@@ -3409,6 +3495,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
           return R.string.CategoryArchiveChannels;
         case FILTER_BOTS:
           return R.string.CategoryArchiveBots;
+        case FILTER_ADMIN:
+          return R.string.Tgx101AdminChats;
         case FILTER_NONE:
         case FILTER_ARCHIVE:
           return R.string.CategoryArchive;
@@ -3459,6 +3547,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         return R.string.CategoryChannels;
       case FILTER_BOTS:
         return R.string.CategoryBots;
+      case FILTER_ADMIN:
+        return R.string.Tgx101AdminChats;
       case FILTER_ARCHIVE:
         return R.string.CategoryArchive;
       case FILTER_NONE:
@@ -3483,6 +3573,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         return R.drawable.baseline_archive_24;
       case FILTER_BOTS:
         return R.drawable.deproko_baseline_bots_24;
+      case FILTER_ADMIN:
+        return R.drawable.baseline_security_24;
       case FILTER_UNREAD:
         return R.drawable.baseline_mark_chat_unread_24;
       default:
@@ -3504,6 +3596,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         return R.drawable.baseline_filter_variant_channel_18;
       case FILTER_BOTS:
         return R.drawable.baseline_filter_variant_bot_18;
+      case FILTER_ADMIN:
+        return R.drawable.tgx101_filter_variant_admin_18;
       case FILTER_UNREAD:
         return R.drawable.baseline_filter_variant_unread_18;
       default:
@@ -5327,6 +5421,18 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       int icon = getFilterIcon(globalFilter, true);
       TextView itemView = menu.addItem(View.NO_ID, Lang.getString(name), icon, null, onFilterClickListener);
       itemView.setTag(R.id.btn_filter, globalFilter);
+      if (globalFilter == this.globalFilter) tgx101Tick(itemView);
+    }
+    TextView orderTitle = menu.addItem(View.NO_ID, Lang.getString(R.string.Tgx101ChatOrder), 0, null, null);
+    orderTitle.setTextColor(Theme.textDecentColor());
+    orderTitle.setEnabled(false);
+    for (int i = 0; i < TGX101_ORDERS.length; i++) {
+      final int order = TGX101_ORDERS[i];
+      TextView itemView = menu.addItem(View.NO_ID, Lang.getString(TGX101_ORDER_NAMES[i]), TGX101_ORDER_ICONS[i], null, v -> {
+        PopupLayout.parentOf(v).hideWindow(true);
+        tgx101ApplyOrder(order);
+      });
+      if (order == Settings.instance().tgx101ChatOrder()) tgx101Tick(itemView);
     }
     menu.setAnchorMode(MenuMoreWrap.ANCHOR_MODE_HEADER);
     menu.setTranslationY(headerView.getTranslationY() + headerView.getCurrentHeaderOffset());
@@ -5336,6 +5442,14 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     globalFilterLayout.setOverlayStatusBar(true);
     globalFilterLayout.setDismissListener((popup) -> globalFilterLayout = null);
     globalFilterLayout.showMoreView(menu);
+  }
+
+  /** the chosen row of the menu, in the accent's colour */
+  private static void tgx101Tick (TextView row) {
+    final int color = Theme.getColor(ColorId.textNeutral);
+    row.setTextColor(color);
+    for (android.graphics.drawable.Drawable d : row.getCompoundDrawables()) if (d != null) d.setColorFilter(org.thunderdog.challegram.tool.Paints.getColorFilter(color));
+    row.setSelected(true); // read aloud
   }
 
   private void hideGlobalFilter () {

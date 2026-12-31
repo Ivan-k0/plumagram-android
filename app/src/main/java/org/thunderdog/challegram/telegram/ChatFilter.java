@@ -159,6 +159,32 @@ public interface ChatFilter extends Filter<TdApi.Chat> {
     };
   }
 
+  /** TGx101 «Where I'm an admin» (user 2026-12-31, mockup 4): own channels and groups and the ones run together with others */
+  static ChatFilter tgx101AdminFilter (Tdlib tdlib) {
+    return new ChatFilter() {
+      @Override
+      public boolean accept (TdApi.Chat chat) {
+        return tgx101Role(tdlib, chat.id) != 0;
+      }
+
+      @Override
+      public int getEmptyStringRes () {
+        return R.string.Tgx101AdminChatsEmpty;
+      }
+    };
+  }
+
+  /** 0 — none, otherwise the word: «owner» or «admin» */
+  static int tgx101Role (Tdlib tdlib, long chatId) {
+    TdApi.ChatMemberStatus status = tdlib.chatStatus(chatId);
+    if (status == null) return 0;
+    switch (status.getConstructor()) {
+      case TdApi.ChatMemberStatusCreator.CONSTRUCTOR: return R.string.message_ownerSign;
+      case TdApi.ChatMemberStatusAdministrator.CONSTRUCTOR: return R.string.message_adminSignPlain;
+      default: return 0;
+    }
+  }
+
   static ChatFilter unreadFilter (Tdlib tdlib) {
     return new ChatFilter() {
       @Override
