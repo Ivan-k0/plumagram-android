@@ -343,7 +343,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     if (menuId != 0) {
       updateButtonColors(c, menuId, backButtonColor);
     }
-    if (c.inTransformMode()) {
+    if (c.tgx101HeaderTransformed()) {
       final int realMenuId = c.getMenuId();
       if (realMenuId != 0) {
         updateButtonColors(c, realMenuId, c.getHeaderIconColor());
@@ -1630,7 +1630,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     if (right == null) {
       preview = forward ? left.getTransformHeaderView(this) : left.getCustomHeaderCell();
     } else {
-      preview = previewItem == null ? null : previewItem.inTransformMode() ? previewItem.getTransformHeaderView(this) : previewItem.getCustomHeaderCell();
+      preview = previewItem == null ? null : previewItem.tgx101HeaderTransformed() ? previewItem.getTransformHeaderView(this) : previewItem.getCustomHeaderCell();
     }
     if (right == null && left.disableHeaderTransformation()) {
       translationMode = MODE_NONE;
@@ -1640,7 +1640,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       shareHeader = false;
       translationMode = MODE_FADE;
     } else {
-      shareHeader = preview != null && right.shareCustomHeaderView() && !right.inTransformMode() && !left.inTransformMode();
+      shareHeader = preview != null && right.shareCustomHeaderView() && !right.tgx101HeaderTransformed() && !left.tgx101HeaderTransformed();
       translationMode = shareHeader || !right.useHeaderTranslation() ? MODE_NONE : translationMode;
     }
 
@@ -2492,6 +2492,15 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       return;
     }
 
+    if (controller.tgx101SearchInBubble()) {
+      controller.enterSearchMode();
+      controller.getSearchHeaderView(this); // the field is the same one
+      controller.onEnterSearchMode();
+      controller.tgx101ShowSearchBubble(animated);
+      controller.updateSearchMode(true, needUpdateKeyboard); // the keyboard comes together with it, not after
+      return;
+    }
+
     isAnimating = animated;
     controller.enterSearchMode();
     translationFactor = 1f;
@@ -2507,6 +2516,15 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     final ViewController<?> controller = stack.getCurrent();
 
     if (isAnimating || controller == null || !controller.inSearchMode() || !controller.onBeforeLeaveSearchMode()) {
+      return;
+    }
+
+    if (controller.tgx101SearchInBubble()) {
+      controller.onLeaveSearchMode();
+      controller.updateSearchMode(false, true);
+      controller.tgx101HideSearchBubble(animated); // before the search is reset: it goes as it was
+      controller.leaveSearchMode();
+      if (after != null) after.run();
       return;
     }
 
@@ -3226,7 +3244,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
   }
 
   public static int getTransformMode (ViewController<?> c) {
-    return c.inCustomMode() ? TRANSFORM_MODE_CUSTOM : c.inSelectMode() ? TRANSFORM_MODE_SELECT : c.inSearchMode() ? TRANSFORM_MODE_SEARCH : TRANSFORM_MODE_NONE;
+    return c.inCustomMode() ? TRANSFORM_MODE_CUSTOM : c.inSelectMode() ? TRANSFORM_MODE_SELECT : c.tgx101SearchInHeader() ? TRANSFORM_MODE_SEARCH : TRANSFORM_MODE_NONE;
   }
 
   public static int getMenuId (ViewController<?> c, boolean allowTransform) {
@@ -3237,7 +3255,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       if (c.inSelectMode()) {
         return c.getSelectMenuId();
       }
-      if (c.inSearchMode()) {
+      if (c.tgx101SearchInHeader()) {
         return c.getSearchMenuId();
       }
       if (c.inCustomMode()) {
@@ -3248,7 +3266,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
   }
 
   public static int getTransformMenuId (ViewController<?> c) {
-    return c == null || c.inCustomMode() ? 0 : c.inSelectMode() ? c.getSelectMenuId() : c.inSearchMode() ? c.getSearchMenuId() : 0;
+    return c == null || c.inCustomMode() ? 0 : c.inSelectMode() ? c.getSelectMenuId() : c.tgx101SearchInHeader() ? c.getSearchMenuId() : 0;
   }
 
   public static int getBackButton (ViewController<?> c, boolean allowTransform) {
@@ -3259,7 +3277,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       if (c.inSelectMode()) {
         return BackHeaderButton.TYPE_CLOSE;
       }
-      if (c.inSearchMode()) {
+      if (c.tgx101SearchInHeader()) {
         return c.getSearchBackButton();
       }
       if (c.inCustomMode()) {
@@ -3285,7 +3303,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       if (c.inSelectMode()) {
         return c.getSelectHeaderColor();
       }
-      if (c.inSearchMode()) {
+      if (c.tgx101SearchInHeader()) {
         return c.getSearchHeaderColor();
       }
     }
@@ -3301,7 +3319,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         int custom = c.tgx101HeaderTextColor();
         return custom != 0 ? custom : Theme.getColor(c.getSelectTextColorId());
       }
-      if (c.inSearchMode()) {
+      if (c.tgx101SearchInHeader()) {
         return /*c.inChatSearchMode() ? c.getHeaderTextColor() : */c.getSearchTextColor();
       }
     }
@@ -3313,7 +3331,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       return Theme.headerBackColor();
     }
     if (allowTransform) {
-      if (c.inSearchMode()) {
+      if (c.tgx101SearchInHeader()) {
         return c.getSearchHeaderIconColor();
       }
       if (c.inSelectMode()) {
@@ -3331,7 +3349,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       if (c.inSelectMode()) {
         return c.getSelectBackButtonResource();
       }
-      if (c.inSearchMode()) {
+      if (c.tgx101SearchInHeader()) {
         return c.getSearchBackButtonResource();
       }
     }
@@ -3380,7 +3398,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
       if (c.inSelectMode()) {
         return c.getSelectStatusBarColor();
       }
-      if (c.inSearchMode()) {
+      if (c.tgx101SearchInHeader()) {
         return c.getSearchStatusBarColor();
       }
     }

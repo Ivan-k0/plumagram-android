@@ -1496,7 +1496,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
   }
 
   protected final boolean shareCustomHeaderView () {
-    return (flags & FLAG_SHARE_CUSTOM_HEADER) != 0 && !inTransformMode() && (transformFactor == 0f || allowTransformedHeaderSharing());
+    return (flags & FLAG_SHARE_CUSTOM_HEADER) != 0 && !tgx101HeaderTransformed() && (transformFactor == 0f || allowTransformedHeaderSharing());
   }
 
   protected boolean allowTransformedHeaderSharing () {
@@ -1608,6 +1608,24 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
   public final boolean inSearchMode () {
     return (flags & FLAG_IN_SEARCH_MODE) != 0;
   }
+
+  /** TGx101 (user 2026-12-31): the search is a bubble over the header, and the header stays as it is */
+  public boolean tgx101SearchInBubble () {
+    return false;
+  }
+
+  public final boolean tgx101SearchInHeader () {
+    return inSearchMode() && !tgx101SearchInBubble();
+  }
+
+  /** the header shows something else than the screen's own */
+  public final boolean tgx101HeaderTransformed () {
+    return inTransformMode() && !(inSearchMode() && tgx101SearchInBubble());
+  }
+
+  protected void tgx101ShowSearchBubble (boolean animated) { }
+
+  protected void tgx101HideSearchBubble (boolean animated) { }
 
   public boolean onBeforeLeaveSearchMode () {
     return true;

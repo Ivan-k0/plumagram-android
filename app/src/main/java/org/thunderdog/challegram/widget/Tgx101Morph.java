@@ -363,12 +363,19 @@ public final class Tgx101Morph {
     }
   }
 
+  private boolean cardFocused;
+
+  /** a field of the card is written in while the sheet moves: what is INVISIBLE has no focus, and the keyboard would come only after */
+  public void keepCardFocused () {
+    cardFocused = true;
+  }
+
   /** over the card, in its place at once: the window may be in the middle of its own layout and not come back to a new child soon */
   private void lay (Sheet sheet) {
     root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     sheet.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.getHeight(), View.MeasureSpec.EXACTLY));
     sheet.layout(0, 0, root.getWidth(), root.getHeight());
-    card.setVisibility(View.INVISIBLE);
+    if (cardFocused) card.setAlpha(0f); else card.setVisibility(View.INVISIBLE);
   }
 
   /** the card turns into the menu it came from */
@@ -422,7 +429,7 @@ public final class Tgx101Morph {
     sheet = null;
     gone.stop();
     menu.setAlpha(0f);
-    card.setVisibility(View.VISIBLE);
+    if (cardFocused) card.setAlpha(1f); else card.setVisibility(View.VISIBLE);
     root.removeView(gone);
     if (!canGoBack) UI.post(this::dropMenu, 80); // nothing leads back to it; its window goes when nothing moves
     if (onDone != null) onDone.run();

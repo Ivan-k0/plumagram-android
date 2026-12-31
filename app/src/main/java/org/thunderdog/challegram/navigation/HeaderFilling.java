@@ -234,7 +234,7 @@ public class HeaderFilling extends Drawable implements TGLegacyAudioManager.Play
    * colour stayed as it was, a red row under a dark header. It goes with the header, over the selection too
    */
   private boolean tgx101HeaderChanged (@Nullable ViewController<?> screen, int custom) {
-    return screen != null && (custom != 0 || tgx101PlayerOnHeader()) && (screen.inSearchMode() || screen.inSelectMode() || (headerView != null && headerView.tgx101Transforms()));
+    return screen != null && (custom != 0 || tgx101PlayerOnHeader()) && (screen.tgx101SearchInHeader() || screen.inSelectMode() || (headerView != null && headerView.tgx101Transforms()));
   }
 
   private int tgx101TextOver (@Nullable ViewController<?> screen) {

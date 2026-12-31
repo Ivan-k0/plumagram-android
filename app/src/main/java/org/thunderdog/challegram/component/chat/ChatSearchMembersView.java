@@ -64,8 +64,13 @@ public class ChatSearchMembersView extends FrameLayout implements TdlibCache.Bas
   /** the player's bar over the list's top; the keyboard or the navigation bar under the buttons */
   public void tgx101SetRoom (int top, int bottom) {
     FrameLayout.LayoutParams list = (FrameLayout.LayoutParams) usersRecyclerView.getLayoutParams();
-    if (list.topMargin != top || list.bottomMargin != Screen.dp(56f) + bottom) {
-      list.topMargin = top;
+    if (usersRecyclerView.getPaddingTop() != top) { // its own ground is there too: the chat was seen in the gap by the search bubble
+      final boolean atStart = !usersRecyclerView.canScrollVertically(-1);
+      usersRecyclerView.setClipToPadding(false);
+      usersRecyclerView.setPadding(0, top, 0, 0);
+      if (atStart) usersRecyclerView.scrollToPosition(0);
+    }
+    if (list.bottomMargin != Screen.dp(56f) + bottom) {
       list.bottomMargin = Screen.dp(56f) + bottom;
       usersRecyclerView.setLayoutParams(list);
     }

@@ -416,7 +416,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   }
 
   /** the card with its shadow drawn by hand: the same on every Android */
-  private static final class Holder extends FrameLayout {
+  static final class Holder extends FrameLayout {
     private final GradientDrawable ground = ground();
     private int most;
 

@@ -645,8 +645,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return false;
   }
 
-  private void tgx101PlaceSearchAuthors () {
-    if (searchByUserViewWrapper != null) searchByUserViewWrapper.tgx101SetRoom(Math.round(tgx101PlayerTop), extraBottomInset);
+  void tgx101PlaceSearchAuthors () {
+    if (searchByUserViewWrapper != null) searchByUserViewWrapper.tgx101SetRoom(Math.max(Math.round(tgx101PlayerTop), tgx101SearchBubble != null ? tgx101SearchBubble.under() : 0), extraBottomInset);
   }
 
   private WallpaperView wallpaperView;
@@ -14183,7 +14183,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private void tgx101UpdateTranslateButton (boolean visible, @Nullable String language, boolean animated) {
     if (tgx101TrButton == null) return;
-    boolean show = visible && tgx101TranslateUndo == null && !inSearchMode() && !inSelectMode();
+    boolean show = visible && tgx101TranslateUndo == null && !tgx101SearchInHeader() && !inSelectMode();
     tgx101TrButton.setState(language != null ? org.thunderdog.challegram.component.chat.Tgx101TranslateButton.STATE_ON : org.thunderdog.challegram.component.chat.Tgx101TranslateButton.STATE_OFFER);
     tgx101PlaceTranslateButton();
     tgx101TrButton.setShown(show, animated && isFocused());
@@ -17629,6 +17629,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public int getTopOffset () {
     int total = topBar.getTotalVisualHeight();
     total *= (1f - getSearchTransformFactor());
+    if (tgx101SearchBubble != null) total = Math.max(total, tgx101SearchBubble.under()); // what is found stands under the bubble, not behind it
     return total + tgx101FoldOffset() + tgx101VeilShift; // TGx101: the list starts under the header in the veil mode
   }
 
@@ -17653,7 +17654,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   @Override
   public float tgx101HeaderVeil () {
-    return tgx101Veil && !inSearchMode() && !inSelectMode() ? tgx101VeilValue : 0f;
+    return tgx101Veil && !tgx101SearchInHeader() && !inSelectMode() ? tgx101VeilValue : 0f;
   }
 
   // TGx101 (user 2026-10-19 «давай оба варианта»): in the veil mode the pinned row slides away under the header while
@@ -17668,7 +17669,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (Integer.signum(dy) != Integer.signum(tgx101PinnedScrollSum)) tgx101PinnedScrollSum = 0;
     tgx101PinnedScrollSum += dy;
     if (Math.abs(tgx101PinnedScrollSum) < Screen.dp(24f)) return;
-    tgx101SetPinnedHidden(tgx101PinnedScrollSum > 0 && topBar.isVisible(pinnedMessagesItem) && !inSearchMode() && !inSelectMode());
+    tgx101SetPinnedHidden(tgx101PinnedScrollSum > 0 && topBar.isVisible(pinnedMessagesItem) && !tgx101SearchInHeader() && !inSelectMode());
   }
 
   private void tgx101SetPinnedHidden (boolean hidden) {
@@ -17716,7 +17717,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       }
       int rows = topBar.getTotalVisualHeight();
       if (pinnedMessagesBar != null && topBar.isVisible(pinnedMessagesItem)) rows -= Math.round(pinnedMessagesBar.getHeight() * tgx101PinnedHide);
-      float tailVeil = !inSearchMode() && !inSelectMode() ? value : 0f;
+      float tailVeil = !tgx101SearchInHeader() && !inSelectMode() ? value : 0f;
       int tail = rows + Screen.dp(TGX101_VEIL_FADE);
       if (tgx101VeilTail.getLayoutParams().height != tail) Views.setLayoutHeight(tgx101VeilTail, tail);
       if (tgx101TailRows != rows || tgx101TailVeil != tailVeil) {
@@ -20540,6 +20541,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (!isVisible) {
       onSetSearchFilteredShowMode(false);
     }
+    tgx101SyncSearchBubble();
   }
 
   private void setSearchByVisible (boolean isVisible) {
@@ -20761,25 +20763,107 @@ public class MessagesController extends ViewController<MessagesController.Argume
     });
   }
 
+  // TGx101 (user 2026-12-31, approved mockup «Б»): the search is a bubble over the header, see Tgx101SearchBubble. The messages of
+  // one person («Search messages from…») are a screen of their own, with the search in its header
+
+  private @Nullable Tgx101SearchBubble tgx101SearchBubble;
+
+  @Override
+  public boolean tgx101SearchInBubble () {
+    return previewSearchSender == null;
+  }
+
+  @Override
+  protected void tgx101ShowSearchBubble (boolean animated) {
+    tgx101HideSearchBubble(false);
+    if (headerView == null || !(headerView.getParent() instanceof FrameLayout)) return;
+    final org.thunderdog.challegram.widget.Tgx101Morph morph = animated ? org.thunderdog.challegram.widget.Tgx101Morph.take() : null;
+    tgx101SearchBubble = new Tgx101SearchBubble(this, getSearchHeaderView(headerView).editView());
+    tgx101SearchBubble.show((FrameLayout) headerView.getParent(), morph, animated);
+    tgx101PlaceSearchAuthors();
+  }
+
+  @Override
+  protected void tgx101HideSearchBubble (boolean animated) {
+    if (tgx101SearchBubble != null) tgx101SearchBubble.hide(animated);
+  }
+
+  void tgx101SearchBubbleGone (Tgx101SearchBubble bubble) {
+    if (tgx101SearchBubble != bubble) return;
+    tgx101SearchBubble = null;
+    tgx101PlaceSearchAuthors();
+  }
+
+  private void tgx101SyncSearchBubble () {
+    if (tgx101SearchBubble != null) tgx101SearchBubble.sync();
+  }
+
+  void tgx101CloseSearch () {
+    if (searchMode == SEARCH_MODE_USERS) showSearchByUserView(false, true); // ✕ takes away all of it at once
+    closeSearchMode(null);
+  }
+
+  boolean tgx101SearchBusy () {
+    return searchInProgress;
+  }
+
+  CharSequence tgx101SearchCounter () {
+    return searchCounterView != null ? searchCounterView.getText() : "";
+  }
+
+  boolean tgx101SearchCanMove (boolean next) {
+    return tgx101SearchFound() && (next ? manager.canSearchNext() : manager.canSearchPrev());
+  }
+
+  boolean tgx101SearchFound () {
+    return searchNavigationButtonVisibleAnimator.getValue();
+  }
+
+  boolean tgx101SearchHasAuthors () {
+    return canSearchByUserId();
+  }
+
+  boolean tgx101SearchPicksAuthor () {
+    return searchMode == SEARCH_MODE_USERS;
+  }
+
+  @Nullable CharSequence tgx101SearchAuthor () {
+    return searchMessagesSender != null ? tdlib.senderName(searchMessagesSender, true) : null;
+  }
+
+  @Nullable CharSequence tgx101SearchType () {
+    return searchMessagesFilterIndex != 0 ? Lang.getString(searchFilterNames[searchMessagesFilterIndex]) : null;
+  }
+
+  int tgx101SearchTypeIcon () {
+    return searchMessagesFilterIndex != 0 ? searchFilterIcons[searchMessagesFilterIndex] : R.drawable.tgx101_filter_24;
+  }
+
+  boolean tgx101SearchCanFilter () {
+    return canSetSearchFilteredMode();
+  }
+
+  void tgx101SearchPressed (int viewId) {
+    if (viewId == R.id.btn_search_setTypeFilter) {
+      showSearchTypeOptions();
+    } else if (viewId == R.id.btn_search_by) {
+      showSearchByUserView(tgx101SearchBubble == null || searchMode != SEARCH_MODE_USERS, true);
+    } else if (viewId == R.id.btn_search_counter) {
+      // TODO open search by text
+    } else if (viewId == R.id.btn_search_jump) {
+      if (tgx101SearchBubble != null) hideSoftwareKeyboard(); // it looked out from under the calendar
+      jumpToDate();
+    } else if (viewId == R.id.btn_search_onlyResult) {
+      toggleSearchFilteredShowMode();
+    }
+  }
+
   private void initSearchControls () {
     if (searchControlsLayout != null) {
       return;
     }
 
-    final View.OnClickListener onClickListener = v -> {
-      final int viewId = v.getId();
-      if (viewId == R.id.btn_search_setTypeFilter) {
-        showSearchTypeOptions();
-      } else if (viewId == R.id.btn_search_by) {
-        showSearchByUserView(true, true);
-      } else if (viewId == R.id.btn_search_counter) {
-        // TODO open search by text
-      } else if (viewId == R.id.btn_search_jump) {
-        jumpToDate();
-      } else if (viewId == R.id.btn_search_onlyResult) {
-        toggleSearchFilteredShowMode();
-      }
-    };
+    final View.OnClickListener onClickListener = v -> tgx101SearchPressed(v.getId());
 
     Context context = context();
 
@@ -20938,6 +21022,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       goToPrevFoundMessageButtonBadge.setInProgress(false);
     }
     searchNavigationButtonVisibleAnimator.setValue(false, animated);
+    tgx101SyncSearchBubble();
   }
 
   private boolean searchInProgress;
@@ -20948,6 +21033,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (this.searchInProgress != inProgress || !animated) {
       boolean oldValue = this.searchInProgress;
       this.searchInProgress = inProgress;
+      tgx101SyncSearchBubble();
       final float toFactor = inProgress ? 1f : 0f;
       if (animated) {
         if (searchProgressAnimator == null) {
@@ -21144,6 +21230,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     goToNextFoundMessageButtonBadge.setInProgress(false);
     goToPrevFoundMessageButtonBadge.setInProgress(false);
     searchNavigationButtonVisibleAnimator.setValue((index < totalCount) || (index > 0), true);
+    tgx101SyncSearchBubble();
     manager.getAdapter().checkAllMessages();
   }
 
@@ -21500,9 +21587,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
     searchMode = show ? SEARCH_MODE_USERS : SEARCH_MODE_MESSAGES;
     if (show) {
       setSearchInput(getLastMembersSearchQuery());
-    } else {
+    } else if (tgx101SearchBubble == null || !tgx101SearchBubble.isClosing()) { // on its way out it goes with its words
       setSearchInput(getLastMessageSearchQuery());
     }
+    tgx101SyncSearchBubble();
   }
 
   private final void setSearchByUserTransformFactor (float factor) {
@@ -21612,6 +21700,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (searchShowOnlyFoundButton != null) {
       searchShowOnlyFoundButton.setColorFilter(Theme.getColor(inSearchMode ? ColorId.iconActive : ColorId.icon));
     }
+    tgx101SyncSearchBubble();
   }
 
   public boolean inSearchFilteredShowMode () {
@@ -21743,6 +21832,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
     R.drawable.baseline_insert_drive_file_24,
     R.drawable.baseline_music_note_24,
     R.drawable.deproko_baseline_gif_filled_24
+  };
+
+  private static final int[] searchFilterNames = new int[] {
+    R.string.MessageSearchFilterAll,
+    R.string.MessageSearchFilterText,
+    R.string.MessageSearchFilterPhoto,
+    R.string.MessageSearchFilterVideo,
+    R.string.MessageSearchFilterVoice,
+    R.string.MessageSearchFilterRound,
+    R.string.MessageSearchFilterFiles,
+    R.string.MessageSearchFilterMusic,
+    R.string.MessageSearchFilterGif
   };
 
   private static final String[] searchFilterTexts = new String[] {
@@ -22148,12 +22249,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private boolean needHideAttachedFiles () {
-    return inSearchMode() || isEditingMessage();
+    return tgx101SearchInHeader() || isEditingMessage();
   }
 
   @Override
   public void onThemeColorsChanged (boolean areTemp, ColorState state) {
     super.onThemeColorsChanged(areTemp, state);
+    if (tgx101SearchBubble != null) tgx101SearchBubble.colors();
     if (attachedFiles != null) {
       attachedFiles.getThemeProvider().onThemeColorsChanged(areTemp);
     }

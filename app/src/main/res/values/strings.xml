@@ -6517,6 +6517,13 @@
   <string name="Tgx101SpeechModelDownloadFailed">Couldn\'t download the model. Check the connection and try again</string>
   <string name="Tgx101SpeechModelMissing">Download a speech model in Settings → Language → Translation and transcription to transcribe voice messages on the phone</string>
   <string name="Tgx101MenuThread">View in topic / replies</string>
+  <string name="Tgx101SearchDate">Date</string>
+  <string name="Tgx101SearchFrom">From</string>
+  <string name="Tgx101SearchType">Type</string>
+  <string name="Tgx101SearchOlder">Older match</string>
+  <string name="Tgx101SearchNewer">Newer match</string>
+  <string name="Tgx101SearchClose">Close the search</string>
+  <string name="Tgx101SearchOnly">Only what is found</string>
   <string name="Tgx101MenuBack">Back</string>
   <string name="Tgx101ChatMenuMore">More</string>
   <string name="Tgx101ChatPreview">Preview</string>
