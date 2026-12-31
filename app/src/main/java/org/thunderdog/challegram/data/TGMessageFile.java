@@ -831,9 +831,60 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
     return 0;
   }
 
+  /** (user 2026-12-31, mockup 1): a voice's time ends exactly under «→A»'s edge — the digits stopped a dp short of it, the ticks a dp past it */
+  @Override
+  protected int getAbsolutelyRealRightContentEdge (android.view.View view, int timePartWidth) {
+    int edge = super.getAbsolutelyRealRightContentEdge(view, timePartWidth);
+    return edge + Math.round((Screen.dp(isOutgoingBubble() ? -1f : 1.5f) - tgx101ForwardField()) * tgx101VoiceTimeFactor());
+  }
+
+  /** its time on the duration's line, which is centred together with the wave */
+  @Override
+  protected int getBubbleTimePartOffsetY () {
+    return super.getBubbleTimePartOffsetY() + Math.round((Screen.dp(2f) + tgx101ForwardField()) * tgx101VoiceTimeFactor());
+  }
+
+  /** a forwarded message's bubble has 2 dp wider fields than any other */
+  private int tgx101ForwardField () {
+    return useForward() ? xBubblePaddingSmall : 0;
+  }
+
+  @Override
+  public boolean setMessageInteractionInfo (long messageId, TdApi.MessageInteractionInfo interactionInfo) {
+    boolean changed = super.setMessageInteractionInfo(messageId, interactionInfo);
+    if (changed) tgx101FitVoiceTime();
+    return changed;
+  }
+
+  @Override
+  public boolean setIsPinned (long messageId, boolean isPinned) {
+    boolean changed = super.setIsPinned(messageId, isPinned);
+    if (changed) tgx101FitVoiceTime();
+    return changed;
+  }
+
+  private void tgx101FitVoiceTime () {
+    if (filesList != null && filesList.size() == 1 && filesList.get(0).component.tgx101WaveWidthChanged()) rebuildAndUpdateContent();
+  }
+
+  /** 1 — a lone voice with its time on the duration's line, 0 — any other */
+  private float tgx101VoiceTimeFactor () {
+    if (filesList == null || filesList.size() != 1 || !useBubble() || hasFooter()) return 0f;
+    CaptionedFile e = filesList.get(0);
+    if (!e.component.tgx101IsTwoRowVoice()) return 0f;
+    // the time comes down to the row only when the text and the reactions are nearly gone
+    final float near = .35f;
+    float factor = 1f - MathUtils.clamp(e.caption.getMetadata().getTotalVisibility() / near);
+    if (useReactionBubbles()) factor *= 1f - MathUtils.clamp(messageReactions.getVisibility() / near);
+    return factor;
+  }
+
   @Override
   protected boolean tgx101TimeBesideForwardedCaption () {
-    return filesList != null && !filesList.isEmpty() && filesList.get(filesList.size() - 1).captionWrapper != null;
+    if (filesList == null || filesList.isEmpty()) return false;
+    CaptionedFile last = filesList.get(filesList.size() - 1);
+    // (2026-12-31) a forwarded voice keeps its time on the duration's line, as any other voice — it took a row of its own
+    return last.captionWrapper != null || (filesList.size() == 1 && last.component.tgx101IsTwoRowVoice());
   }
 
   @Override

@@ -104,6 +104,7 @@ public final class Tgx101Look {
     new Item(R.id.btn_tgx101MediaDots, R.string.Tgx101MediaDots, SCENE_CHAT, new int[] {Settings.TGX101_MEDIA_DOTS_ON, Settings.TGX101_MEDIA_DOTS_HIDDEN, Settings.TGX101_MEDIA_DOTS_OFF}, new int[] {R.string.Tgx101MediaDotsOn, R.string.Tgx101MediaDotsHidden, R.string.Tgx101MediaDotsOff}, 6, 176, 126, 272, false),
     new Item(R.id.btn_tgx101FloatingInput, R.string.Tgx101InputStyle, SCENE_CHAT, new int[] {1, 0}, new int[] {R.string.Tgx101InputStyleFloating, R.string.Tgx101InputStyleFlat}, 0, 330, 200, 414, true),
     new Item(R.id.btn_tgx101HideInputCamera, R.string.Tgx101LookCamera, SCENE_CHAT, OFF_ON, new int[] {R.string.Tgx101LookCameraField, R.string.Tgx101LookCameraClip}, 170, 340, 340, 414, false),
+    new Item(R.id.btn_tgx101VoiceLook, R.string.Tgx101VoiceLook, SCENE_CHAT, new int[] {Settings.TGX101_VOICE_LOOK_LINES, Settings.TGX101_VOICE_LOOK_CUBES}, new int[] {R.string.Tgx101VoiceLookLines, R.string.Tgx101VoiceLookCubes}, 34, 84, 246, 146, false),
     new Item(R.id.btn_tgx101VoiceAnim, R.string.Tgx101VoiceAnim, SCENE_CHAT, new int[] {Settings.TGX101_VOICE_ANIM_WAVE, Settings.TGX101_VOICE_ANIM_STANDARD}, new int[] {R.string.Tgx101VoiceAnimWave, R.string.Tgx101VoiceAnimStandard}, 0, 340, 220, 414, false),
     new Item(R.id.btn_tgx101SendLook, R.string.Tgx101SendLook, SCENE_CHAT, new int[] {Settings.TGX101_SEND_FEATHER, Settings.TGX101_SEND_PLANE}, new int[] {R.string.Tgx101SendFeather, R.string.Tgx101SendPlane}, 170, 340, 340, 414, false),
     new Item(R.id.btn_bigEmojiSize, R.string.BigEmojiSize, SCENE_CHAT, new int[] {60, 80, 100, 125, 0}, new int[] {R.string.BigEmojiSize60, R.string.BigEmojiSize80, R.string.BigEmojiSize100, R.string.BigEmojiSize125, R.string.BigEmojiSizeOff}, 230, 90, 340, 174, false),
@@ -195,6 +196,7 @@ public final class Tgx101Look {
     if (id == R.id.btn_tgx101MediaDots) return s.tgx101MediaDots();
     if (id == R.id.btn_tgx101FloatingInput) return s.tgx101InputStyle() == 0 ? 1 : 0;
     if (id == R.id.btn_tgx101HideInputCamera) return s.tgx101HideInputCamera() || s.isCameraInAttach() ? 1 : 0; // two settings, one choice: either keeps it out of the field
+    if (id == R.id.btn_tgx101VoiceLook) return s.tgx101VoiceLook();
     if (id == R.id.btn_tgx101VoiceAnim) return s.tgx101VoiceAnim();
     if (id == R.id.btn_tgx101SendLook) return s.tgx101SendLook();
     if (id == R.id.btn_bigEmojiSize) return Math.max(0, s.getBigEmojiSize());
@@ -239,6 +241,7 @@ public final class Tgx101Look {
       s.setTgx101HideInputCamera(on);
       s.setCameraInAttach(on);
     }
+    else if (id == R.id.btn_tgx101VoiceLook) s.setTgx101VoiceLook(v);
     else if (id == R.id.btn_tgx101VoiceAnim) s.setTgx101VoiceAnim(v);
     else if (id == R.id.btn_tgx101SendLook) s.setTgx101SendLook(v);
     else if (id == R.id.btn_tgx101TopicTabs) s.setTgx101TopicTabs(on);
@@ -524,6 +527,10 @@ public final class Tgx101Look {
         dot(c, 29.5f, 113.5f, 5.2f, chatBack());
         dot(c, 29.5f, 113.5f, 3.8f, Theme.getColor(ColorId.online));
       }
+      if (s.moment == R.id.btn_tgx101VoiceLook) { // the card shows only the voice message
+        voice(c, s.get(R.id.btn_tgx101VoiceLook) == Settings.TGX101_VOICE_LOOK_CUBES, inBg);
+        return;
+      }
       String mom = Lang.getString(R.string.Tgx101LookMomAsks);
       TextPaint p = font(ts, weight == Settings.TEXT_WEIGHT_SEMIBOLD, inText);
       float bw = Math.min(190, p.measureText(mom) + 22);
@@ -573,6 +580,25 @@ public final class Tgx101Look {
       if (s.get(R.id.btn_tgx101FloatingInput) == 0) box(c, 0, 410, W, H, 0, Theme.fillingColor()); // the classic field goes on under a clear bar, as in the chat
       systemBar(c, s, 0);
       field(c, s);
+    }
+
+    /** a voice message, half played */
+    private void voice (Canvas c, boolean cubes, int back) {
+      final int played = Theme.getColor(ColorId.file), ahead = Theme.getColor(ColorId.waveformInactive);
+      box(c, 40, 86, 240, 144, 14, back);
+      dot(c, 69, 115, 20, played);
+      icon(c, R.drawable.baseline_play_arrow_36_white, 69, 115, 24, back);
+      final int[] h = {1, 2, 4, 3, 5, 4, 2, 1, 3, 4, 5, 3, 2, 4, 5, 4, 2, 1, 2, 3, 5, 4, 3, 2, 4, 3, 1, 2, 3, 1};
+      for (int i = 0; i < h.length; i++) {
+        final float x = 102 + i * 4.1f;
+        final int color = i < h.length * .45f ? played : ahead;
+        if (cubes) {
+          for (int k = 0; k < h[i]; k++) box(c, x, 113 - k * 4, x + 3, 116 - k * 4, .4f, color);
+        } else {
+          box(c, x, 116 - 3 - 3.5f * (h[i] - 1), x + 2, 116, 1, color);
+        }
+      }
+      write(c, "0:07", 102, 132, 60, 11.5f, false, Theme.textDecentColor());
     }
 
     /** the message in the middle of going away */

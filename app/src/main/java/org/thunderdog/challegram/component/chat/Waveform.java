@@ -61,11 +61,68 @@ public class Waveform {
     }
   }
 
+  // TGx101 (user 2026-12-31 «давай маленькие кубики, по переключению»): strict cubes standing on the bars' line
+  private static final int CUBE_ROWS = 5;
+  private boolean cubes;
+
+  public void setCubes (boolean cubes) {
+    if (this.cubes != cubes) {
+      this.cubes = cubes;
+      if (lastTotalWidth != 0) {
+        layout(lastTotalWidth, true);
+      }
+    }
+  }
+
+  private int activeColor;
+  private Paint activePaint;
+
+  /** the played (and the unheard) part takes ▶'s colour: the themes' own wave colour is lost on some dark bubbles */
+  public void setActiveColor (int color) {
+    if (activePaint == null) {
+      activePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    } else if (activeColor == color) {
+      return;
+    }
+    activeColor = color;
+    activePaint.setColorFilter(Paints.createColorFilter(color));
+  }
+
+  private Paint activePaint (int colorId) {
+    return activePaint != null ? activePaint : PorterDuffPaint.get(colorId);
+  }
+
+  private int cubeGap () {
+    return Math.max(1, Screen.dp(1f));
+  }
+
+  private int cubeHeight () {
+    return Math.max(2, Math.round(Screen.dpf(2.9f)));
+  }
+
+  /** the wave's bottom line, counted from the centre it is drawn at */
+  public int getBaseOffset () {
+    return Screen.dp(WEB_MAX_HEIGHT) / 2;
+  }
+
+  private void drawCubes (Canvas c, int cx, int base, float level) {
+    int lit = Math.max(1, Math.round(level * CUBE_ROWS));
+    int size = cubeHeight();
+    float round = Screen.dpf(.4f);
+    for (int row = 0; row < lit; row++) {
+      int bottom = base - row * (size + cubeGap());
+      rect.set(cx, bottom - size, cx + barWidth(), bottom);
+      c.drawRoundRect(rect, round, round, paint);
+    }
+  }
+
   private int barWidth () {
+    if (cubes) return cubeHeight();
     return webStyle ? Screen.dp(2f) : width;
   }
 
   private int barStep () {
+    if (cubes) return cubeHeight() + cubeGap();
     return webStyle ? Screen.dp(2f) + Screen.dp(2f) : width + spacing;
   }
 
@@ -99,6 +156,11 @@ public class Waveform {
 
   public int getWidth () {
     return currentWidth;
+  }
+
+  /** one bar with the gap after it: the drawn width is up to this much less than the given one */
+  public int getStep () {
+    return (int) Math.ceil(barStep());
   }
 
   public int getMaxSample () {
@@ -148,7 +210,7 @@ public class Waveform {
       return;
     }
 
-    int numSamples = (int) ((float) totalWidth / barStep());
+    int numSamples = (int) ((float) (cubes || webStyle ? totalWidth + barStep() - barWidth() : totalWidth) / barStep());
     if (numSamples <= 0) return; // TGx101 (2026-12-28, the screen's size changed with the app open): narrower than one bar for a moment — nothing to lay out, it crashed
 
     if (chunks != null && chunks.length == numSamples && !force) {
@@ -195,7 +257,7 @@ public class Waveform {
     }
     int cx = 0;
     int centerY = (int) ((float) currentHeight * .5f);
-    float webBase = centerY + Screen.dp(WEB_MAX_HEIGHT) / 2f;
+    int webBase = centerY + getBaseOffset();
     for (int i = 0; i < numSamples; i++) {
       int peakSample = adjustedSamples[i];
       float heightDiff = maxSample == 0 ? 0f : maxHeightDiff * ((float) (peakSample) / (float) (maxSample));
@@ -207,7 +269,9 @@ public class Waveform {
         chunk.heightDiff = heightDiff;
       }
       if (inactiveCanvas != null) {
-        if (webStyle) {
+        if (cubes) {
+          drawCubes(inactiveCanvas, cx, webBase, maxSample == 0 ? 0f : (float) peakSample / (float) maxSample);
+        } else if (webStyle) {
           float h = Screen.dp(WEB_MIN_HEIGHT) + (Screen.dp(WEB_MAX_HEIGHT) - Screen.dp(WEB_MIN_HEIGHT)) * (maxSample == 0 ? 0f : (float) peakSample / (float) maxSample);
           rect.set(cx, webBase - h, cx + barWidth(), webBase);
           inactiveCanvas.drawRoundRect(rect, barWidth() / 2f, barWidth() / 2f, paint);
@@ -263,7 +327,7 @@ public class Waveform {
         if (progress == 1f) {
           if (!hideActive) {
             int colorId = isOutBubble ? ColorId.bubbleOut_waveformActive : ColorId.waveformActive;
-            c.drawBitmap(bitmap, startX, topY, PorterDuffPaint.get(colorId));
+            c.drawBitmap(bitmap, startX, topY, activePaint(colorId));
           }
           break;
         }
@@ -272,7 +336,7 @@ public class Waveform {
           c.save();
           c.clipRect(startX, topY, startX + endX, topY + bitmap.getHeight());
           int colorId = isOutBubble ? ColorId.bubbleOut_waveformActive : ColorId.waveformActive;
-          c.drawBitmap(bitmap, startX, topY, PorterDuffPaint.get(colorId));
+          c.drawBitmap(bitmap, startX, topY, activePaint(colorId));
           c.restore();
         }
         c.save();

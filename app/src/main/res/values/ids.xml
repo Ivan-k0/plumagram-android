@@ -2119,6 +2119,7 @@
   <item name="btn_tgx101TextSize" type="id"/>
   <item name="btn_tgx101FieldLine" type="id"/>
   <item name="btn_tgx101VoiceAnim" type="id"/>
+  <item name="btn_tgx101VoiceLook" type="id"/>
   <item name="btn_tgx101SendLook" type="id"/>
   <item name="btn_tgx101OwnAiModelPick" type="id"/>
   <item name="btn_tgx101OwnAiModelManual" type="id"/>

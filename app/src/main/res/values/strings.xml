@@ -8688,6 +8688,10 @@
   <string name="Tgx101OwnAiModelFree">free</string>
   <string name="Tgx101OwnAiModelCurrent">chosen</string>
   <string name="Tgx101FieldLine">Grey line under the classic field</string>
+  <string name="Tgx101VoiceLook">Voice message look</string>
+  <string name="Tgx101VoiceLookLines">Lines</string>
+  <string name="Tgx101VoiceLookCubes">Cubes</string>
+  <string name="Tgx101TipVoiceLook">How the sound of a voice message is drawn: thin lines or small cubes.</string>
   <string name="Tgx101VoiceAnim">Voice recording animation</string>
   <string name="Tgx101VoiceAnimWave">Wave and flock</string>
   <string name="Tgx101VoiceAnimStandard">Standard</string>

@@ -55,6 +55,7 @@ import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.Strings;
 import org.thunderdog.challegram.tool.TGMimeType;
 import org.thunderdog.challegram.tool.UI;
+import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.util.DrawableProvider;
 import org.thunderdog.challegram.util.text.Highlight;
 import org.thunderdog.challegram.util.text.Text;
@@ -274,6 +275,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     initSubtitle();
     this.waveform = new Waveform(voice.waveform, Waveform.MODE_BITMAP, context.isOutgoingBubble());
     this.waveform.setWebStyle(true);
+    this.waveform.setCubes(Settings.instance().tgx101VoiceCubes());
     this.unreadFactor = playPauseFile != context.getMessage() || context.isContentRead() ? 0f : 1f;
 
     final FileProgressComponent tgx101Old = this.progress;
@@ -413,9 +415,27 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       buildTitles(maxWidth - (getPreviewSize() + getPreviewOffset()));
     }
     if (waveform != null) {
-      tgx101WaveBase = Math.min(tgx101WaveMaxWidth(), Math.min(TGMessage.getEstimatedContentMaxWidth(), maxWidth) - tgx101PlaySize() - getPreviewOffset() - tgx101SideDurationWidth() - transcribeButtonSpace());
+      waveform.setCubes(Settings.instance().tgx101VoiceCubes());
+      tgx101WaveBase = tgx101WaveWidth(maxWidth);
       waveform.layout(tgx101WaveBase);
     }
+  }
+
+  private int tgx101WaveWidth (int maxWidth) {
+    int base = Math.min(tgx101WaveMaxWidth(), Math.min(TGMessage.getEstimatedContentMaxWidth(), maxWidth) - tgx101PlaySize() - getPreviewOffset() - tgx101SideDurationWidth() - transcribeButtonSpace());
+    if (tgx101TwoRowVoice() && context.useBubbles()) {
+      // (2026-12-31) the duration and the time share the row under the wave and «→A»: a channel's views and pin may need it longer
+      int row = (int) sizeWidth + Screen.dp(14f) + context.computeBubbleTimePartWidth(true, true) - transcribeButtonSpace();
+      row += waveform.getStep(); // the wave is whole bars, its width is rounded down
+      // the usual width stands while the row fits in what the wave really takes of it
+      if (row > base) base = Math.min(base + Screen.dp(48f), row);
+    }
+    return base;
+  }
+
+  /** the views grew or the message was pinned while on the screen: the row under the wave needs another width */
+  boolean tgx101WaveWidthChanged () {
+    return waveform != null && lastMaxWidth != 0 && tgx101TwoRowVoice() && tgx101WaveWidth(lastMaxWidth) != tgx101WaveBase;
   }
 
   private void buildTitles (int maxWidth) {
@@ -816,7 +836,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       switch (event.getAction()) {
         case MotionEvent.ACTION_DOWN: {
           transcribeCaught = false;
-          float bx = transcribeButtonCenterX(startX), by = tgx101VoiceAxis(startY); // where it is drawn
+          float bx = transcribeButtonCenterX(startX), by = tgx101MarkAxis(startY); // where it is drawn
           float touchRadius = Screen.dp(TRANSCRIBE_BUTTON_SIZE / 2f + 8f);
           if (Math.abs(x - bx) <= touchRadius && Math.abs(y - by) <= touchRadius) {
             transcribeCaught = true;
@@ -859,6 +879,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         if (waveform != null && isPlaying && playDuration > 0 && playPosition >= 0) {
           int radius = Screen.dp(FileProgressComponent.DEFAULT_FILE_RADIUS);
           int waveformLeft = startX + tgx101PlaySize() + getPreviewOffset();
+          if (tgx101TwoRowVoice()) radius = Screen.dp(TGX101_VOICE_HEIGHT) / 2; // not over the transcription
           int cy = startY + radius;
           if (y >= cy - radius && y <= cy + radius && x >= waveformLeft && x <= waveformLeft + waveform.getWidth()) {
             seekStartX = x;
@@ -972,8 +993,8 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
   // TGx101: "A" button next to a voice message, starts the background transcription or hides/shows it
 
-  private static final float TGX101_A_GAP = 8f; // the wave to «→A» (user 2026-12-22, mockup «3а»: it stood too close; 4 before)
-  private static final float TRANSCRIBE_BUTTON_SIZE = 30f, TRANSCRIBE_BUTTON_HEIGHT = 24f; // (user 2026-12-10, the reference: smaller) // a rounded square, like Telegram Web
+  private static final float TGX101_A_GAP = 12f; // the wave to «→A» (user 2026-12-22, mockup «3а»: it stood too close; 4 before)
+  private static final float TRANSCRIBE_BUTTON_SIZE = 30f, TRANSCRIBE_BUTTON_HEIGHT = 22f; // (user 2026-12-10, the reference: smaller) // a rounded square, like Telegram Web
   private boolean transcribeCaught;
 
   /** TGx101 (user 2026-10-06, variant 2): a voice message in two even rows — the waveform on top, the duration (and
@@ -988,7 +1009,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
   // TGx101 (user 2026-10-06 «всё должно быть оцентровано, как в официальном Telegram»): a lower block, so the bubble time
   // (drawn about 4 dp above the block's bottom) shares the duration's row, and the 38 dp button is centred on both rows
-  private static final float TGX101_VOICE_HEIGHT = 50f; // user 2026-10-06 18:32: «Официальный с круглой А» (mockup variant 4) // measured on the 0.1.487 screenshot: the bubble adds ~7 dp above and ~14 dp under the time
+  private static final float TGX101_VOICE_HEIGHT = 38f; // (user 2026-12-31 «плашка по центру подходит»: the bubble 58, ▶ 40; 50 before) // user 2026-10-06 18:32: «Официальный с круглой А» (mockup variant 4) // measured on the 0.1.487 screenshot: the bubble adds ~7 dp above and ~14 dp under the time
 
   /** TGx101 (user 2026-10-24 «голосовые очень крупные», his screenshot): the wave no longer spreads over the whole bubble —
    * ~110 dp for a short note, growing a little with the length up to ~160 dp at a minute */
@@ -996,7 +1017,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
     // (approved «Г1», user 2026-10-27 «все голосовые одного размера, какой бы длины ни были»): one wave width for every
     // voice note — the bubble comes out ~240 dp (46 play + 12 + wave + 38 «A» + the bubble's paddings); without the «A»
     // the wave takes its room, so the bubble stays the same
-    return Screen.dp(120f) + (hasTranscribeButton() ? 0 : transcribeButtonSpace0()); // 120 + the wider gap: the bubble's width stays
+    return Screen.dp(119f) + (hasTranscribeButton() ? 0 : transcribeButtonSpace0()); // 120 + the wider gap: the bubble's width stays
   }
 
   private static String tgx101VoiceDuration (long seconds) {
@@ -1011,12 +1032,18 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
   /** TGx101 (user 2026-12-22, mockup «3а»: «букву А, саму полосу и play подровнять под одну ось»): the line that ▶, the
    *  wave and «→A» are centred on — ▶'s own centre. The duration under the wave, the time and the ticks stay where they were */
   private int tgx101VoiceAxis (int startY) {
-    return startY + (Screen.dp(TGX101_VOICE_HEIGHT + 1f) - tgx101PlaySize()) / 2 + tgx101PlaySize() / 2;
+    return startY + (Screen.dp(TGX101_VOICE_HEIGHT) - tgx101PlaySize()) / 2 + tgx101PlaySize() / 2;
+  }
+
+  /** (user 2026-12-31 «время снизу справа», mockup 1 «→А над временем»): two rows, both centred on ▶ together — the wave with
+   *  «→A» on top, the duration and the time under them; this is the upper row's middle */
+  private int tgx101MarkAxis (int startY) {
+    return tgx101VoiceAxis(startY) - Screen.dp(7.5f);
   }
 
   /** Play button size: 38 dp in the two-row voice layout (mockup «Голосовое-кнопка-плей»), the stock 50 dp otherwise */
   private int tgx101PlaySize () {
-    return tgx101TwoRowVoice() ? Screen.dp(46f) : getPreviewSize(); // user: «кнопку плэй можешь увеличить назад», mockup «Официальный с круглой А»
+    return tgx101TwoRowVoice() ? Screen.dp(40f) : getPreviewSize(); // user: «кнопку плэй можешь увеличить назад», mockup «Официальный с круглой А»
   }
 
   /** Width the duration takes in the side column (moved under the waveform in the two-row layout) */
@@ -1243,7 +1270,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
     progress.setRequestedAlpha(alpha);
     if (tgx101TwoRowVoice()) { // TGx101 (user 2026-10-06 «голосовое 38»): a smaller play button, centred on the two rows
-      int top = startY + (Screen.dp(TGX101_VOICE_HEIGHT + 1f) - tgx101PlaySize()) / 2; // centred on the whole bubble, not only on the block
+      int top = startY + (Screen.dp(TGX101_VOICE_HEIGHT) - tgx101PlaySize()) / 2; // centred on the whole bubble, not only on the block
       progress.setBounds(startX, top, startX + tgx101PlaySize(), top + tgx101PlaySize());
     } else {
       progress.setBounds(startX, startY, startX + previewSize, startY + previewSize);
@@ -1292,7 +1319,9 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       // user 2026-10-07 20:10 «секунды нужно подтянуть к полосе, выглядит куцо»: the Web-style bars stand on a line,
       // so they go lower — right above the duration — while «A» stays at the top right
       // (user 2026-12-10, the reference's screenshot 11:40): the wave's middle a little above ▶'s, level with «→A»
-      int barsCy = twoRows ? tgx101VoiceAxis(startY) : cy; // (user 2026-12-22, mockup «3а»): on one line with ▶ and «→A»
+      int barsCy = twoRows ? tgx101VoiceAxis(startY) + Screen.dp(1.5f) - waveform.getBaseOffset() : cy; // the cubes and the duration's row are centred together (2026-12-31) // (user 2026-12-22, mockup «3а»): on one line with ▶ and «→A»
+      if (twoRows) waveform.setActiveColor(Theme.getColor(context.isOutgoingBubble() ? ColorId.bubbleOut_file : ColorId.file));
+      waveform.setCubes(Settings.instance().tgx101VoiceCubes()); // the look was changed with this chat open
       waveform.draw(c, seek, waveformLeft, barsCy, isPlaying && TD.isSelfDestructTypeImmediately(message));
       boolean align = context.isOutgoingBubble();
       if (unreadFactor != 0f) {
@@ -1306,16 +1335,16 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         if (twoRows) {
           // after the duration, on the bottom row
           x = waveformLeft + sizeWidth + Screen.dp(6f) + innerRadius;
-          y = startY + Screen.dp(TGX101_VOICE_HEIGHT - 4f);
+          y = startY + Screen.dp(TGX101_VOICE_HEIGHT - 5f);
         }
 
         // c.drawCircle(x, y, outerRadius * unreadFactor, Paints.fillingPaint(context.getContentReplaceColor()));
-        c.drawCircle(x, y, innerRadius * unreadFactor, Paints.fillingPaint(ColorUtils.alphaColor(unreadFactor, Theme.getColor(align ? ColorId.bubbleOut_waveformActive : ColorId.waveformActive))));
+        c.drawCircle(x, y, innerRadius * unreadFactor, Paints.fillingPaint(ColorUtils.alphaColor(unreadFactor, Theme.getColor(twoRows ? (align ? ColorId.bubbleOut_file : ColorId.file) : align ? ColorId.bubbleOut_waveformActive : ColorId.waveformActive))));
       }
       if (trimmedSubtitle != null) {
         if (twoRows) {
           // on the bubble time's baseline (user's screenshot 14:44: the duration sat higher than the time)
-          trimmedSubtitle.draw(c, waveformLeft, waveformLeft + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(TGX101_VOICE_HEIGHT - 12f), null, alpha);
+          trimmedSubtitle.draw(c, waveformLeft, waveformLeft + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(TGX101_VOICE_HEIGHT - 13f), null, alpha);
         } else {
           int textX = startX + previewSize + getPreviewOffset() + waveform.getWidth() + Screen.dp(12f);
           trimmedSubtitle.draw(c, textX, textX + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(18f), null, alpha);
@@ -1324,7 +1353,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       if (hasTranscribeButton()) {
         // (user photo 2026-10-27 17:52 «кнопки на одном уровне»): «A» level with ▶ — both on the block's centre
         // (user 2026-10-28: «А визуально ниже, чем стрелка плэй» — its box ends on the wave's bottom line): 3 dp up
-        drawTranscribeButton(c, transcribeButtonCenterX(startX), tgx101VoiceAxis(startY), align, alpha); // (user 2026-12-22): on ▶'s line, no longer 3 dp above it
+        drawTranscribeButton(c, transcribeButtonCenterX(startX), tgx101MarkAxis(startY), align, alpha); // (user 2026-12-31): level with the wave, the time is under it
       }
     }
   }

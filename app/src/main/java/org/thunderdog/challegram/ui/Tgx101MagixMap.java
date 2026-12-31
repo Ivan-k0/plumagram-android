@@ -86,6 +86,7 @@ final class Tgx101MagixMap {
     {R.id.btn_tgx101SendLook, R.string.Tgx101TipSend},
     {R.id.btn_tgx101HideInputCamera, R.string.Tgx101TipCamera},
     {R.id.btn_tgx101HideHeaderTyping, R.string.Tgx101TipHeaderTyping},
+    {R.id.btn_tgx101VoiceLook, R.string.Tgx101TipVoiceLook},
     {R.id.btn_tgx101VoiceAnim, R.string.Tgx101TipVoiceAnim},
     {R.id.btn_tgx101VoiceMic, R.string.Tgx101VoiceMicHint},
     {R.id.btn_tgx101VoiceQueue, R.string.Tgx101TipVoiceQueue},
@@ -179,7 +180,7 @@ final class Tgx101MagixMap {
     // (user 2026-12-28 «это всё нужно вернуть в настройки»): what is in the menus stands beside how they look
     R.id.btn_tgx101MessageMenuBlocks, R.id.btn_tgx101MessageMenuOrder, R.id.btn_tgx101MessageMenuBlockIcons, R.id.btn_tgx101MessageMenuHand, R.id.btn_tgx101ChatMenuOrder, R.id.btn_tgx101FormatMenu};
   private static final int[] FIELD_ROWS = {R.id.btn_tgx101FloatingInput, R.id.btn_tgx101SendLook, R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideHeaderTyping, 0,
-    R.id.btn_tgx101VoiceAnim, R.id.btn_tgx101VoiceMic, R.id.btn_tgx101VoiceQueue, PAUSE_MEDIA, 0, R.id.btn_tgx101RoundCamera, R.id.btn_roundVideoQuality};
+    R.id.btn_tgx101VoiceLook, R.id.btn_tgx101VoiceAnim, R.id.btn_tgx101VoiceMic, R.id.btn_tgx101VoiceQueue, PAUSE_MEDIA, 0, R.id.btn_tgx101RoundCamera, R.id.btn_roundVideoQuality};
   private static final int[] CHANNELS_ROWS = {R.id.btn_tgx101HideChannelReactions, R.id.btn_showCommentsButton, R.id.btn_separateChannelPosts, R.id.btn_tgx101HideSponsored, 0,
     R.id.btn_showChannelMuteButton, R.id.btn_tgx101HideJoin, R.id.btn_tgx101HideDirect, R.id.btn_tgx101NextChannelSwipe};
   private static final int[] FEATURES_ROWS = {R.id.btn_tgx101SavedSettingsOpen, R.id.btn_tgx101Peek, R.id.btn_tgx101AiOpen, R.id.btn_tgx101BirdOpen, R.id.btn_tgx101Filters, R.id.btn_tgx101ShowPeerIds};

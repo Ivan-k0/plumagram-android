@@ -5412,6 +5412,24 @@ public class Settings {
     pmc.putInt("tgx101_send_look", look);
   }
 
+  /** TGx101 (user 2026-12-31 «будет два вида голосовых»): a voice message's wave — thin bars or small cubes */
+  public static final int TGX101_VOICE_LOOK_LINES = 0, TGX101_VOICE_LOOK_CUBES = 1;
+  private int tgx101VoiceLook = -1; // read on each frame of a voice message
+
+  public int tgx101VoiceLook () {
+    if (tgx101VoiceLook == -1) tgx101VoiceLook = pmc.getInt("tgx101_voice_look", TGX101_VOICE_LOOK_LINES);
+    return tgx101VoiceLook;
+  }
+
+  public boolean tgx101VoiceCubes () {
+    return tgx101VoiceLook() == TGX101_VOICE_LOOK_CUBES;
+  }
+
+  public void setTgx101VoiceLook (int look) {
+    tgx101VoiceLook = look;
+    pmc.putInt("tgx101_voice_look", look);
+  }
+
   public int tgx101VoiceAnim () {
     return pmc.getInt("tgx101_voice_anim", TGX101_VOICE_ANIM_WAVE);
   }
