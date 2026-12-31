@@ -1661,6 +1661,19 @@ public class MessagesController extends ViewController<MessagesController.Argume
     actionView.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, actionBarHeight));
     actionView.addThemeListeners(this);
 
+    // (user 2026-12-30, from Plus) «кто пишет»: a stranger's country and when they joined, under «Block» — if Telegram sent it
+    tgx101WhoView = new org.thunderdog.challegram.widget.EmojiTextView(context);
+    tgx101WhoView.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(26f)));
+    tgx101WhoView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f);
+    tgx101WhoView.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
+    tgx101WhoView.setTextColor(Theme.textDecentColor());
+    addThemeTextDecentColorListener(tgx101WhoView);
+    tgx101WhoView.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+    tgx101WhoView.setPadding(Screen.dp(12f), Screen.dp(2f), Screen.dp(12f), 0);
+    tgx101WhoView.setSingleLine(true);
+    tgx101WhoView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    ViewSupport.setThemedBackground(tgx101WhoView, ColorId.filling, this);
+
     tgx101TranslateBar = new org.thunderdog.challegram.component.chat.Tgx101TranslateBarView(context, this);
     tgx101TranslateBar.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(40f)));
     tgx101TranslateBar.setOnBarClickListener(v -> {
@@ -1822,6 +1835,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       requestsItem = new CollapseListView.ViewItem(requestsView, requestsViewHeight),
       liveLocationItem = new CollapseListView.ViewItem(liveLocationView, liveLocationHeight),
       actionItem = new CollapseListView.ViewItem(actionView, actionBarHeight),
+      tgx101WhoItem = new CollapseListView.ViewItem(tgx101WhoView, Screen.dp(26f)),
       tgx101TranslateItem = new CollapseListView.ViewItem(tgx101TranslateBar, Screen.dp(40f)),
       toastAlertItem
     }, this);
@@ -10495,6 +10509,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private CollapseListView topBar;
   private TopBarView actionView;
   private CollapseListView.Item actionItem;
+  private android.widget.TextView tgx101WhoView;
+  private CollapseListView.Item tgx101WhoItem;
 
   private CustomTextView toastAlertView;
   private CollapseListView.Item toastAlertItem;
@@ -14604,6 +14620,31 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
   }
 
+  /** «🇩🇪 Germany · joined March 2019»; null — Telegram told nothing */
+  private static @Nullable String tgx101Who (@Nullable TdApi.AccountInfo info) {
+    if (info == null) return null;
+    StringBuilder b = new StringBuilder();
+    final String code = info.phoneNumberCountryCode != null ? info.phoneNumberCountryCode.trim().toUpperCase(java.util.Locale.US) : "";
+    if (code.equals("FT")) {
+      b.append(Lang.getString(R.string.Tgx101WhoAnonymous)); // a number bought on Fragment
+    } else if (code.length() == 2 && Character.isLetter(code.charAt(0)) && Character.isLetter(code.charAt(1))) {
+      String country = new java.util.Locale("", code).getDisplayCountry(Lang.dateFormatLocale());
+      b.appendCodePoint(0x1F1E6 + code.charAt(0) - 'A').appendCodePoint(0x1F1E6 + code.charAt(1) - 'A').append(' ').append(StringUtils.isEmpty(country) ? code : country);
+    }
+    if (info.registrationYear > 0) {
+      String when = String.valueOf(info.registrationYear);
+      if (info.registrationMonth >= 1 && info.registrationMonth <= 12) {
+        java.util.Calendar calendar = java.util.Calendar.getInstance();
+        calendar.clear();
+        calendar.set(info.registrationYear, info.registrationMonth - 1, 15);
+        when = new java.text.SimpleDateFormat("LLLL yyyy", Lang.dateFormatLocale()).format(calendar.getTime());
+      }
+      if (b.length() > 0) b.append(" · ");
+      b.append(Lang.getString(R.string.Tgx101WhoSince, when));
+    }
+    return b.length() > 0 ? b.toString() : null;
+  }
+
   private void checkActionBar () {
     if (!needActionBar())
       return;
@@ -14722,6 +14763,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       actionView.setItems(items.toArray(new TopBarView.Item[0]));
     }
     topBar.setItemVisible(actionItem, !items.isEmpty(), isFocused());
+    String who = actionBar instanceof TdApi.ChatActionBarReportAddBlock && !items.isEmpty() ? tgx101Who(((TdApi.ChatActionBarReportAddBlock) actionBar).accountInfo) : null;
+    if (who != null) tgx101WhoView.setText(who);
+    topBar.setItemVisible(tgx101WhoItem, who != null, isFocused());
   }
 
   // Callback shit
