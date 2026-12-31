@@ -10834,7 +10834,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     } else if (pendingAttachment != null) {
       replyBarView.setPendingAttachment(pendingAttachmentPlaceholder(), pendingAttachment);
     } else if (tgx101Forward != null) {
-      replyBarView.tgx101SetForward(tgx101Forward[0], tgx101ForwardTitle(), tgx101ForwardChip());
+      replyBarView.tgx101SetForward(tgx101ForwardShown()[0], tgx101ForwardTitle(), tgx101ForwardChip());
     } else if (tgx101Share != null) {
       replyBarView.tgx101SetForward(tgx101ShareMessage(), Lang.getString(R.string.Share), null);
     } else if (reply != null) {
@@ -10880,6 +10880,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   private @Nullable TdApi.Message[] tgx101Forward;
   private boolean tgx101ForwardNoName, tgx101ForwardNoCaptions;
+  private @Nullable Tgx101ForwardEdit tgx101ForwardEdit; // the words changed before they go
+
+  void tgx101SetForwardEdit (@Nullable Tgx101ForwardEdit edit) {
+    if (tgx101Forward == null) edit = null;
+    tgx101ForwardEdit = edit;
+    if (edit != null && !Td.isText(edit.original.content)) tgx101ForwardNoCaptions = false;
+    updateReplyBarVisibility(true);
+  }
+
+  private TdApi.Message[] tgx101ForwardShown () {
+    return tgx101ForwardEdit != null ? tgx101ForwardEdit.shown(tgx101Forward) : tgx101Forward;
+  }
 
   public void tgx101SetPendingForward (@Nullable TdApi.Message[] messages) {
     tgx101SetPendingForward(messages, false, false, null);
@@ -10888,6 +10900,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   /** (user 2026-12-16 «кнопка в чат»): from the share grid — its «no name» / «no captions» and the typed comment come along */
   public void tgx101SetPendingForward (@Nullable TdApi.Message[] messages, boolean noName, boolean noCaptions, @Nullable String comment) {
     tgx101Forward = messages != null && messages.length > 0 ? messages : null;
+    tgx101ForwardEdit = null;
     if (tgx101Forward != null) tgx101Share = null; // the last thing shared here
     tgx101ForwardNoName = noName || noCaptions;
     tgx101ForwardNoCaptions = noCaptions;
@@ -10954,6 +10967,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
 
   // (user 2026-12-16, variant 4): the mode stands after the title as a small pill — it reads as a switch to tap
   private String tgx101ForwardChip () {
+    if (tgx101ForwardEdit != null) return Lang.getString(R.string.Tgx101FwdEdited);
     if (tgx101ForwardNoCaptions) return Lang.getString(R.string.Tgx101ForwardNoCaptions);
     if (tgx101ForwardNoName) return Lang.getString(R.string.Tgx101ForwardNoName);
     return Lang.getString(R.string.Tgx101ForwardWithNameShort);
@@ -10967,6 +10981,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return emojiShown && emojiLayout != null ? emojiLayout.getHeight() : 0;
   }
 
+  /** the author's name back or no captions: the changed words have no place there */
+  private void tgx101ForwardModeTaken (int mode) {
+    if (tgx101ForwardEdit != null && (mode == 0 || (mode == 2 && !Td.isText(tgx101ForwardEdit.original.content)))) tgx101ForwardEdit = null;
+  }
+
   private void tgx101ForwardOptions () {
     if (tgx101Forward == null) return;
     final TdApi.Message[] messages = tgx101Forward;
@@ -10976,7 +10995,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     final Runnable[] after = new Runnable[1];
     final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
     final View[][] checks = new View[1][];
-    final View[] fromLine = new View[2]; // the «Forwarded from» line, the caption
+    final View[] fromLine = new View[3]; // the «Forwarded from» line, the caption
     org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: the settings opened");
     // (user 2026-12-16 «окно не как в макете»): it stands right over the forward bar — the bar and the field stay seen
     final boolean keyboardUp = Tgx101MessageMenu.imeHeight(context()) > 0 && Settings.instance().useEdgeToEdge();
@@ -11007,11 +11026,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (r != null) r.run(); // after the sheet is down: the bar changes under no moving sheet
     };
     final me.vkryl.core.lambda.RunnableData<LinearLayout> fill = sheetBody -> {
-      final View preview = tgx101ForwardPreview(messages, fromLine); // (mockup А): no title — the preview says what it is
+      final View preview = tgx101ForwardPreview(tgx101ForwardEdit != null ? tgx101ForwardEdit.shown(messages) : messages, fromLine); // (mockup А): no title — the preview says what it is
       sheetBody.addView(preview);
       final LinearLayout body = Tgx101Sheet.card(context());
       sheetBody.addView(body, tgx101MenuCardParams(Screen.dp(6f)));
-      final int[] mode = {tgx101ForwardNoCaptions ? 2 : tgx101ForwardNoName ? 1 : 0};
+      final int[] mode = {tgx101ForwardNoCaptions ? 2 : tgx101ForwardNoName || tgx101ForwardEdit != null ? 1 : 0};
       final java.util.List<View> rows = new java.util.ArrayList<>();
       // (user 2026-12-16 «предпросмотр как в эталоне — сейчас показывается на мгновение и меню уходит»): a mode only
       // changes the preview, the sheet stays; the choice is taken when the sheet goes (back, a tap outside, a swipe)
@@ -11031,6 +11050,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
           android.transition.TransitionManager.beginDelayedTransition((ViewGroup) preview, t);
         }
         tgx101ShowForwardMode(fromLine, chosen);
+        if (tgx101ForwardEdit != null && fromLine[2] != null) { // under the author's name only the author's own words go
+          TdApi.FormattedText words = chosen == 0 ? Td.textOrCaption(tgx101ForwardEdit.original.content) : tgx101ForwardEdit.text;
+          ((android.widget.TextView) fromLine[2]).setText(words != null ? words.text : "");
+        }
         if (apply[0] != null) tgx101MarkRow(apply[0], chosen != startMode);
       };
       rows.add(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_person_24, 0, Lang.getString(R.string.Tgx101ForwardWithNameShort), null, true, v -> choose.runWithInt(0))));
@@ -11059,6 +11082,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         final int chosen = mode[0];
         if (chosen != startMode) {
           after[0] = () -> {
+            tgx101ForwardModeTaken(chosen);
             tgx101ForwardNoName = chosen != 0;
             tgx101ForwardNoCaptions = chosen == 2;
             org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: mode " + (chosen == 0 ? "with the name" : chosen == 1 ? "no name" : "no captions"));
@@ -11076,6 +11100,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         final int chosen = mode[0];
         after[0] = () -> {
           if (tgx101Forward != messages || sendButton == null) return;
+          tgx101ForwardModeTaken(chosen);
           tgx101ForwardNoName = chosen != 0;
           tgx101ForwardNoCaptions = chosen == 2;
           org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: sent from the menu, mode " + chosen);
@@ -11083,6 +11108,24 @@ public class MessagesController extends ViewController<MessagesController.Argume
         };
         h[0].dismiss();
       })));
+      final TdApi.Message editable = Tgx101ForwardEdit.target(messages);
+      if (editable != null) { // (user 2026-12-30, from Plus)
+        tgx101AddDivider(actions);
+        View edit = tgx101CompactRow(Tgx101Sheet.row(context(), Settings.instance().tgx101MenuOutlinedIcons() ? R.drawable.tgx101_o_edit_24 : R.drawable.baseline_edit_24, 0, Lang.getString(R.string.Tgx101FwdEditText), null, false, v -> {
+          after[0] = () -> {
+            if (tgx101Forward == messages && !isDestroyed()) Tgx101ForwardEdit.ask(this, tdlib, editable, tgx101ForwardEdit, changed -> {
+              if (tgx101Forward == messages) tgx101SetForwardEdit(changed);
+            });
+          };
+          h[0].dismiss();
+        }));
+        if (tgx101ForwardEdit != null) tgx101MarkRow(edit, true);
+        actions.addView(edit);
+        tdlib.client().send(new TdApi.GetMessageProperties(editable.chatId, editable.id), result -> runOnUiThreadOptional(() -> {
+          // a chat that forbids copies: nothing to change
+          if (!(result instanceof TdApi.MessageProperties) || !((TdApi.MessageProperties) result).canBeCopied) edit.setVisibility(View.GONE);
+        }));
+      }
       tgx101AddDivider(actions);
       actions.addView(tgx101CompactRow(Tgx101Sheet.row(context(), R.drawable.baseline_forward_24, 0, Lang.getString(R.string.Tgx101ForwardElsewhere), null, false, v -> {
         after[0] = () -> {
@@ -11300,6 +11343,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       body.setEllipsize(android.text.TextUtils.TruncateAt.END);
       bubble.addView(body, tgx101Wrap());
       if (cp != null && cp.placeholderText != 0) fromLineOut[1] = body;
+      fromLineOut[2] = body;
     }
     if (messages.length > 1) {
       android.widget.TextView more = new android.widget.TextView(context());
@@ -11330,7 +11374,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     mp.topMargin = -Screen.dp(2f);
     bubble.addView(meta, mp);
 
-    tgx101ShowForwardMode(fromLineOut, tgx101ForwardNoCaptions ? 2 : tgx101ForwardNoName ? 1 : 0);
+    tgx101ShowForwardMode(fromLineOut, tgx101ForwardNoCaptions ? 2 : tgx101ForwardNoName || tgx101ForwardEdit != null ? 1 : 0);
     FrameLayoutFix.LayoutParams bp = FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, (Settings.instance().isTgx101MessageMenuLeftHand() ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM);
     if (Settings.instance().isTgx101MessageMenuLeftHand()) bp.rightMargin = Screen.dp(56f); // over its menu
     else bp.leftMargin = Screen.dp(56f); // an outgoing bubble keeps the chat's room on its left
@@ -11358,12 +11402,21 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (hasText) sendText(applyMarkdown, sendOptions);
     ArrayList<TdApi.Function<?>> functions = new ArrayList<>();
     TdApi.MessageSendOptions options = Td.newSendOptions(sendOptions, null, obtainSilentMode());
-    if (TD.forwardMessages(getChatId(), getMessageTopicId(), messages, tgx101ForwardNoName, tgx101ForwardNoCaptions, options, functions)) {
+    if (Tgx101ForwardEdit.functions(tdlib, getChatId(), getMessageTopicId(), messages, tgx101ForwardEdit, tgx101ForwardNoName, tgx101ForwardNoCaptions, options, functions)) {
       for (TdApi.Function<?> function : functions) {
         if (tgx101PayNow > 0 && function instanceof TdApi.ForwardMessages) { // the sum for all of them; the options are shared
           TdApi.ForwardMessages forward = (TdApi.ForwardMessages) function;
           forward.options = Td.newSendOptions(options);
           forward.options.paidMessageStarCount = tgx101PayNow * forward.messageIds.length;
+        }
+        if (tgx101PayNow > 0 && function instanceof TdApi.SendMessage) {
+          ((TdApi.SendMessage) function).options = Td.newSendOptions(options);
+          ((TdApi.SendMessage) function).options.paidMessageStarCount = tgx101PayNow;
+        }
+        if (tgx101PayNow > 0 && function instanceof TdApi.SendMessageAlbum) {
+          TdApi.SendMessageAlbum albumRequest = (TdApi.SendMessageAlbum) function;
+          albumRequest.options = Td.newSendOptions(options);
+          albumRequest.options.paidMessageStarCount = tgx101PayNow * albumRequest.inputMessageContents.length;
         }
         tdlib.client().send(function, tdlib.messageHandler());
       }
@@ -11371,6 +11424,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
     tgx101ForwardNoName = false;
     tgx101ForwardNoCaptions = false;
+    tgx101ForwardEdit = null;
     updateReplyBarVisibility(true);
     checkSendButton(true);
   }

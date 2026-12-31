@@ -2889,6 +2889,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     Tgx101ShareOrder.recordShare(tdlib, chat.getChatId());
     tgx101Leaving = true;
     final Tdlib tdlib = this.tdlib;
+    final Tgx101ForwardEdit edit = tgx101Edit;
     final BaseActivity activity = context();
     final PopupLayout own = popupLayout;
     popupLayout.hideWindow(true);
@@ -2896,7 +2897,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
     activity.tgx101CloseWindowsForChat(own); // what stood under the share window would cover the chat
     final ViewController<?> top = activity.navigation().getCurrentStackItem();
     final me.vkryl.core.lambda.RunnableData<MessagesController> attach = c -> {
-      if (messages != null) c.tgx101SetPendingForward(messages, noName, noCaptions, comment);
+      if (messages != null) {
+        c.tgx101SetPendingForward(messages, noName, noCaptions, comment);
+        if (edit != null) c.tgx101SetForwardEdit(edit);
+      }
       else c.tgx101SetPendingShare(share, comment);
     };
     if (top instanceof MessagesController && top.tdlib() == tdlib && ((MessagesController) top).tgx101ShowsExactly(chatId, topicId)) {
@@ -7463,7 +7467,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     // (user 2026-12-18, mockup A «пузырь с меню»: two chips cut to «Без и…» and «Без п…» said nothing): one chip says how
     // the messages go — «As is», «No name», «No captions», «No name and captions» — and a tap opens both choices with ticks
     tgx101NoName = tgx101Chip(context, R.string.Tgx101ForwardNoName, v -> {
-      if (!tgx101CanDropCaptions) {
+      if (!tgx101CanDropCaptions && !tgx101CanEdit) {
         needHideAuthor = !needHideAuthor; // one choice only: no menu for it
         Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", needHideAuthor);
         tgx101UpdateOptionsRow();
@@ -8434,10 +8438,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
     if (!canSilent) forceSendWithoutSound = false;
     int accent = Theme.getColor(ColorId.textLink), plain = Theme.textAccentColor(), off = me.vkryl.core.ColorUtils.alphaColor(.08f, plain), on = me.vkryl.core.ColorUtils.alphaColor(.18f, accent);
     tgx101CanDropCaptions = canCopy && canDropCaptions;
+    tgx101CanEdit = canCopy && mode == MODE_MESSAGES && Tgx101ForwardEdit.target(getArgumentsStrict().messages) != null;
+    if (!tgx101CanEdit) tgx101Edit = null;
     if (!tgx101CanDropCaptions) needRemoveCaptions = false;
     // (user 2026-12-23 «отправил без подписей, а подпись осталась»): captions go only with the name, as in the reference
     if (needRemoveCaptions) needHideAuthor = true;
-    tgx101StyleChip(tgx101NoName, canCopy, needHideAuthor || needRemoveCaptions, R.string.Tgx101ForwardNoName, accent, plain, on, off);
+    tgx101StyleChip(tgx101NoName, canCopy, needHideAuthor || needRemoveCaptions || tgx101Edit != null, R.string.Tgx101ForwardNoName, accent, plain, on, off);
     tgx101StyleChip(tgx101NoCaptions, false, needRemoveCaptions, R.string.Tgx101ForwardNoCaptions, accent, plain, on, off);
     tgx101FitForwardChip();
     if (tgx101OptionsSpacer != null) tgx101OptionsSpacer.setVisibility(tgx101NoName != null && tgx101NoName.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
@@ -8480,7 +8486,8 @@ public class ShareController extends TelegramViewController<ShareController.Args
     }
   }
 
-  private boolean tgx101CanDropCaptions;
+  private boolean tgx101CanDropCaptions, tgx101CanEdit;
+  private @Nullable Tgx101ForwardEdit tgx101Edit; // the words changed before they go
   private @Nullable android.widget.PopupWindow tgx101ForwardMenu;
   private long tgx101ForwardMenuClosedAt;
   private int tgx101LastScrollState;
@@ -8493,17 +8500,19 @@ public class ShareController extends TelegramViewController<ShareController.Args
     TextView chip = tgx101NoName;
     if (chip == null) return;
     int[] options;
-    if (needHideAuthor && needRemoveCaptions) {
+    if (tgx101Edit != null) {
+      options = new int[] {R.string.Tgx101FwdEdited};
+    } else if (needHideAuthor && needRemoveCaptions) {
       options = new int[] {R.string.Tgx101FwdNoBoth, R.string.Tgx101FwdNoBothShort, R.string.Tgx101FwdHiddenTwo};
     } else if (needHideAuthor) {
       options = new int[] {R.string.Tgx101ForwardNoName, R.string.Tgx101FwdHiddenOne};
     } else if (needRemoveCaptions) {
       options = new int[] {R.string.Tgx101ForwardNoCaptions, R.string.Tgx101FwdHiddenOne};
     } else {
-      options = new int[] {tgx101CanDropCaptions ? R.string.Tgx101FwdAsIs : R.string.Tgx101ForwardNoName};
+      options = new int[] {tgx101CanDropCaptions || tgx101CanEdit ? R.string.Tgx101FwdAsIs : R.string.Tgx101ForwardNoName};
     }
     android.graphics.drawable.Drawable arrow = null;
-    if (tgx101CanDropCaptions) {
+    if (tgx101CanDropCaptions || tgx101CanEdit) {
       arrow = org.thunderdog.challegram.tool.Drawables.get(chip.getResources(), R.drawable.baseline_keyboard_arrow_down_20).mutate();
       arrow.setBounds(0, 0, Screen.dp(18f), Screen.dp(18f));
       arrow.setColorFilter(new android.graphics.PorterDuffColorFilter(chip.getCurrentTextColor(), android.graphics.PorterDuff.Mode.SRC_IN));
@@ -8540,7 +8549,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     box.setBackground(bg);
     final int accent = Theme.getColor(ColorId.textLink);
     final View[] ticks = new View[2];
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < (tgx101CanDropCaptions ? 2 : 1); k++) {
       final boolean name = k == 0;
       LinearLayout item = new LinearLayout(context);
       item.setOrientation(LinearLayout.HORIZONTAL);
@@ -8549,7 +8558,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       View tick = new View(context) {
         @Override
         protected void onDraw (Canvas c) {
-          boolean on = name ? needHideAuthor : needRemoveCaptions;
+          boolean on = name ? needHideAuthor || tgx101Edit != null : needRemoveCaptions;
           float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Screen.dp(9f);
           if (on) {
             c.drawCircle(cx, cy, r, Paints.fillingPaint(accent));
@@ -8584,20 +8593,58 @@ public class ShareController extends TelegramViewController<ShareController.Args
       item.addView(words, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       item.setOnClickListener(v -> {
         if (name) {
-          needHideAuthor = !needHideAuthor;
+          needHideAuthor = !(needHideAuthor || tgx101Edit != null);
+          if (!needHideAuthor) tgx101Edit = null; // under the author's name only the author's words
           if (!needHideAuthor) needRemoveCaptions = false; // the name back: the captions come with it
         } else {
           needRemoveCaptions = !needRemoveCaptions;
           if (needRemoveCaptions) needHideAuthor = true;
+          if (needRemoveCaptions && tgx101Edit != null && !Td.isText(tgx101Edit.original.content)) tgx101Edit = null;
         }
         Settings.instance().pmc().putBoolean("tgx101_fwd_no_name", needHideAuthor);
         Settings.instance().pmc().putBoolean("tgx101_fwd_no_captions", needRemoveCaptions);
         org.thunderdog.challegram.tool.Tgx101Haptics.feedback(v, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-        for (View t : ticks) t.invalidate();
+        for (View t : ticks) if (t != null) t.invalidate();
         tgx101UpdateOptionsRow();
       });
       Views.setClickable(item);
       box.addView(item, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(name ? 46f : 56f)));
+    }
+    if (tgx101CanEdit) { // (user 2026-12-30, mockup 2А): the third row; words are changed in a window of their own
+      if (box.getChildCount() > 0) {
+        View line = new View(context);
+        line.setBackgroundColor(Theme.separatorColor());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Screen.dp(.5f)));
+        lp.topMargin = lp.bottomMargin = Screen.dp(4f);
+        box.addView(line, lp);
+      }
+      LinearLayout item = new LinearLayout(context);
+      item.setOrientation(LinearLayout.HORIZONTAL);
+      item.setGravity(Gravity.CENTER_VERTICAL);
+      item.setPadding(Screen.dp(14f), 0, Screen.dp(18f), 0);
+      ImageView pencil = new ImageView(context);
+      pencil.setImageResource(Settings.instance().tgx101MenuOutlinedIcons() ? R.drawable.tgx101_o_edit_24 : R.drawable.baseline_edit_24);
+      pencil.setColorFilter(tgx101Edit != null ? accent : Theme.iconColor());
+      item.addView(pencil, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
+      TextView label = new TextView(context);
+      label.setText(Lang.getString(R.string.Tgx101FwdEditText));
+      label.setTextColor(tgx101Edit != null ? accent : Theme.textAccentColor());
+      label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+      label.setPadding(Screen.dp(10f), 0, 0, 0);
+      item.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      item.setOnClickListener(v -> {
+        if (tgx101ForwardMenu != null) tgx101ForwardMenu.dismiss();
+        TdApi.Message target = Tgx101ForwardEdit.target(getArgumentsStrict().messages);
+        if (target == null || isDestroyed()) return;
+        Tgx101ForwardEdit.ask(this, tdlib, target, tgx101Edit, edit -> {
+          if (isDestroyed()) return;
+          tgx101Edit = edit;
+          if (edit != null && !Td.isText(edit.original.content)) needRemoveCaptions = false;
+          tgx101UpdateOptionsRow();
+        });
+      });
+      Views.setClickable(item);
+      box.addView(item, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(46f)));
     }
     // (vivo video 10:58: with the keyboard up the menu took the focus — the keyboard went, the sheet fell, the menu hung
     // where it was, far from its chip) — it takes no focus; the keyboard and the sheet stay, and it rides on its chip
@@ -8874,7 +8921,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
       args.tgx101CommentSink.runWithData(comment);
     } else if (hasComment) {
       TdApi.InputMessageReplyToMessage replyTo = null;
-      if (Config.FORCE_REPLY_WHEN_FORWARDING_WITH_COMMENT && !args.disallowReply && !ChatId.isSecret(chatId) && mode == MODE_MESSAGES && !(needHideAuthor || needRemoveCaptions) && args.messages[0].chatId != chatId) {
+      if (Config.FORCE_REPLY_WHEN_FORWARDING_WITH_COMMENT && !args.disallowReply && !ChatId.isSecret(chatId) && mode == MODE_MESSAGES && !(needHideAuthor || needRemoveCaptions || tgx101Edit != null) && args.messages[0].chatId != chatId) {
         messageReplyIncluded = true;
 
         long singleSourceChatId = 0, singleSourceMediaGroupId = 0, contentfulMediaMessageId = 0;
@@ -8913,7 +8960,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         break;
       }
       case MODE_MESSAGES: {
-        if (!messageReplyIncluded && !TD.forwardMessages(chatId, topicId, args.messages, needHideAuthor, needRemoveCaptions, sendOptions, functions))
+        if (!messageReplyIncluded && !Tgx101ForwardEdit.functions(tdlib, chatId, topicId, args.messages, tgx101Edit, needHideAuthor, needRemoveCaptions, sendOptions, functions))
           return false;
         break;
       }
