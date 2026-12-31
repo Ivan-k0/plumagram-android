@@ -1203,6 +1203,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     isHidden = false;
     hideAnimationLaunched = false;
     tgx101FadeOutOnHide = false;
+    tgx101StepDone = false;
     setAlpha(1f);
   }
 
@@ -1372,6 +1373,12 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   public static void tgx101SetStepSource (@Nullable PopupLayout source) {
     tgx101StepSource = source != null ? new java.lang.ref.WeakReference<>(source) : null;
+  }
+
+  /** what this menu's choice opens takes its place ({@link Tgx101Morph}): it doesn't stand over it and pours no dim */
+  static void tgx101ForgetSource (PopupLayout menu) {
+    if (tgx101StepSource != null && tgx101StepSource.get() == menu) tgx101StepSource = null;
+    if (tgx101HandoffFrom != null && tgx101HandoffFrom.get() == menu) tgx101HandoffFrom = null;
   }
 
   private void tgx101TakeStepSource () {

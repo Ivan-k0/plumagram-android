@@ -74,8 +74,21 @@ public final class Tgx101Morph {
   private final @Nullable Bitmap rows;
   private @Nullable Runnable usualWay;
   private boolean taken, menuGone;
+  private final boolean held; // a menu that opened at the finger, not under a button of the header
+  private final @Nullable Stay stay;
 
-  private Tgx101Morph (PopupLayout menu, ViewGroup card, Rect pad, float radius, int color, CharSequence title) {
+  /** a menu whose window has more than the card — the dim, the reactions: it hides and shows itself */
+  public interface Stay {
+    void hide ();
+    /** the card has set off back to the menu */
+    void coming ();
+    void back ();
+    void gone ();
+  }
+
+  private Tgx101Morph (PopupLayout menu, ViewGroup card, Rect pad, float radius, int color, CharSequence title, boolean held, @Nullable Stay stay) {
+    this.held = held;
+    this.stay = stay;
     this.menu = menu;
     this.menuCard = card;
     this.menuPad = pad;
@@ -94,44 +107,72 @@ public final class Tgx101Morph {
 
   /** the menu is about to do what was chosen in it; {@code title} — the chosen row's words */
   public static void offer (PopupLayout menu, ViewGroup card, Rect pad, float radius, int color, CharSequence title) {
+    offer(menu, card, pad, radius, color, title, false, null);
+  }
+
+  /** the same for a menu at the finger (user 2026-12-31 «ты подобную анимацию, как в трёх точках, используешь везде?» — «всё сразу»):
+   *  the card comes in the menu's middle, where the finger is */
+  public static void offerHeld (PopupLayout menu, ViewGroup card, float radius, int color, CharSequence title, @Nullable Stay stay) {
+    if (card.getScaleX() < 1f) { // still growing out of the finger
+      offered = null;
+      return;
+    }
+    offer(menu, card, new Rect(), radius, color, title, true, stay);
+  }
+
+  /** the words of a row, or the name of an icon */
+  public static CharSequence titleOf (View row) {
+    if (row instanceof TextView && ((TextView) row).getText().length() > 0) return ((TextView) row).getText().toString();
+    return row.getContentDescription() != null ? row.getContentDescription().toString() : "";
+  }
+
+  private static void offer (PopupLayout menu, ViewGroup card, Rect pad, float radius, int color, CharSequence title, boolean held, @Nullable Stay stay) {
     offered = null;
     org.thunderdog.challegram.Tgx101Diag.mark("morph: offered " + card.getWidth() + "x" + card.getHeight() + " alpha " + card.getAlpha() + ", room " + pad);
     if (card.getWidth() <= pad.left + pad.right || card.getHeight() <= pad.top + pad.bottom || card.getAlpha() < 1f) return;
-    Tgx101Morph morph = new Tgx101Morph(menu, card, pad, radius, color, title);
+    Tgx101Morph morph = new Tgx101Morph(menu, card, pad, radius, color, title, held, stay);
     if (morph.rows != null) offered = morph;
   }
 
   /** the menu wants to go: true — it waits for {@link #settle} */
-  static boolean holds (PopupLayout menu, Runnable usualWay) {
+  public static boolean holds (PopupLayout menu, Runnable usualWay) {
     if (offered == null || offered.menu != menu) return false;
     offered.usualWay = usualWay;
     return true;
   }
 
   /** the choice is done: the card that opened has the menu, or the menu goes by itself */
-  public static void settle () {
+  public static boolean settle () {
     final Tgx101Morph morph = offered;
     offered = null;
-    if (morph == null) return;
+    if (morph == null) return false;
     if (!morph.taken) {
       if (morph.usualWay != null) morph.usualWay.run();
-    } else {
-      UI.post(() -> {
-        if (morph.root == null) morph.dropMenu(); // the card never came on the screen
-      }, 700);
+      return false;
     }
+    morph.waitForCard();
+    return true;
+  }
+
+  private void waitForCard () {
+    UI.post(() -> {
+      if (root == null) dropMenu(); // the card never came on the screen
+    }, 700);
   }
 
   /** for a card that is about to be shown; null — it opens by itself */
   public static @Nullable Tgx101Morph take () {
     if (offered == null || offered.taken) return null;
-    offered.taken = true;
+    final Tgx101Morph morph = offered;
+    morph.taken = true;
+    PopupLayout.tgx101ForgetSource(morph.menu); // the card isn't a step over the menu and takes no dim from it: it is the menu
     org.thunderdog.challegram.Tgx101Diag.mark("morph: taken");
-    return offered;
+    return morph;
   }
 
   /** the card is as wide as the menu was */
   public int width () {
+    if (held) return Math.min(Math.max(from.width(), Screen.dp(272f)), Screen.currentWidth() - Screen.dp(24f)); // a question needs more than a few short words
     return Math.min(from.width(), Screen.currentWidth() - Screen.dp(16f));
   }
 
@@ -196,7 +237,17 @@ public final class Tgx101Morph {
   private void dropMenu () {
     if (menuGone) return;
     menuGone = true;
-    menu.tgx101GoneIntoMorph();
+    if (stay != null) stay.gone(); else menu.tgx101GoneIntoMorph();
+  }
+
+  /** the menu dims the screen by itself: the card needs no dim and no blur */
+  public boolean overDim () {
+    return stay != null;
+  }
+
+  private void hideMenu () {
+    if (menuGone) return;
+    if (stay != null) stay.hide(); else menu.setAlpha(0f);
   }
 
   /** the card's window is gone: the menu under it goes too, unless the card has just turned back into it */
@@ -223,6 +274,10 @@ public final class Tgx101Morph {
           if (child.getVisibility() != View.VISIBLE) continue;
           final int save = c.save();
           c.translate(child.getLeft() + child.getTranslationX(), child.getTop() + child.getTranslationY());
+          if (child instanceof android.widget.ScrollView) { // drawn by hand it is neither cut nor scrolled
+            c.clipRect(0, 0, child.getWidth(), child.getHeight());
+            c.translate(0, -child.getScrollY());
+          }
           child.draw(c);
           c.restoreToCount(save);
         }
@@ -274,8 +329,8 @@ public final class Tgx101Morph {
     final int corner = (leftSide ? from.left : from.right - width) - at[0];
     final int x = Math.max(gap, Math.min(root.getWidth() - gap - width, corner));
     final int minY = from.top - at[1], maxY = root.getHeight() - Screen.dp(56f);
-    if (topAt == -1) topAt = minY + Math.max(0, Math.round((maxY - minY - height) * .45f));
-    final int y = Math.max(0, Math.min(maxY - height, topAt));
+    if (topAt == -1) topAt = held ? from.centerY() - at[1] - height / 2 : minY + Math.max(0, Math.round((maxY - minY - height) * .45f));
+    final int y = Math.max(held ? Screen.getStatusBarHeight() + gap : 0, Math.min(maxY - height, topAt));
     card.setTranslationX(x - in.left - card.getLeft());
     card.setTranslationY(y - in.top - card.getTop());
     card.setPivotX(leftSide ? in.left : in.left + width); // it goes into the same corner
@@ -339,7 +394,7 @@ public final class Tgx101Morph {
     final Sheet sheet = this.sheet;
     whenOnScreen(sheet, () -> {
       if (this.sheet != sheet) return;
-      menu.setAlpha(0f);
+      hideMenu();
       sheet.go();
     });
     return true;
@@ -398,6 +453,7 @@ public final class Tgx101Morph {
     }
     sheet = new Sheet(root.getContext(), true, cardRect(), menuRect(), was, will);
     lay(sheet);
+    if (stay != null) stay.coming();
     final Sheet sheet = this.sheet;
     ViewCompat.postOnAnimation(sheet, () -> {
       if (this.sheet == sheet) sheet.go();
@@ -407,6 +463,7 @@ public final class Tgx101Morph {
   /** it goes as the other menus do, into the corner it came from */
   public void close (Runnable gone) {
     finish();
+    if (stay != null) dropMenu(); // its dim goes with the card
     card.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(PopupLayout.tgx101RealDuration(card.getContext(), PopupLayout.TGX101_MENU_OUT_MS)).setInterpolator(PopupLayout.TGX101_DIM_CURVE).withEndAction(gone).start();
   }
 
@@ -419,6 +476,7 @@ public final class Tgx101Morph {
       sheet = null;
       if (over != null) over.stop();
       menu.tgx101BackFromMorph();
+      if (stay != null) stay.back();
       // the menu's window shows it again first, then this one goes from over it
       final PopupLayout popup = this.popup;
       whenOnScreen(menu, () -> popup.hideWindow(false));
@@ -428,7 +486,7 @@ public final class Tgx101Morph {
     final Sheet gone = sheet;
     sheet = null;
     gone.stop();
-    menu.setAlpha(0f);
+    hideMenu();
     if (cardFocused) card.setAlpha(1f); else card.setVisibility(View.VISIBLE);
     root.removeView(gone);
     if (!canGoBack) UI.post(this::dropMenu, 80); // nothing leads back to it; its window goes when nothing moves

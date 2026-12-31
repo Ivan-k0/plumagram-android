@@ -2184,8 +2184,7 @@ public final class Tgx101MessageMenu {
       // the dim stays: the menu window (its card hidden at once) waits for a sheet opened by the action, which takes the
       // dim over and then closes it; with no sheet it fades out (user 2026-10-12 21:10, 2026-10-13 12:15)
       PopupLayout.tgx101HandOff(host.popup);
-      tgx101Act(delegate, v);
-      if (host.content != null) tgx101FadeCard(host.content); // after the action: a window it builds holds the thread before the fade's first frame, not in the middle of it
+      tgx101Act(host, delegate, v);
     });
     return row;
   }
@@ -2447,7 +2446,7 @@ public final class Tgx101MessageMenu {
 
   /** The action runs once the card (and, with no window to come, the dim too) has melted: it holds the main thread
    *  ~100 ms (Xiaomi, «Copy», «Reply»), and run at once it ate the frames — the card went in one frame, the dim in two */
-  private static void tgx101Act (OptionDelegate delegate, View v) {
+  private static void tgx101Act (Host host, OptionDelegate delegate, View v) {
     // (user 2026-12-10 recording «слишком плавно уходит и рывками… посмотри в эталоне»): the waits were real time while the
     // fade follows the phone's animation scale — at 0.5× the card was gone in 75 ms and «Delete?» came 130 ms later onto an
     // empty dim. Now both follow the scale, and a window starts while the card is still melting: they cross as in the reference
@@ -2458,8 +2457,59 @@ public final class Tgx101MessageMenu {
     } else {
       // (user 2026-12-10 recording «стала ещё хуже»: run 20 ms into the fade, the window's ~50 ms build ate it — the card went
       // in 2 frames) the window is built right away, before the fade starts; the card then melts over it
+      // (user 2026-12-31 «ты подобную анимацию, как в трёх точках, используешь везде?» — «всё сразу»): a card that opens takes the
+      // place of this one, over the same dim; anything else — as before
+      if (host.card instanceof ViewGroup && host.reactorsPage == null && host.panel == null && host.content != null && host.content.getAlpha() == 1f && host.content.getScaleX() == 1f && opensCard(v.getId()))
+        org.thunderdog.challegram.widget.Tgx101Morph.offerHeld(host.popup, (ViewGroup) host.card, Screen.dp(16f), Theme.getColor(ColorId.filling), org.thunderdog.challegram.widget.Tgx101Morph.titleOf(v), new MorphStay(host));
       delegate.onOptionItemPressed(v, v.getId());
+      if (org.thunderdog.challegram.widget.Tgx101Morph.settle()) return;
       PopupLayout.tgx101ReleaseDim();
+    }
+    if (host.content != null) tgx101FadeCard(host.content); // after the action: a window it builds holds the thread before the fade's first frame, not in the middle of it
+  }
+
+  /** a large window of its own from below, or another screen: the menu's card doesn't turn into it, its picture isn't needed */
+  private static boolean opensCard (int id) {
+    return id != R.id.btn_messageShare && id != R.id.btn_messageReplies && id != R.id.btn_messageShowInChat && id != R.id.btn_messageShowSource && id != R.id.btn_chatTranslate;
+  }
+
+  /** the menu while a card stands in its place: the dim stays, the reactions and the icons go and come back */
+  private static final class MorphStay implements org.thunderdog.challegram.widget.Tgx101Morph.Stay {
+    private final Host host;
+
+    MorphStay (Host host) {
+      this.host = host;
+    }
+
+    private void others (float alpha) {
+      for (View view : new View[] {host.pill, host.iconCard}) {
+        if (view != null) view.animate().alpha(alpha).setDuration(PopupLayout.tgx101RealDuration(view.getContext(), 120)).start();
+      }
+    }
+
+    @Override
+    public void hide () {
+      if (host.card != null) host.card.setAlpha(0f);
+      others(0f);
+    }
+
+    @Override
+    public void coming () {
+      others(1f);
+    }
+
+    @Override
+    public void back () {
+      host.dismissing = false;
+      if (host.card != null) host.card.setAlpha(1f);
+      others(1f);
+    }
+
+    @Override
+    public void gone () {
+      if (host.content != null) host.content.setVisibility(View.INVISIBLE);
+      host.dismissing = false;
+      dismiss(host); // only the dim is left of it
     }
   }
   private static final long TGX101_DIM_FADE = 140;
@@ -2476,8 +2526,7 @@ public final class Tgx101MessageMenu {
     if (host.dismissing) return;
     host.dismissing = true;
     PopupLayout.tgx101HandOff(host.popup);
-    tgx101Act(delegate, v);
-    if (host.content != null) tgx101FadeCard(host.content);
+    tgx101Act(host, delegate, v);
   }
 
   /** Actions done in the chat itself: nothing will take the dim over, it goes with the card */

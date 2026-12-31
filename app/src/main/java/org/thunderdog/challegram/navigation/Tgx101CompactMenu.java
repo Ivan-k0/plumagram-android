@@ -238,7 +238,15 @@ public final class Tgx101CompactMenu {
     popup.tgx101SetStrongDim(true); // (user 2026-11-28 «затемнение бери поменьше»): one dim with the other windows, 40 % // as the wide card: it may open while the screen is still settling
     if (delegate != null) popup.setDisableCancelOnTouchDown(delegate.disableCancelOnTouchdown());
 
+    // chosen in another menu: this one comes in its place
+    final org.thunderdog.challegram.widget.Tgx101Morph morph = org.thunderdog.challegram.widget.Tgx101Morph.take();
+    final float radius = Screen.dp(16f);
+    final int filling = color(forcedTheme, ColorId.filling);
+    final int cardColor = isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : org.thunderdog.challegram.theme.Theme.tgx101WindowColor(filling, false); // (variant В)
+    final ViewGroup[] itself = new ViewGroup[1];
+
     View.OnClickListener onClick = v -> {
+      org.thunderdog.challegram.widget.Tgx101Morph.offerHeld(popup, itself[0], radius, cardColor, org.thunderdog.challegram.widget.Tgx101Morph.titleOf(v), null);
       // (user 2026-12-09 recording «окошко „Удалить“… мигает очень резко»): a window opened by the choice steps over
       // this one — the card fades under it and the dim stays, instead of one window blinking out as the other pops in
       PopupLayout.tgx101SetStepSource(popup);
@@ -251,6 +259,7 @@ public final class Tgx101CompactMenu {
         }
       } finally {
         PopupLayout.tgx101SetStepSource(null);
+        org.thunderdog.challegram.widget.Tgx101Morph.settle();
       }
     };
 
@@ -264,13 +273,12 @@ public final class Tgx101CompactMenu {
       }
     };
     highlight.host = card;
+    itself[0] = card;
     card.setOrientation(LinearLayout.VERTICAL);
     card.setClickable(true);
-    card.setPadding(0, Screen.dp(6f), 0, Screen.dp(6f));
-    int filling = color(forcedTheme, ColorId.filling);
+    card.setPadding(0, morph != null ? 0 : Screen.dp(6f), 0, Screen.dp(6f));
     GradientDrawable background = new GradientDrawable();
-    background.setColor(isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : org.thunderdog.challegram.theme.Theme.tgx101WindowColor(filling, false)); // (variant В)
-    float radius = Screen.dp(16f);
+    background.setColor(cardColor);
     background.setCornerRadius(radius);
     background.setStroke(org.thunderdog.challegram.theme.Theme.tgx101WindowEdgeWidth(), org.thunderdog.challegram.theme.Theme.tgx101WindowEdge(isDark(forcedTheme)));
     card.setBackground(background);
@@ -284,10 +292,12 @@ public final class Tgx101CompactMenu {
       });
       card.setClipToOutline(true);
     }
-    card.setMinimumWidth(Screen.dp(184f));
+    card.setMinimumWidth(morph != null ? morph.width() : Screen.dp(184f));
+    if (morph != null) card.addView(morph.head(context, color(forcedTheme, ColorId.text), color(forcedTheme, ColorId.icon), null), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
     // a header, small and grey: the window's title, or a short text that went above the items
     CharSequence headerText = !TextUtils.isEmpty(options.title) ? options.title : !TextUtils.isEmpty(options.info) ? options.info : null;
+    if (morph != null && headerText != null && headerText.toString().trim().equalsIgnoreCase(morph.title().toString().trim())) headerText = null; // the chosen words say it
     if (headerText != null) {
       TextView header = new TextView(context);
       header.setText(headerText);
@@ -359,7 +369,6 @@ public final class Tgx101CompactMenu {
       index++;
     }
     if (moreRow != null && !groupRows.isEmpty()) {
-      final int cardColor = isDark(forcedTheme) ? ColorUtils.fromToArgb(filling, 0xffffffff, .08f) : org.thunderdog.challegram.theme.Theme.tgx101WindowColor(filling, false);
       final MoreCover cover = new MoreCover(list, list.indexOfChild(moreRow) + 1, list.getChildCount(), true, cardColor, isDark(forcedTheme), 16f);
       for (TextView row : groupRows) cover.add(row);
       final TextView moreRowFinal = moreRow;
@@ -448,11 +457,21 @@ public final class Tgx101CompactMenu {
 
       @Override
       public void launchShowAnimation (PopupLayout p) {
+        if (morph != null && morph.start(root, card, new android.graphics.Rect(), true, false, radius, cardColor, null, p::onCustomShowComplete)) {
+          factor = 1f;
+          popup.setRevealFactor(1f);
+          return;
+        }
         run(1f, 240, org.thunderdog.challegram.widget.PopupLayout.TGX101_IN_CURVE, p::onCustomShowComplete);
       }
 
       @Override
       public boolean launchHideAnimation (PopupLayout p, me.vkryl.android.animator.FactorAnimator originalAnimator) {
+        if (org.thunderdog.challegram.widget.Tgx101Morph.holds(p, () -> launchHideAnimation(p, originalAnimator))) return true; // what was chosen may take its place
+        if (morph != null) {
+          morph.close(p::onCustomHideAnimationComplete);
+          return true;
+        }
         run(0f, 200, org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE, p::onCustomHideAnimationComplete);
         return true;
       }

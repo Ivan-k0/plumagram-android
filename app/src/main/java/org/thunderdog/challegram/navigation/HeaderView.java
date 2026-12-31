@@ -1132,9 +1132,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
           return; // (user 2026-11-29 «найти в интернете мигает») the search services come in the same menu
         }
         final PopupLayout popup = (PopupLayout) moreWrap.getParent();
-        final android.graphics.Rect pad = new android.graphics.Rect();
-        if (moreWrap.getBackground() != null) moreWrap.getBackground().getPadding(pad);
-        org.thunderdog.challegram.widget.Tgx101Morph.offer(popup, moreWrap, pad, Screen.dp(MenuMoreWrap.TGX101_RADIUS), Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), v instanceof TextView ? ((TextView) v).getText().toString() : "");
+        tgx101OfferMenu(popup, v);
         popup.hideWindow(true);
         try {
           ViewController<?> c = stack.getCurrent();
@@ -1152,6 +1150,12 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     showMore(ids, titles, icons, onMoreItemClick, isLayered, themeListenerList);
   }
 
+  private void tgx101OfferMenu (PopupLayout popup, View row) {
+    final android.graphics.Rect pad = new android.graphics.Rect();
+    if (moreWrap.getBackground() != null) moreWrap.getBackground().getPadding(pad);
+    org.thunderdog.challegram.widget.Tgx101Morph.offer(popup, moreWrap, pad, Screen.dp(MenuMoreWrap.TGX101_RADIUS), Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), org.thunderdog.challegram.widget.Tgx101Morph.titleOf(row));
+  }
+
   // TGx101: dropdown anchored to a header button, with its own item callback
   public void showMore (int[] ids, String[] titles, int[] icons, @Nullable View anchor, @Nullable ViewController<?> themeProvider, RunnableInt onItemPressed) {
     if (ids.length == 0) {
@@ -1167,8 +1171,14 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     // the confirmation under a header button stands a little below the header
     moreWrap.setTranslationY(getTranslationY() + getCurrentHeaderOffset() + getSize(false) - Screen.dp(4f));
     showMore(ids, titles, icons, v -> {
-      ((PopupLayout) v.getParent().getParent()).hideWindow(true);
-      onItemPressed.runWithInt(v.getId());
+      final PopupLayout popup = (PopupLayout) moreWrap.getParent();
+      tgx101OfferMenu(popup, v); // what it opens comes in its place, as from the ⋮ menu
+      popup.hideWindow(true);
+      try {
+        onItemPressed.runWithInt(v.getId());
+      } finally {
+        org.thunderdog.challegram.widget.Tgx101Morph.settle();
+      }
     }, false, themeListenerList);
     // Centered under the button, but the whole menu stays on screen
     int width = getMeasuredWidth();

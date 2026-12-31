@@ -20763,14 +20763,14 @@ public class MessagesController extends ViewController<MessagesController.Argume
     });
   }
 
-  // TGx101 (user 2026-12-31, approved mockup «Б»): the search is a bubble over the header, see Tgx101SearchBubble. The messages of
-  // one person («Search messages from…») are a screen of their own, with the search in its header
+  // TGx101 (user 2026-12-31, approved mockup «Б»): the search is a bubble over the header, see Tgx101SearchBubble; the messages of
+  // one person («Messages from…», a screen of its own) have it too, and it closes together with that screen
 
   private @Nullable Tgx101SearchBubble tgx101SearchBubble;
 
   @Override
   public boolean tgx101SearchInBubble () {
-    return previewSearchSender == null;
+    return true;
   }
 
   @Override
@@ -21178,14 +21178,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
   @Override
   protected int getSelectHeaderIconColorId () {
     return tgx101SelectInHeaderColor() ? ColorId.headerIcon : super.getSelectHeaderIconColorId();
-  }
-
-  @Override
-  protected int getHeaderColorId () {
-    if (previewSearchSender != null) {
-      return ColorId.filling;
-    }
-    return super.getHeaderColorId();
   }
 
   @Override

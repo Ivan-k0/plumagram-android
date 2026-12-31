@@ -448,8 +448,13 @@ public final class Tgx101M3Sheets {
       }
       row.addView(label(context, labels[i], color, red[i]));
       row.setOnClickListener(v -> {
+        org.thunderdog.challegram.widget.Tgx101Morph.offerHeld(popup, card, Screen.dp(20f), surface(null), labels[index], null);
         popup.hideWindow(true);
-        callback.onItem(index, state[0]);
+        try {
+          callback.onItem(index, state[0]);
+        } finally {
+          org.thunderdog.challegram.widget.Tgx101Morph.settle();
+        }
       });
       card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(Screen.dp(52f) * Math.max(1f, k() * .85f))));
     }
@@ -523,6 +528,7 @@ public final class Tgx101M3Sheets {
 
       @Override
       public boolean launchHideAnimation (PopupLayout p, me.vkryl.android.animator.FactorAnimator originalAnimator) {
+        if (org.thunderdog.challegram.widget.Tgx101Morph.holds(p, () -> launchHideAnimation(p, originalAnimator))) return true;
         run(0f, 200, org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE, p::onCustomHideAnimationComplete);
         return true;
       }
