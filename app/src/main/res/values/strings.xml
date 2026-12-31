@@ -7578,6 +7578,7 @@
   <string name="Tgx101UpdateDownloadSize">Download and install · %1$s</string>
   <string name="Tgx101UpdateWhatsNew">What\'s new (GitHub)</string>
   <string name="Tgx101BottomGap">Space under the message field and menus</string>
+  <string name="Tgx101SmallReactions">Small window of all reactions</string>
   <string name="Tgx101SwipeKeyboard">Double swipe up opens the keyboard</string>
   <string name="Tgx101HideHeaderTyping">Hide the header while typing in landscape</string>
   <string name="Tgx101TopicTabs">Topics as tabs in groups</string>
@@ -9067,6 +9068,7 @@
   <string name="Tgx101TipGestures">What a hold, a double tap and a swipe do with a message.</string>
   <string name="Tgx101TipPull">What opens when you pull the chat list down.</string>
   <string name="Tgx101TipSwipeStorage">Swipe right on the first folder and the Storage with your notes opens.</string>
+  <string name="Tgx101TipSmallReactions">The arrow by the reactions opens them in the menu’s place, 7 in a row. Off: as wide as the screen, 8 in a row.</string>
   <string name="Tgx101TipSwipeKeyboard">Swipe up at the end of the chat twice and the keyboard opens.</string>
   <string name="Tgx101TipHaptics">How strongly the phone answers to holds and gestures.</string>
   <string name="Tgx101TipSaved">Notes, folders and tags in Saved Messages.</string>

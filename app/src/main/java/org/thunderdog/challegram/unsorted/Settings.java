@@ -4041,6 +4041,20 @@ public class Settings {
     _tgx101SwipeKeyboard = on ? 1 : 0;
   }
 
+  private int _tgx101SmallReactions = -1;
+
+  /** all reactions of the message menu: a small card in its place, 7 in a row (user 2026-12-31), or as wide as the screen, 8 in a row */
+  public boolean tgx101SmallReactions () {
+    int v = _tgx101SmallReactions;
+    if (v == -1) _tgx101SmallReactions = v = pmc.getBoolean("tgx101_small_reactions", true) ? 1 : 0;
+    return v == 1;
+  }
+
+  public void setTgx101SmallReactions (boolean on) {
+    pmc.putBoolean("tgx101_small_reactions", on);
+    _tgx101SmallReactions = on ? 1 : 0;
+  }
+
   /** 0 — floating, 1 — docked flat (А), 2 — docked with the well (Б) */
   public int tgx101InputStyle () {
     return useFloatingInput() ? 0 : tgx101InputWell() ? 2 : 1;

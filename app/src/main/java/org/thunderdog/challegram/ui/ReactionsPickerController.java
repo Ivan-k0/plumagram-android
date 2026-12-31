@@ -25,6 +25,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -106,7 +107,7 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
   @Override
   protected View onCreateView (Context context) {
     ArrayList<EmojiSection> emojiSections = new ArrayList<>(3);
-    if (state.needShowCustomEmojiInsidePicker) {
+    if (state.needShowCustomEmojiInsidePicker && tgx101RowHeight == 0) { // in the card the search is a field of its own
       emojiSections.add(new EmojiSection(this, -14, R.drawable.baseline_search_24, R.drawable.baseline_search_24)/*.setFactor(1f, false)*/.setMakeFirstTransparent().setOffsetHalf(false));
     }
     emojiSections.add(new EmojiSection(this, 0, R.drawable.baseline_favorite_24, R.drawable.baseline_favorite_24)/*.setFactor(1f, false)*/.setMakeFirstTransparent());
@@ -201,7 +202,7 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
     tgx101RowHeight = height;
   }
 
-  /** Has it a row of its own above the emoji: the search and the packs. Without Premium there is nothing to put there */
+  /** The packs over the emoji: with Premium only, nobody else can put their emoji */
   public static boolean tgx101HasStrip (MessageOptionsPagerController.State state) {
     return state.needShowCustomEmojiInsidePicker;
   }
@@ -290,6 +291,7 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
     if (viewId == R.id.btn_stickerSet) {
       TGStickerSetInfo info = ((StickerSectionView) v).getStickerSet();
       if (info != null) {
+        tgx101ClearSearch(); // a pack tapped over what was found: the whole list comes back first
         int index = reactionsController.indexOfStickerSet(info);
         if (tgx101RowHeight != 0) reactionsController.tgx101GlideToItem(index); else
         reactionsController.scrollToStickerSet(index, HeaderView.getSize(true), false, true);
@@ -298,7 +300,10 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
       EmojiSection section = ((EmojiSectionView) v).getSection();
       if (section.index == -14) {
         bottomHeaderView.openSearchMode(true, false);
-      } else if (section.index >= 0 && section.index < reactionsController.stickerSets.size()) {
+        return;
+      }
+      tgx101ClearSearch();
+      if (section.index >= 0 && section.index < reactionsController.stickerSets.size()) {
         final int item = section.index == 0 ? 0 : reactionsController.stickerSets.get(section.index).getStartIndex();
         if (tgx101RowHeight != 0) reactionsController.tgx101GlideToItem(item); else
         reactionsController.scrollToStickerSet(item, HeaderView.getSize(true), false, true);
@@ -580,7 +585,7 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
 
   @Override
   public void setCurrentStickerSectionByPosition (int controllerId, int i, boolean isStickerSection, boolean animated) {
-    bottomHeaderCell.setCurrentStickerSectionByPosition(i + (state.needShowCustomEmojiInsidePicker ? 1: 0), animated);
+    bottomHeaderCell.setCurrentStickerSectionByPosition(i + (state.needShowCustomEmojiInsidePicker && tgx101RowHeight == 0 ? 1: 0), animated);
   }
 
   @Override
@@ -595,7 +600,7 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
 
   @Override
   public void onRemoveStickerSection (int controllerId, int section) {
-    bottomHeaderCell.removeStickerSection(section + 1);
+    bottomHeaderCell.removeStickerSection(section + (tgx101RowHeight == 0 ? 1 : 0));
   }
 
   @Override
@@ -840,7 +845,173 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
 
   private String lastEmojiSearchRequest;
 
+  // TGx101 (user 2026-12-31 «ты сделал поиск смайлов как в эталоне? Поле, папки и сам поиск»): in the message menu's card the
+  // search is a field under the packs, with the kinds of emoji in it. It finds the plain reactions too (the full window's looked
+  // through the packs only), so it is there without Premium as well
+  private @Nullable android.widget.EditText tgx101Field;
+
+  public View tgx101SearchField () {
+    FrameLayout row = new FrameLayout(context);
+    android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
+    back.setColor(Theme.getColor(ColorId.background));
+    back.setCornerRadius(Screen.dp(18f));
+    row.setBackgroundDrawable(back);
+
+    android.widget.ImageView icon = new android.widget.ImageView(context);
+    icon.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+    icon.setImageResource(R.drawable.baseline_search_24);
+    icon.setColorFilter(Theme.getColor(ColorId.icon));
+    row.addView(icon, FrameLayoutFix.newParams(Screen.dp(20f), Screen.dp(20f), Gravity.LEFT | Gravity.CENTER_VERTICAL, Screen.dp(10f), 0, 0, 0));
+
+    final android.widget.EditText field = new android.widget.EditText(context);
+    field.setBackgroundDrawable(null);
+    field.setPadding(0, 0, 0, 0);
+    field.setSingleLine(true);
+    field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+    field.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
+    field.setTextColor(Theme.textAccentColor());
+    field.setHintTextColor(Theme.getColor(ColorId.textPlaceholder));
+    field.setHint(Lang.getString(R.string.Search));
+    field.setGravity(Gravity.CENTER_VERTICAL | (Lang.rtl() ? Gravity.RIGHT : Gravity.LEFT));
+    field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+    row.addView(field, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.LEFT, Screen.dp(36f), 0, Screen.dp(36f), 0));
+    tgx101Field = field;
+
+    final EmojiCategoriesRecyclerView kinds = emojiTypesRecyclerView;
+    bottomHeaderViewGroup.removeView(kinds);
+    kinds.tgx101InField(ColorId.background);
+    kinds.setMinimalLeftPadding((int) U.measureText(Lang.getString(R.string.Search), Paints.getRegularTextPaint(15)) + Screen.dp(4f));
+    kinds.setAlpha(1f);
+    kinds.setVisibility(View.VISIBLE);
+    row.addView(kinds, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.LEFT, Screen.dp(36f), 0, Screen.dp(10f), 0));
+
+    final android.widget.ImageView clear = new android.widget.ImageView(context);
+    clear.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+    clear.setImageResource(R.drawable.baseline_close_18);
+    clear.setColorFilter(Theme.getColor(ColorId.icon));
+    clear.setContentDescription(Lang.getString(R.string.Clear));
+    clear.setVisibility(View.GONE);
+    clear.setOnClickListener(v -> field.setText(""));
+    row.addView(clear, FrameLayoutFix.newParams(Screen.dp(36f), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.RIGHT));
+
+    field.addTextChangedListener(new android.text.TextWatcher() {
+      @Override public void beforeTextChanged (CharSequence s, int start, int count, int after) { }
+      @Override public void onTextChanged (CharSequence s, int start, int before, int count) { }
+
+      @Override
+      public void afterTextChanged (android.text.Editable s) {
+        final boolean typed = s.length() > 0;
+        kinds.setVisibility(typed ? View.GONE : View.VISIBLE);
+        clear.setVisibility(typed ? View.VISIBLE : View.GONE);
+        if (ignoreSearchInputUpdates) return;
+        kinds.reset();
+        tgx101Search(s.toString().trim(), false);
+      }
+    });
+    return row;
+  }
+
+  /** What was looked for goes, and the keyboard with it */
+  public void tgx101ClearSearch () {
+    if (tgx101Field == null) return;
+    org.thunderdog.challegram.tool.Keyboard.hide(tgx101Field);
+    tgx101Field.clearFocus();
+    ignoreSearchInputUpdates = true;
+    tgx101Field.setText("");
+    ignoreSearchInputUpdates = false;
+    emojiTypesRecyclerView.reset();
+    tgx101Search(null, false);
+  }
+
+  public void tgx101HideKeyboard () {
+    if (tgx101Field != null && tgx101Field.isFocused()) org.thunderdog.challegram.tool.Keyboard.hide(tgx101Field);
+  }
+
+  private static String tgx101Plain (String emoji) {
+    return emoji.replace("\uFE0F", "");
+  }
+
+  private void tgx101Search (@Nullable final String request, boolean isEmojiString) {
+    if (StringUtils.equalsOrBothEmpty(lastEmojiSearchRequest, request)) return;
+    if (StringUtils.isEmpty(lastEmojiSearchRequest)) {
+      emojiPacksSaved = new ArrayList<>(reactionsController.stickerSets);
+      emojiItemsSaved = new ArrayList<>(adapter.getItems());
+    }
+    lastEmojiSearchRequest = request;
+    if (StringUtils.isEmpty(request)) {
+      reactionsController.clearAllItems();
+      reactionsController.setStickers(emojiPacksSaved, emojiItemsSaved);
+      emojiPacksSaved = null;
+      emojiItemsSaved = null;
+      recyclerView.scrollToPosition(0);
+      return;
+    }
+    // what is shown stays till there is something found: no empty list between two letters
+    if (isEmojiString) {
+      tgx101Found(request, true, request.split(" "));
+    } else {
+      tdlib.send(new TdApi.SearchEmojis(request, U.getInputLanguages()), (found, error) -> {
+        final java.util.ArrayList<String> emoji = new java.util.ArrayList<>();
+        emoji.add(request); // an emoji itself can be typed
+        if (found != null) for (TdApi.EmojiKeyword keyword : found.emojiKeywords) emoji.add(keyword.emoji);
+        runOnUiThreadOptional(() -> tgx101Found(request, false, emoji.toArray(new String[0])));
+      });
+    }
+  }
+
+  private void tgx101Found (String request, boolean isEmojiString, String[] emoji) {
+    if (!StringUtils.equalsOrBothEmpty(lastEmojiSearchRequest, request) || emojiItemsSaved == null) return;
+    final java.util.HashSet<String> wanted = new java.util.HashSet<>();
+    for (String e : emoji) wanted.add(tgx101Plain(e));
+    final ArrayList<MediaStickersAdapter.StickerItem> plain = new ArrayList<>();
+    for (MediaStickersAdapter.StickerItem item : emojiItemsSaved) {
+      if (item.viewType != MediaStickersAdapter.StickerHolder.TYPE_STICKER || item.sticker == null || !item.sticker.isEmojiReaction()) continue;
+      if (wanted.contains(tgx101Plain(((TdApi.ReactionTypeEmoji) item.sticker.getReactionType()).emoji))) plain.add(item);
+    }
+    if (!state.needShowCustomEmojiInsidePicker) {
+      tgx101ShowFound(plain);
+      return;
+    }
+    if (!plain.isEmpty()) tgx101ShowFound(plain);
+    tdlib.ui().getEmojiStickers(new TdApi.StickerTypeCustomEmoji(), request, !isEmojiString, 2000, findOutputChatId()).getStickers((context, installed, recommended, b) -> {
+      if (!StringUtils.equalsOrBothEmpty(lastEmojiSearchRequest, request) || emojiItemsSaved == null) return;
+      final ArrayList<MediaStickersAdapter.StickerItem> items = new ArrayList<>(plain);
+      for (int k = 0; k < 2; k++) {
+        final TdApi.Sticker[] stickers = k == 0 ? installed : recommended;
+        if (stickers == null) continue;
+        for (TdApi.Sticker value : stickers) {
+          TGStickerObj sticker = new TGStickerObj(tdlib, value, null, value.fullType);
+          sticker.setReactionType(new TdApi.ReactionTypeCustomEmoji(value.id));
+          items.add(new MediaStickersAdapter.StickerItem(MediaStickersAdapter.StickerHolder.TYPE_STICKER, sticker));
+        }
+      }
+      tgx101ShowFound(items);
+    }, 0);
+  }
+
+  private void tgx101ShowFound (ArrayList<MediaStickersAdapter.StickerItem> found) {
+    if (found.isEmpty()) {
+      reactionsController.clearAllItems(new MediaStickersAdapter.StickerItem(MediaStickersAdapter.StickerHolder.TYPE_TGX101_NOTHING_FOUND));
+      return;
+    }
+    final ArrayList<MediaStickersAdapter.StickerItem> items = new ArrayList<>(1 + found.size());
+    final ArrayList<TGStickerSetInfo> packs = new ArrayList<>(1);
+    items.add(new MediaStickersAdapter.StickerItem(MediaStickersAdapter.StickerHolder.TYPE_KEYBOARD_TOP));
+    TGStickerSetInfo pack = TGStickerSetInfo.fromEmojiSection(tdlib, -1, -1, found.size());
+    pack.setStartIndex(1);
+    pack.setIsRecent();
+    packs.add(pack);
+    items.addAll(found);
+    reactionsController.clearAllItems();
+    reactionsController.setStickers(packs, items);
+    recyclerView.scrollToPosition(0);
+  }
+
   private void searchEmojiSection (String request) {
+    if (tgx101Field != null) {
+      tgx101Search(request, true);
+      return;
+    }
     ignoreSearchInputUpdates = true;
     fakeControllerForBottomHeader.clearSearchInput();
     ignoreSearchInputUpdates = false;

@@ -649,6 +649,7 @@ public class MediaStickersAdapter extends RecyclerView.Adapter<MediaStickersAdap
     public static final int TYPE_PADDING_OFFSETABLE = 14;
     public static final int TYPE_DEFAULT_EMOJI = 15;
     public static final int TYPE_SEPARATOR_COLLAPSABLE = 16;
+    public static final int TYPE_TGX101_NOTHING_FOUND = 17;
 
     public StickerHolder (View itemView) {
       super(itemView);
@@ -758,6 +759,7 @@ public class MediaStickersAdapter extends RecyclerView.Adapter<MediaStickersAdap
         }
         case TYPE_COME_AGAIN_LATER:
         case TYPE_NO_EMOJISETS:
+        case TYPE_TGX101_NOTHING_FOUND:
         case TYPE_NO_STICKERSETS: {
           TextView textView = new NoScrollTextView(context);
           textView.setTypeface(Fonts.getRobotoRegular());
@@ -768,7 +770,7 @@ public class MediaStickersAdapter extends RecyclerView.Adapter<MediaStickersAdap
           }
           textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
           textView.setSingleLine(true);
-          textView.setText(Lang.getString(viewType == TYPE_NO_EMOJISETS ? R.string.NoEmojiSetsFound : viewType == TYPE_COME_AGAIN_LATER ? R.string.ComeAgainLater : R.string.NoStickerSets));
+          textView.setText(Lang.getString(viewType == TYPE_TGX101_NOTHING_FOUND ? R.string.NothingFound : viewType == TYPE_NO_EMOJISETS ? R.string.NoEmojiSetsFound : viewType == TYPE_COME_AGAIN_LATER ? R.string.ComeAgainLater : R.string.NoStickerSets));
           textView.setGravity(Gravity.CENTER);
           textView.setEllipsize(TextUtils.TruncateAt.END);
           //noinspection ResourceType

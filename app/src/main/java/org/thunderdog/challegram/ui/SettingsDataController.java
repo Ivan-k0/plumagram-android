@@ -497,6 +497,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.getToggler().setRadioEnabled(Settings.instance().bottomGapEnabled(), isUpdate);
         } else if (itemId == R.id.btn_tgx101HideHeaderTyping) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101HideHeaderTyping(), isUpdate);
+        } else if (itemId == R.id.btn_tgx101SmallReactions) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101SmallReactions(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SwipeKeyboard) {
           view.getToggler().setRadioEnabled(Settings.instance().tgx101SwipeKeyboard(), isUpdate);
         } else if (itemId == R.id.btn_tgx101SaveFolder) {
@@ -705,6 +707,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101ShowPeerIds, 0, R.string.Tgx101ShowPeerIds),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101BottomGap, 0, R.string.Tgx101BottomGap),
+        new ListItem(ListItem.TYPE_SEPARATOR_FULL),
+        new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SmallReactions, 0, R.string.Tgx101SmallReactions),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
         new ListItem(ListItem.TYPE_RADIO_SETTING, R.id.btn_tgx101SwipeKeyboard, 0, R.string.Tgx101SwipeKeyboard),
         new ListItem(ListItem.TYPE_SEPARATOR_FULL),
@@ -1562,6 +1566,8 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setBottomGapEnabled(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101HideHeaderTyping) {
       Settings.instance().setTgx101HideHeaderTyping(toggleResult); // the view was already toggled above
+    } else if (id == R.id.btn_tgx101SmallReactions) {
+      Settings.instance().setTgx101SmallReactions(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101SwipeKeyboard) {
       Settings.instance().setTgx101SwipeKeyboard(toggleResult); // the view was already toggled above
     } else if (id == R.id.btn_tgx101Filters) {

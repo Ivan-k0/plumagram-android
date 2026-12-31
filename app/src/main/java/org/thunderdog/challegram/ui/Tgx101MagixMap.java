@@ -126,6 +126,7 @@ final class Tgx101MagixMap {
     {R.id.btn_pullToSearch, R.string.Tgx101TipPull},
     {R.id.btn_tgx101SwipeToStorage, R.string.Tgx101TipSwipeStorage},
     {R.id.btn_tgx101SwipeKeyboard, R.string.Tgx101TipSwipeKeyboard},
+    {R.id.btn_tgx101SmallReactions, R.string.Tgx101TipSmallReactions},
     {R.id.btn_tgx101Haptics, R.string.Tgx101TipHaptics},
     {R.id.btn_tgx101SavedSettingsOpen, R.string.Tgx101TipSaved},
     {R.id.btn_tgx101Peek, R.string.Tgx101TipPeek},
@@ -185,7 +186,7 @@ final class Tgx101MagixMap {
 
   private static final int[] LIST_ROWS = {R.id.btn_tgx101ChatsFlat, R.id.btn_tgx101ChatsTags, R.id.btn_tgx101HideCompose, 0,
     R.id.btn_tgx101NavCapsule, R.id.btn_tgx101CapsuleTabs, R.id.btn_tgx101ChatsHoldMenu, R.id.btn_tgx101CapsuleMenu, R.id.btn_tgx101ContactsMenu, R.id.btn_tgx101DrawerOrder, R.id.btn_tgx101SolidControls, 0, R.id.btn_tgx101StoriesMode, R.id.btn_tgx101StoriesFolders};
-  private static final int[] CHAT_ROWS = {R.id.btn_tgx101PinnedHeader, R.id.btn_tgx101MessageOnline, R.id.btn_tgx101HideAllReactions, R.id.btn_tgx101TopicTabs, R.id.btn_tgx101NavBarColor, 0,
+  private static final int[] CHAT_ROWS = {R.id.btn_tgx101PinnedHeader, R.id.btn_tgx101MessageOnline, R.id.btn_tgx101HideAllReactions, R.id.btn_tgx101SmallReactions, R.id.btn_tgx101TopicTabs, R.id.btn_tgx101NavBarColor, 0,
     // (user 2026-12-28 «это всё нужно вернуть в настройки»): what is in the menus stands beside how they look
     R.id.btn_tgx101MessageMenuBlocks, R.id.btn_tgx101MessageMenuOrder, R.id.btn_tgx101MessageMenuBlockIcons, R.id.btn_tgx101MessageMenuHand, R.id.btn_tgx101ChatMenuOrder, R.id.btn_tgx101FormatMenu};
   private static final int[] FIELD_ROWS = {R.id.btn_tgx101FloatingInput, R.id.btn_tgx101SendLook, R.id.btn_tgx101HideInputCamera, R.id.btn_tgx101HideHeaderTyping, 0,

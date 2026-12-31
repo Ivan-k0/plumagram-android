@@ -832,7 +832,7 @@ public final class Tgx101MessageMenu {
     host.column = column;
 
     // Header: read time (filled in later if it arrives after the menu is shown), or the message info
-    TextView header = new TextView(context);
+    TextView header = new org.thunderdog.challegram.widget.EmojiTextView(context); // (31.12.2026) the app's own emoji: an old system showed boxes for them
     Settings.tgx101MenuText(header, 13f);
     header.setTypeface(Fonts.getRobotoRegular());
     header.setTextColor(Theme.getColor(ColorId.textLight));
@@ -1306,6 +1306,7 @@ public final class Tgx101MessageMenu {
     if (host.picker != null) {
       final ReactionsPickerController picker = host.picker;
       host.picker = null;
+      picker.tgx101HideKeyboard(); // the search's; else it stays over the chat
       UI.post(picker::destroy, 400); // after the menu's own fade
     }
     final Drawable background = host.background;
@@ -1452,8 +1453,11 @@ public final class Tgx101MessageMenu {
     if (host.column == null || host.card == null || host.pill == null || host.reactions == null || host.expandView == null || host.animating) return;
     ViewGroup root = (ViewGroup) host.column.getParent();
     if (root == null) return;
-    final boolean strip = ReactionsPickerController.tgx101HasStrip(state);
-    final int columns = PICKER_COLUMNS > 0 ? PICKER_COLUMNS : host.pillReactions + 1;
+    final boolean small = Settings.instance().tgx101SmallReactions();
+    final int columns = small ? 7 : 8;
+    final boolean packs = ReactionsPickerController.tgx101HasStrip(state);
+    final boolean search = packs || (state.availableReactions != null && state.availableReactions.length > columns * 3); // a few are seen at once
+    final boolean strip = search;
 
     // where the pill and the menu are, in the root's coordinates
     int[] rootLoc = new int[2], loc = new int[2];
@@ -1465,13 +1469,15 @@ public final class Tgx101MessageMenu {
     final int menuBottom = loc[1] - rootLoc[1] + last.getHeight();
 
     final int pillWidth = host.pill.getWidth();
-    final int width = PICKER_COLUMNS > 0 ? Math.min(root.getWidth() - Screen.dp(16f), Screen.dp(REACTION_ITEM_WIDTH) * columns + Screen.dp(24f)) : pillWidth;
-    final int left = Math.max(Screen.dp(8f), Math.min(root.getWidth() - Screen.dp(8f) - width, pillLeft + (pillWidth - width) / 2));
-    final int stripHeight = strip ? Screen.dp(PICKER_STRIP) : 0;
-    final int cell = Screen.dp(REACTION_ITEM_WIDTH), side = Math.max(0, (width - cell * columns) / 2);
+    final int width = small ? Math.min(root.getWidth() - Screen.dp(16f), Screen.dp(REACTION_ITEM_WIDTH) * columns + Screen.dp(24f)) : root.getWidth() - Screen.dp(20f);
+    // the pill's reactions stay where they are, the card is wider on the arrow's side
+    final int left = Math.max(Screen.dp(8f), Math.min(root.getWidth() - Screen.dp(8f) - width, Lang.rtl() ? pillLeft + pillWidth - width : pillLeft));
+    final int packsHeight = packs ? Screen.dp(PICKER_PACKS) : 0, searchHeight = search ? Screen.dp(PICKER_SEARCH) : 0;
+    final int stripHeight = packsHeight + searchHeight, arrowRow = packs ? packsHeight : searchHeight;
+    final int cell = small ? Screen.dp(REACTION_ITEM_WIDTH) : (width - Screen.dp(24f)) / columns, side = Math.max(0, (width - cell * columns) / 2);
     final int above = Screen.dp(4f); // over the first row
     // down to the menu's bottom edge; a short menu gives it four rows and a half, a tall one no more than seven and a half
-    int body = Math.max(Screen.dp(200f), Math.min(Screen.dp(330f), menuBottom - pillTop));
+    int body = Math.max(Screen.dp(200f), Math.min(Screen.dp(small ? 330f : 380f), menuBottom - pillTop));
     // half a row looks out at the bottom — «there is more»: the rows are as tall as that takes
     int rows = Math.max(1, Math.round((body - above) / (float) Screen.dp(43f) - .5f));
     final int rowHeight = Math.round((body - above) / (rows + .5f));
@@ -1483,17 +1489,7 @@ public final class Tgx101MessageMenu {
     final int minTop = Screen.getStatusBarHeight() + Screen.dp(12f);
     final int top = Math.max(minTop, Math.min(pillTop - stripHeight, root.getHeight() - Screen.dp(24f) - full));
 
-    ReactionsPickerController picker = new ReactionsPickerController(context, state.message.tdlib()) {
-      @Override
-      protected void onBottomHeaderEnterSearchMode () {
-        stripArrow(host, false); // the search has a «←» of its own, and its themes need the room
-      }
-
-      @Override
-      protected void onBottomHeaderLeaveSearchMode () {
-        stripArrow(host, true);
-      }
-    };
+    ReactionsPickerController picker = new ReactionsPickerController(context, state.message.tdlib());
     picker.setArguments(state);
     picker.tgx101SetRowHeight(rowHeight);
     picker.tgx101SetSpanCount(columns);
@@ -1510,7 +1506,7 @@ public final class Tgx101MessageMenu {
     all.addItemDecoration(new androidx.recyclerview.widget.RecyclerView.ItemDecoration() {
       @Override
       public void getItemOffsets (@androidx.annotation.NonNull android.graphics.Rect outRect, @androidx.annotation.NonNull View view, @androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView parent, @androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView.State st) {
-        if (parent.getChildAdapterPosition(view) == 0) {
+        if (parent.getChildAdapterPosition(view) == 0 && parent.getAdapter() != null && parent.getAdapter().getItemViewType(0) == org.thunderdog.challegram.component.emoji.MediaStickersAdapter.StickerHolder.TYPE_KEYBOARD_TOP) {
           ViewGroup.LayoutParams lp = view.getLayoutParams();
           outRect.top = -(lp != null && lp.height > 0 ? lp.height : view.getMeasuredHeight()) + Screen.dp(4f);
         }
@@ -1532,20 +1528,32 @@ public final class Tgx101MessageMenu {
     host.gridReactions = null; // (the finger's slide from the menu doesn't reach into the picker)
     LinearLayout grid = new LinearLayout(context);
     grid.setOrientation(LinearLayout.VERTICAL);
-    FrameLayout stripView = null;
+    LinearLayout stripView = null;
     if (strip) {
+      stripView = new LinearLayout(context);
+      stripView.setOrientation(LinearLayout.VERTICAL);
+      grid.addView(stripView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight));
+    }
+    if (packs) {
       FrameLayout headerWrap = picker.getBottomHeaderViewGroup();
       if (headerWrap.getParent() instanceof ViewGroup) ((ViewGroup) headerWrap.getParent()).removeView(headerWrap);
-      stripView = new FrameLayout(context);
+      FrameLayout row = new FrameLayout(context);
       FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, org.thunderdog.challegram.navigation.HeaderView.getSize(false), Gravity.CENTER_VERTICAL);
       hp.rightMargin = Screen.dp(46f); // the arrow's
       hp.leftMargin = Screen.dp(4f);
-      stripView.addView(headerWrap, hp);
-      grid.addView(stripView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight));
+      row.addView(headerWrap, hp);
+      stripView.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, packsHeight));
+    }
+    if (search) {
+      LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(36f));
+      sp.topMargin = packs ? Screen.dp(1f) : (searchHeight - Screen.dp(36f)) / 2;
+      sp.leftMargin = Screen.dp(10f);
+      sp.rightMargin = Screen.dp(packs ? 10f : 48f); // the arrow stands beside it when there are no packs
+      stripView.addView(picker.tgx101SearchField(), sp);
     }
     grid.addView(all, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     host.grid = grid;
-    org.thunderdog.challegram.Tgx101Diag.mark("menu: the picker in the menu's place, " + columns + " in a row, " + rows + " rows, strip " + strip);
+    org.thunderdog.challegram.Tgx101Diag.mark("menu: the picker in the menu's place, " + columns + " in a row, " + rows + " rows, packs " + packs + ", search " + search);
 
     GrowPanel panel = new GrowPanel(context, Screen.dp(26f), Screen.dp(24f));
     panel.setClickable(true); // taps inside don't fold it
@@ -1561,7 +1569,7 @@ public final class Tgx101MessageMenu {
     FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(arrow, arrow, Gravity.TOP | Gravity.LEFT);
     final boolean mirrored = Lang.rtl() && !strip;
     fp.leftMargin = strip ? width - Screen.dp(10f) - arrow : mirrored ? side + (cell - arrow) / 2 : width - side - (cell + arrow) / 2;
-    fp.topMargin = strip ? (stripHeight - arrow) / 2 : above + (rowHeight - arrow) / 2;
+    fp.topMargin = strip ? (arrowRow - arrow) / 2 : above + (rowHeight - arrow) / 2;
     panel.addView(fold, fp);
     host.expandView.getLocationInWindow(loc);
     panel.arrow = fold;
@@ -1603,15 +1611,6 @@ public final class Tgx101MessageMenu {
     org.thunderdog.challegram.Tgx101Diag.mark("menu: all reactions unfolded");
   }
 
-  private static void stripArrow (Host host, boolean shown) {
-    GrowPanel panel = host.panel;
-    if (panel == null || panel.arrow == null || !(panel.strip instanceof ViewGroup)) return;
-    panel.arrow.setVisibility(shown ? View.VISIBLE : View.INVISIBLE);
-    View header = ((ViewGroup) panel.strip).getChildAt(0);
-    ((FrameLayout.LayoutParams) header.getLayoutParams()).rightMargin = Screen.dp(shown ? 46f : 6f);
-    header.requestLayout();
-  }
-
   private static void liftPanel (Host host, FrameLayout.LayoutParams params, int top, int full, int minTop) {
     final GrowPanel panel = host.panel;
     if (panel == null) return;
@@ -1634,8 +1633,7 @@ public final class Tgx101MessageMenu {
     });
   }
 
-  private static final int PICKER_COLUMNS = 0; // emoji in a row; 0 — as many as the pill has places, and the card is as wide as the pill
-  private static final float PICKER_STRIP = 46f; // the search and the packs over the emoji
+  private static final float PICKER_PACKS = 46f, PICKER_SEARCH = 46f; // the rows over the emoji
 
   private static @Nullable android.graphics.Bitmap snapshot (View view) {
     try {
@@ -1652,10 +1650,9 @@ public final class Tgx101MessageMenu {
     if (panel == null || host.animating) return;
     if (host.card != null) host.card.setVisibility(View.VISIBLE);
     if (host.iconCard != null) host.iconCard.setVisibility(View.VISIBLE);
-    if (host.picker != null) host.picker.closeBottomHeaderSearchMode(false);
+    if (host.picker != null) host.picker.tgx101ClearSearch();
     panel.scrolled = panel.list != null && panel.list.canScrollVertically(-1);
     host.popup.setKeyboardChangeListener(null);
-    stripArrow(host, true);
     if (panel.getTranslationY() != 0f) panel.animate().translationY(0f).setDuration(300).setInterpolator(MORPH).start();
     animatePanel(host, false, () -> {
       if (panel.getParent() instanceof ViewGroup) ((ViewGroup) panel.getParent()).removeView(panel);

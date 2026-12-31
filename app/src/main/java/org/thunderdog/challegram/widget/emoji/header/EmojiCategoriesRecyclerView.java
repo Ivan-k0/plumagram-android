@@ -85,6 +85,15 @@ public class EmojiCategoriesRecyclerView extends CustomRecyclerView implements D
     setClipToPadding(false);
   }
 
+  private int tgx101Fill = ColorId.filling;
+
+  /** TGx101: it lies in the field of the message menu's card: the field's colour, and the icons as high as the field */
+  public void tgx101InField (@ColorId int colorId) {
+    tgx101Fill = colorId;
+    emojiSearchTypesAdapter.tgx101Low = true;
+    invalidate();
+  }
+
   public void init (ViewController<?> controller, RunnableData<String> onSelectCategoryListener) {
     emojiSearchTypesAdapter = new EmojiSearchTypesAdapter(controller, layoutManager);
     emojiSearchTypesAdapter.setOnSectionClickListener(onSelectCategoryListener);
@@ -145,7 +154,7 @@ public class EmojiCategoriesRecyclerView extends CustomRecyclerView implements D
     int alphaL = (int) ((1f - (MathUtils.clamp((float) sL / Screen.dp(SHADOW_SIZE)))) * 255);
     int alphaR = (int) (MathUtils.clamp((float) sR / Screen.dp(SHADOW_SIZE)) * 255);
 
-    canvas.drawRect(sL, 0, getMeasuredWidth(), getMeasuredHeight(), Paints.fillingPaint(Theme.fillingColor()));
+    canvas.drawRect(sL, 0, getMeasuredWidth(), getMeasuredHeight(), Paints.fillingPaint(Theme.getColor(tgx101Fill)));
 
     super.dispatchDraw(canvas);
 
@@ -187,9 +196,10 @@ public class EmojiCategoriesRecyclerView extends CustomRecyclerView implements D
 
   private int lastColor;
   private void checkGradients () {
-    int color = Theme.backgroundColor();
+    int color = Theme.getColor(tgx101Fill);
     if (color != lastColor) {
-      gradientDrawableRight.setColors(new int[]{ 0, lastColor = Theme.fillingColor() });
+      gradientDrawableLeft.setColors(new int[]{ 0, color });
+      gradientDrawableRight.setColors(new int[]{ 0, lastColor = color });
     }
   }
 
@@ -202,11 +212,11 @@ public class EmojiCategoriesRecyclerView extends CustomRecyclerView implements D
       super(itemView);
     }
 
-    public static EmojiSearchTypesViewHolder create (ViewController<?> context, View.OnClickListener onClickListener) {
+    public static EmojiSearchTypesViewHolder create (ViewController<?> context, View.OnClickListener onClickListener, boolean tgx101Low) {
       StickerSmallView stickerSmallView = new StickerSmallView(context.context());
-      stickerSmallView.setLayoutParams(FrameLayoutFix.newParams(Screen.dp(CATEGORY_WIDTH), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER, 0, Screen.dp(9), 0, Screen.dp(9)));
+      stickerSmallView.setLayoutParams(FrameLayoutFix.newParams(Screen.dp(CATEGORY_WIDTH), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER, 0, tgx101Low ? -Screen.dp(1f) : Screen.dp(9), 0, tgx101Low ? -Screen.dp(1f) : Screen.dp(9)));
       stickerSmallView.setOnClickListener(onClickListener);
-      stickerSmallView.setPadding(Screen.dp(5.5f));
+      stickerSmallView.setPadding(Screen.dp(tgx101Low ? 8f : 5.5f));
       stickerSmallView.init(context.tdlib());
       stickerSmallView.setStickerMovementCallback(new StickerSmallView.StickerMovementCallback() {
         @Override
@@ -261,6 +271,7 @@ public class EmojiCategoriesRecyclerView extends CustomRecyclerView implements D
     private final RecyclerView.LayoutManager manager;
     private RunnableData<String> onSectionClickListener;
     private int activeIndex = -1;
+    private boolean tgx101Low; // in a field 36 dp high
 
     public EmojiSearchTypesAdapter (ViewController<?> context, RecyclerView.LayoutManager manager) {
       this.context = context;
@@ -274,7 +285,7 @@ public class EmojiCategoriesRecyclerView extends CustomRecyclerView implements D
     @NonNull
     @Override
     public EmojiSearchTypesViewHolder onCreateViewHolder (@NonNull ViewGroup parent, int viewType) {
-      return EmojiSearchTypesViewHolder.create(context, this);
+      return EmojiSearchTypesViewHolder.create(context, this, tgx101Low);
     }
 
     @Override
