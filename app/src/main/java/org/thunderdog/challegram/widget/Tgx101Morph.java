@@ -600,10 +600,11 @@ public final class Tgx101Morph {
 
     @Override
     protected void onDraw (Canvas c) {
-      final float gone = share(0f, .4f), come = share(.04f, .5f), rest = 1f - f;
+      final float gone = share(0f, .24f), come = share(.12f, .5f), rest = 1f - f;
       if (shade != null) shade.draw(c, now, radius, back ? 1f - f : f);
       ground.setColor(ColorUtils.fromToArgb(back ? cardColor : fromColor, back ? fromColor : cardColor, f));
       c.drawRoundRect(now, radius, radius, ground);
+      // (2026-12-31): the old text is nearly gone when the new one comes — half and half they read as a muddle
       // forth: the old rows go up a little, the new ones come from below; back — the same the other way
       final float low = Screen.dp(10f), high = -Screen.dp(6f);
       content(c, oldPaint, oldShader, oldWidth, (back ? low : high) * f, 1f - (back ? .03f : .015f) * f, 1f - gone);

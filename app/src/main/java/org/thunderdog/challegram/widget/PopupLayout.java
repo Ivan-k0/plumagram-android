@@ -853,6 +853,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   /** comes in at its own pace in real time, whatever the system's animation scale */
   public boolean tgx101RealTimeIn;
+  /** drawn unseen meanwhile, the sheet rises only once this is let go (see tgx101WarmUpThenRise) */
+  public boolean tgx101RiseHeld;
 
   public void showSimplePopupView (View view, int height) {
     if (view == null || view.getParent() != null) {
@@ -1466,12 +1468,66 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   private boolean hasCompletelyShown;
 
+  // (user 2026-12-31 «из другого приложения… окна сменяются очень резко»; emulator frames: the rise's clock ran while the app
+  // still drew its first frames and the sheet's avatars went to the GPU — of its 400 ms 3–6 frames were seen, a jump). The
+  // sheet is first drawn in its place, unseen, and rises once the frames go evenly and the launch picture is gone
+  private boolean tgx101WarmingUp;
+  private static final long TGX101_WARM_MAX_MS = 200, TGX101_SPLASH_MAX_MS = 1000;
+
+  private void tgx101WarmUpThenRise () {
+    final View view = getContentChild();
+    if (view == null) {
+      animateRevealFactor(1f);
+      return;
+    }
+    tgx101WarmingUp = true;
+    view.setAlpha(.008f); // drawn, but not seen
+    view.setTranslationY(0f);
+    final long start = android.os.SystemClock.uptimeMillis();
+    android.view.Choreographer.getInstance().postFrameCallback(new android.view.Choreographer.FrameCallback() {
+      private long last;
+      private int even;
+      private long free; // since when nothing holds it
+
+      @Override
+      public void doFrame (long frameTimeNanos) {
+        if (!tgx101WarmingUp) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        even = last != 0 && now - last < 28 ? even + 1 : 0;
+        last = now;
+        boolean splash = getContext() instanceof BaseActivity && ((BaseActivity) getContext()).tgx101SplashUp();
+        boolean held = (tgx101RiseHeld || splash) && now - start < TGX101_SPLASH_MAX_MS;
+        if (held) free = 0; else if (free == 0) free = now;
+        if (held || (even < 3 && now - free < TGX101_WARM_MAX_MS)) {
+          invalidate();
+          android.view.Choreographer.getInstance().postFrameCallback(this);
+          return;
+        }
+        org.thunderdog.challegram.Tgx101Diag.mark("popup: rises after " + (now - start) + " ms, " + (now - free) + " ms free, even frames " + even);
+        tgx101EndWarmUp();
+        animateRevealFactor(1f);
+      }
+    });
+  }
+
+  private void tgx101EndWarmUp () {
+    if (!tgx101WarmingUp) return;
+    tgx101WarmingUp = false;
+    View view = getContentChild();
+    if (view != null) {
+      view.setTranslationY(currentHeight * (1f - factor));
+      view.setAlpha(1f);
+    }
+  }
+
+  private static final android.view.animation.Interpolator TGX101_OUTSIDE_IN_CURVE = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
+
   private void launchRevealAnimation () {
     if (!revealAnimationLaunched) {
       revealAnimationLaunched = true;
       switch (animationType) {
         case ANIMATION_TYPE_SIMPLE: {
-          animateRevealFactor(1f);
+          if (tgx101RealTimeIn) tgx101WarmUpThenRise(); else animateRevealFactor(1f);
           break;
         }
         case ANIMATION_TYPE_CUSTOM: {
@@ -1577,6 +1633,11 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
       switch (animationType) {
         case ANIMATION_TYPE_SIMPLE: {
+          if (tgx101WarmingUp) { // closed before it rose: nothing to slide away
+            tgx101EndWarmUp();
+            dismissWindow();
+            break;
+          }
           if (customAnimatorProvider != null) {
             animationType = ANIMATION_TYPE_CUSTOM;
             if (customAnimatorProvider.launchHideAnimation(this, animator)) {
@@ -1666,6 +1727,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
         float scale = 1f;
         try { scale = android.provider.Settings.Global.getFloat(getContext().getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); } catch (Throwable ignored) { }
         if (scale > 0f && scale < 1f) duration = Math.round(duration / scale);
+        animator.setInterpolator(TGX101_OUTSIDE_IN_CURVE); // sets off softly: after another app the official quick start read as a jump
       }
       animator.setDuration(duration);
     }

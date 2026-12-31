@@ -3297,7 +3297,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       // (user 2026-11-28 «в 4-й раз — уход шапки с пролагами, текст снизу исчезает рывком»; recording: going away the
       // header and the caption lost a third of their light in the first frame — 150 ms decelerating — while the status bar
       // faded over ~14 frames) going away now as coming back: 240 ms, the same soft curve, header and caption together
-      headerVisible.setDuration(240L);
+      headerVisible.setDuration(org.thunderdog.challegram.widget.PopupLayout.tgx101RealDuration(context(), 200L)); // 0.2 s at 0.5× animations too
       headerVisible.setInterpolator(TGX101_HEADER_SHOW_CURVE);
       boolean isVisible = headerVisible.toggleValue(true);
       if (isVisible) {
@@ -3512,7 +3512,23 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }*/
   }
 
+  // (user 2026-12-31 «сравни с эталоном, как появляется у них шапка… у нас текст просто появляется, исчезает»; the official app
+  // filmed at 5× slower: while they fade, the header goes 24 dp up and everything at the bottom 24 dp down): the same here
+  private static final float TGX101_BARS_SHIFT = 24f;
+  private float tgx101HeaderY;
+
+  private float tgx101BarsShift () {
+    return Screen.dp(TGX101_BARS_SHIFT) * (1f - MathUtils.clamp(headerVisible.getFloatValue()));
+  }
+
+  private void tgx101SetHeaderY (float y) {
+    tgx101HeaderY = y;
+    headerView.setTranslationY(y - tgx101BarsShift());
+  }
+
   private void setHeaderVisibilityFactor (float factor) {
+    if (headerView != null) tgx101SetHeaderY(tgx101HeaderY);
+    checkBottomWrapY();
     updateHeaderAlpha();
     updateCaptionAlpha();
     updateSliderAlpha();
@@ -3599,7 +3615,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   private void initHeaderStyle () {
     if (headerView != null) {
       if (revealAnimationType == ANIMATION_TYPE_REVEAL) {
-        headerView.setTranslationY(-tgx101HeaderHeight());
+        tgx101SetHeaderY(-tgx101HeaderHeight());
         if (mode == MODE_MESSAGES || mode == MODE_SIMPLE) {
           // TGx101 (user 2026-11-02 «полоса вверху»: a 4 dp strip of the 80 % dark header stood over the chat for ~0.3 s
           // before the opening began — moved up by its size, a status bar's offset short of its real height): unseen
@@ -3629,7 +3645,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         if (headerView != null) {
           // (user 2026-11-27): in place, as the reference — it only fades (see tgx101HeaderRevealAlpha)
           boolean inPlace = TGX101_KEEP_STATUS_BAR && !tgx101LandscapeWindow() && (mode == MODE_MESSAGES || mode == MODE_SIMPLE);
-          headerView.setTranslationY(inPlace ? 0f : -tgx101HeaderHeight() * Math.max(1f - alpha, getForceEditModeVisibility()));
+          tgx101SetHeaderY(inPlace ? 0f : -tgx101HeaderHeight() * Math.max(1f - alpha, getForceEditModeVisibility()));
         }
         break;
       }
@@ -6729,10 +6745,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
           // (recording 2026-11-27: let go after a pull, the header came back — 98 → 63 in brightness — as the flight into
           // the post set the slide back) once flying, it only goes on fading from where the finger left it
           tgx101HeaderDragAlpha = tgx101FlyFromSlide ? Math.min(tgx101HeaderDragAlpha, dragAlpha) : dragAlpha;
-          headerView.setTranslationY(-headerView.getSize() * .25f * dismissFactor);
+          tgx101SetHeaderY(-headerView.getSize() * .25f * dismissFactor);
           updateHeaderAlpha();
         } else {
-          headerView.setTranslationY(-headerView.getSize() * Math.max(dismissFactor, getForceEditModeVisibility()));
+          tgx101SetHeaderY(-headerView.getSize() * Math.max(dismissFactor, getForceEditModeVisibility()));
         }
       }
 
@@ -6904,7 +6920,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       // paging from a photo to an album the buttons and the caption rode 35 px up and back): over a photo nothing is lifted —
       // the strip stands in the buttons' own row; a video's player still goes over the strip
       lift *= 1f - tgx101StripInRow();
-      float y = offsetDistance - (thumbsFactor * lift) * (1f - dismissFactor);
+      float y = offsetDistance - (thumbsFactor * lift) * (1f - dismissFactor) + tgx101BarsShift();
       bottomWrap.setTranslationY(y);
       maxY = Math.max(0, y);
     }
@@ -6913,7 +6929,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       float dy = (float) thumbsDistance * (1f - shownFactor) + (float) (thumbsDistance - tgx101ThumbsPeek()) * tgx101Tuck * shownFactor;
       // in the buttons' row: the strip's middle on the buttons' middle
       dy -= (Tgx101ViewerBar.buttonsMiddle() - thumbsDistance / 2f) * tgx101StripInRow() * shownFactor;
-      float y = offsetDistance + dy;
+      float y = offsetDistance + dy + tgx101BarsShift();
       thumbsRecyclerView.setTranslationY(y);
       maxY = Math.max(0, y);
     }

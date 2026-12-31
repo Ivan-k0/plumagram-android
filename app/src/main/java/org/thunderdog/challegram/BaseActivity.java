@@ -1667,6 +1667,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
     try {
       getSplashScreen().setOnExitAnimationListener(splashView -> {
+        tgx101SplashUp = true;
         final long until = android.os.SystemClock.uptimeMillis() + 700;
         splashView.postOnAnimation(new Runnable() {
           @Override
@@ -1677,7 +1678,10 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
               return;
             }
             Tgx101Diag.mark("splash: fades out" + (ready ? "" : " (the screen isn't ready in 0.7 s)"));
-            splashView.animate().alpha(0f).setDuration(200).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).withEndAction(splashView::remove).start();
+            splashView.animate().alpha(0f).setDuration(200).setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR).withEndAction(() -> {
+              tgx101SplashUp = false;
+              splashView.remove();
+            }).start();
             tgx101DropSplashExit();
           }
         });
@@ -2487,6 +2491,37 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       tgx101AfterEnter.remove(once);
       once.run();
     }, maxWaitMs);
+  }
+
+  /** runs {@code r} once the window, coming on the screen, has drawn its first frame (at once if it is already there) */
+  public void tgx101AfterFirstDraw (Runnable r) {
+    if (!tgx101WindowEntering) {
+      r.run();
+      return;
+    }
+    final View decor = getWindow().getDecorView();
+    final boolean[] done = {false};
+    final Runnable once = () -> {
+      if (done[0]) return;
+      done[0] = true;
+      if (!isFinishing()) r.run();
+    };
+    decor.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+      @Override
+      public boolean onPreDraw () {
+        decor.getViewTreeObserver().removeOnPreDrawListener(this);
+        decor.post(once); // after this frame
+        return true;
+      }
+    });
+    decor.postDelayed(once, 600);
+  }
+
+  private boolean tgx101SplashUp;
+
+  /** the system's launch picture is still over the window */
+  public boolean tgx101SplashUp () {
+    return tgx101SplashUp;
   }
 
   private boolean tgx101EnterAfterScreenOff, tgx101RisePending;

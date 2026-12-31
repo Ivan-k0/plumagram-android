@@ -2423,6 +2423,7 @@ public final class Tgx101MessageMenu {
         case android.view.MotionEvent.ACTION_UP: {
           removeCallbacks(sayName);
           View picked = hovered;
+          hovered = null;
           if (picked != null) {
             org.thunderdog.challegram.Tgx101Diag.mark("menu: icon picked in the row");
             picked.performClick();
@@ -2495,6 +2496,7 @@ public final class Tgx101MessageMenu {
 
     @Override
     public void coming () {
+      hoverIcon(host, null, false); // the icon tapped is in its own colour again
       others(1f);
     }
 

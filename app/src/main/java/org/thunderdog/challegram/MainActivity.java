@@ -1200,7 +1200,10 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
         tgx101ShareAction = action;
         tgx101ShareIntent = intent;
         org.thunderdog.challegram.Tgx101Diag.mark("share: opened for the current account, the avatar in the sheet switches it (" + TdlibManager.instance().accountsQueue().size() + " accounts)");
-        consumer.runWithData(currentTdlib().account());
+        // (user 2026-12-31 «окна сменяются очень резко»): the sheet was being built before the app's own first frame and held it
+        // (the window came in empty) — it is built once that frame is out
+        final RunnableData<TdlibAccount> share = consumer;
+        tgx101AfterFirstDraw(() -> share.runWithData(currentTdlib().account()));
         return true;
       }
       performAs(text, actionText, consumer);

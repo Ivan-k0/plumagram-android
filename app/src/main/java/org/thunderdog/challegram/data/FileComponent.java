@@ -1014,7 +1014,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
   // TGx101 (user 2026-10-06 «всё должно быть оцентровано, как в официальном Telegram»): a lower block, so the bubble time
   // (drawn about 4 dp above the block's bottom) shares the duration's row, and the 38 dp button is centred on both rows
-  private static final float TGX101_VOICE_HEIGHT = 38f; // (user 2026-12-31 «плашка по центру подходит»: the bubble 58, ▶ 40; 50 before) // user 2026-10-06 18:32: «Официальный с круглой А» (mockup variant 4) // measured on the 0.1.487 screenshot: the bubble adds ~7 dp above and ~14 dp under the time
+  private static final float TGX101_VOICE_HEIGHT = 50f; // (user 2026-12-31, «вернуть в прежний размер, мелковаты»): the bubble 70, ▶ 46 again; 58 and 40 for half a day // user 2026-10-06 18:32: «Официальный с круглой А» (mockup variant 4) // measured on the 0.1.487 screenshot: the bubble adds ~7 dp above and ~14 dp under the time
 
   /** TGx101 (user 2026-10-24 «голосовые очень крупные», his screenshot): the wave no longer spreads over the whole bubble —
    * ~110 dp for a short note, growing a little with the length up to ~160 dp at a minute */
@@ -1048,7 +1048,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
 
   /** Play button size: 38 dp in the two-row voice layout (mockup «Голосовое-кнопка-плей»), the stock 50 dp otherwise */
   private int tgx101PlaySize () {
-    return tgx101TwoRowVoice() ? Screen.dp(40f) : getPreviewSize(); // user: «кнопку плэй можешь увеличить назад», mockup «Официальный с круглой А»
+    return tgx101TwoRowVoice() ? Screen.dp(46f) : getPreviewSize(); // user: «кнопку плэй можешь увеличить назад», mockup «Официальный с круглой А»
   }
 
   /** Width the duration takes in the side column (moved under the waveform in the two-row layout) */
@@ -1340,7 +1340,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
         if (twoRows) {
           // after the duration, on the bottom row
           x = waveformLeft + sizeWidth + Screen.dp(6f) + innerRadius;
-          y = startY + Screen.dp(TGX101_VOICE_HEIGHT - 6.5f);
+          y = tgx101VoiceAxis(startY) + Screen.dp(12.5f);
         }
 
         // c.drawCircle(x, y, outerRadius * unreadFactor, Paints.fillingPaint(context.getContentReplaceColor()));
@@ -1349,7 +1349,7 @@ public class FileComponent extends BaseComponent implements FileProgressComponen
       if (trimmedSubtitle != null) {
         if (twoRows) {
           // (user 2026-12-31, as the official app) under the wave itself, above the time's line; on one line with it before
-          trimmedSubtitle.draw(c, waveformLeft, waveformLeft + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(TGX101_VOICE_HEIGHT - 13.5f), null, alpha); // 8 dp from the wave (user 2026-12-31 «слишком близко к ней»; 6 before)
+          trimmedSubtitle.draw(c, waveformLeft, waveformLeft + trimmedSubtitle.getWidth(), 0, tgx101VoiceAxis(startY) + Screen.dp(5.5f), null, alpha); // 8 dp from the wave (user 2026-12-31 «слишком близко к ней»; 6 before)
         } else {
           int textX = startX + previewSize + getPreviewOffset() + waveform.getWidth() + Screen.dp(12f);
           trimmedSubtitle.draw(c, textX, textX + trimmedSubtitle.getWidth(), 0, startY + Screen.dp(18f), null, alpha);

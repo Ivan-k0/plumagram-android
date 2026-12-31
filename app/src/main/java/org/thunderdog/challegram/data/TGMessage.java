@@ -4776,7 +4776,9 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
           dr = bubbleDefaultRadius;
           mr = bubbleMergeRadius;
         }
-        final boolean mergeTop = !headerDisabled(); /* && !drawBubbleTimeOverContent()*/ // !hasHeader() && !headerDisabled();
+        // (user 2026-12-31 «верхний пузырь тоже закручивать», the official app's): a group's first bubble has its round top
+        // corner, as the last one has its bottom
+        final boolean mergeTop = !headerDisabled() && (flags & FLAG_HEADER_ENABLED) == 0; /* && !drawBubbleTimeOverContent()*/ // !hasHeader() && !headerDisabled();
         final boolean mergeBottom = (flags & MESSAGE_FLAG_IS_BOTTOM) == 0 || (msg.content.getConstructor() == TdApi.MessageGame.CONSTRUCTOR);
 
         synchronized (bubblePath) {
@@ -9843,7 +9845,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     xBubbleLeft2 = Screen.dp(12f);
     xBubbleAvatarLeft = Screen.dp(6f);
 
-    xBubbleViewPadding = Screen.dp(3f);
+    xBubbleViewPadding = Screen.dp(3.5f); // (user 2026-12-31): 7 dp between groups
     xBubbleViewPaddingSmall = Screen.dp(1.5f);
     xBubbleNameTop = Screen.dp(22f);
 

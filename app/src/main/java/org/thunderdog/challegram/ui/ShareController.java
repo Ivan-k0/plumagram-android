@@ -5748,10 +5748,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
         // (user 2026-12-19 «окно поделиться из внешнего приложения появляется не плавно… не всегда»; emulator frames: it
         // rose while the system was still zooming the window in, in ~5 frames at 0.5×): from another app it waits for
         // the window to be in place, then rises in its own 400 ms
-        popupLayout.tgx101RealTimeIn = true;
-        context().tgx101RunWhenInPlace(() -> {
-          if (!isDestroyed() && popupLayout != null) popupLayout.showSimplePopupView(getValue(), calculateTotalHeight());
-        }, 700);
+        // (2026-12-31): built and drawn unseen while the window still comes in, so nothing is left to wait for after it
+        final PopupLayout popup = popupLayout;
+        popup.tgx101RealTimeIn = popup.tgx101RiseHeld = true;
+        popup.showSimplePopupView(getValue(), calculateTotalHeight());
+        context().tgx101RunWhenInPlace(() -> popup.tgx101RiseHeld = false, 700);
       } else {
         popupLayout.showSimplePopupView(getValue(), calculateTotalHeight());
       }
