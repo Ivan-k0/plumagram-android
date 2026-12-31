@@ -7472,8 +7472,8 @@
   <string name="Tgx101TryWho">Who writes</string>
   <string name="Tgx101TryLinks">Clean links</string>
   <string name="Tgx101TipTryRecent">Hold the «back» arrow in a chat: the chats you opened last. Off, the list isn\'t kept.</string>
-  <string name="Tgx101TipTryOrder">In the menu of the «Chats» tab: by time, unread on top or by name. Off, the chats go by time.</string>
-  <string name="Tgx101TipTryAdmin">In the menu of the «Chats» tab: only the groups and channels you run.</string>
+  <string name="Tgx101TipTryOrder">Press the chats tab and, without letting go, slide to the list: by time, unread on top or by name. Off, the chats go by time.</string>
+  <string name="Tgx101TipTryAdmin">Press the chats tab and, without letting go, slide to the list: only the groups and channels you run.</string>
   <string name="Tgx101TipTryForwardEdit">When you forward: «As is» → «Edit text». It goes without the author\'s name.</string>
   <string name="Tgx101TipTryMarks">In a message\'s menu. The list of bookmarks opens by holding the «down» button. Off, they are kept.</string>
   <string name="Tgx101TipTryOwnNames">In a chat\'s profile. Only you see it. Off, the names are kept and the real ones are shown.</string>

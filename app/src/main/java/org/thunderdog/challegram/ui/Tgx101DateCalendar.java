@@ -313,6 +313,11 @@ public final class Tgx101DateCalendar {
     }
 
     @Override
+    public boolean tgx101MarginsWithoutInsets () {
+      return true;
+    }
+
+    @Override
     public void onApplyMarginInsets (View child, FrameLayout.LayoutParams params, Rect legacyInsets, Rect insets, Rect insetsWithoutIme) {
       int gap = Screen.dp(OptionsLayout.TGX101_CARD_GAP);
       int bottom = insetsWithoutIme.bottom;

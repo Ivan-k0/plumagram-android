@@ -619,7 +619,25 @@ public class ChatView extends BaseView implements org.thunderdog.challegram.Tgx1
 
   private static final android.graphics.Paint tgx101RingPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
+  private int tgx101DrawnMarks = -1;
+
+  /** what stands at the avatar now: no ring, a seen one, a new one; and the cake */
+  private int tgx101Marks () {
+    if (chat == null || chat.isArchive()) return 0;
+    TdApi.ChatActiveStories stories = org.thunderdog.challegram.ui.Tgx101Stories.ringStories(tdlib, chat.getChatId());
+    int marks = stories == null ? 0 : org.thunderdog.challegram.ui.Tgx101Stories.hasUnread(stories) ? 2 : 1;
+    long userId = chat.getChatUserId();
+    return userId != 0 && org.thunderdog.challegram.data.Tgx101Birthdays.isToday(tdlib, userId) ? marks | 4 : marks;
+  }
+
+  /** Drawn again only when the ring or the cake is not the one on screen. (vivo 2026-12-31): every row was drawn again each
+   *  time its folder came to rest, 11–14 ms in one frame, and once more when the stories' list answered */
+  public void tgx101CheckMarks () {
+    if (tgx101DrawnMarks != tgx101Marks()) invalidate();
+  }
+
   private void tgx101DrawStoryRing (Canvas c) {
+    tgx101DrawnMarks = tgx101Marks();
     if (chat == null || chat.isArchive()) return;
     TdApi.ChatActiveStories stories = org.thunderdog.challegram.ui.Tgx101Stories.ringStories(tdlib, chat.getChatId());
     if (stories == null) return;

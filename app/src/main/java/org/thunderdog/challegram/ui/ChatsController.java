@@ -2077,7 +2077,8 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
 
   private void tgx101InvalidateRings () {
     for (int i = 0; i < chatsView.getChildCount(); i++) {
-      chatsView.getChildAt(i).invalidate();
+      View row = chatsView.getChildAt(i);
+      if (row instanceof org.thunderdog.challegram.component.dialogs.ChatView) ((org.thunderdog.challegram.component.dialogs.ChatView) row).tgx101CheckMarks();
     }
   }
 

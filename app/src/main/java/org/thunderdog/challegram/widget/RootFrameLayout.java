@@ -532,8 +532,15 @@ public class RootFrameLayout extends FrameLayoutFix {
     }
   }
 
+  private final Rect tgx101NoInsets = new Rect();
+
   public interface MarginModifier {
     void onApplyMarginInsets (View child, FrameLayout.LayoutParams params, Rect legacyInsets, Rect insets, Rect insetsWithoutIme);
+
+    /** a card with its own margins: they are needed on Android 4 too, where no insets come */
+    default boolean tgx101MarginsWithoutInsets () {
+      return false;
+    }
   }
 
   private void applyMarginInsets (View child, FrameLayout.LayoutParams params, Rect legacyInsets, Rect insets, Rect insetsWithoutIme) {
@@ -654,6 +661,15 @@ public class RootFrameLayout extends FrameLayoutFix {
           } else {
             applyMarginInsets(view, params, legacyInsets, effectiveInsets, effectiveInsetsWithoutIme);
           }
+        }
+      }
+    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+      // TGx101 (Android 4.2, 2026-12-31): no insets come there, so a card was never told its margins and took the whole window
+      for (int i = 0; i < getChildCount(); i++) {
+        View view = getChildAt(i);
+        if (view instanceof MarginModifier && ((MarginModifier) view).tgx101MarginsWithoutInsets()) {
+          tgx101NoInsets.set(0, Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - Screen.currentHeight()), 0, 0); // the status bar's height: the window is under it
+          ((MarginModifier) view).onApplyMarginInsets(view, (LayoutParams) view.getLayoutParams(), tgx101NoInsets, tgx101NoInsets, tgx101NoInsets);
         }
       }
     }

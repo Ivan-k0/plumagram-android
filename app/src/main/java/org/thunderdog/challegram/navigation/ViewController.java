@@ -2150,6 +2150,11 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     @Nullable me.vkryl.core.lambda.FutureInt tgx101CenterHeight;
 
     @Override
+    public boolean tgx101MarginsWithoutInsets () {
+      return OptionsLayout.TGX101_CARD;
+    }
+
+    @Override
     public void onApplyMarginInsets (View child, LayoutParams params, Rect legacyInsets, Rect insets, Rect insetsWithoutIme) {
       if (OptionsLayout.TGX101_CARD && tgx101CenterHeight != null) {
         // TGx101 (as the reference, 2026-11-23): narrow, in the middle of the screen
@@ -2159,7 +2164,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
         int h = tgx101CenterHeight.getIntValue();
         int bottom = Math.max(insetsWithoutIme.bottom + Screen.dp(24f), (Screen.currentHeight() - h) / 2);
         // the card's top too: a long list is held to the screen and scrolls inside, instead of running up to the status bar
-        int top = Math.max(insets.top, Screen.currentHeight() - bottom - h);
+        int top = Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP ? insets.top + Math.max(0, Screen.currentHeight() - bottom - h) : Math.max(insets.top, Screen.currentHeight() - bottom - h);
         Views.setMargins(params, insets.left + side, top, insets.right + side, bottom);
         setBottomInset(0);
         return;
@@ -2272,9 +2277,36 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
           invalidateOutline();
         }
       }
-      super.dispatchDraw(canvas);
+      if (OptionsLayout.TGX101_CARD && Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP && recyclerView != null) {
+        // no outline to clip by on Android 4: the rows' corners are cut off by hand
+        final int cardTop = tgx101CardTop();
+        final float r = Screen.dp(OptionsLayout.TGX101_CARD_RADIUS);
+        tgx101TintRect.set(0, cardTop, getWidth(), getHeight());
+        if (tgx101Corners == null) {
+          tgx101Corners = new android.graphics.Path();
+          tgx101CornersPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+          tgx101CornersPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT));
+        }
+        if (!tgx101CornersFor.equals(tgx101TintRect)) {
+          tgx101CornersFor.set(tgx101TintRect);
+          tgx101Corners.reset();
+          tgx101Corners.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+          tgx101Corners.addRect(tgx101TintRect, android.graphics.Path.Direction.CW);
+          tgx101Corners.addRoundRect(tgx101TintRect, r, r, android.graphics.Path.Direction.CW);
+        }
+        final int layer = canvas.saveLayer(tgx101TintRect, null, Canvas.ALL_SAVE_FLAG);
+        super.dispatchDraw(canvas);
+        canvas.drawPath(tgx101Corners, tgx101CornersPaint);
+        canvas.restoreToCount(layer);
+      } else {
+        super.dispatchDraw(canvas);
+      }
       tgx101DrawTint(canvas);
     }
+
+    private @Nullable android.graphics.Path tgx101Corners;
+    private android.graphics.Paint tgx101CornersPaint;
+    private final android.graphics.RectF tgx101CornersFor = new android.graphics.RectF();
 
     private int bottomInset;
 
