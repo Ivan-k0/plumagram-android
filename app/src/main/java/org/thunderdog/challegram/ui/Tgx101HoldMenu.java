@@ -15,6 +15,7 @@ package org.thunderdog.challegram.ui;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -102,6 +103,9 @@ abstract class Tgx101HoldMenu {
     int[] at = new int[2];
     anchor.getLocationOnScreen(at);
     int navigationInset = Settings.instance().useEdgeToEdge() && c.context().getRootView().getSystemInsetsWithoutIme() != null ? c.context().getRootView().getSystemInsetsWithoutIme().bottom : 0;
+    // TGx101 (2026-12-31, Android 16): the dim ended above the system's bar, a light strip was left below it
+    final boolean toTheEdge = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && navigationInset > 0;
+    if (toTheEdge) popup.tgx101CoverNavigation();
     int cardWidth = Math.min(Math.round(Screen.dp(250f) * Math.max(1f, org.thunderdog.challegram.unsorted.Settings.tgx101UiScale())), Screen.currentWidth() - Screen.dp(80f));
     FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT, (beside ? Gravity.TOP : Gravity.BOTTOM) | (rightOfAnchor ? Gravity.LEFT : Gravity.RIGHT));
     if (rightOfAnchor) {
@@ -121,7 +125,7 @@ abstract class Tgx101HoldMenu {
         v.setTranslationY(Math.max(minY, Math.min(maxY, cardBottom - rootAt[1] - height)));
       });
     } else {
-      cp.bottomMargin = Screen.dp(24f) + navigationInset;
+      cp.bottomMargin = Screen.dp(24f) + navigationInset * (toTheEdge ? 2 : 1); // the place it has always had
     }
     root.addView(card, cp);
   }
