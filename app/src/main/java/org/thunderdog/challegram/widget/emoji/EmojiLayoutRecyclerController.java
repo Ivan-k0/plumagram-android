@@ -111,6 +111,7 @@ public class EmojiLayoutRecyclerController extends ViewController<EmojiLayoutRec
       @Override
       public int getSpanSize (int position) {
         int type = adapter.getItem(position).viewType;
+        if (tgx101WideAt != -1 && position == tgx101WideAt && type == MediaStickersAdapter.StickerHolder.TYPE_STICKER) return Math.min(2, spanCount);
         return (type == MediaStickersAdapter.StickerHolder.TYPE_DEFAULT_EMOJI || type == MediaStickersAdapter.StickerHolder.TYPE_STICKER) ? 1 : spanCount;
       }
     });
@@ -143,6 +144,21 @@ public class EmojiLayoutRecyclerController extends ViewController<EmojiLayoutRec
 
   public int getSpanCount () {
     return spanCount;
+  }
+
+  private int tgx101WideAt = -1;
+
+  /** TGx101: the item at the position takes two places and stands in the first of them — the second is left free */
+  public void tgx101SetWideAt (int position) {
+    tgx101WideAt = position;
+    recyclerView.addItemDecoration(new RecyclerView.ItemDecoration() {
+      @Override
+      public void getItemOffsets (android.graphics.Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
+        if (parent.getChildAdapterPosition(view) != tgx101WideAt || spanCount < 2) return;
+        int cell = (parent.getMeasuredWidth() - parent.getPaddingLeft() - parent.getPaddingRight()) / spanCount;
+        if (org.thunderdog.challegram.core.Lang.rtl()) outRect.left = cell; else outRect.right = cell;
+      }
+    });
   }
 
 
@@ -590,6 +606,32 @@ public class EmojiLayoutRecyclerController extends ViewController<EmojiLayoutRec
 
       tgx101GlideTo(scrollDiff, futureSection);
     }
+  }
+
+  /** TGx101: the item glides to the very top of the list — by where it really is, not by the count of rows before it */
+  public void tgx101GlideToItem (int position) {
+    final int section = indexOfStickerSetByAdapterPosition(position);
+    if (section == -1 || manager == null) return;
+    recyclerView.stopScroll();
+    View view = manager.findViewByPosition(position);
+    if (view != null) {
+      tgx101GlideTo(manager.getDecoratedTop(view) - recyclerView.getPaddingTop(), section);
+      return;
+    }
+    // far: put in place first, and before it is drawn moved off by a part of the screen — the glide covers that part
+    final int lead = Math.max(Screen.dp(120f), (int) (recyclerView.getMeasuredHeight() * .6f));
+    final int back = position > manager.findLastVisibleItemPosition() ? -lead : lead;
+    if (callbacks != null) callbacks.setIgnoreMovement(true);
+    manager.scrollToPositionWithOffset(position, 0);
+    recyclerView.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+      @Override
+      public boolean onPreDraw () {
+        recyclerView.getViewTreeObserver().removeOnPreDrawListener(this);
+        recyclerView.scrollBy(0, back);
+        tgx101GlideTo(-back, section);
+        return true;
+      }
+    });
   }
 
   // the official panel's way: a soft start and stop, never more than about a screen of travel — a far set is reached by a

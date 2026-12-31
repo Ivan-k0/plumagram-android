@@ -353,6 +353,7 @@ public final class Tgx101MessageMenu {
     @Nullable View reactorsPage; // who reacted, slid in over the main page
     @Nullable View pill;
     @Nullable GrowPanel panel; // all reactions, grown around the pill
+    int pillReactions; // how many whole reactions the pill shows
     boolean animating, pinned;
   }
 
@@ -806,6 +807,7 @@ public final class Tgx101MessageMenu {
       }
       column.addView(pill, pillParams);
       host.pill = pill;
+      host.pillReactions = reactionCount;
     }
 
     if (tgx101T != null) tgx101T[2] = System.nanoTime();
@@ -1437,31 +1439,73 @@ public final class Tgx101MessageMenu {
   }
 
   /**
-   * ⌄: all reactions (user 2026-10-18, exteraGram recorded frame by frame): the pill's row stays where it is and a panel
-   * grows around it — down, and up when there's no room below — while the actions fade under it. A tap anywhere outside
-   * folds it back the same way; the menu stays open
+   * ⌄: all reactions. (user 2026-12-31 «чтобы оно было не на весь экран… выезжало из окна, возвращалось в то же окно», the
+   * mock-up's first variant): the pill itself grows into a card that stands where the menu stood — as wide as the pill, down
+   * to the menu's bottom edge. The reactions of the pill are the first row and stay under the finger; with Premium a row with
+   * the search and the packs comes over them. ⌃, a tap outside, «back» or a swipe down fold it into the same pill
    */
   private static void toggleReactionsGrid (Context context, Host host, MessageOptionsPagerController.State state, Runnable onExpandReactions) {
     if (host.panel != null) {
       foldPanel(host);
       return;
     }
-    if (host.column == null || host.card == null || host.pill == null || host.animating) return;
+    if (host.column == null || host.card == null || host.pill == null || host.reactions == null || host.expandView == null || host.animating) return;
     ViewGroup root = (ViewGroup) host.column.getParent();
     if (root == null) return;
-    // (user 2026-11-24 «в эталоне одно действие — меню превращается в расширенное»): ⌄ unfolds the whole picker in the
-    // panel at once — the packs (animated custom emoji too) and the search above, every emoji under them; «All emoji…»
-    // and its second window are gone
-    MessagesController mc = state.message.messagesController();
-    ReactionsPickerController picker = new ReactionsPickerController(context, state.message.tdlib());
+    final boolean strip = ReactionsPickerController.tgx101HasStrip(state);
+    final int columns = PICKER_COLUMNS > 0 ? PICKER_COLUMNS : host.pillReactions + 1;
+
+    // where the pill and the menu are, in the root's coordinates
+    int[] rootLoc = new int[2], loc = new int[2];
+    root.getLocationInWindow(rootLoc);
+    host.pill.getLocationInWindow(loc);
+    final int pillLeft = loc[0] - rootLoc[0], pillTop = loc[1] - rootLoc[1], pillHeight = host.pill.getHeight();
+    View last = host.iconCard != null && host.iconCard.getVisibility() == View.VISIBLE ? host.iconCard : host.card;
+    last.getLocationInWindow(loc);
+    final int menuBottom = loc[1] - rootLoc[1] + last.getHeight();
+
+    final int pillWidth = host.pill.getWidth();
+    final int width = PICKER_COLUMNS > 0 ? Math.min(root.getWidth() - Screen.dp(16f), Screen.dp(REACTION_ITEM_WIDTH) * columns + Screen.dp(24f)) : pillWidth;
+    final int left = Math.max(Screen.dp(8f), Math.min(root.getWidth() - Screen.dp(8f) - width, pillLeft + (pillWidth - width) / 2));
+    final int stripHeight = strip ? Screen.dp(PICKER_STRIP) : 0;
+    final int cell = Screen.dp(REACTION_ITEM_WIDTH), side = Math.max(0, (width - cell * columns) / 2);
+    final int above = Screen.dp(4f); // over the first row
+    // down to the menu's bottom edge; a short menu gives it four rows and a half, a tall one no more than seven and a half
+    int body = Math.max(Screen.dp(200f), Math.min(Screen.dp(330f), menuBottom - pillTop));
+    // half a row looks out at the bottom — «there is more»: the rows are as tall as that takes
+    int rows = Math.max(1, Math.round((body - above) / (float) Screen.dp(43f) - .5f));
+    final int rowHeight = Math.round((body - above) / (rows + .5f));
+    if (!strip && state.availableReactions != null) {
+      int all = (int) Math.ceil((state.availableReactions.length + 1) / (float) columns); // + the arrow's place
+      if (all <= rows) body = above * 2 + rowHeight * all; // they all fit
+    }
+    final int full = body + stripHeight;
+    final int minTop = Screen.getStatusBarHeight() + Screen.dp(12f);
+    final int top = Math.max(minTop, Math.min(pillTop - stripHeight, root.getHeight() - Screen.dp(24f) - full));
+
+    ReactionsPickerController picker = new ReactionsPickerController(context, state.message.tdlib()) {
+      @Override
+      protected void onBottomHeaderEnterSearchMode () {
+        stripArrow(host, false); // the search has a «←» of its own, and its themes need the room
+      }
+
+      @Override
+      protected void onBottomHeaderLeaveSearchMode () {
+        stripArrow(host, true);
+      }
+    };
     picker.setArguments(state);
-    picker.tgx101SetSpanCount(8); // bigger emoji, 8 in a row (user 2026-11-24)
+    picker.tgx101SetRowHeight(rowHeight);
+    picker.tgx101SetSpanCount(columns);
     picker.getValue();
-    picker.tgx101SetSpanCount(8);
+    picker.tgx101SetSpanCount(columns);
+    if (!strip) picker.tgx101LeaveCorner();
     picker.prepareToShow();
     host.picker = picker;
     final org.thunderdog.challegram.v.CustomRecyclerView all = picker.getRecyclerView();
     all.setVerticalScrollBarEnabled(false);
+    all.setPadding(side, 0, side, Screen.dp(4f));
+    all.setClipToPadding(false);
     // the picker keeps room at its top for a full-screen header — none here: that first row is folded away
     all.addItemDecoration(new androidx.recyclerview.widget.RecyclerView.ItemDecoration() {
       @Override
@@ -1488,50 +1532,131 @@ public final class Tgx101MessageMenu {
     host.gridReactions = null; // (the finger's slide from the menu doesn't reach into the picker)
     LinearLayout grid = new LinearLayout(context);
     grid.setOrientation(LinearLayout.VERTICAL);
-    android.widget.FrameLayout headerWrap = picker.getBottomHeaderViewGroup();
-    if (headerWrap.getParent() instanceof ViewGroup) ((ViewGroup) headerWrap.getParent()).removeView(headerWrap);
-    grid.addView(headerWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, org.thunderdog.challegram.navigation.HeaderView.getSize(false)));
+    FrameLayout stripView = null;
+    if (strip) {
+      FrameLayout headerWrap = picker.getBottomHeaderViewGroup();
+      if (headerWrap.getParent() instanceof ViewGroup) ((ViewGroup) headerWrap.getParent()).removeView(headerWrap);
+      stripView = new FrameLayout(context);
+      FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, org.thunderdog.challegram.navigation.HeaderView.getSize(false), Gravity.CENTER_VERTICAL);
+      hp.rightMargin = Screen.dp(46f); // the arrow's
+      hp.leftMargin = Screen.dp(4f);
+      stripView.addView(headerWrap, hp);
+      grid.addView(stripView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight));
+    }
     grid.addView(all, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     host.grid = grid;
-    if (mc != null) org.thunderdog.challegram.Tgx101Diag.mark("menu: the full picker in the panel, custom " + state.needShowCustomEmojiInsidePicker);
+    org.thunderdog.challegram.Tgx101Diag.mark("menu: the picker in the menu's place, " + columns + " in a row, " + rows + " rows, strip " + strip);
 
-    // where the pill is, in the root's coordinates
-    int[] rootLoc = new int[2], pillLoc = new int[2];
-    root.getLocationInWindow(rootLoc);
-    host.pill.getLocationInWindow(pillLoc);
-    int pillLeft = pillLoc[0] - rootLoc[0], pillTop = pillLoc[1] - rootLoc[1];
-    int pillHeight = host.pill.getHeight();
-    // as wide as the screen allows, as the reference's; about half the screen high
-    int sideGap = Screen.dp(10f);
-    int width = root.getWidth() - sideGap * 2;
-    pillLeft = sideGap;
-    int full = Math.min(Math.round(root.getHeight() * .55f), Screen.dp(460f));
-    // its first row where the pill's row is; up only as much as the bottom edge needs
-    int top = Math.max(Screen.getStatusBarHeight() + Screen.dp(12f), Math.min(pillTop, root.getHeight() - Screen.dp(12f) - full));
-
-    GrowPanel panel = new GrowPanel(context, Screen.dp(26f), Screen.dp(16f));
+    GrowPanel panel = new GrowPanel(context, Screen.dp(26f), Screen.dp(24f));
     panel.setClickable(true); // taps inside don't fold it
     panel.addView(grid, new FrameLayout.LayoutParams(width, full));
+    // the arrow is the pill's own: it goes from the pill's corner to the card's, turning over
+    ImageView fold = new ImageView(context);
+    fold.setImageDrawable(((ImageView) host.expandView).getDrawable());
+    fold.setScaleType(ImageView.ScaleType.CENTER);
+    fold.setBackground(roundedPart(Theme.getColor(ColorId.background), Screen.dp(16f)));
+    fold.setContentDescription(host.expandView.getContentDescription());
+    fold.setOnClickListener(v -> foldPanel(host));
+    final int arrow = Screen.dp(32f);
+    FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(arrow, arrow, Gravity.TOP | Gravity.LEFT);
+    final boolean mirrored = Lang.rtl() && !strip;
+    fp.leftMargin = strip ? width - Screen.dp(10f) - arrow : mirrored ? side + (cell - arrow) / 2 : width - side - (cell + arrow) / 2;
+    fp.topMargin = strip ? (stripHeight - arrow) / 2 : above + (rowHeight - arrow) / 2;
+    panel.addView(fold, fp);
+    host.expandView.getLocationInWindow(loc);
+    panel.arrow = fold;
+    panel.arrowX = loc[0] - rootLoc[0] - left - fp.leftMargin;
+    panel.arrowY = loc[1] - rootLoc[1] - top - fp.topMargin;
+
+    // the pill's reactions as they are now lie over the first row till the row itself is drawn: no emoji blinks
+    host.reactions.getLocationInWindow(loc);
+    panel.first = snapshot(host.reactions);
+    panel.firstX = loc[0] - rootLoc[0] - left;
+    panel.firstY = loc[1] - rootLoc[1] - top;
+    panel.firstToX = side - Screen.dp(9f); // the first one's place in the pill is 9 dp in
+    panel.firstToY = stripHeight + above + (rowHeight - host.reactions.getHeight()) / 2;
+    host.card.getLocationInWindow(loc);
+    final int cardLeft = loc[0] - rootLoc[0];
+    panel.coversMenu = top + full >= menuBottom - 1 && cardLeft >= left && cardLeft + host.card.getWidth() <= left + width;
+    panel.list = all;
+    panel.strip = stripView;
+
     FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, full, Gravity.TOP | Gravity.LEFT);
-    params.leftMargin = pillLeft;
+    params.leftMargin = left;
     params.topMargin = top;
     root.addView(panel, params);
-    panel.setFrom(pillTop - top, pillTop - top + pillHeight);
+    panel.setFrom(pillLeft - left, pillTop - top, pillLeft - left + pillWidth, pillTop - top + pillHeight);
     panel.swipedDown = () -> foldPanel(host);
     panel.scrollable = all;
     host.panel = panel;
+    // the keyboard for the search: the card goes up over it, and is as low as there is room for
+    host.popup.setKeyboardChangeListener(new org.thunderdog.challegram.tool.Keyboard.OnStateChangeListener() {
+      @Override
+      public void onKeyboardStateChanged (boolean isVisible) {
+        liftPanel(host, params, top, full, minTop);
+      }
+
+      @Override
+      public void closeAdditionalKeyboards () { }
+    });
     animatePanel(host, true, null);
-    if (host.expandView != null) host.expandView.animate().rotation(180f).setDuration(260).start();
     org.thunderdog.challegram.Tgx101Diag.mark("menu: all reactions unfolded");
+  }
+
+  private static void stripArrow (Host host, boolean shown) {
+    GrowPanel panel = host.panel;
+    if (panel == null || panel.arrow == null || !(panel.strip instanceof ViewGroup)) return;
+    panel.arrow.setVisibility(shown ? View.VISIBLE : View.INVISIBLE);
+    View header = ((ViewGroup) panel.strip).getChildAt(0);
+    ((FrameLayout.LayoutParams) header.getLayoutParams()).rightMargin = Screen.dp(shown ? 46f : 6f);
+    header.requestLayout();
+  }
+
+  private static void liftPanel (Host host, FrameLayout.LayoutParams params, int top, int full, int minTop) {
+    final GrowPanel panel = host.panel;
+    if (panel == null) return;
+    panel.post(() -> { // the window has its new insets by then
+      if (host.panel != panel || host.animating || !(panel.getParent() instanceof View)) return;
+      android.graphics.Rect all = UI.getContext(panel.getContext()).getRootView().getSystemInsets();
+      android.graphics.Rect withoutIme = UI.getContext(panel.getContext()).getRootView().getSystemInsetsWithoutIme();
+      int keyboard = Settings.instance().useEdgeToEdge() && all != null && withoutIme != null && all.bottom > withoutIme.bottom ? all.bottom : 0;
+      int lowest = ((View) panel.getParent()).getHeight() - keyboard - Screen.dp(8f);
+      int lift = Math.max(0, Math.min(top - minTop, top + full - lowest));
+      int height = Math.max(Screen.dp(140f), Math.min(full, lowest - (top - lift)));
+      if (params.height != height) {
+        params.height = height;
+        panel.getChildAt(0).getLayoutParams().height = height;
+        panel.requestLayout();
+      }
+      panel.lift = -lift;
+      panel.animate().translationY(-lift).setDuration(220).setInterpolator(MORPH).start();
+      org.thunderdog.challegram.Tgx101Diag.mark("menu: the picker over the keyboard " + keyboard + ", up by " + lift + ", tall " + height + " of " + full);
+    });
+  }
+
+  private static final int PICKER_COLUMNS = 0; // emoji in a row; 0 — as many as the pill has places, and the card is as wide as the pill
+  private static final float PICKER_STRIP = 46f; // the search and the packs over the emoji
+
+  private static @Nullable android.graphics.Bitmap snapshot (View view) {
+    try {
+      android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(view.getWidth(), view.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+      view.draw(new android.graphics.Canvas(bitmap));
+      return bitmap;
+    } catch (Throwable t) {
+      return null; // the row fades in by itself then
+    }
   }
 
   private static void foldPanel (Host host) {
     GrowPanel panel = host.panel;
     if (panel == null || host.animating) return;
-    if (host.expandView != null) host.expandView.animate().rotation(0f).setDuration(240).start();
     if (host.card != null) host.card.setVisibility(View.VISIBLE);
     if (host.iconCard != null) host.iconCard.setVisibility(View.VISIBLE);
     if (host.picker != null) host.picker.closeBottomHeaderSearchMode(false);
+    panel.scrolled = panel.list != null && panel.list.canScrollVertically(-1);
+    host.popup.setKeyboardChangeListener(null);
+    stripArrow(host, true);
+    if (panel.getTranslationY() != 0f) panel.animate().translationY(0f).setDuration(300).setInterpolator(MORPH).start();
     animatePanel(host, false, () -> {
       if (panel.getParent() instanceof ViewGroup) ((ViewGroup) panel.getParent()).removeView(panel);
       host.panel = null;
@@ -1561,39 +1686,40 @@ public final class Tgx101MessageMenu {
     android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(open ? 0f : 1f, open ? 1f : 0f);
     a.setDuration(open ? 380 : 320);
     a.setInterpolator(MORPH);
+    if (host.pill != null) host.pill.setAlpha(0f); // the card is the pill from the first frame to the last
+    panel.setFactor(open ? 0f : 1f);
     a.addUpdateListener(anim -> {
       float f = (float) anim.getAnimatedValue();
       panel.setFactor(f);
-      // the panel's face takes over from the pill's in the first quarter; the grid comes up a little later
-      panel.setFillAlpha(clamp01(f / .25f));
-      if (host.pill != null) host.pill.setAlpha(1f - clamp01(f / .25f));
-      grid.setAlpha(clamp01((f - .15f) / .55f));
-      if (host.card != null) {
-        float c = 1f - clamp01(f / .5f);
-        host.card.setAlpha(c);
-        host.card.setScaleX(.96f + .04f * c);
-        host.card.setScaleY(.96f + .04f * c);
-      }
-      if (host.iconCard != null) {
-        // (user 2026-11-24 «смайлы почти наезжают на нижнее меню — его нужно скрывать»): the row of icons goes with the
-        // list — a little sooner, sinking a bit, so the grid never touches it
-        float c = 1f - clamp01(f / .4f);
-        host.iconCard.setAlpha(c);
-        host.iconCard.setScaleX(.94f + .06f * c);
-        host.iconCard.setScaleY(.94f + .06f * c);
-        host.iconCard.setTranslationY(Screen.dp(8f) * (1f - c));
-      }
+      // the menu isn't seen through the card: the card covers it, and only then the rest of it goes
+      float c = panel.coversMenu ? 1f : 1f - clamp01((f - .6f) / .3f);
+      if (host.card != null) host.card.setAlpha(c);
+      if (host.iconCard != null) host.iconCard.setAlpha(c);
     });
     a.addListener(new android.animation.AnimatorListenerAdapter() {
       @Override
       public void onAnimationEnd (android.animation.Animator animation) {
         host.animating = false;
+        if (!open && host.pill != null) host.pill.setAlpha(1f);
         if (open && host.card != null) host.card.setVisibility(View.INVISIBLE); // its rows don't take taps under the panel
         if (host.iconCard != null) host.iconCard.setVisibility(open ? View.INVISIBLE : View.VISIBLE);
         if (after != null) after.run();
       }
     });
-    a.start();
+    if (!open) {
+      a.start();
+      return;
+    }
+    // the first frame lays out and uploads the whole list: it is drawn as the pill was, and only then the card starts to
+    // grow — or the growth's first half was gone in that one frame
+    panel.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+      @Override
+      public boolean onPreDraw () {
+        panel.getViewTreeObserver().removeOnPreDrawListener(this);
+        androidx.core.view.ViewCompat.postOnAnimation(panel, () -> androidx.core.view.ViewCompat.postOnAnimation(panel, a::start));
+        return true;
+      }
+    });
   }
 
   private static float clamp01 (float f) {
@@ -1607,8 +1733,17 @@ public final class Tgx101MessageMenu {
     private final android.graphics.Paint edge = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private final android.graphics.RectF rect = new android.graphics.RectF();
     private final android.graphics.Path clip = new android.graphics.Path();
-    private int fromTop, fromBottom;
-    private float factor, fillAlpha = 1f;
+    private int fromLeft, fromTop, fromRight, fromBottom;
+    private float factor;
+    // what moves inside while it grows; the offsets are from the places in the open card to those in the pill
+    @Nullable View arrow, list, strip;
+    float lift; // how far the keyboard has pushed it up
+    boolean coversMenu; // nothing of the menu looks out from under the open card
+    boolean scrolled; // folded from the middle of the list: its rows go before the pill's come
+    float arrowX, arrowY;
+    @Nullable android.graphics.Bitmap first;
+    float firstX, firstY, firstToX, firstToY;
+    private final android.graphics.Paint firstPaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
 
     GrowPanel (Context context, float fromRadius, float toRadius) {
       super(context);
@@ -1621,33 +1756,60 @@ public final class Tgx101MessageMenu {
       setWillNotDraw(false);
     }
 
-    void setFrom (int top, int bottom) {
+    void setFrom (int left, int top, int right, int bottom) {
+      fromLeft = left;
+      fromRight = right;
       fromTop = top;
       fromBottom = bottom;
     }
 
     void setFactor (float f) {
       factor = f;
-      invalidate();
-    }
-
-    void setFillAlpha (float a) {
-      fillAlpha = a;
+      if (arrow != null) {
+        arrow.setTranslationX(arrowX * (1f - f));
+        arrow.setTranslationY(arrowY * (1f - f));
+        arrow.setRotation(180f * f);
+      }
+      if (list != null) {
+        list.setTranslationX((firstX - firstToX) * (1f - f));
+        list.setTranslationY((firstY - firstToY) * (1f - f));
+      }
       invalidate();
     }
 
     private void layoutRect () {
       float f = factor;
-      rect.set(0, fromTop * (1f - f), getWidth(), fromBottom + (getHeight() - fromBottom) * f);
+      rect.set(fromLeft * (1f - f), fromTop * (1f - f), fromRight + (getWidth() - fromRight) * f, fromBottom + (getHeight() - fromBottom) * f);
     }
+
+    /** The rows and the strip come out from under the card's own colour: an alpha of theirs would draw the whole list aside, every frame */
+    @Override
+    protected boolean drawChild (android.graphics.Canvas c, View child, long time) {
+      boolean more = super.drawChild(c, child, time);
+      if (child != arrow && factor < 1f && list != null) {
+        float rows = scrolled ? clamp01((factor - .75f) / .25f) : clamp01((factor - .1f) / .5f);
+        int split = strip != null ? strip.getHeight() : 0;
+        cover(c, Math.min(rect.top, split), split, strip != null ? clamp01((factor - .4f) / .5f) : rows);
+        cover(c, split, Math.max(rect.bottom, split), rows);
+      }
+      return more;
+    }
+
+    private void cover (android.graphics.Canvas c, float top, float bottom, float shown) {
+      if (shown >= 1f || bottom <= top) return;
+      coverPaint.setColor(me.vkryl.core.ColorUtils.alphaColor(1f - shown, fill.getColor()));
+      c.drawRect(rect.left, top, rect.right, bottom, coverPaint);
+    }
+
+    private final android.graphics.Paint coverPaint = new android.graphics.Paint();
 
     @Override
     protected void dispatchDraw (android.graphics.Canvas c) {
       layoutRect();
       float r = fromRadius + (toRadius - fromRadius) * factor;
       int baseFill = Theme.getColor(ColorId.filling), baseEdge = Theme.getColor(ColorId.separator);
-      fill.setColor(me.vkryl.core.ColorUtils.alphaColor(fillAlpha, baseFill));
-      edge.setColor(me.vkryl.core.ColorUtils.alphaColor(fillAlpha, baseEdge));
+      fill.setColor(baseFill);
+      edge.setColor(baseEdge);
       c.drawRoundRect(rect, r, r, fill);
       c.drawRoundRect(rect, r, r, edge);
       clip.reset();
@@ -1655,6 +1817,10 @@ public final class Tgx101MessageMenu {
       int save = c.save();
       c.clipPath(clip);
       super.dispatchDraw(c);
+      if (first != null && factor < 1f) {
+        firstPaint.setAlpha(Math.round(255 * (1f - (scrolled ? clamp01((factor - .45f) / .3f) : clamp01((factor - .6f) / .35f)))));
+        c.drawBitmap(first, firstToX + (firstX - firstToX) * (1f - factor), firstToY + (firstY - firstToY) * (1f - factor), firstPaint);
+      }
       c.restoreToCount(save);
     }
 
@@ -1698,19 +1864,18 @@ public final class Tgx101MessageMenu {
     @Override
     public boolean onTouchEvent (android.view.MotionEvent e) {
       if (!dragging) return super.onTouchEvent(e);
-      float dy = Math.max(0f, e.getY() + getTranslationY() - downY);
+      float dy = Math.max(0f, e.getY() + getTranslationY() - lift - downY);
       switch (e.getActionMasked()) {
         case android.view.MotionEvent.ACTION_MOVE:
-          setTranslationY(dy * .5f); // it follows the finger, held back
+          setTranslationY(lift + dy * .5f); // it follows the finger, held back
           return true;
         case android.view.MotionEvent.ACTION_UP:
         case android.view.MotionEvent.ACTION_CANCEL:
           dragging = false;
           if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && dy > Screen.dp(56f) && swipedDown != null) {
-            animate().translationY(0f).setDuration(200).start();
             swipedDown.run();
           } else {
-            animate().translationY(0f).setDuration(180).start();
+            animate().translationY(lift).setDuration(180).start();
           }
           return true;
       }

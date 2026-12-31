@@ -130,7 +130,7 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
       @Override
       public void onScrolled (@NonNull RecyclerView recyclerView, int dx, int dy) {
         if (!reactionsController.isNeedIgnoreScroll() && !isIgnoreMovement) {
-          setCurrentStickerSectionByPosition(EmojiLayout.STICKERS_INSTALLED_CONTROLLER_ID, reactionsController.getStickerSetSection(HeaderView.getSize(true) + EmojiLayout.getHeaderPadding()), true, true);
+          setCurrentStickerSectionByPosition(EmojiLayout.STICKERS_INSTALLED_CONTROLLER_ID, reactionsController.getStickerSetSection(tgx101RowHeight != 0 ? 0 : HeaderView.getSize(true) + EmojiLayout.getHeaderPadding()), true, true);
         }
       }
     });
@@ -191,7 +191,24 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
   }
 
   public int getItemHeight () {
-    return tgx101SpanCount != 0 ? Screen.dp(48) : Screen.dp(45);
+    return tgx101RowHeight != 0 ? tgx101RowHeight : tgx101SpanCount != 0 ? Screen.dp(48) : Screen.dp(45);
+  }
+
+  private int tgx101RowHeight;
+
+  /** TGx101 (user 2026-12-31, the card in the menu's place): how tall a row is. Before the view is made */
+  public void tgx101SetRowHeight (int height) {
+    tgx101RowHeight = height;
+  }
+
+  /** Has it a row of its own above the emoji: the search and the packs. Without Premium there is nothing to put there */
+  public static boolean tgx101HasStrip (MessageOptionsPagerController.State state) {
+    return state.needShowCustomEmojiInsidePicker;
+  }
+
+  /** The last place of the first row stays free: the arrow that folds the card is there */
+  public void tgx101LeaveCorner () {
+    reactionsController.tgx101SetWideAt(reactionsController.getSpanCount() - 1); // position 0 is the room at the top
   }
 
   // TGx101 (user 2026-11-24 «смайлы мелковатые, 8 в ряд достаточно»): the picker inside the message menu's panel
@@ -274,6 +291,7 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
       TGStickerSetInfo info = ((StickerSectionView) v).getStickerSet();
       if (info != null) {
         int index = reactionsController.indexOfStickerSet(info);
+        if (tgx101RowHeight != 0) reactionsController.tgx101GlideToItem(index); else
         reactionsController.scrollToStickerSet(index, HeaderView.getSize(true), false, true);
       }
     } else if (viewId == R.id.btn_section) {
@@ -281,7 +299,9 @@ public class ReactionsPickerController extends ViewController<MessageOptionsPage
       if (section.index == -14) {
         bottomHeaderView.openSearchMode(true, false);
       } else if (section.index >= 0 && section.index < reactionsController.stickerSets.size()) {
-        reactionsController.scrollToStickerSet(section.index == 0 ? 0 : reactionsController.stickerSets.get(section.index).getStartIndex(), HeaderView.getSize(true), false, true);
+        final int item = section.index == 0 ? 0 : reactionsController.stickerSets.get(section.index).getStartIndex();
+        if (tgx101RowHeight != 0) reactionsController.tgx101GlideToItem(item); else
+        reactionsController.scrollToStickerSet(item, HeaderView.getSize(true), false, true);
       }
     }
   }

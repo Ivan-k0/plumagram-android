@@ -863,6 +863,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
   private void tgx101ShowOrder () {
     tgx101ShownOrder = Settings.instance().tgx101ChatOrder();
     cancelPendingFilter();
+    tgx101LetFoldersGo();
     final int count = getPagerItemCount(), current = getCurrentPagerItemPosition();
     for (int position = 0; position < count; position++) {
       ViewController<?> cached = getCachedControllerForPosition(position);
@@ -2638,6 +2639,15 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     if (own == null || !tgx101MakesAhead()) return;
     own.removeCallbacks(tgx101KeepFoldersLater);
     own.postDelayed(tgx101KeepFoldersLater, delay);
+  }
+
+  /** all the lists are about to be others: only the neighbours are made at once, the rest one by one in pauses, as after the start.
+   *  (vivo 2026-12-31): the order of chats changed — every folder was built and laid out in one frame of 73 ms */
+  private void tgx101LetFoldersGo () {
+    ViewPager pager = getViewPager();
+    if (pager == null || pager.getOffscreenPageLimit() <= 1) return;
+    pager.setOffscreenPageLimit(1);
+    tgx101KeepFoldersSoon(1200);
   }
 
   private void tgx101KeepFolders () {
@@ -5537,6 +5547,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       String title = Lang.getString(getGlobalFilterName(filterToApply));
       toggleHeaderView.setTitle(title, /* animated */ isFocused());
     }
+    tgx101LetFoldersGo();
     int itemCount = getPagerItemCount();
     List<ViewPagerTopView.Item> sections = new ArrayList<>(itemCount);
     int currentItemPosition = getCurrentPagerItemPosition();
