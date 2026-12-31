@@ -71,6 +71,13 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
       return this;
     }
 
+    @Nullable int[][] rows; // {id, name}: a page that isn't made for the index
+
+    Screen_ rows (int[]... rows) {
+      this.rows = rows;
+      return this;
+    }
+
     Screen_ icon (int icon) {
       this.icon = icon;
       return this;
@@ -233,6 +240,11 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Gestures), Tgx101GesturesController::new).icon(R.drawable.baseline_gesture_24));
     list.add(new Screen_(Lang.getString(R.string.Tgx101SavedOpenHome) + " → " + Lang.getString(R.string.Settings), Tgx101SavedSettingsController::new).icon(R.drawable.baseline_bookmark_24));
     list.add(new Screen_(settings, Tgx101SupportController::new).icon(R.drawable.baseline_favorite_24)); // opened as a whole
+    // (2026-12-31): «vpn», «proxy» found nothing of this page. Made for the index, it would ping every proxy — so its rows are told here
+    Screen_ proxy = new Screen_(settings + " → " + Lang.getString(R.string.DataSettings) + " → " + Lang.getString(R.string.Proxy), SettingsProxyController::new).icon(R.drawable.baseline_security_24);
+    final int[] auto = {R.id.btn_proxyAutoSwitch, R.string.ProxyAutoSwitch}, direct = {R.id.btn_proxyReturnDirect, R.string.ProxyReturnDirect},
+      vpn = {R.id.btn_tgx101VpnPause, R.string.Tgx101VpnPause}, sponsor = {R.id.btn_hideProxySponsor, R.string.ProxyHideSponsor}, ping = {R.id.btn_tgx101ProxyPingMain, R.string.Tgx101ProxyPingMain};
+    list.add(org.thunderdog.challegram.proxy.Tgx101VpnPause.isSupported() ? proxy.rows(auto, direct, vpn, sponsor, ping) : proxy.rows(auto, direct, sponsor, ping));
     screens = list;
     return list;
   }
@@ -297,6 +309,10 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
   }
 
   private void indexScreen (List<Entry> out, Screen_ screen, int s) {
+    if (screen.rows != null) {
+      for (int[] row : screen.rows) out.add(new Entry(Lang.getString(row[1]), screen.path, s, row[0]));
+      return;
+    }
     ViewController<?> c = null;
     try {
       c = screen.factory.make(context, tdlib);
