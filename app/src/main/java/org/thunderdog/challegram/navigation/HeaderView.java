@@ -1198,94 +1198,25 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     }
   }
 
-  /** TGx101 (user 2026-11-26, mockup «Меню чата»): the open ⋮ menu turns a page — the rows slide out and the new ones in */
-  public void tgx101SwapMore (int[] ids, String[] titles, int[] icons, boolean forward) {
+  /** «More…» and «Notifications ›» of the open ⋮ menu: their rows come over the ones next to them on a grey card and go back, the
+   *  menu keeps its length */
+  public void tgx101ToggleRows (int rowId, int[] ids, String[] titles, int[] icons) {
     if (moreWrap == null || onMoreItemClick == null) return;
-    final MenuMoreWrap wrap = moreWrap;
-    // (user 2026-11-26 video «плавнее и без миганий»): no empty card between the pages — the old rows slide out while
-    // the new ones slide in over them, the card's height follows from the old to the new
-    final float shift = Screen.dp(24f) * (forward ? 1 : -1) * (Lang.rtl() ? -1 : 1);
-    final float scale = org.thunderdog.challegram.U.getAnimationScale(getContext()) > 0f ? org.thunderdog.challegram.U.getAnimationScale(getContext()) : 1f;
-    final long duration = (long) (240 / scale);
-    final android.view.animation.Interpolator curve = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
-    final int fromHeight = wrap.getHeight();
-    wrap.setMinimumWidth(wrap.getWidth()); // the width stays — only the height moves
-
-    // the old rows as a picture over the card, leaving
-    final android.widget.ImageView ghost = new android.widget.ImageView(getContext());
-    android.graphics.Bitmap shot = null;
-    try {
-      shot = android.graphics.Bitmap.createBitmap(Math.max(1, wrap.getWidth()), Math.max(1, wrap.getHeight()), android.graphics.Bitmap.Config.ARGB_8888);
-      android.graphics.Canvas c = new android.graphics.Canvas(shot);
-      for (int k = 0; k < wrap.getChildCount(); k++) {
-        View child = wrap.getChildAt(k);
-        int save = c.save();
-        c.translate(child.getLeft(), child.getTop());
-        child.draw(c);
-        c.restoreToCount(save);
-      }
-    } catch (Throwable ignored) { shot = null; }
-    android.view.ViewParent parent = wrap.getParent();
-    if (shot != null && parent instanceof android.view.ViewGroup) {
-      ghost.setImageBitmap(shot);
-      ghost.setScaleType(android.widget.ImageView.ScaleType.MATRIX);
-      android.view.ViewGroup group = (android.view.ViewGroup) parent;
-      group.addView(ghost, new android.widget.FrameLayout.LayoutParams(wrap.getWidth(), wrap.getHeight()));
-      ghost.setX(wrap.getX());
-      ghost.setY(wrap.getY());
-      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) ghost.setTranslationZ(wrap.getTranslationZ() + 1f);
-      ghost.animate().alpha(0f).translationXBy(-shift).setDuration((long) (duration * .6f)).setInterpolator(curve).withEndAction(() -> group.removeView(ghost)).start();
-    }
-
-    ThemeListenerList themeListenerList = navigation != null ? navigation.getThemeListeners() : null;
-    tgx101AccentIds = null;
-    tgx101FillMore(ids, titles, icons, onMoreItemClick, themeListenerList);
-    for (int k = 0; k < wrap.getChildCount(); k++) {
-      View child = wrap.getChildAt(k);
-      child.animate().cancel();
-      child.setAlpha(0f);
-      child.setTranslationX(shift);
-      child.animate().alpha(1f).translationX(0f).setStartDelay((long) (duration * .2f)).setDuration((long) (duration * .8f)).setInterpolator(curve).start();
-    }
-    wrap.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-    final int toHeight = wrap.getItemsHeight();
-    if (fromHeight > 0 && toHeight != fromHeight) {
-      wrap.tgx101SetForcedHeight(fromHeight);
-      android.animation.ValueAnimator h = android.animation.ValueAnimator.ofInt(fromHeight, toHeight);
-      h.setDuration(duration);
-      h.setInterpolator(curve);
-      h.addUpdateListener(va -> wrap.tgx101SetForcedHeight((Integer) va.getAnimatedValue()));
-      h.addListener(new android.animation.AnimatorListenerAdapter() {
-        @Override
-        public void onAnimationEnd (android.animation.Animator animation) {
-          wrap.tgx101SetForcedHeight(-1);
-        }
-      });
-      h.start();
-    }
-  }
-
-  /** «More…» of the open ⋮ menu: its rows come over the ones above it on a grey card and go back, the menu doesn't get longer */
-  public void tgx101ToggleMore (int[] ids, String[] titles, int[] icons) {
-    if (moreWrap == null || onMoreItemClick == null) return;
-    final View more = moreWrap.findViewById(R.id.btn_tgx101ChatMore);
-    if (!(more instanceof TextView)) return;
-    Tgx101CompactMenu.MoreCover cover = moreWrap.tgx101Cover();
+    final View row = moreWrap.findViewById(rowId);
+    if (!(row instanceof TextView)) return;
+    Tgx101CompactMenu.MoreCover cover = moreWrap.tgx101Cover(row);
     if (cover == null) {
-      cover = moreWrap.tgx101MakeCover(more);
-      final LinearLayout group = cover.group();
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) group.setClipToOutline(true); // the press stays inside its round corners
+      cover = moreWrap.tgx101MakeCover(row);
       for (int i = 0; i < ids.length; i++) {
-        TextView row = moreWrap.addItem(ids[i], titles[i], icons[i], null, onMoreItemClick);
-        moreWrap.removeView(row);
-        if (tgx101IsDanger(ids[i])) tgx101TintDanger(row, icons[i]);
-        final int side = Screen.dp(8f); // the grey card stands so far from the edges: the icons stay in line with the rest
-        row.setPadding(Math.max(0, row.getPaddingLeft() - side), row.getPaddingTop(), Math.max(0, row.getPaddingRight() - side), row.getPaddingBottom());
-        group.addView(row);
+        TextView item = moreWrap.addItem(ids[i], titles[i], icons[i], null, onMoreItemClick);
+        moreWrap.removeView(item);
+        if (tgx101IsDanger(ids[i])) tgx101TintDanger(item, icons[i]);
+        cover.add(item);
       }
-      org.thunderdog.challegram.Tgx101Diag.mark("⋮: «More» — " + ids.length + " actions");
+      org.thunderdog.challegram.Tgx101Diag.mark("⋮: a group — " + ids.length + " actions");
     }
-    cover.toggle((TextView) more);
+    moreWrap.tgx101CloseOtherCovers(row);
+    cover.toggle((TextView) row);
   }
 
   private static boolean tgx101IsDanger (int id) {
@@ -1441,6 +1372,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         arrow.setColorFilter(Paints.getColorFilter(Theme.getColor(ColorId.icon)));
         int arrowDy = Screen.dp(1.5f);
         arrow.setBounds(0, arrowDy, arrow.getIntrinsicWidth(), arrow.getIntrinsicHeight() + arrowDy);
+        arrow = new Tgx101MoreMorph.Turn(arrow);
         if (Lang.rtl()) item.setCompoundDrawables(arrow, null, d[2], null);
         else item.setCompoundDrawables(d[0], null, arrow, null);
         if (item.getTag() instanceof Integer && !Boolean.TRUE.equals(item.getTag(R.id.btn_tgx101NotifMenu))) {
@@ -1451,7 +1383,7 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         continue;
       }
       if (item instanceof Tgx101MoreMorph.Row) { // the message menu's «More»: three dots that flow into «Back», an arrow to where its rows come from
-        Tgx101CompactMenu.MoreFold.dress(item, true, MenuMoreWrap.tgx101IconColor(null), null);
+        Tgx101CompactMenu.MoreCover.dress(item, true, MenuMoreWrap.tgx101IconColor(null), null);
         android.graphics.drawable.Drawable up = item.getCompoundDrawables()[Lang.rtl() ? 0 : 2];
         if (up != null && item.getTag() instanceof Integer) item.setTag((Integer) item.getTag() + up.getBounds().width() + item.getCompoundDrawablePadding());
         continue;

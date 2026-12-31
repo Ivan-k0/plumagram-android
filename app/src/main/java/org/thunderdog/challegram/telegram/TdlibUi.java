@@ -6054,6 +6054,13 @@ public class TdlibUi extends Handler {
     for (int rankId : moreRank) for (int i = 0; i < allIds.length; i++) if (allIds[i] == rankId) moreOrder.add(i);
     for (int rankId : mainRank) for (int i = 0; i < allIds.length; i++) if (allIds[i] == rankId) mainOrder.add(i);
     for (int i = 0; i < allIds.length; i++) if (!mainOrder.contains(i) && !moreOrder.contains(i)) mainOrder.add(mainOrder.size() > 0 ? mainOrder.size() - 1 : 0, i);
+    // «More» comes over the rows under it and the menu keeps its length: no more actions in it than there are rows
+    int rows = 0;
+    for (int i : mainOrder) if (allIds[i] != R.id.btn_tgx101ChatPreview && allIds[i] != R.id.btn_selectChat && allIds[i] != R.id.btn_removeChatFromList) rows++;
+    while (moreOrder.size() > Math.max(1, rows)) {
+      mainOrder.add(0, moreOrder.remove(0));
+      rows++;
+    }
     final boolean withMore = moreOrder.size() > 1;
     if (withMore) {
       mainIds.append(R.id.btn_tgx101ChatMore);

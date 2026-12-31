@@ -7396,11 +7396,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
     tgx101MenuIcons = new int[tgx101MenuIds.length];
     for (int i = 0; i < tgx101MenuIds.length; i++) tgx101MenuIcons[i] = tgx101ChatMenuIcon(tgx101MenuIds[i]);
     // (user 2026-12-01 20:32 «не должно менять размер»): the card is as wide as «More»'s rows from the start
-    if (headerView != null && tgx101MoreTitles != null && tgx101MoreTitles.length > 0) {
-      String[] all = new String[tgx101MoreTitles.length + 1];
-      System.arraycopy(tgx101MoreTitles, 0, all, 0, tgx101MoreTitles.length);
-      all[all.length - 1] = Lang.getString(R.string.Tgx101MenuBack);
-      headerView.tgx101ReserveMoreTitles(all);
+    if (headerView != null) {
+      java.util.List<String> all = new java.util.ArrayList<>();
+      if (tgx101MoreTitles.length > 0) {
+        java.util.Collections.addAll(all, tgx101MoreTitles);
+        all.add(Lang.getString(R.string.Tgx101MenuBack));
+      }
+      if (notifAt != -1) {
+        StringList notif = new StringList(4);
+        tgx101NotifRows(new IntList(4), notif, new IntList(4));
+        java.util.Collections.addAll(all, notif.get());
+      }
+      if (!all.isEmpty()) headerView.tgx101ReserveMoreTitles(all.toArray(new String[0]));
     }
     showMore(tgx101MenuIds, tgx101MenuTitles, tgx101MenuIcons, 0);
   }
@@ -7533,41 +7540,40 @@ public class MessagesController extends ViewController<MessagesController.Argume
     });
   }
 
+  /** «Notifications ›» of the ⋮ menu */
+  private void tgx101NotifRows (IntList ids, StringList strings, IntList icons) {
+    final boolean inTopic = tgx101InForumTopic();
+    boolean enabled = tgx101NotificationsOn();
+    if (enabled) {
+      // (user 2026-11-26 «без звука — нужна»): notifications come, only silent
+      boolean sound = tdlib.notifications().isSoundEnabled(chat.id);
+      if (!inTopic) { // the sound is kept for a whole chat only
+      ids.append(R.id.btn_tgx101NotifSound); strings.append(sound ? R.string.Tgx101NotifSilent : R.string.Tgx101NotifSound); icons.append(sound ? R.drawable.baseline_volume_off_24 : R.drawable.baseline_volume_up_24);
+      }
+      ids.append(R.id.btn_mute); strings.append(R.string.Tgx101MuteFor); icons.append(R.drawable.baseline_notifications_paused_24);
+    }
+    if (!inTopic) { ids.append(R.id.btn_tgx101ChatNotifications); strings.append(R.string.Tgx101NotifCustomize); icons.append(R.drawable.baseline_tune_24); }
+    if (enabled) {
+      ids.append(R.id.btn_tgx101NotifOff); strings.append(R.string.Tgx101NotifOff); icons.append(R.drawable.baseline_notifications_off_24);
+    } else {
+      ids.append(R.id.btn_tgx101NotifOn); strings.append(R.string.EnableNotifications); icons.append(R.drawable.baseline_notifications_active_24);
+    }
+  }
+
   /** a tap in the ⋮ menu that changes its page instead of closing it; true — handled */
   public boolean tgx101MenuPage (int id, org.thunderdog.challegram.navigation.HeaderView header) {
     if (chat == null || tgx101MenuIds == null) return false;
     if (id == R.id.btn_tgx101NotifMenu) {
-      final boolean inTopic = tgx101InForumTopic();
-      boolean enabled = tgx101NotificationsOn();
-      IntList ids = new IntList(5);
-      StringList strings = new StringList(5);
-      IntList icons = new IntList(5);
-      ids.append(R.id.btn_tgx101NotifBack); strings.append(R.string.Tgx101MenuBack); icons.append(R.drawable.baseline_arrow_back_24);
-      if (enabled) {
-        // (user 2026-11-26 «без звука — нужна»): notifications come, only silent
-        boolean sound = tdlib.notifications().isSoundEnabled(chat.id);
-        if (!inTopic) { // the sound is kept for a whole chat only
-        ids.append(R.id.btn_tgx101NotifSound); strings.append(sound ? R.string.Tgx101NotifSilent : R.string.Tgx101NotifSound); icons.append(sound ? R.drawable.baseline_volume_off_24 : R.drawable.baseline_volume_up_24);
-        }
-        ids.append(R.id.btn_mute); strings.append(R.string.Tgx101MuteFor); icons.append(R.drawable.baseline_notifications_paused_24);
-      }
-      if (!inTopic) { ids.append(R.id.btn_tgx101ChatNotifications); strings.append(R.string.Tgx101NotifCustomize); icons.append(R.drawable.baseline_tune_24); }
-      if (enabled) {
-        ids.append(R.id.btn_tgx101NotifOff); strings.append(R.string.Tgx101NotifOff); icons.append(R.drawable.baseline_notifications_off_24);
-      } else {
-        ids.append(R.id.btn_tgx101NotifOn); strings.append(R.string.EnableNotifications); icons.append(R.drawable.baseline_notifications_active_24);
-      }
-      header.tgx101SwapMore(ids.get(), strings.get(), icons.get(), true);
-      return true;
-    }
-    if (id == R.id.btn_tgx101NotifBack) {
-      header.tgx101SwapMore(tgx101MenuIds, tgx101MenuTitles, tgx101MenuIcons, false);
+      IntList ids = new IntList(4), icons = new IntList(4);
+      StringList strings = new StringList(4);
+      tgx101NotifRows(ids, strings, icons);
+      header.tgx101ToggleRows(id, ids.get(), strings.get(), icons.get());
       return true;
     }
     if (id == R.id.btn_tgx101ChatMore && tgx101MoreIds != null && tgx101MoreIds.length > 0) {
       final int[] icons = new int[tgx101MoreIds.length];
       for (int i = 0; i < icons.length; i++) icons[i] = tgx101ChatMenuIcon(tgx101MoreIds[i]);
-      header.tgx101ToggleMore(tgx101MoreIds, tgx101MoreTitles, icons);
+      header.tgx101ToggleRows(id, tgx101MoreIds, tgx101MoreTitles, icons);
       return true;
     }
     return false;

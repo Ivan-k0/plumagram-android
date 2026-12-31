@@ -2506,28 +2506,25 @@ public final class Tgx101MessageMenu {
       final LinearLayout list = host.list;
       final int moreAt = list.indexOfChild(moreRow);
       if (moreAt == -1) return;
-      final org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreCover cover = new org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreCover(list, moreAt, Theme.getColor(ColorId.filling), Theme.isDark());
-      LinearLayout group = cover.group();
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) group.setClipToOutline(true); // the press stays inside its round corners
+      final org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreCover cover = new org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreCover(list, 0, moreAt, false, Theme.getColor(ColorId.filling), Theme.isDark(), 16f);
       for (ViewController.OptionItem item : items) {
         if (item.id == R.id.btn_messageMore) continue;
         TextView extra = row(context, host, item, moreDelegate, item.id == R.id.btn_messageDelete);
-        extra.setPadding(Math.max(0, extra.getPaddingLeft() - Screen.dp(8f)), extra.getPaddingTop(), Math.max(0, extra.getPaddingRight() - Screen.dp(8f)), extra.getPaddingBottom()); // the card inside takes 8 dp at each side: the icons stay in line with the rest
-        group.addView(extra);
+        cover.add(extra);
       }
       host.moreCover = cover;
       // more of them than the screen holds: «Back» stays in sight
       list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-        if (host.scroll != null && cover.isMoving()) host.scroll.scrollTo(0, Math.max(0, b - t - host.scroll.getHeight()));
+        if (host.scroll != null && cover.isGrowing()) host.scroll.scrollTo(0, Math.max(0, b - t - host.scroll.getHeight()));
       });
-      org.thunderdog.challegram.Tgx101Diag.mark("menu: «More» — " + group.getChildCount() + " actions");
+      org.thunderdog.challegram.Tgx101Diag.mark("menu: «More» — " + cover.count() + " actions");
       cover.toggle(moreRow);
     });
   }
 
   /** «More» is the chat menu's: dots that flow into «Back», a grey arrow up, where its actions come out */
   private static void moreChevron (Host host, TextView row) {
-    if (host.moreLoader != null) org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreFold.dress(row, true, tgx101IconColor(), null);
+    if (host.moreLoader != null) org.thunderdog.challegram.navigation.Tgx101CompactMenu.MoreCover.dress(row, true, tgx101IconColor(), null);
   }
 
   private static final class OptionsLayoutColor {

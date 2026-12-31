@@ -258,7 +258,13 @@ public final class Tgx101Morph {
   private boolean goingBack, cameBack;
   private @Nullable Runnable onDone;
 
-  /** the card stands in the menu's place: the same upper corner. Again after it changed its size */
+  private int topAt = -1;
+
+  /**
+   * The card stands under the menu's side, near the middle of the screen — where the bookmarks do (user 2026-12-31 «не должно быть
+   * сверху… немножко спускаться, чтобы было удобно под пальцем… этот принцип применяй ко всем окнам»): the thumb reaches it without a
+   * stretch. Never over the menu's top. Again after it changed its size
+   */
   public boolean place () {
     if (root == null || !inPlace || root.getHeight() == 0 || card.getHeight() == 0) return false;
     int[] at = new int[2];
@@ -267,7 +273,9 @@ public final class Tgx101Morph {
     final int width = card.getWidth() - in.left - in.right, height = card.getHeight() - in.top - in.bottom;
     final int corner = (leftSide ? from.left : from.right - width) - at[0];
     final int x = Math.max(gap, Math.min(root.getWidth() - gap - width, corner));
-    final int y = Math.max(0, Math.min(root.getHeight() - Screen.dp(56f) - height, from.top - at[1]));
+    final int minY = from.top - at[1], maxY = root.getHeight() - Screen.dp(56f);
+    if (topAt == -1) topAt = minY + Math.max(0, Math.round((maxY - minY - height) * .45f));
+    final int y = Math.max(0, Math.min(maxY - height, topAt));
     card.setTranslationX(x - in.left - card.getLeft());
     card.setTranslationY(y - in.top - card.getTop());
     card.setPivotX(leftSide ? in.left : in.left + width); // it goes into the same corner
@@ -289,7 +297,7 @@ public final class Tgx101Morph {
   /**
    * The card is measured and laid out in root, not seen yet
    * @param in the card's own room around what is seen of it (its shadow)
-   * @param inPlace false — the card stands where it is laid out, the menu only grows into it
+   * @param inPlace the card keeps to the menu's side; false — it stands where it is laid out
    * @param whole the card draws more than its children do (a tone over them); then its own edge is not in the picture
    * @param shade draws the card's shadow by hand; null — the system does by its elevation
    * @return false — it can't be done, the card comes its usual way
@@ -451,7 +459,7 @@ public final class Tgx101Morph {
       this.elevation = shade == null && Build.VERSION.SDK_INT >= 21 ? card.getElevation() : 0f;
       this.oldWidth = was.getWidth();
       this.newWidth = will.getWidth();
-      this.duration = Math.round((inPlace ? MS : FAR_MS) * Math.max(1f, U.getAnimationScale(context)));
+      this.duration = Math.round((Math.abs(b.centerY() - a.centerY()) < Screen.dp(80f) ? MS : FAR_MS) * Math.max(1f, U.getAnimationScale(context)));
       oldPaint.setShader(oldShader = new BitmapShader(was, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
       newPaint.setShader(newShader = new BitmapShader(will, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
       rim.setStyle(Paint.Style.STROKE);

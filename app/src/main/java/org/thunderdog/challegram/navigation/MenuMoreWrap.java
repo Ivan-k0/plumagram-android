@@ -599,34 +599,57 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     return ColorUtils.alphaColor(Theme.isDark() ? .22f : .06f, 0xff000000);
   }
 
-  private @Nullable Tgx101CompactMenu.MoreCover tgx101Cover;
+  private final java.util.Map<View, Tgx101CompactMenu.MoreCover> tgx101Covers = new java.util.HashMap<>();
 
-  public @Nullable Tgx101CompactMenu.MoreCover tgx101Cover () {
-    return tgx101Cover;
+  public @Nullable Tgx101CompactMenu.MoreCover tgx101Cover (View row) {
+    return tgx101Covers.get(row);
   }
 
-  /** (user 2026-12-31 «когда „ещё“ нажимаешь, вот там должно быть так же… должно быть с фоном»): the rows over «More…» give their
-   *  place to its own rows on a grey card, as in the message menu */
-  public Tgx101CompactMenu.MoreCover tgx101MakeCover (View more) {
-    final int at = indexOfChild(more);
-    final java.util.List<Integer> inside = new java.util.ArrayList<>();
-    final java.util.List<Integer> after = new java.util.ArrayList<>();
-    for (int i : tgx101SepAfter) if (i < at) inside.add(i); else if (i < getChildCount() - 1) after.add(i - at + 1);
-    setMinimumWidth(getWidth()); // only the height moves
-    setLayerType(LAYER_TYPE_NONE, null); // a layer of another size in every frame
-    tgx101Cover = new Tgx101CompactMenu.MoreCover(this, at, Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), Theme.isDark(), TGX101_RADIUS);
-    java.util.Collections.sort(inside, java.util.Collections.reverseOrder());
-    for (int i : inside) tgx101Cover.band(i, Screen.dp(TGX101_SEP), tgx101SepColor());
-    int[] left = new int[after.size()];
-    for (int i = 0; i < left.length; i++) left[i] = after.get(i);
-    tgx101SetSeparators(left);
-    return tgx101Cover;
+  /** the open one of the others goes back as this row's comes out */
+  public void tgx101CloseOtherCovers (View row) {
+    for (java.util.Map.Entry<View, Tgx101CompactMenu.MoreCover> e : tgx101Covers.entrySet()) {
+      if (e.getKey() != row && e.getValue().isOpen()) e.getValue().toggle((TextView) e.getKey());
+    }
+  }
+
+  /** (user 2026-12-31 «когда „ещё“ нажимаешь, вот там должно быть так же… должно быть с фоном»): the rows next to this one give their
+   *  place to its own rows on a grey card, as in the message menu. «More…» — the rows over it, «Notifications ›» — the ones under it */
+  public Tgx101CompactMenu.MoreCover tgx101MakeCover (View row) {
+    if (tgx101Covers.isEmpty()) {
+      setMinimumWidth(getWidth()); // the menu doesn't change its size
+      setLayerType(LAYER_TYPE_NONE, null);
+      // the bands between the groups are rows now: they move and hide with the others
+      final java.util.List<Integer> bands = new java.util.ArrayList<>();
+      for (int i : tgx101SepAfter) if (i < getChildCount() - 1) bands.add(i);
+      java.util.Collections.sort(bands, java.util.Collections.reverseOrder());
+      for (int i : bands) {
+        ((LinearLayout.LayoutParams) getChildAt(i).getLayoutParams()).bottomMargin = 0;
+        View band = new View(getContext());
+        band.setBackgroundColor(tgx101SepColor());
+        itemsLayout.addView(band, i + 1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(TGX101_SEP)));
+      }
+      tgx101SepAfter.clear();
+    }
+    final LinearLayout list = (LinearLayout) row.getParent();
+    final int at = list.indexOfChild(row);
+    final boolean down = row.getId() != R.id.btn_tgx101ChatMore;
+    int from = 0, to = at;
+    if (down) {
+      from = at + 1;
+      to = list.getChildCount();
+      View more = list.findViewById(R.id.btn_tgx101ChatMore);
+      if (more != null && more.getParent() == list) to = list.indexOfChild(more);
+      else if (list == itemsLayout && to - 2 > from && !(list.getChildAt(to - 2) instanceof TextView)) to -= 2; // the red one on its own at the bottom stays
+    }
+    Tgx101CompactMenu.MoreCover cover = new Tgx101CompactMenu.MoreCover(list, from, to, down, Theme.tgx101WindowColor(Theme.headerFloatBackgroundColor(), Theme.isDark()), Theme.isDark(), TGX101_RADIUS);
+    tgx101Covers.put(row, cover);
+    return cover;
   }
 
   /** the rows are about to be others: with «More…»'s card, or its row, nothing can be used again */
   public void tgx101DropCover () {
-    if (tgx101Cover == null && findViewById(R.id.btn_tgx101ChatMore) == null) return;
-    tgx101Cover = null;
+    if (tgx101Covers.isEmpty() && findViewById(R.id.btn_tgx101ChatMore) == null) return;
+    tgx101Covers.clear();
     itemsLayout.removeAllViews();
     setLayerType(LAYER_TYPE_HARDWARE, Views.getLayerPaint());
   }
@@ -671,6 +694,7 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
 
   @Override
   public int getItemsWidth () {
+    if (!tgx101Covers.isEmpty()) return getMinimumWidth(); // as wide as it opened, whatever rows are in it
     int padding = Screen.dp(PADDING);
     int childCount = getChildCount();
     int maxWidth = tgx101ReservedWidth();
@@ -717,7 +741,7 @@ public class MenuMoreWrap extends MenuMoreWrapAbstract implements Animated {
     for (int i = 0; i < childCount; i++) {
       View v = getChildAt(i);
       if (v != null && v.getVisibility() != View.GONE) {
-        total += v.getLayoutParams() != null && v.getLayoutParams().height > 0 ? v.getLayoutParams().height : itemHeight; // rows grown with the text
+        total += v.getLayoutParams() != null && v.getLayoutParams().height > 0 ? v.getLayoutParams().height : v instanceof Tgx101CompactMenu.MoreCover ? v.getMeasuredHeight() : itemHeight; // rows grown with the text
         if (v.getLayoutParams() instanceof LinearLayout.LayoutParams) total += ((LinearLayout.LayoutParams) v.getLayoutParams()).bottomMargin;
       }
     }

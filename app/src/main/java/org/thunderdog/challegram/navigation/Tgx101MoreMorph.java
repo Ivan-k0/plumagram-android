@@ -121,6 +121,55 @@ public final class Tgx101MoreMorph {
     }
   }
 
+  /** «›» of a row that turns down as its rows come out under it */
+  public static final class Turn extends Drawable {
+    private final Drawable what;
+    private float turn;
+
+    public Turn (Drawable what) {
+      this.what = what;
+      setBounds(what.getBounds());
+    }
+
+    void setTurn (float turn) {
+      this.turn = turn;
+      invalidateSelf();
+    }
+
+    @Override
+    public void draw (@NonNull Canvas c) {
+      final int save = c.save();
+      c.rotate((Lang.rtl() ? -90f : 90f) * turn, what.getBounds().exactCenterX(), what.getBounds().exactCenterY());
+      what.draw(c);
+      c.restoreToCount(save);
+    }
+
+    @Override
+    public int getIntrinsicWidth () {
+      return what.getIntrinsicWidth();
+    }
+
+    @Override
+    public int getIntrinsicHeight () {
+      return what.getIntrinsicHeight();
+    }
+
+    @Override
+    public void setAlpha (int alpha) {
+      what.setAlpha(alpha);
+    }
+
+    @Override
+    public void setColorFilter (@Nullable ColorFilter colorFilter) {
+      what.setColorFilter(colorFilter);
+    }
+
+    @Override
+    public int getOpacity () {
+      return PixelFormat.TRANSLUCENT;
+    }
+  }
+
   /** An ordinary row of a menu till {@link #dress} */
   @SuppressLint("AppCompatCustomView")
   public static final class Row extends TextView {
