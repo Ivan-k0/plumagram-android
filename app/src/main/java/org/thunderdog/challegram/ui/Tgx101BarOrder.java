@@ -459,7 +459,7 @@ public final class Tgx101BarOrder {
       case SWIPE_LINK: return R.drawable.baseline_link_24;
       case SWIPE_SAVE_FILE: return R.drawable.baseline_file_download_24;
       case SWIPE_REPORT: return R.drawable.baseline_report_24;
-      case SWIPE_MARK: return R.drawable.deproko_baseline_flag_filled_24;
+      case SWIPE_MARK: return R.drawable.tgx101_flag_24;
       case SWIPE_DELETE: default: return R.drawable.baseline_delete_24;
     }
   }

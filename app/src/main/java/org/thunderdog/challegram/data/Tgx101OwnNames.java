@@ -68,7 +68,23 @@ public final class Tgx101OwnNames {
     return userId != 0 ? ChatId.fromUserId(userId) : chatId;
   }
 
+  /** off (MagiX → «Experimental») — the names are kept, the real ones are shown */
+  public static boolean isOn () {
+    return Settings.instance().tgx101Try(Settings.TGX101_TRY_OWN_NAMES);
+  }
+
+  /** turned on or off: the open lists and chats take the other names at once */
+  public static void switched () {
+    for (org.thunderdog.challegram.telegram.TdlibAccount account : org.thunderdog.challegram.telegram.TdlibManager.instance()) {
+      if (!account.hasTdlib(false)) continue;
+      final Tdlib tdlib = account.tdlib();
+      final Map<Long, String> map = of(tdlib);
+      if (map != null) for (long chatId : map.keySet()) tdlib.tgx101OwnNameChanged(chatId);
+    }
+  }
+
   public static @Nullable String get (Tdlib tdlib, long chatId) {
+    if (!isOn()) return null;
     Map<Long, String> map = of(tdlib);
     return map == null || map.isEmpty() ? null : map.get(idOf(tdlib, chatId));
   }
@@ -93,6 +109,7 @@ public final class Tgx101OwnNames {
 
   /** What Telegram found, and before it the chats whose own name has the words */
   public static long[] withFound (Tdlib tdlib, @Nullable String query, long[] chatIds) {
+    if (!isOn()) return chatIds;
     Map<Long, String> map = of(tdlib);
     if (map == null || map.isEmpty() || query == null || query.trim().isEmpty()) return chatIds;
     final String check = Lang.lowercase(query.trim());

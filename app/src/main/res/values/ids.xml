@@ -2117,6 +2117,15 @@
   <item name="btn_tgx101MoreLanguage" type="id"/>
   <item name="btn_tgx101MoreMedia" type="id"/>
   <item name="btn_tgx101MoreMotion" type="id"/>
+  <item name="btn_tgx101SecTry" type="id"/>
+  <item name="btn_tgx101TryRecent" type="id"/>
+  <item name="btn_tgx101TryOrder" type="id"/>
+  <item name="btn_tgx101TryAdmin" type="id"/>
+  <item name="btn_tgx101TryForwardEdit" type="id"/>
+  <item name="btn_tgx101TryMarks" type="id"/>
+  <item name="btn_tgx101TryOwnNames" type="id"/>
+  <item name="btn_tgx101TryWho" type="id"/>
+  <item name="btn_tgx101TryLinks" type="id"/>
   <item name="btn_tgx101QuickReplies" type="id"/>
   <item name="btn_tgx101ChangedEarlier" type="id"/>
   <item name="btn_tgx101RoundCamera" type="id"/>

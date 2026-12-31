@@ -227,7 +227,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     }).icon(R.drawable.tgx101_magix_24));
     list.add(new Screen_(magix + " → " + Lang.getString(R.string.Tgx101Backup), Tgx101BackupController::new).icon(R.drawable.baseline_import_export_24));
     final int[] sections = {Tgx101MagixMap.LIST, Tgx101MagixMap.CHAT, Tgx101MagixMap.FIELD, Tgx101MagixMap.CHANNELS, Tgx101MagixMap.MEDIA, Tgx101MagixMap.MOTION, Tgx101MagixMap.CALLS, Tgx101MagixMap.TEXT,
-      Tgx101MagixMap.GESTURES, Tgx101MagixMap.FEATURES, Tgx101MagixMap.LANGUAGE, Tgx101MagixMap.NOTIFICATIONS, Tgx101MagixMap.REPLIES, Tgx101MagixMap.EARLIER};
+      Tgx101MagixMap.GESTURES, Tgx101MagixMap.FEATURES, Tgx101MagixMap.TRY, Tgx101MagixMap.LANGUAGE, Tgx101MagixMap.NOTIFICATIONS, Tgx101MagixMap.REPLIES, Tgx101MagixMap.EARLIER};
     for (final int section : sections) {
       final String from = section == Tgx101MagixMap.REPLIES ? magix + " → " + Lang.getString(Tgx101MagixMap.title(Tgx101MagixMap.CALLS)) : magix;
       list.add(new Screen_(from + " → " + Lang.getString(Tgx101MagixMap.title(section)), (ctx, tdlib) -> {

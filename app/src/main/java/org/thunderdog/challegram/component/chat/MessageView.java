@@ -1080,7 +1080,7 @@ public class MessageView extends SparseDrawableView implements org.thunderdog.ch
     if (!isMore && msg.tgx101CanMark()) {
       ids.append(R.id.btn_tgx101Mark);
       strings.append(org.thunderdog.challegram.data.Tgx101Marks.has(msg.tdlib(), msg.getAllMessages()) ? R.string.Tgx101MarkRemove : R.string.Tgx101Mark);
-      icons.append(R.drawable.deproko_baseline_flag_filled_24);
+      icons.append(R.drawable.tgx101_flag_24);
     }
 
     if (!isMore && msg.canBeSaved() && msg.canCopyText()) {

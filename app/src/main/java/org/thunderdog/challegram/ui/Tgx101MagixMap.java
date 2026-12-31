@@ -25,7 +25,7 @@ import org.thunderdog.challegram.unsorted.Settings;
 final class Tgx101MagixMap {
   private Tgx101MagixMap () { }
 
-  static final int LIST = 30, FEATURES = 31, GESTURES = 32, CALLS = 33, NOTIFICATIONS = 34, LANGUAGE = 35, MEDIA = 36, REPLIES = 37, EARLIER = 38, CHAT = 39, FIELD = 40, CHANNELS = 41, TEXT = 42, MOTION = 43;
+  static final int LIST = 30, FEATURES = 31, GESTURES = 32, CALLS = 33, NOTIFICATIONS = 34, LANGUAGE = 35, MEDIA = 36, REPLIES = 37, EARLIER = 38, CHAT = 39, FIELD = 40, CHANNELS = 41, TEXT = 42, MOTION = 43, TRY = 44;
 
   /** in the lists below: 0 — a new block; the rows that share one id (switches of Telegram X's own) go by their flag */
   private static final int PAUSE_MEDIA = -1, HD_PHOTOS = -2, KEEP_ALIVE = -3, LOOP_STICKERS = -4, ANIMATED_EMOJI = -5;
@@ -141,7 +141,15 @@ final class Tgx101MagixMap {
     {R.id.btn_tgx101TranslateModels, R.string.Tgx101TipTranslateModels},
     {R.id.btn_tgx101SuggestChatTranslation, R.string.Tgx101TipSuggestTranslate},
     {R.id.btn_tgx101SpeechEngine, R.string.Tgx101TipSpeech},
-    {R.id.btn_tgx101SpeechModel, R.string.Tgx101TipSpeechModel}
+    {R.id.btn_tgx101SpeechModel, R.string.Tgx101TipSpeechModel},
+    {R.id.btn_tgx101TryRecent, R.string.Tgx101TipTryRecent},
+    {R.id.btn_tgx101TryOrder, R.string.Tgx101TipTryOrder},
+    {R.id.btn_tgx101TryAdmin, R.string.Tgx101TipTryAdmin},
+    {R.id.btn_tgx101TryForwardEdit, R.string.Tgx101TipTryForwardEdit},
+    {R.id.btn_tgx101TryMarks, R.string.Tgx101TipTryMarks},
+    {R.id.btn_tgx101TryOwnNames, R.string.Tgx101TipTryOwnNames},
+    {R.id.btn_tgx101TryWho, R.string.Tgx101TipTryWho},
+    {R.id.btn_tgx101TryLinks, R.string.Tgx101TipTryLinks}
   };
 
   /** the line under a block */
@@ -149,6 +157,7 @@ final class Tgx101MagixMap {
     if (section == NOTIFICATIONS) return block == 1 ? R.string.KeepAliveConnectionHint : block == 2 ? R.string.Tgx101IdleCutHint : 0;
     if (section == LANGUAGE) return isShown(section, block == 0 ? R.id.btn_tgx101TranslateModels : R.id.btn_tgx101SpeechModel) ? block == 0 ? R.string.Tgx101TranslateOnDeviceHint : R.string.Tgx101SpeechModelHint : 0;
     if (section == MOTION) return block == 0 ? R.string.Tgx101MotionNote : 0;
+    if (section == TRY) return R.string.Tgx101TryNote;
     if (section == REPLIES) return R.string.Tgx101QuickRepliesHint;
     if (section == EARLIER) return R.string.Tgx101ChangedEarlierHint;
     return 0;
@@ -195,7 +204,33 @@ final class Tgx101MagixMap {
   // MagiX's own and Telegram X's (they stood in «Tweaks» and in the stickers' settings, a row there leads here)
   private static final int[] MOTION_ROWS = {R.id.btn_tgx101NoAnimation, R.id.btn_tgx101AnimatedAvatars, ANIMATED_EMOJI, LOOP_STICKERS, R.id.btn_autoplayGIFs, 0,
     R.id.btn_reduceMotion, R.id.btn_tgx101DeleteStyle, 0, R.id.btn_tgx101KeepHighRate};
+  private static final int[] TRY_ROWS = {R.id.btn_tgx101TryRecent, R.id.btn_tgx101TryOrder, R.id.btn_tgx101TryAdmin, R.id.btn_tgx101TryMarks, R.id.btn_tgx101TryForwardEdit, R.id.btn_tgx101TryOwnNames, R.id.btn_tgx101TryWho, R.id.btn_tgx101TryLinks};
   private static final int[] REPLIES_ROWS = {R.id.btn_tgx101QuickReply1, R.id.btn_tgx101QuickReply2, R.id.btn_tgx101QuickReply3, R.id.btn_tgx101QuickReply4, R.id.btn_tgx101QuickReply5};
+
+  static int tryName (int id) {
+    if (id == R.id.btn_tgx101TryRecent) return R.string.Tgx101TryRecent;
+    if (id == R.id.btn_tgx101TryOrder) return R.string.Tgx101TryOrder;
+    if (id == R.id.btn_tgx101TryAdmin) return R.string.Tgx101TryAdmin;
+    if (id == R.id.btn_tgx101TryForwardEdit) return R.string.Tgx101TryForwardEdit;
+    if (id == R.id.btn_tgx101TryMarks) return R.string.Tgx101TryMarks;
+    if (id == R.id.btn_tgx101TryOwnNames) return R.string.Tgx101TryOwnNames;
+    if (id == R.id.btn_tgx101TryWho) return R.string.Tgx101TryWho;
+    if (id == R.id.btn_tgx101TryLinks) return R.string.Tgx101TryLinks;
+    return 0;
+  }
+
+  /** the feature a row of «Experimental» turns on and off, 0 — not such a row */
+  static int tryOf (int id) {
+    if (id == R.id.btn_tgx101TryRecent) return Settings.TGX101_TRY_RECENT;
+    if (id == R.id.btn_tgx101TryOrder) return Settings.TGX101_TRY_ORDER;
+    if (id == R.id.btn_tgx101TryAdmin) return Settings.TGX101_TRY_ADMIN;
+    if (id == R.id.btn_tgx101TryForwardEdit) return Settings.TGX101_TRY_FORWARD_EDIT;
+    if (id == R.id.btn_tgx101TryMarks) return Settings.TGX101_TRY_MARKS;
+    if (id == R.id.btn_tgx101TryOwnNames) return Settings.TGX101_TRY_OWN_NAMES;
+    if (id == R.id.btn_tgx101TryWho) return Settings.TGX101_TRY_WHO;
+    if (id == R.id.btn_tgx101TryLinks) return Settings.TGX101_TRY_LINKS;
+    return 0;
+  }
 
   /** the dropped ones, in the order they are listed in when changed */
   private static final int[] DROPPED = {
@@ -206,7 +241,7 @@ final class Tgx101MagixMap {
   };
 
   /** every section with rows of its own */
-  static final int[] SECTIONS = {LIST, CHAT, FIELD, CHANNELS, TEXT, MEDIA, MOTION, GESTURES, FEATURES, CALLS, NOTIFICATIONS, LANGUAGE, REPLIES, EARLIER};
+  static final int[] SECTIONS = {LIST, CHAT, FIELD, CHANNELS, TEXT, MEDIA, MOTION, GESTURES, FEATURES, TRY, CALLS, NOTIFICATIONS, LANGUAGE, REPLIES, EARLIER};
 
   static int[] rows (int section) {
     switch (section) {
@@ -221,6 +256,7 @@ final class Tgx101MagixMap {
       case LANGUAGE: return LANGUAGE_ROWS;
       case MEDIA: return MEDIA_ROWS;
       case MOTION: return MOTION_ROWS;
+      case TRY: return TRY_ROWS;
       case REPLIES: return REPLIES_ROWS;
       case EARLIER: return DROPPED;
       default: return new int[0];
@@ -241,6 +277,7 @@ final class Tgx101MagixMap {
       case LANGUAGE: return R.string.Tgx101SecLanguage;
       case MEDIA: return R.string.Tgx101SecMedia;
       case MOTION: return R.string.Tgx101SecMotion;
+      case TRY: return R.string.Tgx101SecTry;
       case REPLIES: return R.string.Tgx101QuickReplies;
       case EARLIER: return R.string.Tgx101ChangedEarlier;
       default: return 0;
@@ -261,6 +298,7 @@ final class Tgx101MagixMap {
       case LANGUAGE: return R.string.Tgx101SecLanguageHint;
       case MEDIA: return R.string.Tgx101SecMediaHint;
       case MOTION: return R.string.Tgx101SecMotionHint;
+      case TRY: return R.string.Tgx101SecTryHint;
       default: return 0;
     }
   }
@@ -279,6 +317,7 @@ final class Tgx101MagixMap {
       case LANGUAGE: return R.drawable.baseline_translate_24;
       case MEDIA: return R.drawable.baseline_camera_alt_24;
       case MOTION: return R.drawable.baseline_flash_on_24;
+      case TRY: return R.drawable.templarian_baseline_flask_24;
       default: return R.drawable.baseline_history_24;
     }
   }
@@ -297,6 +336,7 @@ final class Tgx101MagixMap {
     if (id == R.id.btn_tgx101MoreLanguage) return LANGUAGE;
     if (id == R.id.btn_tgx101MoreMedia) return MEDIA;
     if (id == R.id.btn_tgx101MoreMotion) return MOTION;
+    if (id == R.id.btn_tgx101SecTry) return TRY;
     if (id == R.id.btn_tgx101QuickReplies) return REPLIES;
     if (id == R.id.btn_tgx101ChangedEarlier) return EARLIER;
     return -1;

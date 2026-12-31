@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGx101 (user 2026-12-31): the same flag for the filled icons -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FF000000" android:pathData="M5.25,4.5 a0.75,0.75 0 0 1 0.75,-0.75 H18 a0.75,0.75 0 0 1 0.65,1.12 L16.35,9 L18.65,13.13 a0.75,0.75 0 0 1 -0.65,1.12 H6.9 V20 a0.82,0.82 0 0 1 -1.65,0 Z"/>
+</vector>

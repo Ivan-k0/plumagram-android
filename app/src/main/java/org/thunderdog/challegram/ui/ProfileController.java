@@ -2792,7 +2792,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
 
   // «Своё имя» (user 2026-12-30, from Plus): only on this phone, for any chat
   private boolean tgx101CanHaveOwnName () {
-    return chat != null && chat.id != 0 && !tdlib.isSelfChat(chat.id) && (user == null || !tdlib.isSelfUserId(user.id));
+    return org.thunderdog.challegram.data.Tgx101OwnNames.isOn() && chat != null && chat.id != 0 && !tdlib.isSelfChat(chat.id) && (user == null || !tdlib.isSelfUserId(user.id));
   }
 
   private ListItem tgx101NewOwnNameItem () {

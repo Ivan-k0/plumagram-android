@@ -78,9 +78,9 @@ final class Tgx101MarksMenu extends Tgx101HoldMenu {
     LinearLayout r = new LinearLayout(context);
     r.setOrientation(LinearLayout.HORIZONTAL);
     r.setGravity(Gravity.CENTER_VERTICAL);
-    r.setPadding(Screen.dp(16f), 0, remove != null ? Screen.dp(4f) : Screen.dp(14f), 0);
+    r.setPadding(Screen.dp(16f), 0, remove != null ? Screen.dp(2f) : Screen.dp(14f), 0); // the cross as far from its edge as the flag from the other
     ImageView icon = new ImageView(context);
-    icon.setImageResource(Tgx101MessageMenu.outlined(R.drawable.deproko_baseline_flag_filled_24));
+    icon.setImageResource(Tgx101MessageMenu.outlined(R.drawable.tgx101_flag_24));
     icon.setColorFilter(Theme.getColor(ColorId.icon));
     r.addView(icon, new LinearLayout.LayoutParams(Screen.dp(20f), Screen.dp(20f)));
     LinearLayout texts = new LinearLayout(context);
@@ -100,9 +100,15 @@ final class Tgx101MarksMenu extends Tgx101HoldMenu {
     LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     tp.leftMargin = Screen.dp(14f);
     r.addView(texts, tp);
+    // (user 2026-12-31 «крестик не отцентрован»): the icons stand against the letters, not against the lines with the air of the font
+    android.graphics.Paint.FontMetricsInt a = words.getPaint().getFontMetricsInt(), b = when.getPaint().getFontMetricsInt();
+    android.graphics.Rect cap = new android.graphics.Rect();
+    words.getPaint().getTextBounds("H", 0, 1, cap);
+    final int first = a.bottom - a.top, second = b.bottom - b.top;
+    texts.setTranslationY((first + second) / 2f - (-a.top - cap.height() + first - b.top) / 2f);
     if (remove != null) {
       ImageView cross = new ImageView(context);
-      cross.setImageResource(R.drawable.baseline_close_24);
+      cross.setImageResource(Tgx101MessageMenu.outlined(R.drawable.baseline_close_24));
       cross.setColorFilter(Theme.textDecentColor());
       cross.setScaleType(ImageView.ScaleType.CENTER);
       cross.setContentDescription(Lang.getString(R.string.Tgx101MarkRemove));

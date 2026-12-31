@@ -27,6 +27,10 @@ import java.util.Set;
 public final class Tgx101CleanLink {
   private Tgx101CleanLink () { }
 
+  private static boolean isOn () {
+    return org.thunderdog.challegram.unsorted.Settings.instance().tgx101Try(org.thunderdog.challegram.unsorted.Settings.TGX101_TRY_LINKS);
+  }
+
   private static final Set<String> MARKS = new HashSet<>(Arrays.asList(
     "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "ysclid", "twclid", "ttclid", "igshid", "igsh",
     "mc_cid", "mc_eid", "_openstat", "srsltid", "mkt_tok", "vero_id", "oly_anon_id", "oly_enc_id", "_hsenc", "_hsmi", "rb_clickid", "s_cid"
@@ -39,7 +43,7 @@ public final class Tgx101CleanLink {
 
   /** a link that only leads to another one */
   public static boolean isShort (String url) {
-    if (url == null) return false;
+    if (url == null || !isOn()) return false;
     String lower = url.toLowerCase(Locale.ROOT);
     if (!lower.contains("://")) lower = "https://" + lower;
     if (!lower.startsWith("http")) return false;
@@ -81,7 +85,7 @@ public final class Tgx101CleanLink {
   }
 
   public static String clean (String url) {
-    if (url == null) return null;
+    if (url == null || !isOn()) return url;
     String lower = url.toLowerCase(Locale.ROOT);
     if (!lower.startsWith("http://") && !lower.startsWith("https://")) return url;
     int fragmentAt = url.indexOf('#');

@@ -834,9 +834,34 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     }
   }
 
+  private int tgx101ShownOrder = Settings.instance().tgx101ChatOrder();
+
+  /** back from MagiX: «Order of chats» or «Where I'm an admin» may have been turned off or on there */
+  private void tgx101CheckTries () {
+    if (tgx101ShownOrder != Settings.instance().tgx101ChatOrder()) tgx101ShowOrder();
+    if (Settings.instance().tgx101Try(Settings.TGX101_TRY_ADMIN)) return;
+    if (globalFilter == FILTER_ADMIN) applyGlobalFilter(FILTER_NONE);
+    for (int position = 0; position < getPagerItemCount(); position++) {
+      final long itemId = getPagerItemId(position);
+      if (pagerChatListFilters.get(itemId, FILTER_NONE) != FILTER_ADMIN) continue;
+      setSelectedFilter(itemId, FILTER_NONE);
+      replaceSectionItem(itemId, position);
+      ViewController<?> cached = getCachedControllerForPosition(position);
+      if (!(cached instanceof ChatsController)) continue;
+      ChatsController controller = newChatsController(((ChatsController) cached).chatList(), FILTER_NONE);
+      modifyNewPagerItemController(controller);
+      replaceController(itemId, controller);
+    }
+  }
+
   private void tgx101ApplyOrder (int order) {
     if (Settings.instance().tgx101ChatOrder() == order) return;
     Settings.instance().setTgx101ChatOrder(order);
+    tgx101ShowOrder();
+  }
+
+  private void tgx101ShowOrder () {
+    tgx101ShownOrder = Settings.instance().tgx101ChatOrder();
     cancelPendingFilter();
     final int count = getPagerItemCount(), current = getCurrentPagerItemPosition();
     for (int position = 0; position < count; position++) {
@@ -926,6 +951,12 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       boolean hasUnreadChats = chatList != null && tdlib.hasUnreadChats(chatList);
       boolean needUnread = selectedFilter == FILTER_UNREAD || hasUnreadChats;
       menu.getChildAt(FILTER_UNREAD).setVisibility(needUnread ? View.VISIBLE : View.GONE);
+      final boolean canOrder = Settings.instance().tgx101Try(Settings.TGX101_TRY_ORDER);
+      for (int index = 0; index < menu.getChildCount(); index++) {
+        final int tag = (int) menu.getChildAt(index).getTag(R.id.btn_filter);
+        if (tag >= TGX101_ORDER_TAG || tag == TGX101_ORDER_TITLE_TAG) menu.getChildAt(index).setVisibility(canOrder ? View.VISIBLE : View.GONE);
+        else if (tag == FILTER_ADMIN) menu.getChildAt(index).setVisibility(Settings.instance().tgx101Try(Settings.TGX101_TRY_ADMIN) ? View.VISIBLE : View.GONE);
+      }
 
       for (int index = 0; index < menu.getChildCount(); index++) {
         TextView sectionView = (TextView) menu.getChildAt(index);
@@ -3106,6 +3137,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       if (tgx101MakesAhead()) getValue().postDelayed(tgx101PrepareTabsLater, 2500); // the bottom menu's screens, ready before their tap
     }
     Tgx101Bird.sync(this); // back from MagiX: shown or not, and the ring
+    tgx101CheckTries();
     ViewController<?> page = getCurrentPagerItem();
     if (page instanceof ChatsController) ((ChatsController) page).tgx101CheckStorageRow(); // the storage's row: settings may have changed
     // TGx101 (user's log 2026-10-06 23:29): swiped back from a chat with the keyboard up — the chats page itself doesn't
@@ -5417,16 +5449,20 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       if (globalFilter == FILTER_UNREAD && !tdlib.hasUnreadChats(pagerChatLists)) {
         continue;
       }
+      if (globalFilter == FILTER_ADMIN && !Settings.instance().tgx101Try(Settings.TGX101_TRY_ADMIN)) continue;
       int name = getGlobalFilterName(globalFilter);
       int icon = getFilterIcon(globalFilter, true);
       TextView itemView = menu.addItem(View.NO_ID, Lang.getString(name), icon, null, onFilterClickListener);
       itemView.setTag(R.id.btn_filter, globalFilter);
       if (globalFilter == this.globalFilter) tgx101Tick(itemView);
     }
-    TextView orderTitle = menu.addItem(View.NO_ID, Lang.getString(R.string.Tgx101ChatOrder), 0, null, null);
-    orderTitle.setTextColor(Theme.textDecentColor());
-    orderTitle.setEnabled(false);
-    for (int i = 0; i < TGX101_ORDERS.length; i++) {
+    final boolean canOrder = Settings.instance().tgx101Try(Settings.TGX101_TRY_ORDER);
+    TextView orderTitle = !canOrder ? null : menu.addItem(View.NO_ID, Lang.getString(R.string.Tgx101ChatOrder), 0, null, null);
+    if (orderTitle != null) {
+      orderTitle.setTextColor(Theme.textDecentColor());
+      orderTitle.setEnabled(false);
+    }
+    for (int i = 0; canOrder && i < TGX101_ORDERS.length; i++) {
       final int order = TGX101_ORDERS[i];
       TextView itemView = menu.addItem(View.NO_ID, Lang.getString(TGX101_ORDER_NAMES[i]), TGX101_ORDER_ICONS[i], null, v -> {
         PopupLayout.parentOf(v).hideWindow(true);

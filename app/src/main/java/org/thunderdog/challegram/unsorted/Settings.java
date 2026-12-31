@@ -4420,13 +4420,31 @@ public class Settings {
   public boolean tgx101BirdMoveLearned () { return pmc.getBoolean(KEY_TGX101_BIRD_MOVED, false); }
   public void setTgx101BirdMoveLearned (boolean v) { pmc.putBoolean(KEY_TGX101_BIRD_MOVED, v); }
 
+  // TGx101 (user 2026-12-31 «добавить новый пункт… экспериментальный… чтобы это все можно было отключить»): the new features
+  // that can be turned off, MagiX → «Experimental». The ones that are off are kept, so a feature added later starts on
+  public static final int TGX101_TRY_RECENT = 1, TGX101_TRY_ORDER = 1 << 1, TGX101_TRY_ADMIN = 1 << 2, TGX101_TRY_FORWARD_EDIT = 1 << 3,
+    TGX101_TRY_MARKS = 1 << 4, TGX101_TRY_OWN_NAMES = 1 << 5, TGX101_TRY_WHO = 1 << 6, TGX101_TRY_LINKS = 1 << 7;
+  private static final String KEY_TGX101_TRY_OFF = "tgx101_try_off";
+  private volatile int tgx101TryOff = -1; // in memory: a chat's name asks it while the list is made
+  private int tgx101TryOff () {
+    int v = tgx101TryOff;
+    if (v == -1) tgx101TryOff = v = pmc.getInt(KEY_TGX101_TRY_OFF, 0);
+    return v;
+  }
+  public boolean tgx101Try (int feature) { return (tgx101TryOff() & feature) == 0; }
+  public void setTgx101Try (int feature, boolean on) {
+    int v = on ? tgx101TryOff() & ~feature : tgx101TryOff() | feature;
+    pmc.putInt(KEY_TGX101_TRY_OFF, v);
+    tgx101TryOff = v;
+  }
+
   // TGx101 (user 2026-12-31, from Plus): the chats' order, TdlibChatListSlice.ORDER_*
   private static final String KEY_TGX101_CHAT_ORDER = "tgx101_chat_order";
   private volatile int tgx101ChatOrder = -1;
   public int tgx101ChatOrder () {
     int v = tgx101ChatOrder;
     if (v == -1) tgx101ChatOrder = v = pmc.getInt(KEY_TGX101_CHAT_ORDER, 0);
-    return v;
+    return tgx101Try(TGX101_TRY_ORDER) ? v : 0;
   }
   public void setTgx101ChatOrder (int v) { pmc.putInt(KEY_TGX101_CHAT_ORDER, v); tgx101ChatOrder = v; }
 

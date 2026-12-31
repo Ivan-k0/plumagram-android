@@ -277,6 +277,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
           view.setData(Settings.instance().getQuickReply(0) + "…");
           return;
         }
+        if (Tgx101MagixMap.tryOf(itemId) != 0) {
+          view.getToggler().setRadioEnabled(Settings.instance().tgx101Try(Tgx101MagixMap.tryOf(itemId)), isUpdate);
+          return;
+        }
         int section = Tgx101MagixMap.sectionOfRow(itemId);
         if (section != -1) {
           view.setData(Lang.getString(Tgx101MagixMap.hint(section)));
@@ -1334,6 +1338,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
   private ListItem[] tgx101Rows;
 
   private ListItem tgx101Row (int id) {
+    if (Tgx101MagixMap.tryOf(id) != 0) return new ListItem(ListItem.TYPE_RADIO_SETTING, id, 0, Tgx101MagixMap.tryName(id));
     if (id == R.id.btn_tgx101QuickReplies) return new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, id, 0, R.string.Tgx101QuickReplies);
     if (Tgx101Look.item(id) != null) return new ListItem(Tgx101Look.onValue(id) != -1 ? ListItem.TYPE_RADIO_SETTING : ListItem.TYPE_VALUED_SETTING_COMPACT, id, 0, Tgx101Look.rowTitle(id));
     if (id == R.id.btn_tgx101StoriesFolders) return new ListItem(ListItem.TYPE_VALUED_SETTING_COMPACT, id, 0, Tgx101Look.actionTitle(id));
@@ -1367,7 +1372,7 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
     if (tgx101Section < 0) {
       for (int id : new int[] {R.id.btn_tgx101SecList, R.id.btn_tgx101SecChat, R.id.btn_tgx101SecField, R.id.btn_tgx101SecChannels, R.id.btn_tgx101MoreMedia, R.id.btn_tgx101MoreCalls, R.id.btn_tgx101SecText}) rows.add(Tgx101MagixMap.row(id));
       tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101GroupScreens, 0);
-      for (int id : new int[] {R.id.btn_tgx101MoreMotion, R.id.btn_tgx101GesturesAll, R.id.btn_tgx101Functions, R.id.btn_tgx101MoreLanguage, R.id.btn_tgx101MoreNotifications}) rows.add(Tgx101MagixMap.row(id));
+      for (int id : new int[] {R.id.btn_tgx101MoreMotion, R.id.btn_tgx101GesturesAll, R.id.btn_tgx101Functions, R.id.btn_tgx101MoreLanguage, R.id.btn_tgx101MoreNotifications, R.id.btn_tgx101SecTry}) rows.add(Tgx101MagixMap.row(id));
       tgx101AddBlock(out, rows, ListItem.TYPE_SEPARATOR, R.string.Tgx101GroupWork, 0);
       rows.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101SectionConfirm, R.drawable.baseline_playlist_add_check_24, R.string.Tgx101Confirm));
       rows.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101Backup, R.drawable.baseline_import_export_24, R.string.Tgx101Backup));
@@ -1681,6 +1686,10 @@ public class SettingsDataController extends RecyclerViewController<SettingsDataC
       Settings.instance().setTgx101FieldLine(toggleResult);
     } else if (id == R.id.btn_tgx101SwapClipEmoji) {
       Settings.instance().setTgx101SwapClipEmoji(toggleResult);
+    } else if (Tgx101MagixMap.tryOf(id) != 0) {
+      Settings.instance().setTgx101Try(Tgx101MagixMap.tryOf(id), toggleResult);
+      org.thunderdog.challegram.Tgx101Diag.mark("experimental: " + context.getResources().getResourceEntryName(id) + " = " + toggleResult);
+      if (id == R.id.btn_tgx101TryOwnNames) org.thunderdog.challegram.data.Tgx101OwnNames.switched();
     } else if (id == R.id.btn_tgx101ShowPeerIds) {
       // TGx101 (user 2026-11-25): the ID in profiles out of the testers' menu — the same switch
       Settings.instance().setExperimentEnabled(Settings.EXPERIMENT_FLAG_SHOW_PEER_IDS, toggleResult);

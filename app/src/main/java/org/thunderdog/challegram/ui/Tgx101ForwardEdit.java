@@ -35,6 +35,7 @@ import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
+import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.tool.Keyboard;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.Views;
@@ -76,7 +77,7 @@ final class Tgx101ForwardEdit {
 
   /** The one message among these whose words can be changed: the only one with words; alone, it may also have none yet */
   static @Nullable TdApi.Message target (@Nullable TdApi.Message[] messages) {
-    if (messages == null) return null;
+    if (messages == null || !Settings.instance().tgx101Try(Settings.TGX101_TRY_FORWARD_EDIT)) return null;
     TdApi.Message found = null;
     for (TdApi.Message m : messages) {
       if (!TD.canCopyText(m)) continue;

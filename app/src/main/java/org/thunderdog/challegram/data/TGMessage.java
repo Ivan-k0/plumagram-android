@@ -6557,7 +6557,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
   /** TGx101: a bookmark can stand on it */
   public final boolean tgx101CanMark () {
-    return !isNotSent() && !isScheduled() && !isSponsoredMessage() && !isFakeMessage() && !isEventLog() && msg.chatId != 0;
+    return Settings.instance().tgx101Try(Settings.TGX101_TRY_MARKS) && !isNotSent() && !isScheduled() && !isSponsoredMessage() && !isFakeMessage() && !isEventLog() && msg.chatId != 0;
   }
 
   public final boolean isNotSent () {
@@ -11079,7 +11079,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
             }
             break;
           case org.thunderdog.challegram.ui.Tgx101BarOrder.SWIPE_MARK:
-            if (tgx101CanMark()) action = tgx101SwipeAction(R.drawable.deproko_baseline_flag_filled_24, R.id.btn_tgx101Mark);
+            if (tgx101CanMark()) action = tgx101SwipeAction(R.drawable.tgx101_flag_24, R.id.btn_tgx101Mark);
             break;
           case org.thunderdog.challegram.ui.Tgx101BarOrder.SWIPE_REPORT:
             if (canBeReported()) action = tgx101SwipeAction(R.drawable.baseline_report_24, R.id.btn_messageReport);

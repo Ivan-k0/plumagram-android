@@ -3610,7 +3610,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   // Bookmarks (user 2026-12-30, from Plus)
 
   java.util.List<org.thunderdog.challegram.data.Tgx101Marks.Mark> tgx101Marks () {
-    if (areScheduledOnly() || messageThread != null && !tgx101InForumTopic()) return java.util.Collections.emptyList();
+    if (!Settings.instance().tgx101Try(Settings.TGX101_TRY_MARKS) || areScheduledOnly() || messageThread != null && !tgx101InForumTopic()) return java.util.Collections.emptyList();
     return org.thunderdog.challegram.data.Tgx101Marks.list(tdlib, getChatId(), tgx101InForumTopic() ? ((TdApi.MessageTopicForum) getMessageTopicId()).forumTopicId : 0);
   }
 
@@ -7426,7 +7426,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (id == R.id.menu_btn_tgx101SavedSettings) return R.drawable.baseline_settings_24;
     if (id == R.id.btn_deleteThread) return R.drawable.baseline_delete_24;
     if (id == R.id.btn_tgx101DeleteMine) return R.drawable.baseline_backspace_24;
-    if (id == R.id.btn_tgx101Marks) return R.drawable.deproko_baseline_flag_filled_24;
+    if (id == R.id.btn_tgx101Marks) return R.drawable.tgx101_flag_24;
     if (id == R.id.btn_tgx101ChatMore) return R.drawable.tgx101_more_dots_24;
     if (id == R.id.btn_tgx101ChatMoreBack) return R.drawable.baseline_arrow_back_24; // «стереть своё» — not the clear-history broom (user 2026-11-27 «иконку придумай другую»)
     if (id == R.id.btn_sendScreenshotNotification) return R.drawable.baseline_info_24;
@@ -14763,7 +14763,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       actionView.setItems(items.toArray(new TopBarView.Item[0]));
     }
     topBar.setItemVisible(actionItem, !items.isEmpty(), isFocused());
-    String who = actionBar instanceof TdApi.ChatActionBarReportAddBlock && !items.isEmpty() ? tgx101Who(((TdApi.ChatActionBarReportAddBlock) actionBar).accountInfo) : null;
+    String who = Settings.instance().tgx101Try(Settings.TGX101_TRY_WHO) && actionBar instanceof TdApi.ChatActionBarReportAddBlock && !items.isEmpty() ? tgx101Who(((TdApi.ChatActionBarReportAddBlock) actionBar).accountInfo) : null;
     if (who != null) tgx101WhoView.setText(who);
     topBar.setItemVisible(tgx101WhoItem, who != null, isFocused());
   }

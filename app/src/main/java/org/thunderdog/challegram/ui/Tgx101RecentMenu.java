@@ -75,8 +75,12 @@ final class Tgx101RecentMenu extends Tgx101HoldMenu {
   }
 
   /** A chat was opened: it is the first of the last ones */
+  private static boolean isOn () {
+    return Settings.instance().tgx101Try(Settings.TGX101_TRY_RECENT);
+  }
+
   static void opened (Tdlib tdlib, long chatId) {
-    if (chatId == 0) return;
+    if (chatId == 0 || !isOn()) return;
     StringBuilder b = new StringBuilder().append(chatId);
     int count = 1;
     for (long id : recent(tdlib)) {
@@ -107,6 +111,7 @@ final class Tgx101RecentMenu extends Tgx101HoldMenu {
   }
 
   static boolean show (MessagesController c, View back) {
+    if (!isOn()) return false;
     int rowHeight = Settings.tgx101MenuRow(60f);
     int room = Screen.currentActualHeight() - org.thunderdog.challegram.navigation.HeaderView.getSize(true) - Screen.dp(120f);
     int max = Math.max(3, Math.min(7, room / rowHeight));

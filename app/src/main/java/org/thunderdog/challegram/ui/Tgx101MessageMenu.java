@@ -102,7 +102,7 @@ public final class Tgx101MessageMenu {
     R.drawable.baseline_translate_24, R.drawable.baseline_stars_24, R.drawable.baseline_link_24, R.drawable.baseline_file_download_24,
     R.drawable.baseline_report_24, R.drawable.baseline_filter_variant_remove_24, R.drawable.baseline_format_text_24,
     R.drawable.baseline_person_24, R.drawable.outline_forum_24, R.drawable.baseline_forum_24, R.drawable.templarian_baseline_broom_24,
-    R.drawable.baseline_more_horiz_24, R.drawable.baseline_delete_24, R.drawable.deproko_baseline_flag_filled_24
+    R.drawable.baseline_more_horiz_24, R.drawable.baseline_delete_24, R.drawable.tgx101_flag_24
   };
 
   /** (user 2026-11-20, the default menu): reply, copy, share, edit, copy link, to Saved Messages, save, More…, Delete (and
@@ -2209,7 +2209,7 @@ public final class Tgx101MessageMenu {
     if (icon == R.drawable.baseline_delete_24) return R.drawable.tgx101_o_delete_24;
     if (icon == R.drawable.baseline_delete_forever_24) return R.drawable.tgx101_o_delete_24;
     if (icon == R.drawable.baseline_edit_24) return R.drawable.tgx101_o_edit_24;
-    if (icon == R.drawable.deproko_baseline_flag_filled_24) return R.drawable.deproko_baseline_flag_outline_24;
+    if (icon == R.drawable.tgx101_flag_24) return R.drawable.tgx101_o_flag_24;
     if (icon == R.drawable.baseline_bookmark_24) return R.drawable.tgx101_o_bookmark_24;
     if (icon == R.drawable.baseline_forward_24) return R.drawable.tgx101_o_forward_24;
     if (icon == R.drawable.deproko_baseline_pin_24) return R.drawable.tgx101_o_pin_24;
