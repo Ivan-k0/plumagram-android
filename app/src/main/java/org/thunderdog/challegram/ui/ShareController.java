@@ -554,6 +554,11 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
   @Override
   public boolean performOnBackPressed (boolean fromTop, boolean commit) {
+    // TGx101 (2026-12-31): the open «As is» menu goes first — «back» asked about closing the whole window over it
+    if (!fromTop && tgx101ForwardMenu != null && tgx101ForwardMenu.isShowing()) {
+      if (commit) tgx101ForwardMenu.dismiss();
+      return true;
+    }
     if (tgx101List != null && tgx101List.wantsBack()) {
       if (commit) tgx101List.onBackPressed(); // the list's emoji panel, then its search go first
       return true;
