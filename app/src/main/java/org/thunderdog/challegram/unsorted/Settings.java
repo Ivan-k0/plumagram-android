@@ -4454,6 +4454,12 @@ public class Settings {
   }
   public boolean tgx101ProxyPingMain () { return pmc.getBoolean("tgx101_proxy_ping_main", true); }
   public void setTgx101ProxyPingMain (boolean v) { pmc.putBoolean("tgx101_proxy_ping_main", v); }
+  /** Pause the proxy while a VPN is on (Tgx101VpnPause) */
+  public boolean tgx101VpnPause () { return pmc.getBoolean("tgx101_vpn_pause", false); }
+  public void setTgx101VpnPause (boolean v) { pmc.putBoolean("tgx101_vpn_pause", v); }
+  /** That pause has turned the proxy off and owes it back */
+  public boolean tgx101VpnPaused () { return pmc.getBoolean("tgx101_vpn_paused", false); }
+  public void setTgx101VpnPaused (boolean v) { if (v) pmc.putBoolean("tgx101_vpn_paused", true); else pmc.remove("tgx101_vpn_paused"); }
   private static final String KEY_TGX101_WS_PROXY = "tgx101_ws_proxy";
   public boolean tgx101WsProxy () { return pmc.getBoolean(KEY_TGX101_WS_PROXY, false); }
   public void setTgx101WsProxy (boolean v) { pmc.putBoolean(KEY_TGX101_WS_PROXY, v); }

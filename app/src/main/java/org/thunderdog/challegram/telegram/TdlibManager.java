@@ -400,6 +400,7 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
     this.crashInfo = Settings.instance().findRecoveryCrash();
     load(firstInstanceId, forceService, reason);
     Settings.instance().addProxyListener(proxyChangeListener);
+    UI.post(org.thunderdog.challegram.proxy.Tgx101VpnPause::start); // TGx101: «Pause while a VPN is on»
     notificationQueue().init();
 
     watchDog.register();

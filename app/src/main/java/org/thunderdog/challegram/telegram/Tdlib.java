@@ -9992,6 +9992,7 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     if ((!byUserRequest && !settings.checkProxySetting(Settings.PROXY_FLAG_SWITCH_AUTOMATICALLY)) || !settings.hasProxyConfiguration()) {
       return;
     }
+    if (!byUserRequest && settings.tgx101VpnPaused()) return; // TGx101: a VPN is on, proxies wait for it to go
     if (routeSelector != null && !byUserRequest) {
       routeSelector.markAsFailed(effectiveProxyId);
     }
