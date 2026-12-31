@@ -500,7 +500,18 @@ public class TextEntityCustom extends TextEntity {
     final String copyText = !StringUtils.isEmpty(copyLink) ? copyLink : link;
     final int[] shareState = {0};
 
-    context.showOptions(copyText, ids.get(), strings.get(), null, icons.get(), (itemView, id) -> {
+    if (org.thunderdog.challegram.ui.Tgx101LinkSheet.canLookUp(copyText)) {
+      ids.append(R.id.btn_tgx101LinkTarget);
+      strings.append(R.string.Tgx101LinkFindTarget);
+      icons.append(R.drawable.tgx101_o_search_24);
+    }
+    final org.thunderdog.challegram.widget.PopupLayout[] menu = new org.thunderdog.challegram.widget.PopupLayout[1];
+    final CharSequence head = org.thunderdog.challegram.ui.Tgx101LinkSheet.menuHead(context, copyText, copyText);
+    menu[0] = context.showOptions(head, ids.get(), strings.get(), null, icons.get(), (itemView, id) -> {
+      if (id == R.id.btn_tgx101LinkTarget) {
+        org.thunderdog.challegram.ui.Tgx101LinkSheet.findTarget(menu[0], head, copyText, copyText);
+        return false; // the menu stays: the answer comes into its head
+      }
       if (id == R.id.btn_copyLink) {
         UI.copyText(copyText, R.string.CopiedLink);
       } else if (id == R.id.btn_shareLink) {

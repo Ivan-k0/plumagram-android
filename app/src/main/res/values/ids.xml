@@ -1885,6 +1885,7 @@
   <item name="btn_tgx101RoundRear" type="id"/>
   <item name="btn_tgx101RoundAskCamera" type="id"/>
   <item name="btn_tgx101QuoteShare" type="id"/>
+  <item name="btn_tgx101LinkTarget" type="id"/>
   <item name="btn_tgx101RoundRememberCamera" type="id"/>
   <item name="btn_tgx101Ai" type="id"/>
   <item name="btn_tgx101AiFix" type="id"/>

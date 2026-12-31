@@ -252,6 +252,7 @@ public class Tgx101BrowserController extends ViewController<String> implements M
     webView.setWebViewClient(new WebViewClient() {
       @Override
       public boolean shouldOverrideUrlLoading (WebView view, WebResourceRequest request) {
+        if (!request.isForMainFrame() && "http".equalsIgnoreCase(request.getUrl().getScheme())) return false; // a frame inside the page
         return handleLink(request.getUrl(), Build.VERSION.SDK_INT >= 24 && request.hasGesture());
       }
 
@@ -406,6 +407,12 @@ public class Tgx101BrowserController extends ViewController<String> implements M
   private boolean handleLink (Uri uri, boolean tapped) {
     String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
     boolean telegram = org.thunderdog.challegram.data.TD.isTelegramMeHost(uri) || scheme.equals("tg");
+    if (!telegram && scheme.equals("http") && webView != null && !"localhost".equals(uri.getHost()) && !"127.0.0.1".equals(uri.getHost())) {
+      // (2026-12-31) an old http address (short links often end in one) is closed in the app and showed an error: its https twin is opened
+      final String twin = "https" + uri.toString().substring(4);
+      UI.post(() -> { if (webView != null) webView.loadUrl(twin); });
+      return true;
+    }
     if (!telegram && (scheme.equals("http") || scheme.equals("https"))) return false;
     // (audit 2026-12-13): a page may go to a link by itself (a script, a redirect) — what leaves the browser (Telegram's own
     // links, other apps) goes at once only after a tap on the page; otherwise the person is asked first

@@ -838,7 +838,19 @@ public class TextEntityMessage extends TextEntity {
 
     final int[] shareState = {0};
 
-    context.showOptions(copyText, ids.get(), strings.get(), null, icons.get(), Config.MAX_COPY_TEXT_LINE_COUNT, (itemView, id) -> {
+    final String linkUrl = clickableEntity.type instanceof TdApi.TextEntityTypeTextUrl ? ((TdApi.TextEntityTypeTextUrl) clickableEntity.type).url : Td.isUrl(clickableEntity.type) && copyText != null ? copyText.toString() : null;
+    if (org.thunderdog.challegram.ui.Tgx101LinkSheet.canLookUp(linkUrl)) {
+      ids.append(R.id.btn_tgx101LinkTarget);
+      strings.append(R.string.Tgx101LinkFindTarget);
+      icons.append(R.drawable.tgx101_o_search_24);
+    }
+    final org.thunderdog.challegram.widget.PopupLayout[] menu = new org.thunderdog.challegram.widget.PopupLayout[1];
+    final CharSequence head = org.thunderdog.challegram.ui.Tgx101LinkSheet.menuHead(context, copyText, linkUrl);
+    menu[0] = context.showOptions(head, ids.get(), strings.get(), null, icons.get(), Config.MAX_COPY_TEXT_LINE_COUNT, (itemView, id) -> {
+      if (id == R.id.btn_tgx101LinkTarget) {
+        org.thunderdog.challegram.ui.Tgx101LinkSheet.findTarget(menu[0], head, copyText, linkUrl);
+        return false; // the menu stays: the answer comes into its head
+      }
       if (id == R.id.btn_copyLink) {
         UI.copyText(copyLink != null ? copyLink : copyText, R.string.CopiedLink);
       } else if (id == R.id.btn_copyText) {

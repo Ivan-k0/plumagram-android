@@ -774,6 +774,10 @@ public class UI {
 
   public static void copyText (CharSequence text, @StringRes int toast) {
     Tgx101Haptics.play(Tgx101Haptics.CLICK); // TGx101: copied
+    if (toast == R.string.CopiedLink && text != null) { // TGx101 (user 2026-12-31, «Чистые ссылки»): without the marks that tell who passed it on
+      String link = text.toString(), clean = org.thunderdog.challegram.data.Tgx101CleanLink.clean(link);
+      if (!clean.equals(link)) text = clean;
+    }
     getAppHandler().copyText(text, toast);
   }
 

@@ -28,6 +28,7 @@ import androidx.annotation.Nullable;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.Tgx101Diag;
 import org.thunderdog.challegram.core.Lang;
+import org.thunderdog.challegram.data.Tgx101CleanLink;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.support.RippleSupport;
 import org.thunderdog.challegram.theme.ColorId;
@@ -91,6 +92,10 @@ public final class Tgx101LinkSheet {
       head.append(shown.length() > 120 ? shown.substring(0, 119) + "…" : shown);
     }
 
+    // (user 2026-12-31) a short link hides its site: the menu can find out where it leads
+    final CharSequence plainHead = head;
+    final CharSequence shownHead = menuHead(c, plainHead, url);
+
     java.util.List<Integer> ids = new java.util.ArrayList<>();
     java.util.List<String> titles = new java.util.ArrayList<>();
     java.util.List<Integer> colors = new java.util.ArrayList<>();
@@ -99,10 +104,14 @@ public final class Tgx101LinkSheet {
     if (site != null) {
       ids.add(R.id.btn_tgx101LinkAlways); titles.add(Lang.getString(R.string.Tgx101LinkOpenAlways)); colors.add(ViewController.OptionColor.NORMAL); icons.add(R.drawable.baseline_public_24);
     }
+    if (canLookUp(url)) {
+      ids.add(R.id.btn_tgx101LinkTarget); titles.add(Lang.getString(R.string.Tgx101LinkFindTarget)); colors.add(ViewController.OptionColor.NORMAL); icons.add(R.drawable.tgx101_o_search_24);
+    }
     ids.add(R.id.btn_copyLink); titles.add(Lang.getString(R.string.CopyLink)); colors.add(ViewController.OptionColor.NORMAL); icons.add(R.drawable.baseline_content_copy_24);
     ids.add(R.id.btn_share); titles.add(Lang.getString(R.string.Share)); colors.add(ViewController.OptionColor.NORMAL); icons.add(R.drawable.tgx101_share_links_24);
 
-    org.thunderdog.challegram.widget.PopupLayout popup = c.showOptions(head, toArray(ids), titles.toArray(new String[0]), toArray(colors), toArray(icons), (itemView, id) -> {
+    final org.thunderdog.challegram.widget.PopupLayout[] window = new org.thunderdog.challegram.widget.PopupLayout[1];
+    org.thunderdog.challegram.widget.PopupLayout popup = c.showOptions(shownHead, toArray(ids), titles.toArray(new String[0]), toArray(colors), toArray(icons), (itemView, id) -> {
       if (id == R.id.btn_open) {
         answered[0] = true;
         open.run();
@@ -111,13 +120,17 @@ public final class Tgx101LinkSheet {
         Settings.instance().addTgx101SiteWithoutPrompt(site);
         Tgx101Diag.mark("link prompt: site remembered");
         open.run();
+      } else if (id == R.id.btn_tgx101LinkTarget) {
+        findTarget(window[0], shownHead, plainHead, url);
+        return false; // the menu stays: the answer comes into its head
       } else if (id == R.id.btn_copyLink) {
         UI.copyText(url, R.string.CopiedLink);
       } else if (id == R.id.btn_share) {
-        org.thunderdog.challegram.tool.Intents.shareText(url);
+        org.thunderdog.challegram.tool.Intents.shareText(org.thunderdog.challegram.data.Tgx101CleanLink.clean(url));
       }
       return true;
     });
+    window[0] = popup;
     if (popup != null) {
       popup.setDismissListener(p -> {
         if (!answered[0]) {
@@ -128,6 +141,67 @@ public final class Tgx101LinkSheet {
     } else if (cancelled != null) {
       cancelled.run();
     }
+  }
+
+  private static final java.util.Map<String, String> targets = new java.util.HashMap<>(); // UI thread; "" — not found
+
+  /** A short link whose target isn't known yet: its menu gets «Find out where it leads» */
+  public static boolean canLookUp (@Nullable String url) {
+    return url != null && Tgx101CleanLink.isShort(url) && StringUtils.isEmpty(targets.get(url));
+  }
+
+  /** The head of a link's menu: for a short link — a line more, where it leads */
+  public static CharSequence menuHead (@Nullable ViewController<?> c, CharSequence head, @Nullable String url) {
+    if (c == null || url == null || !Tgx101CleanLink.isShort(url)) return head;
+    return withTarget(head, targetWords(url));
+  }
+
+  private static String targetWords (String url) {
+    String target = targets.get(url);
+    if (StringUtils.isEmpty(target)) return Lang.getString(R.string.Tgx101LinkLeadsUnknown);
+    return Lang.getString(R.string.Tgx101LinkLeads, target.length() > 120 ? target.substring(0, 119) + "…" : target);
+  }
+
+  private static CharSequence withTarget (CharSequence head, String words) {
+    android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(head);
+    appendTarget(b, words);
+    return b;
+  }
+
+  /**
+   * Asks the shortening service itself — only it, only after a tap on the row: the site behind the link hears nothing.
+   * The answer replaces the last line of the menu's head
+   */
+  public static void findTarget (@Nullable org.thunderdog.challegram.widget.PopupLayout popup, CharSequence shownHead, CharSequence head, String url) {
+    if (popup == null) return;
+    final TextView view = findText(popup, shownHead.toString());
+    if (view != null) view.setText(withTarget(head, Lang.getString(R.string.Tgx101LinkLeadsLooking)));
+    org.thunderdog.challegram.core.Background.instance().post(() -> {
+      final String target = Tgx101CleanLink.follow(url);
+      UI.post(() -> {
+        targets.put(url, target != null ? target : "");
+        Tgx101Diag.mark("short link: target " + (target != null ? "found" : "unknown"));
+        if (view != null) view.setText(withTarget(head, target != null ? targetWords(url) : Lang.getString(R.string.Tgx101LinkLeadsNotFound)));
+      });
+    });
+  }
+
+  private static void appendTarget (android.text.SpannableStringBuilder head, String words) {
+    int start = head.append('\n').length();
+    head.append(words);
+    head.setSpan(new android.text.style.ForegroundColorSpan(Theme.textAccentColor()), start, head.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  }
+
+  private static @Nullable TextView findText (android.view.View view, String text) {
+    if (view instanceof TextView && text.contentEquals(((TextView) view).getText())) return (TextView) view;
+    if (view instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) view;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        TextView found = findText(group.getChildAt(i), text);
+        if (found != null) return found;
+      }
+    }
+    return null;
   }
 
   private static int[] toArray (java.util.List<Integer> list) {
