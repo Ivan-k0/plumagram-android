@@ -905,6 +905,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         Log.i(Log.TAG_MESSAGES_LOADER, "[CREATE] chatId:%d", chat.id);
       }
       tdlib.openChat(chat.id, context);
+      if (needPinnedMessages && !areScheduled) context.tgx101Opened(chat.id);
       // readOneShot = true;
     }
     if (chat.id != 0 && messageThread == null && !areScheduled && needPinnedMessages) {

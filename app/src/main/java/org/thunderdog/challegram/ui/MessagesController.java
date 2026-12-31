@@ -3585,6 +3585,17 @@ public class MessagesController extends ViewController<MessagesController.Argume
     card.setTranslationY((1f - Math.min(1f, progress * 1.25f)) * (Tgx101NextChannelCard.cardHeight() + Screen.dp(64f)));
   }
 
+  @Override
+  public boolean tgx101HoldBack (View back) {
+    if (inPreviewMode || isInForceTouchMode() || inSelectMode() || inSearchMode() || getChatId() == 0) return false;
+    return Tgx101RecentMenu.show(this, back);
+  }
+
+  /** a chat opened as a whole, not looked at in a preview */
+  public void tgx101Opened (long chatId) {
+    Tgx101RecentMenu.opened(tdlib, chatId);
+  }
+
   public void tgx101OpenNextChannel () {
     TdApi.Chat next = tgx101NextChannel;
     if (next == null) return;

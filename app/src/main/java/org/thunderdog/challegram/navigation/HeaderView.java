@@ -120,6 +120,10 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
     backButton = new BackHeaderButton(context);
     backButton.setParentHeader(this);
     backButton.setOnClickListener(backButton);
+    backButton.setOnLongClickListener(v -> { // TGx101 (user 2026-12-31, from Plus): in a chat — the chats opened last
+      ViewController<?> c = stack != null ? stack.getCurrent() : null;
+      return c != null && c.tgx101HoldBack(v);
+    });
     backButton.setVisibility(View.GONE);
     backButton.setLayoutParams(FrameLayoutFix.newParams(Screen.dp(56f), Size.getHeaderPortraitSize(), Gravity.TOP | (Lang.rtl() ? Gravity.RIGHT : Gravity.LEFT)));
 

@@ -126,6 +126,9 @@ abstract class Tgx101HoldMenu {
     root.addView(card, cp);
   }
 
+  /** the button stands above the card */
+  protected boolean growsDown;
+
   /** Called once by the menu itself, when it's ready to fill the first page */
   protected final void open () {
     mainPage();
@@ -136,7 +139,7 @@ abstract class Tgx101HoldMenu {
     card.setScaleX(.92f);
     card.setScaleY(.92f);
     card.post(() -> {
-      card.setPivotY(card.getHeight());
+      card.setPivotY(growsDown ? 0 : card.getHeight());
       card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     });
     android.animation.ValueAnimator fadeIn = android.animation.ValueAnimator.ofInt(0, 255);
@@ -253,6 +256,16 @@ abstract class Tgx101HoldMenu {
     hovers.add(hover);
   }
 
+  /** a row the menu has built itself */
+  protected final void row (View r, int height, Runnable click) {
+    Views.setClickable(r);
+    org.thunderdog.challegram.support.Tgx101PressBubble.set(r);
+    r.setOnClickListener(v -> click.run());
+    card.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
+    rows.add(r);
+    hovers.add(null);
+  }
+
   protected final void separator () {
     View s = new View(c.context());
     s.setBackgroundColor(Theme.separatorColor());
@@ -324,6 +337,9 @@ abstract class Tgx101HoldMenu {
     dismiss();
   }
 
+  /** the window is gone */
+  protected void onDismissed () { }
+
   private @Nullable Runnable afterDismiss;
 
   public final void dismiss () {
@@ -340,6 +356,7 @@ abstract class Tgx101HoldMenu {
       @Override
       public void onAnimationEnd (android.animation.Animator animation) {
         popup.hideWindow(false);
+        onDismissed();
         Runnable after = afterDismiss;
         afterDismiss = null;
         if (after != null) org.thunderdog.challegram.tool.UI.post(after);

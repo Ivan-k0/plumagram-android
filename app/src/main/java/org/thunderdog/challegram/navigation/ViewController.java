@@ -3867,6 +3867,11 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     destroy();
   }
 
+  /** TGx101: «back» in the header is held; true — the screen has something for it */
+  public boolean tgx101HoldBack (View back) {
+    return false;
+  }
+
   public boolean isDestroyed () {
     return (flags & FLAG_DESTROYED) != 0;
   }
