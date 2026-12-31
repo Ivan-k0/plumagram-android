@@ -118,7 +118,7 @@ public class Tgx101BanMemberController extends RecyclerViewController<Tgx101BanM
     headerCell.setThemedTextColor(this);
     headerCell.initWithMargin(Screen.dp(49f), true);
     headerCell.setTitle(getName());
-    headerCell.setSubtitle(getArgumentsStrict().chat.title);
+    headerCell.setSubtitle(tdlib.chatTitle(getArgumentsStrict().chat));
     adapter = new SettingsAdapter(this);
     recyclerView.setItemAnimator(null);
     recyclerView.setAdapter(adapter);

@@ -8687,7 +8687,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
         b.append("\n\n");
       }
 
-      String author = tdlib.messageAuthor(msg);
+      String author = tdlib.tgx101Real(() -> tdlib.messageAuthor(msg));
       if (msg.viaBotUserId != 0) {
         b.append(Lang.getString(R.string.message_nameViaBot, author, "@" + tdlib.cache().userUsername(msg.viaBotUserId)));
       } else {
@@ -14550,7 +14550,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   private TopBarView.Item newReportItem (long chatId, boolean isBlock) {
     return new TopBarView.Item(R.id.btn_reportChat, isBlock ? R.string.BlockContact : R.string.ReportSpam, v -> {
       showSettings(new SettingsWrapBuilder(R.id.btn_reportSpam)
-        .addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, Lang.getStringBold(R.string.ReportChatSpam, chat.title), false))
+        .addHeaderItem(new ListItem(ListItem.TYPE_INFO, 0, 0, Lang.getStringBold(R.string.ReportChatSpam, tdlib.chatTitle(chat)), false))
         .setRawItems(getChatUserId() != 0 ? new ListItem[] {
           new ListItem(ListItem.TYPE_CHECKBOX_OPTION, R.id.btn_reportSpam, 0, R.string.ReportSpam, true),
           new ListItem(ListItem.TYPE_CHECKBOX_OPTION, R.id.btn_removeChatFromList, 0, R.string.DeleteChat, true),
@@ -14667,7 +14667,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
                 return true;
               }
             }));
-            c.setChatTitle(R.string.AddMember, chat.title);
+            c.setChatTitle(R.string.AddMember, tdlib.chatTitle(chat));
             navigateTo(c);
           }));
           break;
@@ -20112,7 +20112,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
   public void onChatTitleChanged (final long chatId, final String title) {
     runOnUiThreadOptional(() -> {
       if (getHeaderChatId() == chatId) {
-        headerCell.setTitle(title);
+        headerCell.setTitle(tdlib.chatTitle(chatId));
       }
     });
   }

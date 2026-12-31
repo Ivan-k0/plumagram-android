@@ -181,7 +181,7 @@ public final class Tgx101ChatExport {
     }
 
     private Entry toEntry (TdApi.Message message) {
-      String sender = tdlib.senderName(message.senderId, false);
+      String sender = tdlib.tgx101Real(() -> tdlib.senderName(message.senderId, false));
       String forwardedFrom = null;
       if (message.forwardInfo != null) {
         switch (message.forwardInfo.origin.getConstructor()) {
@@ -189,10 +189,10 @@ public final class Tgx101ChatExport {
             forwardedFrom = tdlib.cache().userDisplayName(((TdApi.MessageOriginUser) message.forwardInfo.origin).senderUserId, false, false);
             break;
           case TdApi.MessageOriginChat.CONSTRUCTOR:
-            forwardedFrom = tdlib.chatTitle(((TdApi.MessageOriginChat) message.forwardInfo.origin).senderChatId);
+            forwardedFrom = tdlib.tgx101Real(() -> tdlib.chatTitle(((TdApi.MessageOriginChat) message.forwardInfo.origin).senderChatId));
             break;
           case TdApi.MessageOriginChannel.CONSTRUCTOR:
-            forwardedFrom = tdlib.chatTitle(((TdApi.MessageOriginChannel) message.forwardInfo.origin).chatId);
+            forwardedFrom = tdlib.tgx101Real(() -> tdlib.chatTitle(((TdApi.MessageOriginChannel) message.forwardInfo.origin).chatId));
             break;
           case TdApi.MessageOriginHiddenUser.CONSTRUCTOR:
             forwardedFrom = ((TdApi.MessageOriginHiddenUser) message.forwardInfo.origin).senderName;

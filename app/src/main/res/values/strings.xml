@@ -7448,6 +7448,9 @@
   <string name="Tgx101FilterNotifyHint">Works in muted chats too. A signal comes while the app is connected to Telegram: Telegram does not wake it up for muted chats.</string>
   <string name="Tgx101FilterWeekMet">Met this week: %1$s</string>
   <string name="Tgx101FilterWeekNotMet">Not met this week</string>
+  <string name="Tgx101OwnName">Your name for the chat</string>
+  <string name="Tgx101OwnNameNone">Not set</string>
+  <string name="Tgx101OwnNameHint">Seen only by you, on this phone. Empty: the real name is back.</string>
   <string name="Tgx101VpnPause">Pause while a VPN is on</string>
   <string name="ProxyAutoSwitchHintTgx101">Switch automatically: try other connections when the app takes too long to connect. Return to direct connection: after switching networks (Wi-Fi, mobile), when you come back to the app and every 10 minutes, if Telegram works without a proxy, the proxy is turned off (Switch automatically turns a working proxy back on if the direct connection fails). Don\'t turn it on if your provider slows Telegram down: the check won\'t notice it. Hide proxy sponsor channel: the channel that the proxy owner pins to your chat list is not shown. Restart the app to apply. Pause while a VPN is on: the proxy turns off when a VPN starts and comes back when the VPN is off.</string>
   <string name="ProxyHideSponsor">Hide proxy sponsor channel</string>

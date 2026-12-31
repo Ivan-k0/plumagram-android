@@ -285,7 +285,7 @@ public class Tgx101StoriesStrip extends HorizontalScrollView implements SortedLi
     name.setSingleLine(true);
     name.setEllipsize(TextUtils.TruncateAt.END);
     name.setGravity(Gravity.CENTER);
-    String title = stories.chatId == tdlib.selfChatId() ? org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101MyStory) : (chat != null ? chat.title : "");
+    String title = stories.chatId == tdlib.selfChatId() ? org.thunderdog.challegram.core.Lang.getString(org.thunderdog.challegram.R.string.Tgx101MyStory) : (chat != null ? tdlib.chatTitle(chat) : "");
     int space = title.indexOf(' ');
     name.setText(space > 0 && tdlib.chatUserId(stories.chatId) != 0 ? title.substring(0, space) : title);
     LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

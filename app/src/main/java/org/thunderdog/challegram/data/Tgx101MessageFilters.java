@@ -301,10 +301,10 @@ public final class Tgx101MessageFilters {
       TdApi.MessageOrigin origin = msg.forwardInfo.origin;
       switch (origin.getConstructor()) {
         case TdApi.MessageOriginChannel.CONSTRUCTOR:
-          b.append('\n').append(tdlib.chatTitle(((TdApi.MessageOriginChannel) origin).chatId));
+          b.append('\n').append(tdlib.tgx101Real(() -> tdlib.chatTitle(((TdApi.MessageOriginChannel) origin).chatId)));
           break;
         case TdApi.MessageOriginChat.CONSTRUCTOR:
-          b.append('\n').append(tdlib.chatTitle(((TdApi.MessageOriginChat) origin).senderChatId));
+          b.append('\n').append(tdlib.tgx101Real(() -> tdlib.chatTitle(((TdApi.MessageOriginChat) origin).senderChatId)));
           break;
         case TdApi.MessageOriginUser.CONSTRUCTOR:
           b.append('\n').append(tdlib.senderName(new TdApi.MessageSenderUser(((TdApi.MessageOriginUser) origin).senderUserId)));

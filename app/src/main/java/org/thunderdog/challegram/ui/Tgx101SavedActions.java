@@ -90,6 +90,11 @@ public final class Tgx101SavedActions {
 
   /** like {@link #askName}, but an empty answer is allowed (it clears) and the field has its own hint */
   public static void askText (ViewController<?> c, String title, @Nullable String initial, String hint, RunnableData<String> done) {
+    askText(c, title, initial, hint, null, done);
+  }
+
+  /** @param under a line of explanation under the field */
+  public static void askText (ViewController<?> c, String title, @Nullable String initial, String hint, @Nullable String under, RunnableData<String> done) {
     Context context = c.context();
     final EditText[] field = new EditText[1];
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
@@ -114,6 +119,14 @@ public final class Tgx101SavedActions {
         submit.run();
         return true;
       });
+      if (under != null) {
+        TextView words = Tgx101SavedHomeController.text(context, 13f, org.thunderdog.challegram.theme.Theme.textDecentColor(), false);
+        words.setText(under);
+        words.setGravity(Lang.gravity());
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wp.setMargins(Screen.dp(20f), 0, Screen.dp(20f), Screen.dp(8f));
+        body.addView(words, wp);
+      }
       body.addView(primaryButton(context, Lang.getString(R.string.Done), v -> submit.run()));
     });
     if (field[0] != null) {

@@ -580,6 +580,7 @@ public class SearchManager {
         switch (object.getConstructor()) {
           case TdApi.Chats.CONSTRUCTOR: {
             long[] chatIds = ((TdApi.Chats) object).chatIds;
+            if (state[0] == 0) chatIds = org.thunderdog.challegram.data.Tgx101OwnNames.withFound(tdlib, query, chatIds);
             foundChats = new ArrayList<>(chatIds.length);
             final long selfUserId = tdlib.myUserId();
             final long selfChatId = ChatId.fromUserId(selfUserId);

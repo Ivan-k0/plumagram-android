@@ -6840,7 +6840,7 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
 
     if (tdlib.isChannelChat(chat)) {
       if (replyData != null) {
-        replyData.setChannelTitle(chat.title);
+        replyData.setChannelTitle(tdlib.chatTitle(chat));
       }
       buildTime();
     }

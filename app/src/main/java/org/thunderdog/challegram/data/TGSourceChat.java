@@ -82,9 +82,9 @@ public class TGSourceChat extends TGSource implements Runnable {
 
   private void setChat (TdApi.Chat chat) {
     if (!StringUtils.isEmpty(authorSignature) && !(msg.forceForwardOrImportInfo())) {
-      this.title = Lang.getString(R.string.format_channelAndSignature, chat.title, authorSignature);
+      this.title = Lang.getString(R.string.format_channelAndSignature, msg.tdlib().chatTitle(chat), authorSignature);
     } else {
-      this.title = chat.title;
+      this.title = msg.tdlib().chatTitle(chat);
     }
     this.photo = chat.photo;
     this.isReady = true;

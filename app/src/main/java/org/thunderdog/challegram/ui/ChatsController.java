@@ -2109,7 +2109,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     TdApi.Chat chat = tdlib.chat(chatId);
     // TGx101 (user 2026-10-05): incognito can be started before opening — «Watch incognito» (Premium)
     if (tdlib.hasPremium()) {
-      showOptions(chat != null ? chat.title : null,
+      showOptions(chat != null ? tdlib.chatTitle(chat) : null,
         new int[] {R.id.btn_tgx101StoryIncognito, R.id.btn_tgx101StoryProfile, R.id.btn_tgx101StoryHide, R.id.btn_tgx101StoryLess, R.id.btn_tgx101StoryNotify},
         new String[] {
           Lang.getString(R.string.Tgx101StoryWatchIncognito),
@@ -2136,7 +2136,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
         });
       return;
     }
-    showOptions(chat != null ? chat.title : null,
+    showOptions(chat != null ? tdlib.chatTitle(chat) : null,
       new int[] {R.id.btn_tgx101StoryProfile, R.id.btn_tgx101StoryHide, R.id.btn_tgx101StoryLess, R.id.btn_tgx101StoryNotify},
       new String[] {
         Lang.getString(R.string.Tgx101StoryProfile),

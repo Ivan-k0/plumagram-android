@@ -479,7 +479,7 @@ public class Tgx101StoryViewer extends Dialog {
     }
     TdApi.Chat chat = tdlib.chat(person.chatId);
     avatar.setChat(tdlib, chat);
-    nameView.setText(chat != null ? chat.title : "");
+    nameView.setText(chat != null ? tdlib.chatTitle(chat) : "");
     bars.setCount(person.stories.length);
     forceFromFirst = false;
     showStory(start);

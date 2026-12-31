@@ -3648,7 +3648,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     } else if (item.getSourceChatId() != 0) {
       TdApi.Chat chat = tdlib.chat(item.getSourceChatId());
       if (chat != null) {
-        return chat.title;
+        return tdlib.chatTitle(chat);
       }
     }
     return null;
@@ -8989,7 +8989,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       } else if (mode == MODE_CHAT_PROFILE) {
         MediaItem item = stack.getCurrent();
         TdApi.Chat chat = tdlib.chat(item.getSourceChatId());
-        headerCell.setTitle(chat != null ? chat.title : "Chat#" + item.getSourceChatId());
+        headerCell.setTitle(chat != null ? tdlib.chatTitle(chat) : "Chat#" + item.getSourceChatId());
       }
       onMediaStackChanged(false);
 

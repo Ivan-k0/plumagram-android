@@ -6022,7 +6022,7 @@ public class TdlibUi extends Handler {
       }
       case TdApi.ChatTypeBasicGroup.CONSTRUCTOR:
       case TdApi.ChatTypeSupergroup.CONSTRUCTOR:
-        chatName = chat.title;
+        chatName = tdlib.chatTitle(chat);
         break;
       default:
         throw new IllegalArgumentException();
@@ -6304,7 +6304,7 @@ public class TdlibUi extends Handler {
       } else if (id == R.id.btn_copyLink) {
         UI.copyText(link.inviteLink, R.string.CopiedLink);
       } else if (id == R.id.btn_shareLink) {
-        String chatName = context.tdlib().chatTitle(chatId);
+        String chatName = context.tdlib().tgx101Real(() -> context.tdlib().chatTitle(chatId));
         String exportText = Lang.getString(context.tdlib().isChannel(chatId) ? R.string.ShareTextChannelLink : R.string.ShareTextChatLink, chatName, link.inviteLink);
         String text = Lang.getString(R.string.ShareTextLink, chatName, link.inviteLink);
         ShareController sc = new ShareController(context.context(), context.tdlib());

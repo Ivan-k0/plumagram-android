@@ -260,7 +260,7 @@ public class DoubleTextWrapper implements MessageSourceProvider, UserProvider, T
     if (chatId != 0) {
       TdApi.Chat chat = tdlib.chat(chatId);
       if (chat != null) {
-        setTitle(chat.title);
+        setTitle(tdlib.chatTitle(chat));
         avatarPlaceholder = tdlib.chatPlaceholder(chat, false, AVATAR_PLACEHOLDER_RADIUS, null);
         setPhoto(chat.photo != null ? chat.photo.small : null);
         currentViews.invalidate();

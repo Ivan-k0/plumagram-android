@@ -1000,7 +1000,7 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     }
     return buildPerson(context, chat.id, notification.isSelfChat(), TD.isMultiChat(chat),
       tdlib.isChannelChat(chat), Long.toString(chat.id),
-      tdlib.isBotChat(chat) || tdlib.isChannelChat(chat), chat.title, tdlib.chatLetters(chat),
+      tdlib.isBotChat(chat) || tdlib.isChannelChat(chat), tdlib.chatTitle(chat), tdlib.chatLetters(chat),
       tdlib.chatAccentColor(chat), chat.photo != null ? chat.photo.small : null, isScheduled,
       isSilent, allowDownload);
   }
@@ -1287,11 +1287,11 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
           }
           if (!StringUtils.isEmpty(singleSenderName)) {
             singleSender = true;
-            contentTitle = Lang.getString(R.string.format_notificationGroupSender, singleSenderName, chat.title);
+            contentTitle = Lang.getString(R.string.format_notificationGroupSender, singleSenderName, tdlib.chatTitle(chat));
           }
         }
         if (contentTitle == null) {
-          contentTitle = chat.title;
+          contentTitle = tdlib.chatTitle(chat);
         }
       } else {
         contentTitle = BuildConfig.PROJECT_NAME;
@@ -1385,11 +1385,11 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
         TdApi.User user = tdlib.chatUser(chat);
         prefix = user != null ? TD.getUserName(user.firstName, user.lastName) : null;
       } else if (TD.isChannel(chat.type)) {
-        prefix = chat.title;
+        prefix = tdlib.chatTitle(chat);
       } else {
         prefix = notification.findSenderName();
         if (!singleSender) {
-          prefix = Lang.getString(R.string.format_notificationGroupSender, prefix, chat.title);
+          prefix = Lang.getString(R.string.format_notificationGroupSender, prefix, tdlib.chatTitle(chat));
         }
       }
     } else {

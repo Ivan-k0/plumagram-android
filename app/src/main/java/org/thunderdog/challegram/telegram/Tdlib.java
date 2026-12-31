@@ -3281,7 +3281,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     int extraDrawableRes = 0;
     if (isUserChat(chat)) {
       long userId = chatUserId(chat);
-      return cache().userPlaceholderMetadata(userId, cache().user(userId), allowSavedMessages);
+      final AvatarPlaceholder.Metadata metadata = cache().userPlaceholderMetadata(userId, cache().user(userId), allowSavedMessages);
+      final Letters own = metadata != null && metadata.letters != null ? tgx101OwnLetters(chat.id) : null;
+      return own != null ? new AvatarPlaceholder.Metadata(metadata.accentColor, own, metadata.drawableRes, metadata.extraDrawableRes) : metadata;
     } else {
       accentColor = chatAccentColor(chat);
       avatarLetters = chatLetters(chat);
@@ -3297,12 +3299,19 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     return new AvatarPlaceholder.Metadata(accentColor, avatarLetters, desiredDrawableRes, extraDrawableRes);
   }
 
+  /** the letters of a person's own name set by the user, null — no such name */
+  private @Nullable Letters tgx101OwnLetters (long chatId) {
+    final String own = org.thunderdog.challegram.data.Tgx101OwnNames.get(this, chatId);
+    return own != null ? TD.getLetters(own) : null;
+  }
+
   public Letters chatLetters (TdApi.Chat chat) {
     if (chat != null) {
       switch (chat.type.getConstructor()) {
         case TdApi.ChatTypePrivate.CONSTRUCTOR:
         case TdApi.ChatTypeSecret.CONSTRUCTOR: {
-          return TD.getLetters(chatUser(chat));
+          final Letters own = tgx101OwnLetters(chat.id);
+          return own != null ? own : TD.getLetters(chatUser(chat));
         }
         case TdApi.ChatTypeBasicGroup.CONSTRUCTOR:
         case TdApi.ChatTypeSupergroup.CONSTRUCTOR: {
@@ -3318,7 +3327,8 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
       switch (ChatId.getType(chatId)) {
         case TdApi.ChatTypePrivate.CONSTRUCTOR:
         case TdApi.ChatTypeSecret.CONSTRUCTOR: {
-          return TD.getLetters(chatUser(chatUserId(chatId)));
+          final Letters own = tgx101OwnLetters(chatId);
+          return own != null ? own : TD.getLetters(chatUser(chatUserId(chatId)));
         }
         case TdApi.ChatTypeBasicGroup.CONSTRUCTOR:
         case TdApi.ChatTypeSupergroup.CONSTRUCTOR: {
@@ -3528,8 +3538,43 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     if (chat.id == CLOUD_RESOURCES_CHAT_ID && ".".equals(chat.title)) {
       return Lang.getString(R.string.EmojiSets);
     }
+    String own = tgx101Real.get() == null ? org.thunderdog.challegram.data.Tgx101OwnNames.get(this, chat.id) : null; // TGx101 (user 2026-12-30): only on this phone
+    if (own != null) return own;
+    return tgx101RealTitle(chat, allowSavedMessages, shorten);
+  }
+
+  private final ThreadLocal<Boolean> tgx101Real = new ThreadLocal<>();
+
+  /** the names everyone sees, whichever way they are asked for: a copied text, a shared link, an export */
+  public String tgx101Real (me.vkryl.core.lambda.Future<String> name) {
+    tgx101Real.set(Boolean.TRUE);
+    try {
+      return name.getValue();
+    } finally {
+      tgx101Real.remove();
+    }
+  }
+
+  /** the name everyone sees: for whatever leaves this phone */
+  public String tgx101RealTitle (TdApi.Chat chat, boolean allowSavedMessages, boolean shorten) {
     final long userId = chatUserId(chat.id);
     return userId != 0 ? cache().userDisplayName(userId, allowSavedMessages, shorten) : chat.title;
+  }
+
+  /** the user has given the chat a name of their own, or taken it back */
+  public void tgx101OwnNameChanged (long chatId) {
+    runOnTdlibThread(() -> {
+      final TdApi.Chat chat;
+      final TdlibChatList[] chatLists;
+      synchronized (dataLock) {
+        chat = chats.get(chatId);
+        if (chat == null) return;
+        chatLists = chatListsImpl(chat.positions);
+      }
+      listeners.updateChatTitle(new TdApi.UpdateChatTitle(chat.id, chat.title), chat, chatLists);
+      listeners.updateChatPhoto(new TdApi.UpdateChatPhoto(chat.id, chat.photo)); // the letters on the avatar
+      notifications().updateChatChannel(chat.id);
+    });
   }
 
   public long chatUserId (TdApi.Chat chat) {

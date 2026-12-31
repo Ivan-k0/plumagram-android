@@ -743,7 +743,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     }
     long localChatId = tdlib.settings().getLocalChatId(chat.id);
     final int accountId = tdlib.id();
-    final String title = chat.title;
+    final String title = tdlib.chatTitle(chat);
     // (Azrael 2026-12-16 10:10 «ярлык создаётся с иконкой PlumaGram; в оригинале — с аватаркой чата»): the chat's own round
     // picture — its photo, or its letters on its colour; read off the main thread (the photo may need a second to come)
     final org.thunderdog.challegram.telegram.Tdlib tdlib = this.tdlib;
@@ -2164,6 +2164,9 @@ public class ProfileController extends ViewController<ProfileController.Args> im
           view.setData(tgx101PostsCount > 0 ? Lang.getString(R.string.Tgx101PostsCount, tgx101PostsCount) : Lang.getString(R.string.Tgx101PostsNone));
         } else if (itemId == R.id.btn_tgx101PostsArchive) {
           view.setData(Lang.getString(R.string.Tgx101PostsArchiveHint));
+        } else if (itemId == R.id.btn_tgx101OwnName) {
+          String own = org.thunderdog.challegram.data.Tgx101OwnNames.get(tdlib, getChatId());
+          view.setData(own != null ? own : Lang.getString(R.string.Tgx101OwnNameNone));
         } else if (itemId == R.id.btn_tgx101UserNote) {
           String note = userFull != null && userFull.note != null ? userFull.note.text : null;
           view.setData(StringUtils.isEmpty(note) ? Lang.getString(R.string.Tgx101UserNoteAdd) : note);
@@ -2787,6 +2790,31 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     return new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101UserNote, R.drawable.baseline_edit_24, R.string.Tgx101UserNote);
   }
 
+  // «Своё имя» (user 2026-12-30, from Plus): only on this phone, for any chat
+  private boolean tgx101CanHaveOwnName () {
+    return chat != null && chat.id != 0 && !tdlib.isSelfChat(chat.id) && (user == null || !tdlib.isSelfUserId(user.id));
+  }
+
+  private ListItem tgx101NewOwnNameItem () {
+    return new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_tgx101OwnName, R.drawable.baseline_label_24, R.string.Tgx101OwnName);
+  }
+
+  private void tgx101CheckOwnName () {
+    int at = baseAdapter.indexOfViewById(R.id.btn_tgx101OwnName);
+    if (at == -1 && tgx101CanHaveOwnName()) addTopItem(tgx101NewOwnNameItem(), baseHeaderItemCount);
+    else if (at != -1) updateValuedItem(R.id.btn_tgx101OwnName);
+  }
+
+  private void tgx101EditOwnName () {
+    final long chatId = getChatId();
+    final String own = org.thunderdog.challegram.data.Tgx101OwnNames.get(tdlib, chatId);
+    Tgx101SavedActions.askText(this, Lang.getString(R.string.Tgx101OwnName), own, tdlib.tgx101RealTitle(chat, true, false), Lang.getString(R.string.Tgx101OwnNameHint), name -> {
+      org.thunderdog.challegram.data.Tgx101OwnNames.set(tdlib, chatId, name);
+      updateValuedItem(R.id.btn_tgx101OwnName);
+      updateHeader(false);
+    });
+  }
+
   private boolean tgx101CanHaveNote () {
     return user != null && user.isContact && !TD.isBot(user) && !tdlib.isSelfUserId(user.id);
   }
@@ -2867,6 +2895,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       if (tgx101NeedBirthdayButtons()) rows.add(1, tgx101NewBirthdayButtons());
     } else if (userFull != null && userFull.birthdate != null) rows.add(newBirthdateItem());
     if (userFull != null && tgx101CanHaveNote()) rows.add(tgx101NewNoteItem());
+    if (tgx101CanHaveOwnName()) rows.add(tgx101NewOwnNameItem());
     if (Settings.instance().showPeerIds()) rows.add(newPeerIdItem());
     if (!TD.isBot(user) && mode == Mode.SECRET && TD.hasEncryptionKey(secretChat)) rows.add(newEncryptionKeyItem());
     for (ListItem row : rows) {
@@ -3022,13 +3051,13 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   // a person's rows always stand in this order, whoever adds them and when
   private static final int[] TGX101_USER_ORDER = {
     R.id.btn_tgx101ProfileMusic, R.id.btn_tgx101PersonalChannel, R.id.btn_phone, R.id.btn_description, R.id.btn_username,
-    R.id.btn_birthdate, R.id.btn_tgx101UserNote, R.id.btn_tgx101Posts, R.id.btn_peer_id
+    R.id.btn_birthdate, R.id.btn_tgx101UserNote, R.id.btn_tgx101OwnName, R.id.btn_tgx101Posts, R.id.btn_peer_id
   };
 
   /** on the day itself the birthday comes first, with its two buttons (user 2026-11-19) */
   private static final int[] TGX101_BIRTHDAY_ORDER = {
     R.id.btn_birthdate, R.id.btn_tgx101BirthdayButtons, R.id.btn_tgx101ProfileMusic, R.id.btn_tgx101PersonalChannel, R.id.btn_phone,
-    R.id.btn_description, R.id.btn_username, R.id.btn_tgx101UserNote, R.id.btn_tgx101Posts, R.id.btn_peer_id
+    R.id.btn_description, R.id.btn_username, R.id.btn_tgx101UserNote, R.id.btn_tgx101OwnName, R.id.btn_tgx101Posts, R.id.btn_peer_id
   };
 
   private boolean tgx101IsBirthday () {
@@ -3559,6 +3588,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
   // TGx101: the note row appears once the full info is in (the list is built before it)
   private void tgx101CheckNote () {
     if (isEditing()) return;
+    tgx101CheckOwnName();
     int foundIndex = baseAdapter.indexOfViewById(R.id.btn_tgx101UserNote);
     boolean has = userFull != null && tgx101CanHaveNote();
     if ((foundIndex != -1) != has) {
@@ -5229,10 +5259,10 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     c.setArguments(new ContactsController.Args(this));
     switch (currentPickMode) {
       case MODE_MEMBER_REGULAR:
-        c.setChatTitle(R.string.AddMember, chat.title);
+        c.setChatTitle(R.string.AddMember, tdlib.chatTitle(chat));
         break;
       case MODE_MEMBER_ADMIN:
-        c.setChatTitle(R.string.ChannelAddAdmin, chat.title);
+        c.setChatTitle(R.string.ChannelAddAdmin, tdlib.chatTitle(chat));
         break;
     }
     navigateTo(c);
@@ -5419,7 +5449,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
     String username = getProfileUsername();
     if (!StringUtils.isEmpty(username)) {
       String link = tdlib.tMeUrl(username);
-      String name = tdlib.chatTitle(chat, false);
+      String name = tdlib.tgx101Real(() -> tdlib.chatTitle(chat, false));
       String exportText;
       int textRes = R.string.ShareTextLink;
       switch (mode) {
@@ -5688,6 +5718,8 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       tgx101PlayProfileMusic();
     } else if (viewId == R.id.btn_tgx101PersonalChannel) {
       tgx101OnPersonalChannel();
+    } else if (viewId == R.id.btn_tgx101OwnName) {
+      tgx101EditOwnName();
     } else if (viewId == R.id.btn_tgx101UserNote) {
       tgx101EditNote();
     } else if (viewId == R.id.btn_description) {
@@ -5962,7 +5994,7 @@ public class ProfileController extends ViewController<ProfileController.Args> im
       } else if (id == R.id.btn_manageJoinRequests) {
         openInviteRequestsManage();
       } else if (id == R.id.btn_shareLink) {
-        String chatName = tdlib.chatTitle(chat.id);
+        String chatName = tdlib.tgx101Real(() -> tdlib.chatTitle(chat.id));
         String exportText = Lang.getString(tdlib.isChannel(chat.id) ? R.string.ShareTextChannelLink : R.string.ShareTextChatLink, chatName, link.inviteLink);
         String text = Lang.getString(R.string.ShareTextLink, chatName, link.inviteLink);
         ShareController c = new ShareController(context, tdlib);

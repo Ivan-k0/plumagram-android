@@ -988,12 +988,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
 
           final String author, username, authorSignature;
           if (authorId == 0) {
-            author = tdlib.chatTitle(args.messages[0].chatId);
+            author = tdlib.tgx101Real(() -> tdlib.chatTitle(args.messages[0].chatId));
             username = tdlib.chatUsername(args.messages[0].chatId);
             isOutgoing = tdlib.isSelfChat(args.messages[0].chatId);
             isPrivateMedia = isPrivateMedia && !isOutgoing;
           } else {
-            author = tdlib.messageAuthor(args.messages[0], false, false);
+            author = tdlib.tgx101Real(() -> tdlib.messageAuthor(args.messages[0], false, false));
             username = tdlib.messageAuthorUsername(args.messages[0]);
           }
           authorSignature = !StringUtils.isEmpty(username) ? Lang.getString(R.string.format_ShareAuthorLink, author, tdlib.tMeUrl(username)) : author;
@@ -3133,7 +3133,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         tdlib.client().send(new TdApi.SearchChats(query, null, 50), object -> {
           List<TGFoundChat> found = new ArrayList<>();
           if (object.getConstructor() == TdApi.Chats.CONSTRUCTOR) {
-            for (long chatId : ((TdApi.Chats) object).chatIds) {
+            for (long chatId : org.thunderdog.challegram.data.Tgx101OwnNames.withFound(tdlib, query, ((TdApi.Chats) object).chatIds)) {
               TdApi.Chat chat = tdlib.chat(chatId);
               if (chat != null) found.add(newChat(displayingChatList, chat));
             }
@@ -4788,7 +4788,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     for (String variant : Tgx101SmartMatch.serverVariants(input)) {
       tdlib.client().send(new TdApi.SearchChats(variant, null, 50), result -> {
         if (!(result instanceof TdApi.Chats)) return;
-        long[] ids = ((TdApi.Chats) result).chatIds;
+        long[] ids = org.thunderdog.challegram.data.Tgx101OwnNames.withFound(tdlib, variant, ((TdApi.Chats) result).chatIds);
         runOnUiThreadOptional(() -> {
           if (token != tgx101GridSearchToken || tgx101GridQuery == null) return;
           boolean added = false;
@@ -8147,7 +8147,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
     for (String variant : Tgx101SmartMatch.serverVariants(q)) {
       tdlib.client().send(new TdApi.SearchChats(variant, null, 50), result -> {
         if (!(result instanceof TdApi.Chats)) return;
-        long[] ids = ((TdApi.Chats) result).chatIds;
+        long[] ids = org.thunderdog.challegram.data.Tgx101OwnNames.withFound(tdlib, variant, ((TdApi.Chats) result).chatIds);
         runOnUiThreadOptional(() -> {
           if (token != tgx101BToken) return;
           boolean added = false;
@@ -9172,7 +9172,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
               isUser = true;
               break;
             case TdApi.MessageSenderChat.CONSTRUCTOR:
-              name = tdlib.chatTitle(((TdApi.MessageSenderChat) args.messages[0].senderId).chatId);
+              name = tdlib.tgx101Real(() -> tdlib.chatTitle(((TdApi.MessageSenderChat) args.messages[0].senderId).chatId));
               isUser = false;
               break;
             default:

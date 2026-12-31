@@ -435,7 +435,8 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
         TdApi.FormattedText t = Td.textOrCaption(p.main().content);
         if (t == null || Td.isEmpty(t)) continue;
         if (b.length() > 0) b.append("\n\n");
-        b.append(tdlib.chatTitle(p.chatId)).append(":\n").append(TD.toCopyText(t));
+        TdApi.Chat source = tdlib.chat(p.chatId);
+        b.append(source != null ? tdlib.tgx101RealTitle(source, true, false) : tdlib.chatTitle(p.chatId)).append(":\n").append(TD.toCopyText(t));
       }
       if (b.length() > 0) UI.copyText(b, R.string.CopiedText);
       closeSelectMode();

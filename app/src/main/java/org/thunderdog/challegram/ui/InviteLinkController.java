@@ -167,7 +167,7 @@ public class InviteLinkController extends ViewController<InviteLinkController.Ar
     } else if (viewId == R.id.btn_share) {
       if (inviteLink != null) {
         String url = inviteLink.inviteLink;
-        String chatName = tdlib.chatTitle(chatId);
+        String chatName = tdlib.tgx101Real(() -> tdlib.chatTitle(chatId));
 
         String exportText = Lang.getString(tdlib.isChannel(chatId) ? R.string.ShareTextChannelLink : R.string.ShareTextChatLink, chatName, url);
         String text = Lang.getString(R.string.ShareTextLink, chatName, url);

@@ -43,6 +43,7 @@ public class Tgx101NextChannelCard extends View {
   private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rect = new RectF();
   private @Nullable TdApi.Chat chat;
+  private Tdlib tdlib;
   private float progress;
   private boolean ready;
 
@@ -58,6 +59,7 @@ public class Tgx101NextChannelCard extends View {
   public static int cardHeight () { return Screen.dp(68f); }
 
   public void setChat (Tdlib tdlib, @Nullable TdApi.Chat chat) {
+    this.tdlib = tdlib;
     if (this.chat != chat) {
       this.chat = chat;
       if (chat != null) avatar.requestChat(tdlib, chat.id, AvatarReceiver.Options.NONE);
@@ -121,7 +123,7 @@ public class Tgx101NextChannelCard extends View {
     float textX = cx + ringR + Screen.dp(12f), maxW = w - textX - pad;
     TextPaint title = Paints.getMediumTextPaint(14f, 0xffffffff, false);
     TextPaint sub = Paints.getRegularTextPaint(12f, ready && chat != null ? 0xff5ccb8a : 0xff8d9aab);
-    String name = chat != null ? chat.title : Lang.getString(R.string.Tgx101NextChannelNone);
+    String name = chat != null ? tdlib.chatTitle(chat) : Lang.getString(R.string.Tgx101NextChannelNone);
     String line = chat == null ? "" : ready ? Lang.getString(R.string.Tgx101NextChannelReleaseShort) : Lang.plural(R.string.xNewMessages, chat.unreadCount);
     if (line.isEmpty()) {
       c.drawText(TextUtils.ellipsize(name, title, maxW, TextUtils.TruncateAt.END).toString(), textX, cy + Screen.dp(5f), title);
