@@ -3862,6 +3862,10 @@ public class TdlibUi extends Handler {
         if (after != null) after.runWithBool(true);
         return;
       }
+      if (org.thunderdog.challegram.ui.Tgx101SettingLink.open(webProxyContext, rawUrl)) { // (user 2026-12-31) a link to a row of MagiX
+        if (after != null) after.runWithBool(true);
+        return;
+      }
     }
     if (StringUtils.isEmpty(rawUrl) || tdlib.context().inRecoveryMode()) {
       if (after != null)

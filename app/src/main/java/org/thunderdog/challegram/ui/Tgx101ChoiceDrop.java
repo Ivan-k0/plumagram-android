@@ -96,7 +96,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
   }
 
   /** what the held setting does, with a small picture of it where there is one */
-  static void explain (ViewController<?> c, View row, CharSequence title, @Nullable CharSequence text, @Nullable View picture) {
+  static void explain (ViewController<?> c, View row, CharSequence title, @Nullable CharSequence text, @Nullable View picture, @Nullable CharSequence action, @Nullable Runnable onAction) {
     Tgx101ChoiceDrop drop = new Tgx101ChoiceDrop(c, row);
     TextView name = drop.text(16f, Theme.textAccentColor());
     name.setTypeface(Fonts.getRobotoMedium());
@@ -105,6 +105,7 @@ public final class Tgx101ChoiceDrop implements PopupLayout.AnimatedPopupProvider
     drop.column.addView(name);
     if (!TextUtils.isEmpty(text)) drop.words(text, false);
     if (picture != null) drop.column.addView(picture);
+    if (action != null && onAction != null) drop.option(action, null, false, onAction);
     drop.overFinger = true; // (user 2026-12-28): the finger is still on the row and covers what is under it
     drop.show(null, null);
   }

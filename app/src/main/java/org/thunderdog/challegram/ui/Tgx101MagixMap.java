@@ -205,6 +205,9 @@ final class Tgx101MagixMap {
     R.id.btn_roundStabilization, R.id.btn_showDiscussButton, R.id.btn_tgx101ChannelMuteBell, R.id.btn_hideSubscribeLink
   };
 
+  /** every section with rows of its own */
+  static final int[] SECTIONS = {LIST, CHAT, FIELD, CHANNELS, TEXT, MEDIA, MOTION, GESTURES, FEATURES, CALLS, NOTIFICATIONS, LANGUAGE, REPLIES, EARLIER};
+
   static int[] rows (int section) {
     switch (section) {
       case LIST: return LIST_ROWS;

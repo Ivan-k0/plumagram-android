@@ -705,7 +705,7 @@ public class Tgx101SettingsSearch extends ViewController<Void> {
     UI.post(() -> highlight(c, e.itemId, e.longId, 0), 420);
   }
 
-  private static void highlight (ViewController<?> c, int itemId, long longId, int attempt) {
+  static void highlight (ViewController<?> c, int itemId, long longId, int attempt) {
     if (c.isDestroyed() || !(c instanceof RecyclerViewController)) return;
     RecyclerView rv = ((RecyclerViewController<?>) c).getRecyclerView();
     if (rv == null || !(rv.getAdapter() instanceof SettingsAdapter)) return;
