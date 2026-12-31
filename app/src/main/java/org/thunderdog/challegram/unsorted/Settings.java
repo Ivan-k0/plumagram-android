@@ -887,6 +887,7 @@ public class Settings {
       throw new DeviceStorageError("Unable to create working directory");
     }
     long ms = SystemClock.uptimeMillis();
+    final boolean healed = Tgx101SettingsJournal.heal(new File(pmcDir, "db"));
     pmc = new LevelDB(new File(pmcDir, "db").getPath(), true, new LevelDB.ErrorHandler() {
       @Override
       public boolean onFatalError (LevelDB levelDB, Throwable error) {
@@ -901,6 +902,7 @@ public class Settings {
       }
     });
     Log.load(pmc);
+    if (healed) org.thunderdog.challegram.Tgx101Diag.mark("settings: a hole in the journal, closed");
     int pmcVersion;
     if (didNotExist) {
       pmcVersion = VERSION;
