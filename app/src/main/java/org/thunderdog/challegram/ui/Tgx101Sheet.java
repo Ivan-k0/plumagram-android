@@ -129,6 +129,15 @@ public final class Tgx101Sheet {
     return Math.max(bar, decor.getHeight() - frame.bottom);
   }
 
+  /** Where a view stands on the screen once whatever slides has come (2026-12-31, Android 8.1, frame by frame: a sheet with a
+   *  field measured itself on its way up, rose above its place and crept back before the keyboard came) */
+  private static void tgx101RestingLocation (View view, int[] location) {
+    view.getLocationOnScreen(location);
+    float moved = 0f;
+    for (Object v = view; v instanceof View; v = ((View) v).getParent()) moved += ((View) v).getTranslationY();
+    location[1] -= Math.round(moved);
+  }
+
   private static boolean tgx101OverChatKeyboard (ViewController<?> c) {
     return c.context().tgx101InputToRestore() != null
       || (c.context().isKeyboardVisible() && c.context().getCurrentFocus() instanceof org.thunderdog.challegram.component.chat.InputView);
@@ -327,10 +336,9 @@ public final class Tgx101Sheet {
     // a double jump); the sheet rises by itself. Put back when it closes, and its keyboard goes with it
     final android.view.Window activityWindow = c.context().getWindow();
     final int previousSoftInput = activityWindow != null ? activityWindow.getAttributes().softInputMode : 0;
-    // (test 2026-12-25, Android 8.1): below 11 «adjust nothing» also hides where the keyboard is — over the chat's keyboard,
-    // up already, there is nothing to pan or jump: the mode stays, and the sheet knows its bottom
-    final boolean knowsKeyboard = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
-      || !tgx101OverChatKeyboard(c);
+    // Below Android 11 «adjust nothing» also hides where the keyboard is (test 2026-12-25, Android 8.1, a sheet over the chat's
+    // keyboard; 2026-12-31, Android 4.2: any sheet with a field stayed under the keyboard, its buttons too): the mode stays there
+    final boolean knowsKeyboard = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R;
     if (hasInput && knowsKeyboard && activityWindow != null) {
       activityWindow.setSoftInputMode((previousSoftInput & ~android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
     }
@@ -349,12 +357,12 @@ public final class Tgx101Sheet {
           bottom = Math.max(0, location[1] + wrap.getHeight() - coverTop);
         }
       } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && wrap.getRootWindowInsets() != null && !overKeyboard) {
-        wrap.getLocationOnScreen(location);
+        tgx101RestingLocation(wrap, location);
         int coverTop = wrap.getRootView().getHeight() - wrap.getRootWindowInsets().getSystemWindowInsetBottom();
         bottom = Math.max(0, location[1] + wrap.getHeight() - coverTop);
       } else if (overKeyboard) {
         wrap.getWindowVisibleDisplayFrame(frame);
-        wrap.getLocationOnScreen(location);
+        tgx101RestingLocation(wrap, location);
         bottom = Math.max(0, location[1] + wrap.getHeight() - frame.bottom);
       }
       // (user video 2026-10-16 09:01: the sheet jumped up and slid back while the keyboard came) — no jump: it rides up
