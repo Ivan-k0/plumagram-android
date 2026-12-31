@@ -45,6 +45,13 @@ import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.core.MathUtils;
 
 public class MessagesRecyclerView extends RecyclerView implements FactorAnimator.Target {
+  @Override
+  public boolean fling (int velocityX, int velocityY) {
+    boolean started = super.fling(velocityX, velocityY);
+    if (started) Tgx101Fling.started(this, velocityY);
+    return started;
+  }
+
   // TGx101 diag (2026-10-07 «желе» in the share sheet): the floating-input padding is found at 0 before every change —
   // log who resets it
   @Override

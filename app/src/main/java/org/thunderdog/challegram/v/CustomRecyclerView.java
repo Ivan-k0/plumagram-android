@@ -26,6 +26,13 @@ import androidx.recyclerview.widget.RecyclerView;
 import me.vkryl.android.animator.Animated;
 
 public class CustomRecyclerView extends RecyclerView implements Animated {
+  @Override
+  public boolean fling (int velocityX, int velocityY) {
+    boolean started = super.fling(velocityX, velocityY);
+    if (started) Tgx101Fling.started(this, velocityY);
+    return started;
+  }
+
   public CustomRecyclerView (Context context) {
     super(context);
     tgx101TrackEdges();
