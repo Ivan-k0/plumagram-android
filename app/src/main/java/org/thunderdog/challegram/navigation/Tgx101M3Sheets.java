@@ -61,6 +61,12 @@ import me.vkryl.core.ColorUtils;
 public final class Tgx101M3Sheets {
   public static final boolean ENABLED = true;
 
+  /** «Cancel» brings the menu this question came from back; an answer closes the menu too (2026-12-31: a removed proxy's menu stood there again) */
+  private static void hideChosen (PopupLayout popup, int id) {
+    if (id == R.id.btn_cancel) popup.hideWindow(true);
+    else popup.tgx101HideAsDone();
+  }
+
   private static final String CHECK_MARK = "✓";
 
   private Tgx101M3Sheets () { }
@@ -142,10 +148,10 @@ public final class Tgx101M3Sheets {
   private static View.OnClickListener clickListener (ViewController<?> controller, PopupLayout popup, @Nullable OptionDelegate delegate) {
     return v -> {
       if (delegate != null) {
-        if (delegate.onOptionItemPressed(v, v.getId())) popup.hideWindow(true);
+        if (delegate.onOptionItemPressed(v, v.getId())) hideChosen(popup, v.getId());
       } else {
         ViewController<?> c = controller.context().navigation().getCurrentStackItem();
-        if (c instanceof OptionDelegate && ((OptionDelegate) c).onOptionItemPressed(v, v.getId())) popup.hideWindow(true);
+        if (c instanceof OptionDelegate && ((OptionDelegate) c).onOptionItemPressed(v, v.getId())) hideChosen(popup, v.getId());
       }
     };
   }

@@ -39,6 +39,10 @@ final class Tgx101Strings {
    * Null when there is no text for this language, and then English is shown.
    */
   static @Nullable String localized (@Nullable TdApi.LanguagePackInfo languagePackInfo, int resId) {
+    return languagePackInfo != null ? localized(languagePackInfo, Lang.getResourceEntryName(resId)) : null;
+  }
+
+  static @Nullable String localized (@Nullable TdApi.LanguagePackInfo languagePackInfo, String key) {
     if (languagePackInfo == null) {
       return null;
     }
@@ -48,7 +52,7 @@ final class Tgx101Strings {
     if (pack == null) {
       return null;
     }
-    String text = pack.get(Lang.getResourceEntryName(resId));
+    String text = pack.get(key);
     return text != null && !text.isEmpty() ? text : null;
   }
 

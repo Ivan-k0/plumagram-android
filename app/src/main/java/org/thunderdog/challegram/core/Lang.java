@@ -1887,6 +1887,16 @@ public class Lang {
         warnResource(true, languageCode, LangUtils.getPluralForm(resId, pluralForm));
       }
     }
+    // (2026-12-31) the mod's own strings with a number: the cloud packs don't know them, they always stayed English
+    String modString = Tgx101Strings.localized(Settings.instance().getLanguagePackInfo(), key + pluralSuffix(numberPluralizationForm(pluralCode(), num)));
+    if (modString == null) modString = Tgx101Strings.localized(Settings.instance().getLanguagePackInfo(), key + "_other");
+    if (modString != null) {
+      try {
+        return formatString(applyFlags(modString, flags), creator, formatArgs);
+      } catch (Throwable t) {
+        warnResource(true, pluralCode(), resId);
+      }
+    }
 
     final int languageCode = fallbackLanguageCode();
     final int pluralRes = pluralRes(languageCode, resId, num);
@@ -1898,6 +1908,17 @@ public class Lang {
       warnResource(false, languageCode, pluralRes);
       int newRes = pluralRes(LANGUAGE_CODE_DEFAULT, resId, num);
       return getStringImpl(null, newRes, false, flags, creator, formatArgs);
+    }
+  }
+
+  private static String pluralSuffix (@PluralForm int form) {
+    switch (form) {
+      case PluralForm.ZERO: return "_zero";
+      case PluralForm.ONE: return "_one";
+      case PluralForm.TWO: return "_two";
+      case PluralForm.FEW: return "_few";
+      case PluralForm.MANY: return "_many";
+      default: return "_other";
     }
   }
 

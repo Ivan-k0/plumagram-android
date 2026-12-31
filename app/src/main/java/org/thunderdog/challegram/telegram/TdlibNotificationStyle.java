@@ -882,7 +882,8 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
 
   protected final void hideExtraSummaryNotifications (NotificationManagerCompat manager, @NonNull TdlibNotificationHelper helper, SparseIntArray displayedCategories) {
     for (int category = TdlibNotificationGroup.CATEGORY_DEFAULT; category <= TdlibNotificationGroup.MAX_CATEGORY; category++) {
-      if (displayedCategories.indexOfKey(category) < 0)
+      // (2026-12-31) a category still with something to show stays: a changed setting of one chat took away everyone's notifications
+      if (displayedCategories.indexOfKey(category) < 0 && helper.getVisibleNotifications(category).isEmpty())
         manager.cancel(helper.tag(category), helper.getBaseNotificationId(category));
     }
   }
