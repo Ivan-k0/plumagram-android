@@ -1319,6 +1319,7 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
 
   public final void setBottomInset (int extraBottomInset, int extraBottomInsetWithoutIme) {
     if (tgx101IgnoresBottomInset()) return;
+    if (org.thunderdog.challegram.ui.Tgx101Sheet.tgx101KeyboardIsSheets()) extraBottomInset = Math.min(extraBottomInset, extraBottomInsetWithoutIme);
     if (extraBottomInset < this.extraBottomInset && tgx101HoldBottomInset(extraBottomInset)) {
       boolean scheduled = tgx101PendingInset != -1;
       tgx101PendingInset = extraBottomInset;

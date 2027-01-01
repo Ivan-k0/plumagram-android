@@ -360,6 +360,11 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     }
   }
 
+  /** TGx101: a menu, not a window with something of its own in it: over the keyboard, or with the dim of a menu */
+  public boolean tgx101IsMenu () {
+    return !needRootInsets || tgx101Background != null || boundView instanceof MenuMoreWrapAbstract || getContentChild() instanceof MenuMoreWrapAbstract;
+  }
+
   /** TGx101: a menu at a button, the phone turned — the button is elsewhere and the keyboard was taken away: it closes */
   public boolean tgx101CloseOnTurn;
 
@@ -974,7 +979,7 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
     PopupLayout under = tgx101DimUnder;
     tgx101DimUnder = null;
     if (under == null || !under.tgx101StandsAsDim) return;
-    int left = under.tgx101Background != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT ? under.tgx101Background.getAlpha() : 0;
+    int left = under.tgx101Background != null ? Math.round(255 * under.tgx101DimLevel) : 0; // (a plain colour's getAlpha() is times its own)
     if (left <= 8) {
       under.tgx101TakeDimAway();
       return;
@@ -1093,7 +1098,10 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   }
 
   /** 0…1: how much of the menu's dim / blur is still there */
+  private float tgx101DimLevel = 1f;
+
   public void tgx101SetDimFactor (float factor) {
+    tgx101DimLevel = factor;
     if (tgx101Background != null) {
       tgx101Background.setAlpha(Math.round(255 * factor));
     }
@@ -1101,6 +1109,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
   }
 
   /** Only for the windows inside the activity («Share»…): a window of its own stands on the menu's dim, see tgx101StandOnDim */
+  private float tgx101LateShare = 1f;
+
   private void tgx101UpdateHandoff (float factor) {
     if (tgx101From == null) {
       return;
@@ -1116,9 +1126,30 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       // menu's share is set so that both together always make one full dim: m = (1 − f) / (1 − f·a)
       float a = tgx101KeepsDim() ? android.graphics.Color.alpha(tgx101Dim()) / 255f : 0f; // no dim of its own: the menu's simply fades
       float m = (1f - factor) / Math.max(.001f, 1f - factor * a);
+      if (from().window != null) { // two windows are not shown in one frame: its dim goes a frame after this one's has come (a flash, 96 → 111 → 96)
+        final float now = m;
+        m = tgx101LateShare;
+        tgx101LateShare = now;
+      }
       if (from().tgx101Background != null) from().tgx101Background.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, m))));
       from().tgx101SetBlurFactor(1f - factor);
     } // the same blurred picture: the sheet fades it in over the menu's, the menu goes once it is fully covered
+  }
+
+  /** not inside the activity: over the keyboard */
+  public boolean tgx101HasOwnWindow () {
+    return window != null;
+  }
+
+  /** The menu that turns into this window ({@link Tgx101Morph}) gives it its dim, both always one full dim together; call before it is shown */
+  public void tgx101TakeDimOver (PopupLayout menu) {
+    if (menu.isDismissed || menu.isHidden) return;
+    tgx101From = menu;
+    tgx101SetKeepsDim();
+    menu.tgx101LetInputGo(); // in a window over the keyboard: once the keyboard is this window's, the menu sank under it in a frame
+    if (backgroundView != null && menu.tgx101Background instanceof org.thunderdog.challegram.ui.Tgx101MessageMenu.BlurDrawable) {
+      backgroundView.tgx101Blur = ((org.thunderdog.challegram.ui.Tgx101MessageMenu.BlurDrawable) menu.tgx101Background).copy();
+    }
   }
 
   private PopupLayout from () {

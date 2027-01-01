@@ -29,6 +29,7 @@ import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.widget.PopupLayout;
+import org.thunderdog.challegram.widget.Tgx101Morph;
 
 /**
  * TGx101 (user 2026-10-15 «свайпы сворачивания всплывающих окон — рабочие и плавные»): a bottom sheet that follows the
@@ -55,14 +56,20 @@ public final class Tgx101Sheet {
 
   private Tgx101Sheet () { }
 
-  /** TGx101: the next sheet stands this many pixels higher (over the forward bar: the bar and the field stay in sight) */
-  public static int tgx101NextLift;
+  /** TGx101: the next sheet is there to be typed in — its keyboard comes together with it, and it goes straight to its place over
+   *  the keyboard (user 2027-01-01 «сначала одна часть, потом подъезжает другая. Так быть не должно»: it rose to the bottom of the
+   *  screen, and 280 ms later the keyboard pushed it up again). Opened from a menu at the finger, it is the menu that turns into it */
+  public static boolean tgx101NextTyped;
+  private static int withOwnKeyboard;
 
-  /** TGx101 (user 2026-12-19 «только маленький пузырь», mockup): the next sheet has no card of its own — its content
-   *  brings its own card (see {@link #card}), so a preview can stand over it on the chat itself */
-  public static boolean tgx101NextBare;
+  /** the keyboard on the screen came for a sheet: the screen under it stays as it is (its field rode up under the sheet) */
+  public static boolean tgx101KeyboardIsSheets () {
+    return withOwnKeyboard > 0;
+  }
 
-  /** the sheet's own look — tone, hairline, rounded corners — for a card inside a bare sheet */
+  private static @Nullable PopupLayout turning; // the menu whose choice opens a sheet right now // a menu is turning into the sheet being shown, see Handle.turnInto
+
+  /** the sheet's own look — tone, hairline, rounded corners — for a card of a menu at the finger */
   public static LinearLayout card (Context context) {
     LinearLayout card = new LinearLayout(context);
     card.setOrientation(LinearLayout.VERTICAL);
@@ -85,6 +92,39 @@ public final class Tgx101Sheet {
     public final LinearLayout body;
 
     private Runnable closer;
+    private boolean turns;
+
+    /** (user 2027-01-01): what was chosen here opens a card — {@code card} of this menu turns into it, the rest melts.
+     *  {@code open} shows a sheet to be typed in, see {@link #tgx101NextTyped}; with no such turn the menu goes by itself */
+    public void turnInto (ViewGroup card, View row, Runnable open) {
+      if (turns) Tgx101Morph.offerHeld(popup, card, Screen.dp(16f), Theme.tgx101WindowColor(), Tgx101Morph.titleOf(row), new Tgx101Morph.Stay() {
+        @Override
+        public void hide () {
+          // over the keyboard the lower half of it has nothing to turn into — what comes is under the keyboard there
+          if (popup.tgx101HasOwnWindow()) card.animate().alpha(0f).setDuration(PopupLayout.tgx101RealDuration(card.getContext(), 120)).start();
+          else card.setAlpha(0f);
+          for (int i = 0; i < body.getChildCount(); i++) {
+            View v = body.getChildAt(i);
+            if (v != card) v.animate().alpha(0f).setDuration(PopupLayout.tgx101RealDuration(v.getContext(), 120)).start();
+          }
+        }
+
+        @Override
+        public void coming () { }
+
+        @Override
+        public void back () { }
+
+        @Override
+        public void gone () {
+          popup.hideWindow(false);
+        }
+      });
+      turning = popup;
+      open.run();
+      turning = null;
+      if (!Tgx101Morph.settle()) dismiss();
+    }
 
     Handle (PopupLayout popup, LinearLayout body) {
       this.popup = popup;
@@ -167,20 +207,16 @@ public final class Tgx101Sheet {
 
     final DragSheet sheet = new DragSheet(context);
     sheet.setOrientation(LinearLayout.VERTICAL);
-    final boolean bare = tgx101NextBare;
-    tgx101NextBare = false;
-    if (bare) {
-      sheet.setPadding(0, 0, 0, 0);
-    } else {
-      sheet.setPadding(0, Screen.dp(10f), 0, Screen.dp(14f));
-      GradientDrawable bg = new GradientDrawable();
-      // (user 2026-11-29, variant В): a tone of its own, a hairline and a soft shadow — no dim under it any more
-      bg.setColor(Theme.tgx101WindowColor());
-      bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
-      bg.setCornerRadius(Screen.dp(22f));
-      sheet.setBackground(bg);
-      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) sheet.setElevation(Screen.dp(10f));
-    }
+    final boolean typed = tgx101NextTyped;
+    tgx101NextTyped = false;
+    sheet.setPadding(0, Screen.dp(10f), 0, Screen.dp(14f));
+    GradientDrawable bg = new GradientDrawable();
+    // (user 2026-11-29, variant В): a tone of its own, a hairline and a soft shadow — no dim under it any more
+    bg.setColor(Theme.tgx101WindowColor());
+    bg.setStroke(Theme.tgx101WindowEdgeWidth(), Theme.tgx101WindowEdge(Theme.isDark()));
+    bg.setCornerRadius(Screen.dp(22f));
+    sheet.setBackground(bg);
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) sheet.setElevation(Screen.dp(10f));
     sheet.setClickable(true); // taps on the sheet stay in it
 
     // (user 2026-11-01 «убрать ручки везде»): no grip on top
@@ -215,39 +251,30 @@ public final class Tgx101Sheet {
       sheet.addView(footerView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    // (user 2026-12-16, the forward settings «как в макете»): a sheet may stand over a part of the screen it belongs to
-    final int lift = tgx101NextLift;
-    tgx101NextLift = 0;
     final boolean[] closing = {false};
-    // (user 2026-12-24 «оно уходит с ужасной анимацией»): a lifted sheet comes from behind the bar it stands over and goes
-    // back behind it — the popup moves the sheet, not the full-screen wrap, and nothing is drawn below the bar's top edge
-    final FrameLayout wrap = lift == 0 ? new FrameLayout(context) : new FrameLayout(context) {
-      private final android.graphics.Path bar = new android.graphics.Path();
-
+    final boolean knowsKeyboard = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R;
+    // a menu that turns into this sheet; below Android 11 the keyboard's place isn't known beforehand, there it comes by itself
+    final Tgx101Morph[] morph = {typed && turning != null && knowsKeyboard ? Tgx101Morph.take() : null};
+    final FrameLayout wrap = !typed ? new FrameLayout(context) : new FrameLayout(context) {
       @Override
       public void setTranslationY (float translationY) {
-        if (!closing[0]) sheet.setTranslationY(translationY);
+        super.setTranslationY(morph[0] != null ? 0f : translationY); // the menu turns into the sheet: nothing rises from below
       }
 
       @Override
-      protected void dispatchDraw (android.graphics.Canvas c) {
-        int save = c.save();
-        int edge = getHeight() - getPaddingBottom() - lift;
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && sheet.getTranslationY() != 0f) {
-          // along the bar's round corners: cut straight, a wedge of the chat showed between the two
-          bar.reset();
-          bar.addRoundRect(Screen.dp(8f), edge, getWidth() - Screen.dp(8f), getHeight() + Screen.dp(40f), Screen.dp(18f), Screen.dp(18f), android.graphics.Path.Direction.CW);
-          c.clipOutPath(bar);
-        } else {
-          c.clipRect(0, 0, getWidth(), edge);
+      protected void onLayout (boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        for (int i = 0; i < getChildCount(); i++) {
+          View child = getChildAt(i);
+          if (child == sheet) continue;
+          // what flies between the menu and the sheet covers all of the window, the keyboard's room too
+          child.measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY));
+          child.layout(0, 0, getWidth(), getHeight());
         }
-        super.dispatchDraw(c);
-        c.restoreToCount(save);
       }
     };
     FrameLayout.LayoutParams sheetParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
     sheetParams.leftMargin = sheetParams.rightMargin = sheetParams.bottomMargin = Screen.dp(8f);
-    sheetParams.bottomMargin += lift;
     wrap.addView(sheet, sheetParams);
     final int topRoom = org.thunderdog.challegram.navigation.HeaderView.getTopOffset() + Screen.dp(8f); // never under the status bar
     // TGx101 (a user's screenshot 2026-11-10, three-button navigation: the bottom button of «Sync contacts» lay under the
@@ -255,8 +282,11 @@ public final class Tgx101Sheet {
     // system's navigation bar, whatever its kind and height, from the first frame
     // (test 2026-12-25, «Папка и метки» in Saved Messages with the keyboard open: only its title was seen): a sheet without a
     // field opened over the chat's keyboard stands above it, as one with a field does
-    final boolean aboveChatKeyboard = lift == 0 && findInput(body) == null && tgx101OverChatKeyboard(c);
-    wrap.setPadding(0, topRoom, 0, aboveChatKeyboard ? tgx101KeyboardCover(c) : tgx101NavigationInset(c));
+    final boolean aboveChatKeyboard = findInput(body) == null && tgx101OverChatKeyboard(c);
+    // where the keyboard's top will be: the sheet to be typed in is there from the first frame, the keyboard rises under it
+    final int[] awaited = {typed && knowsKeyboard && Tgx101MessageMenu.imeHeight(c.context()) == 0 ? org.thunderdog.challegram.tool.Keyboard.getSize() + tgx101NavigationInset(c) : 0}; // it is remembered without the system's bar under it
+    final boolean ownKeyboard = awaited[0] > 0;
+    wrap.setPadding(0, topRoom, 0, awaited[0] > 0 ? awaited[0] : typed || aboveChatKeyboard ? tgx101KeyboardCover(c) : tgx101NavigationInset(c));
     wrap.setClipToPadding(false); // going down, the sheet was cut above the system's bar: a strip of the chat showed under it
     wrap.setClickable(true);
     // (user 2026-11-05 «закрывалось тоже нормально»): the keyboard goes down together with the sheet, not after it is gone
@@ -268,6 +298,11 @@ public final class Tgx101Sheet {
     final Runnable close = () -> {
       if (popup.isWindowHidden() || closing[0]) return;
       closing[0] = true;
+      awaited[0] = 0;
+      if (morph[0] != null) {
+        morph[0].finish(); // closed on its way: from here on it is the sheet itself
+        morph[0] = null;
+      }
       View field = findInput(body);
       // (user 2026-12-25 «клавиатура почему-то спускается. Зачем?»): it was up in the chat before the sheet — it stays, from
       // the sheet's field straight back to the chat's
@@ -278,39 +313,11 @@ public final class Tgx101Sheet {
       } else if (field != null && field.hasFocus()) {
         org.thunderdog.challegram.tool.Keyboard.hide(field);
       }
-      if (lift > 0) {
-        // (user's video 2026-12-19 «анимация ухода меню — плохо»: the sheet flew over the bar and the field; then it faded in
-        // place — 2026-12-24 «исчезает так плохо», frame by frame: a third of a second its words lay over the chat's words):
-        // solid all the way, it goes down behind the bar; the dim lightens with it and the window goes after, not before.
-        // 260 ms in real time at any animation scale (the user's phone runs at 0.5×)
-        final float fromY = sheet.getTranslationY();
-        final float fromShare = tgx101Share(sheet); // swiped: the dim goes on from where the finger left it, not from the full one
-        float animScale = 1f;
-        try { animScale = android.provider.Settings.Global.getFloat(context.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); } catch (Throwable ignored) { }
-        android.animation.ValueAnimator out = android.animation.ValueAnimator.ofFloat(0f, 1f);
-        out.setDuration(animScale > 0f && animScale < 1f ? Math.round(260 / animScale) : 260);
-        out.setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE);
-        final float toY = (sheet.getHeight() + Screen.dp(8f)) * 1.15f; // past the edge: the curve's slow end isn't seen
-        out.addUpdateListener(a -> {
-          float f = (float) a.getAnimatedValue();
-          sheet.setTranslationY(fromY + (toY - fromY) * f);
-          popup.tgx101SetDimScale(fromShare * (1f - f));
-        });
-        out.addListener(new android.animation.AnimatorListenerAdapter() {
-          @Override
-          public void onAnimationEnd (android.animation.Animator animation) {
-            popup.hideWindow(false);
-          }
-        });
-        out.start();
-        return;
-      } else {
-        float way = wrap.getHeight() - sheet.getTop() - sheet.getTranslationY();
-        // (user 2026-12-25 «окно с языком уходит плохо», frame by frame: gone in 4–5 frames): with the keyboard staying, the
-        // way ends behind its upper edge — down to the screen's bottom, half of it was never seen and the rest was a rush
-        final float ownWay = sheet.getHeight() + Screen.dp(8f);
-        tgx101OnFrame(sheet.animate().translationY(keepKeyboard[0] || (aboveChatKeyboard && c.context().isKeyboardVisible()) ? ownWay : Math.max(way, ownWay)).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE), null).start();
-      }
+      float way = wrap.getHeight() - sheet.getTop() - sheet.getTranslationY();
+      // (user 2026-12-25 «окно с языком уходит плохо», frame by frame: gone in 4–5 frames): with the keyboard staying, the
+      // way ends behind its upper edge — down to the screen's bottom, half of it was never seen and the rest was a rush
+      final float ownWay = sheet.getHeight() + Screen.dp(8f);
+      tgx101OnFrame(sheet.animate().translationY(keepKeyboard[0] || (aboveChatKeyboard && c.context().isKeyboardVisible()) ? ownWay : Math.max(way, ownWay)).setDuration(PopupLayout.tgx101OutDuration(context)).setInterpolator(org.thunderdog.challegram.widget.PopupLayout.TGX101_OUT_CURVE), null).start();
       popup.hideWindow(true);
     };
     sheet.closer = close;
@@ -319,10 +326,6 @@ public final class Tgx101Sheet {
       return true;
     });
     wrap.setOnClickListener(v -> close.run()); // a tap outside only closes the sheet
-    if (bare) {
-      body.setOnClickListener(v -> close.run()); // a bare sheet's empty room beside its cards is outside too
-      tgx101GuardGaps(body);
-    }
     sheet.popup = popup;
 
     // above the keyboard (the sheet sits in the activity's own window)
@@ -338,13 +341,12 @@ public final class Tgx101Sheet {
     final int previousSoftInput = activityWindow != null ? activityWindow.getAttributes().softInputMode : 0;
     // Below Android 11 «adjust nothing» also hides where the keyboard is (test 2026-12-25, Android 8.1, a sheet over the chat's
     // keyboard; 2026-12-31, Android 4.2: any sheet with a field stayed under the keyboard, its buttons too): the mode stays there
-    final boolean knowsKeyboard = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R;
     if (hasInput && knowsKeyboard && activityWindow != null) {
       activityWindow.setSoftInputMode((previousSoftInput & ~android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
     }
-    final boolean[] imeFollowed = {false};
+    final boolean[] imeFollowed = {false}, morphDone = {false};
     final android.view.ViewTreeObserver.OnGlobalLayoutListener ime = () -> {
-      if (wrap.getHeight() == 0 || imeFollowed[0]) return;
+      if (wrap.getHeight() == 0 || imeFollowed[0] || awaited[0] > 0) return;
       int bottom = 0;
       // (test 2026-12-25, Android 8.1: the languages' lower half lay under the chat's keyboard, which stays)
       final boolean overKeyboard = wrap.findFocus() instanceof android.widget.EditText || (c.context().isKeyboardVisible() && c.context().tgx101InputToRestore() != null);
@@ -368,6 +370,10 @@ public final class Tgx101Sheet {
       // (user video 2026-10-16 09:01: the sheet jumped up and slid back while the keyboard came) — no jump: it rides up
       if (wrap.getPaddingBottom() != bottom && (imeTarget[0] != bottom)) {
         imeTarget[0] = bottom;
+        if (popup.tgx101RiseHeld) { // not seen yet: it will rise over the keyboard, already in its place
+          wrap.setPadding(0, topRoom, 0, bottom);
+          return;
+        }
         if (imeAnimator[0] != null) imeAnimator[0].cancel();
         android.animation.ValueAnimator a = android.animation.ValueAnimator.ofInt(wrap.getPaddingBottom(), bottom);
         a.setDuration(200);
@@ -376,6 +382,16 @@ public final class Tgx101Sheet {
         imeAnimator[0] = a;
         a.start();
       }
+    };
+    // the keyboard has come (or never will): if its height isn't the one expected, the sheet glides the difference
+    final Runnable settle = () -> {
+      if (awaited[0] == 0 || closing[0]) return;
+      if (morph[0] != null) {
+        morphDone[0] = true; // once the menu has become the sheet
+        return;
+      }
+      awaited[0] = 0;
+      ime.onGlobalLayout();
     };
     // (user 2026-11-05, video of the music search «анимации…»): the sheet rose, stopped, and rose again as the keyboard came. On Android 11+
     // it now rides with the keyboard frame by frame; the layout listener above is left for older systems
@@ -397,6 +413,7 @@ public final class Tgx101Sheet {
             wrap.getLocationOnScreen(location);
             int imeTop = wrap.getRootView().getHeight() - insets.getInsets(android.view.WindowInsets.Type.ime() | android.view.WindowInsets.Type.navigationBars()).bottom;
             int bottom = Math.max(0, location[1] + wrap.getHeight() - imeTop);
+            bottom = Math.max(bottom, awaited[0]); // it already stands where the keyboard is going
             imeTarget[0] = bottom;
             if (wrap.getPaddingBottom() != bottom) wrap.setPadding(0, wrap.getPaddingTop(), 0, bottom);
           }
@@ -405,7 +422,10 @@ public final class Tgx101Sheet {
 
         @Override
         public void onEnd (@androidx.annotation.NonNull android.view.WindowInsetsAnimation animation) {
-          if ((animation.getTypeMask() & android.view.WindowInsets.Type.ime()) != 0) imeRiding[0] = false;
+          if ((animation.getTypeMask() & android.view.WindowInsets.Type.ime()) != 0) {
+            imeRiding[0] = false;
+            if (awaited[0] > 0 && Tgx101MessageMenu.imeHeight(c.context()) > 0) settle.run();
+          }
         }
       });
     }
@@ -413,7 +433,6 @@ public final class Tgx101Sheet {
     // place on screen while it was still sliding up — still low, it took itself for covered by the screen's bottom, rose
     // above its place in one frame and then slid back down for 250 ms. A sheet without a text field has its navigation
     // bar room from the first frame and needs no keyboard: it only slides
-    if (hasInput) wrap.getViewTreeObserver().addOnGlobalLayoutListener(ime);
     // the keyboard put away while the sheet is open: it comes down after it
     final android.view.ViewTreeObserver.OnGlobalLayoutListener follow = () -> {
       if (closing[0]) return;
@@ -428,16 +447,19 @@ public final class Tgx101Sheet {
       imeAnimator[0] = a;
       a.start();
     };
-    if (aboveChatKeyboard) wrap.getViewTreeObserver().addOnGlobalLayoutListener(follow);
     wrap.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
       @Override
-      public void onViewAttachedToWindow (View v) { }
+      public void onViewAttachedToWindow (View v) { // again, when it was hidden for a while (the passcode, a share from outside)
+        if (hasInput) v.getViewTreeObserver().addOnGlobalLayoutListener(ime);
+        if (aboveChatKeyboard) v.getViewTreeObserver().addOnGlobalLayoutListener(follow);
+        if (ownKeyboard) withOwnKeyboard++;
+      }
 
       @Override
       public void onViewDetachedFromWindow (View v) {
         v.getViewTreeObserver().removeGlobalOnLayoutListener(ime);
         v.getViewTreeObserver().removeGlobalOnLayoutListener(follow);
-        v.removeOnAttachStateChangeListener(this);
+        if (ownKeyboard) withOwnKeyboard--;
       }
     });
 
@@ -465,8 +487,45 @@ public final class Tgx101Sheet {
     // TGx101 (user's video 2026-12-16, the forward settings «закрывается за один кадр»): going down, the popup moved the
     // whole full-screen wrap by its own height (~3000 px in 220 ms) — the sheet was off the screen in 1–2 frames. It goes
     // by the sheet's own height now, as it came in
-    popup.setPopupHeightProvider(() -> closing[0] ? 0 : sheet.getHeight() + Screen.dp(8f) + (lift > 0 ? 0 : wrap.getPaddingBottom()));
-    popup.showSimplePopupView(wrap, sheet.getMeasuredHeight() + Screen.dp(8f) + (lift > 0 ? 0 : Screen.getNavigationBarHeight()));
+    popup.setPopupHeightProvider(() -> closing[0] ? 0 : sheet.getHeight() + Screen.dp(8f) + wrap.getPaddingBottom());
+    if (typed) {
+      final android.widget.EditText input = findInput(body);
+      if (!knowsKeyboard) popup.tgx101RealTimeIn = popup.tgx101RiseHeld = true; // it rises once the keyboard is in its place
+      wrap.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+        @Override
+        public boolean onPreDraw () {
+          if (wrap.getHeight() == 0 || sheet.getHeight() == 0) return true;
+          wrap.getViewTreeObserver().removeOnPreDrawListener(this);
+          org.thunderdog.challegram.tool.Keyboard.show(input);
+          if (morph[0] != null) {
+            morph[0].keepCardFocused();
+            final boolean started = morph[0].start(wrap, sheet, new android.graphics.Rect(), false, false, Screen.dp(22f), Theme.tgx101WindowColor(), null, () -> {
+              morph[0] = null;
+              if (morphDone[0]) settle.run();
+            });
+            if (!started) morph[0] = null;
+          }
+          return true;
+        }
+      });
+      if (knowsKeyboard) {
+        // no keyboard on the screen: a real one is connected. Without one it is only late (a busy phone): given up too early, the
+        // sheet went down and up again
+        final android.content.res.Configuration keys = context.getResources().getConfiguration();
+        final boolean realKeyboard = keys.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS && keys.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO;
+        wrap.postDelayed(settle, realKeyboard ? 900 : 3000);
+      } else {
+        final long since = android.os.SystemClock.uptimeMillis();
+        final Runnable[] look = new Runnable[1];
+        look[0] = () -> {
+          if (!c.context().isKeyboardVisible() && android.os.SystemClock.uptimeMillis() - since < 500) wrap.postDelayed(look[0], 30);
+          else wrap.postDelayed(() -> popup.tgx101RiseHeld = false, 60); // laid out over it
+        };
+        wrap.postDelayed(look[0], 30);
+      }
+    }
+    if (morph[0] != null) popup.tgx101TakeDimOver(turning);
+    popup.showSimplePopupView(wrap, sheet.getMeasuredHeight() + Screen.dp(8f) + (typed ? wrap.getPaddingBottom() : Screen.getNavigationBarHeight()));
     Handle handle = new Handle(popup, body);
     handle.closer = close;
     return handle;
@@ -517,7 +576,7 @@ public final class Tgx101Sheet {
       if (popup.isWindowHidden() || closing[0]) return;
       closing[0] = true;
       fadeIn.cancel();
-      final int from = android.os.Build.VERSION.SDK_INT >= 19 ? background.getAlpha() : 255;
+      final int from = (Integer) fadeIn.getAnimatedValue(); // a plain colour tells its alpha times its own: the dim leapt from 255 to 102 in a frame
       // goes as the message menu does: the dim and the menu together, on one curve
       final android.view.animation.Interpolator curve = PopupLayout.TGX101_DIM_CURVE;
       android.animation.ValueAnimator out = android.animation.ValueAnimator.ofInt(from, 0);
@@ -567,7 +626,11 @@ public final class Tgx101Sheet {
         v.setPivotX(org.thunderdog.challegram.unsorted.Settings.instance().isTgx101MessageMenuLeftHand() ? Screen.dp(12f) : v.getWidth() - Screen.dp(12f));
         v.setPivotY(Math.max(0f, Math.min(v.getHeight(), touchY - at[1] - top)));
         v.post(() -> {
-          if (!closing[0]) v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Tgx101MessageMenu.ENTER_MS).setInterpolator(Tgx101MessageMenu.ENTER).start();
+          if (!closing[0]) v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Tgx101MessageMenu.ENTER_MS).setInterpolator(Tgx101MessageMenu.ENTER).withEndAction(() -> {
+            // (journal 2027-01-01 «still opening after 10815 ms — closed»): never told it had come, it was thrown out as stuck by
+            // the first tap on its rows, the dim at once
+            if (!closing[0] && !popup.isWindowHidden()) popup.onCustomShowComplete();
+          }).start();
         });
       }
     });
@@ -577,6 +640,7 @@ public final class Tgx101Sheet {
     popup.showNonAnimatedView(root);
     Handle handle = new Handle(popup, body);
     handle.closer = close;
+    handle.turns = true;
     return handle;
   }
 

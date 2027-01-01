@@ -1518,6 +1518,7 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
     };
     final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
     final Runnable[] submitNow = new Runnable[1];
+    Tgx101Sheet.tgx101NextTyped = true;
     h[0] = Tgx101Sheet.show(this, null, body -> {
       Context ctx = context();
       body.addView(Tgx101Sheet.title(ctx, Lang.getString(creating ? R.string.Tgx101TopicNew : R.string.Tgx101TopicEdit)));
@@ -1681,12 +1682,6 @@ public class Tgx101TopicsController extends RecyclerViewController<Tgx101TopicsC
       submitNow[0] = submit;
       refreshPreview[0].run();
     }, false, footer -> footer.addView(Tgx101SavedActions.primaryButton(context(), Lang.getString(R.string.Done), v -> submitNow[0].run())));
-    if (field[0] != null) {
-      field[0].requestFocus();
-      field[0].postDelayed(() -> {
-        if (androidx.core.view.ViewCompat.isAttachedToWindow(field[0])) org.thunderdog.challegram.tool.Keyboard.show(field[0]);
-      }, 280);
-    }
   }
 
   private void showTopicOptions (TdApi.ForumTopic topic) {

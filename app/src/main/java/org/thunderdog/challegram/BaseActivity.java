@@ -3831,6 +3831,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     if (!windows.remove(window)) {
       completelyForgetThisWindow(window);
     }
+    if (tgx101IsOutsideShare(window)) UI.post(this::tgx101RestoreAfterShare);
     notifyBackPressAvailabilityChanged();
     checkDisallowScreenshots();
     if (windows.isEmpty() && tgx101RestoreInput != null) {
@@ -3957,9 +3958,86 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     setWindowDecorSystemUiVisibility(computeUiVisibility(), true); // the viewer's dimmed navigation goes away too
   }
 
+  // (user 2027-01-01 «выхожу из приложения, иду делиться через другое приложение, и эта менюшка остаётся поверх»): something is
+  // shared into the app over what was left open in it. Menus close; a window or a dialog — there may be words typed in it — is
+  // put away and comes back once the share window is gone
+  private final ArrayList<PopupLayout> tgx101WindowsUnderShare = new ArrayList<>();
+  private final ArrayList<AlertDialog> tgx101DialogsUnderShare = new ArrayList<>();
+
+  private static boolean tgx101IsOutsideShare (PopupLayout window) {
+    return window.getBoundController() instanceof org.thunderdog.challegram.ui.ShareController && ((org.thunderdog.challegram.ui.ShareController) window.getBoundController()).tgx101IsFromOutside();
+  }
+
+  private static boolean tgx101HasTyped (View view) {
+    if (view instanceof android.widget.EditText) return ((android.widget.EditText) view).length() > 0;
+    if (view instanceof ViewGroup) {
+      for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) if (tgx101HasTyped(((ViewGroup) view).getChildAt(i))) return true;
+    }
+    return false;
+  }
+
+  public void tgx101ClearForOutsideShare () {
+    tgx101CloseMediaViewer();
+    for (java.lang.ref.WeakReference<AlertDialog> ref : tgx101ShownDialogs) {
+      AlertDialog dialog = ref.get();
+      if (dialog == null || !dialog.isShowing() || tgx101DialogsHiddenForCall.contains(dialog) || tgx101DialogsUnderShare.contains(dialog)) continue;
+      try {
+        dialog.hide();
+        tgx101DialogsUnderShare.add(dialog);
+      } catch (Throwable ignored) { }
+    }
+    for (PopupLayout window : new ArrayList<>(windows)) {
+      if (tgx101IsOutsideShare(window) || window.getBoundController() instanceof org.thunderdog.challegram.ui.CallController || window.isWindowHidden() || !window.isBoundWindowShowing()) continue;
+      final boolean menu = (isContextual(window.getBoundView()) || window.tgx101IsMenu()) && !tgx101HasTyped(window);
+      Tgx101Diag.mark("share: over what was open — " + window + (menu ? " closed" : " put away"));
+      if (menu) window.hideWindow(false);
+      if (!menu || !window.isWindowHidden()) { // (it may ask before it closes)
+        window.hideTemporarily();
+        tgx101WindowsUnderShare.add(window);
+      }
+    }
+    rootView.removeCallbacks(tgx101RestoreIfNoShare);
+    if (!tgx101WindowsUnderShare.isEmpty() || !tgx101DialogsUnderShare.isEmpty()) rootView.postDelayed(tgx101RestoreIfNoShare, 4000);
+  }
+
+  // nothing came of the share (a kind of file that can't be sent): what was put away for it comes back
+  private final Runnable tgx101RestoreIfNoShare = this::tgx101RestoreAfterShare;
+
+  private void tgx101RestoreAfterShare () {
+    if (isPasscodeShowing) return; // comes back with the passcode's own windows, or after the share that waits for it
+    for (PopupLayout window : windows) if (tgx101IsOutsideShare(window) && !window.isWindowHidden()) return;
+    final ArrayList<PopupLayout> put = new ArrayList<>(tgx101WindowsUnderShare);
+    final ArrayList<AlertDialog> dialogs = new ArrayList<>(tgx101DialogsUnderShare);
+    tgx101WindowsUnderShare.clear();
+    tgx101DialogsUnderShare.clear();
+    for (PopupLayout window : put) if (!window.isDestroyed()) window.restoreIfHidden();
+    for (AlertDialog dialog : dialogs) {
+      try {
+        if (!isFinishing()) dialog.show();
+      } catch (Throwable ignored) { }
+    }
+  }
+
+  private void tgx101ForgetPutAwayForShare () {
+    final ArrayList<PopupLayout> put = new ArrayList<>(tgx101WindowsUnderShare);
+    final ArrayList<AlertDialog> dialogs = new ArrayList<>(tgx101DialogsUnderShare);
+    tgx101WindowsUnderShare.clear();
+    tgx101DialogsUnderShare.clear();
+    for (PopupLayout window : put) {
+      window.tgx101CloseGuard = null;
+      window.hideWindow(false);
+    }
+    for (AlertDialog dialog : dialogs) {
+      try {
+        dialog.dismiss();
+      } catch (Throwable ignored) { }
+    }
+  }
+
   /** TGx101: a chat is opened from the share window — what is still open over the navigation (a photo, a sticker set) goes */
   public void tgx101CloseWindowsForChat (PopupLayout except) {
     tgx101CloseMediaViewer();
+    tgx101ForgetPutAwayForShare();
     for (int i = windows.size() - 1; i >= 0; i--) {
       PopupLayout window = windows.get(i);
       if (window != except && window.isBoundWindowShowing() && !(window.getBoundController() instanceof org.thunderdog.challegram.mediaview.MediaViewController)) {

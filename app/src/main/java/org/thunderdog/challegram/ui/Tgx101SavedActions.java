@@ -56,6 +56,7 @@ public final class Tgx101SavedActions {
     Context context = c.context();
     final EditText[] field = new EditText[1];
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    Tgx101Sheet.tgx101NextTyped = true;
     h[0] = Tgx101Sheet.show(c, null, body -> {
       body.addView(Tgx101Sheet.title(context, title));
       EditText e = new org.thunderdog.challegram.widget.Tgx101Field(context);
@@ -81,11 +82,7 @@ public final class Tgx101SavedActions {
       });
       body.addView(primaryButton(context, Lang.getString(R.string.Done), v -> submit.run()));
     });
-    if (field[0] != null) {
-      field[0].requestFocus();
-      if (initial != null) field[0].setSelection(initial.length());
-      field[0].postDelayed(() -> { if (androidx.core.view.ViewCompat.isAttachedToWindow(field[0])) org.thunderdog.challegram.tool.Keyboard.show(field[0]); }, 280);
-    }
+    if (field[0] != null && initial != null) field[0].setSelection(initial.length());
   }
 
   /** like {@link #askName}, but an empty answer is allowed (it clears) and the field has its own hint */
@@ -98,6 +95,7 @@ public final class Tgx101SavedActions {
     Context context = c.context();
     final EditText[] field = new EditText[1];
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    Tgx101Sheet.tgx101NextTyped = true;
     h[0] = Tgx101Sheet.show(c, null, body -> {
       body.addView(Tgx101Sheet.title(context, title));
       EditText e = new org.thunderdog.challegram.widget.Tgx101Field(context);
@@ -129,11 +127,7 @@ public final class Tgx101SavedActions {
       }
       body.addView(primaryButton(context, Lang.getString(R.string.Done), v -> submit.run()));
     });
-    if (field[0] != null) {
-      field[0].requestFocus();
-      if (initial != null) field[0].setSelection(initial.length());
-      field[0].postDelayed(() -> { if (androidx.core.view.ViewCompat.isAttachedToWindow(field[0])) org.thunderdog.challegram.tool.Keyboard.show(field[0]); }, 280);
-    }
+    if (field[0] != null && initial != null) field[0].setSelection(initial.length());
   }
 
   static TextView primaryButton (Context context, String label, View.OnClickListener click) {
@@ -256,6 +250,7 @@ public final class Tgx101SavedActions {
     final EditText[] field = new EditText[1];
     final boolean[] onHome = {false};
     Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    Tgx101Sheet.tgx101NextTyped = true;
     h[0] = Tgx101Sheet.show(c, null, body -> {
       body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101SavedTag)));
       if (sourceChat != 0 && remember != null) {
@@ -344,10 +339,6 @@ public final class Tgx101SavedActions {
       });
       body.addView(primaryButton(context, Lang.getString(R.string.Tgx101SavedTagApply), v -> submit.run()));
     });
-    if (field[0] != null) {
-      field[0].requestFocus();
-      field[0].postDelayed(() -> { if (androidx.core.view.ViewCompat.isAttachedToWindow(field[0])) org.thunderdog.challegram.tool.Keyboard.show(field[0]); }, 280);
-    }
   }
 
   static void applyTag (ViewController<?> c, List<TdApi.Message> messages, String tag, boolean onHome) {

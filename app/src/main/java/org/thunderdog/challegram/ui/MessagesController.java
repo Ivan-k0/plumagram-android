@@ -11030,12 +11030,15 @@ public class MessagesController extends ViewController<MessagesController.Argume
     org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: the settings opened");
     // (user 2026-12-16 «окно не как в макете»): it stands right over the forward bar — the bar and the field stay seen
     final boolean keyboardUp = Tgx101MessageMenu.imeHeight(context()) > 0 && Settings.instance().useEdgeToEdge();
-    final boolean atFinger = replyBarView != null && replyBarView.getHeight() > 0 && Settings.instance().tgx101MenuAtFinger() && (keyboardUp || emojiShown);
-    float touchY = 0f, bottomY = 0f;
-    if (atFinger) {
+    float touchY = Screen.currentHeight(), bottomY = touchY;
+    if (replyBarView != null && replyBarView.getHeight() > 0) {
       int[] at = new int[2];
       replyBarView.getLocationOnScreen(at);
       touchY = at[1] + replyBarView.getHeight() / 2f;
+      bottomY = at[1] - Screen.dp(8f);
+    }
+    if (replyBarView != null && replyBarView.getHeight() > 0 && Settings.instance().tgx101MenuAtFinger() && (keyboardUp || emojiShown)) {
+      int[] at = new int[2];
       // (user 2026-12-24 «меню слишком низко… нижний край должен быть там, где начинается shift»): the menu's bottom stands
       // where the keyboard's third row of letters begins — a little over a half of its height — on any keyboard
       int panel = keyboardUp ? Tgx101MessageMenu.imeHeight(context()) : emojiLayout != null ? emojiLayout.getHeight() : 0;
@@ -11043,13 +11046,6 @@ public class MessagesController extends ViewController<MessagesController.Argume
       panelView.getLocationOnScreen(at);
       bottomY = at[1] + panelView.getHeight() - panel * .47f;
       org.thunderdog.challegram.Tgx101Diag.mark("forward in the field: the menu at the finger, over the " + (keyboardUp ? "keyboard" : "emoji panel"));
-    } else if (replyBarView != null && replyBarView.getHeight() > 0) {
-      int[] at = new int[2];
-      replyBarView.getLocationOnScreen(at);
-      View root = replyBarView.getRootView();
-      int nav = 0;
-      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && root.getRootWindowInsets() != null) nav = root.getRootWindowInsets().getStableInsetBottom();
-      Tgx101Sheet.tgx101NextLift = Math.max(0, root.getHeight() - nav - at[1]);
     }
     final Runnable gone = () -> {
       Runnable r = after[0];
@@ -11143,12 +11139,10 @@ public class MessagesController extends ViewController<MessagesController.Argume
       if (editable != null) { // (user 2026-12-30, from Plus)
         tgx101AddDivider(actions);
         View edit = tgx101CompactRow(Tgx101Sheet.row(context(), Settings.instance().tgx101MenuOutlinedIcons() ? R.drawable.tgx101_o_edit_24 : R.drawable.baseline_edit_24, 0, Lang.getString(R.string.Tgx101FwdEditText), null, false, v -> {
-          after[0] = () -> {
-            if (tgx101Forward == messages && !isDestroyed()) Tgx101ForwardEdit.ask(this, tdlib, editable, tgx101ForwardEdit, changed -> {
-              if (tgx101Forward == messages) tgx101SetForwardEdit(changed);
-            });
-          };
-          h[0].dismiss();
+          if (tgx101Forward != messages) return;
+          h[0].turnInto(actions, v, () -> Tgx101ForwardEdit.ask(this, tdlib, editable, tgx101ForwardEdit, changed -> {
+            if (tgx101Forward == messages) tgx101SetForwardEdit(changed);
+          }));
         }));
         if (tgx101ForwardEdit != null) tgx101MarkRow(edit, true);
         actions.addView(edit);
@@ -11175,15 +11169,9 @@ public class MessagesController extends ViewController<MessagesController.Argume
       actions.addView(cancel);
       tgx101FitMenuCards(body, actions);
     };
-    if (atFinger) {
-      h[0] = Tgx101Sheet.showAtFinger(this, touchY, bottomY, keyboardUp, gone, fill);
-      return;
-    }
-    Tgx101Sheet.tgx101NextBare = true; // (user 2026-12-19 mockup): the bubble alone on the chat, the rows in a card under it
-    h[0] = Tgx101Sheet.show(this, gone, fill);
-    // (user 2026-12-19 «пузырь плохо выглядит»): over the bare chat the bubble ran into its messages — the chat dims under
-    // this menu as under the message menu, the bubble stands out
-    h[0].popup.tgx101SetKeepsDim();
+    // (user 2027-01-01 «особенно, как оно заезжает… надо по-другому это прятать»): it slid down behind the bar, cut by the bar's edge
+    // on its way. It comes and goes as the message menu does now: grows out of the bar's corner and melts where it stands
+    h[0] = Tgx101Sheet.showAtFinger(this, touchY, bottomY, keyboardUp, gone, fill);
   }
 
   /** the preview follows the mode: the «Forwarded from» line and the caption fold away and come back, the bubble

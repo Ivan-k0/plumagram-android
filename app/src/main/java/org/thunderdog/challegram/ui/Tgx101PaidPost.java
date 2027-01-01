@@ -129,6 +129,7 @@ public final class Tgx101PaidPost {
     final long max = Math.max(1, c.tdlib().options().paidMediaMessageStarCountMax);
     final Tgx101Sheet.Handle[] handle = new Tgx101Sheet.Handle[1];
     final EditText[] field = new EditText[1];
+    Tgx101Sheet.tgx101NextTyped = true;
     handle[0] = Tgx101Sheet.show(c, null, body -> {
       final Context context = c.context();
       body.setPadding(Screen.dp(18f), Screen.dp(8f), Screen.dp(18f), 0);
@@ -243,12 +244,6 @@ public final class Tgx101PaidPost {
       e.setSelection(e.length());
       update.run();
     });
-    if (field[0] != null) {
-      field[0].requestFocus();
-      field[0].postDelayed(() -> {
-        if (!handle[0].popup.isWindowHidden()) Keyboard.show(field[0]);
-      }, 120);
-    }
   }
 
   /** @return -1 for what is no number */

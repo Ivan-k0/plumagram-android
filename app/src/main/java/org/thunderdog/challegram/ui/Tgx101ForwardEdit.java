@@ -157,6 +157,7 @@ final class Tgx101ForwardEdit {
     final boolean isText = Td.isText(target.content);
     final InputView[] field = new InputView[1];
     final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    Tgx101Sheet.tgx101NextTyped = true;
     h[0] = Tgx101Sheet.show(c, () -> {
       if (field[0] != null) field[0].performDestroy();
     }, body -> {
@@ -231,13 +232,6 @@ final class Tgx101ForwardEdit {
       }
     });
     org.thunderdog.challegram.Tgx101Diag.mark("forward: the text window opened, " + (isText ? "text" : "caption"));
-    if (field[0] != null) {
-      final InputView input = field[0];
-      input.requestFocus();
-      input.postDelayed(() -> {
-        if (androidx.core.view.ViewCompat.isAttachedToWindow(input)) Keyboard.show(input);
-      }, 280);
-    }
   }
 
   private static LinearLayout.LayoutParams half () {

@@ -2,6 +2,7 @@ package org.thunderdog.challegram.component.chat;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
@@ -25,6 +26,8 @@ import org.thunderdog.challegram.tool.Fonts;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.Tgx101Haptics;
 import org.thunderdog.challegram.tool.UI;
+import org.thunderdog.challegram.ui.Tgx101MessageMenu;
+import org.thunderdog.challegram.widget.PopupLayout;
 
 /**
  * TGx101 (user 2026-11-25 «выбор фронт или зад не отрывая палец… характерной анимацией», mockup variant А):
@@ -57,8 +60,16 @@ public class Tgx101RoundCameraPills extends View {
   private final ValueAnimator[] flipAnimators = new ValueAnimator[2];
   private final int[] anchorLoc = new int[2], selfLoc = new int[2];
 
-  private float appear; // 0 → 1
+  // (user 2027-01-01 «кнопки выезжают с рывками, особенно верхняя»; frames: the upper one's delay was taken out of an eased
+  // curve, so it set off at full speed; the words were drawn anew in every size and trembled): each pill is one picture that
+  // moves as the menus do, on the clock of its own; they leave together
+  private static final long LATER_MS = 45;
+  private float inMs; // how long ago they set off
+  private float out; // 0 → 1
   private ValueAnimator appearAnimator;
+  private final Bitmap[] pictures = new Bitmap[2];
+  private final boolean[] pictureOld = {true, true};
+  private final Paint picturePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
   private int selected = NONE;
   private boolean tracking = true; // the finger that opened the pills is still down
   private boolean finished;
@@ -105,22 +116,43 @@ public class Tgx101RoundCameraPills extends View {
 
   private void animateAppear (boolean show) {
     if (appearAnimator != null) appearAnimator.cancel();
-    appearAnimator = ValueAnimator.ofFloat(appear, show ? 1f : 0f);
-    appearAnimator.setDuration(dur(show ? 320 : 200));
-    appearAnimator.setInterpolator(show ? androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f) : androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, 1f, 1f));
-    appearAnimator.addUpdateListener(a -> {
-      appear = (float) a.getAnimatedValue();
-      invalidate();
-    });
-    if (!show) {
-      appearAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+    if (show) {
+      final long total = Tgx101MessageMenu.ENTER_MS + LATER_MS;
+      appearAnimator = ValueAnimator.ofFloat(0f, total);
+      appearAnimator.setDuration(dur(total));
+      appearAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+      appearAnimator.addUpdateListener(a -> {
+        inMs = (float) a.getAnimatedValue();
+        invalidate();
+      });
+      // once they are laid out: the first frame is the longest one, it isn't taken from the way
+      final ValueAnimator in = appearAnimator;
+      getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
         @Override
-        public void onAnimationEnd (android.animation.Animator animation) {
-          BaseActivity activity = UI.getContext(getContext());
-          if (activity != null) activity.removeFromRoot(Tgx101RoundCameraPills.this);
+        public boolean onPreDraw () {
+          getViewTreeObserver().removeOnPreDrawListener(this);
+          androidx.core.view.ViewCompat.postOnAnimation(Tgx101RoundCameraPills.this, () -> {
+            if (appearAnimator == in && !finished) in.start();
+          });
+          return true;
         }
       });
+      return;
     }
+    appearAnimator = ValueAnimator.ofFloat(0f, 1f);
+    appearAnimator.setDuration(dur(PopupLayout.TGX101_MENU_OUT_MS));
+    appearAnimator.setInterpolator(PopupLayout.TGX101_DIM_CURVE);
+    appearAnimator.addUpdateListener(a -> {
+      out = (float) a.getAnimatedValue();
+      invalidate();
+    });
+    appearAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd (android.animation.Animator animation) {
+        BaseActivity activity = UI.getContext(getContext());
+        if (activity != null) activity.removeFromRoot(Tgx101RoundCameraPills.this);
+      }
+    });
     appearAnimator.start();
   }
 
@@ -131,6 +163,7 @@ public class Tgx101RoundCameraPills extends View {
     a.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f));
     a.addUpdateListener(v -> {
       selectFactor[index] = (float) v.getAnimatedValue();
+      pictureOld[index] = true;
       invalidate();
     });
     selectAnimators[index] = a;
@@ -143,6 +176,7 @@ public class Tgx101RoundCameraPills extends View {
       f.setInterpolator(androidx.core.view.animation.PathInterpolatorCompat.create(.3f, 0f, .2f, 1f));
       f.addUpdateListener(v -> {
         flipFactor[index] = (float) v.getAnimatedValue();
+        pictureOld[index] = true;
         invalidate();
       });
       flipAnimators[index] = f;
@@ -270,6 +304,7 @@ public class Tgx101RoundCameraPills extends View {
     if (selected != index) {
       selected = index;
       selectFactor[index] = 1f;
+      pictureOld[index] = true;
     }
     Tgx101Haptics.play(Tgx101Haptics.CLICK);
     animateAppear(false);
@@ -289,75 +324,82 @@ public class Tgx101RoundCameraPills extends View {
 
   @Override
   protected void onDraw (Canvas c) {
-    if (appear <= 0f) return;
+    if (inMs <= 0f || out >= 1f) return;
     layoutPills();
-    anchor.getLocationOnScreen(anchorLoc);
-    getLocationOnScreen(selfLoc);
-    float fromY = anchorLoc[1] - selfLoc[1] + anchor.getHeight() / 2f;
+    final float buttonX = anchorLoc[0] - selfLoc[0] + anchor.getWidth() / 2f, buttonY = anchorLoc[1] - selfLoc[1] + anchor.getHeight() / 2f;
+    final int room = Screen.dp(4f); // the shadow's
+    for (int i = 0; i < 2; i++) {
+      final float share = Math.max(0f, Math.min(1f, (inMs - (i == REAR ? LATER_MS : 0f)) / Tgx101MessageMenu.ENTER_MS));
+      if (share <= 0f) continue;
+      final int alpha = Math.round(255 * PopupLayout.TGX101_DIM_CURVE.getInterpolation(Math.min(1f, share * 1.6f)) * (1f - out));
+      if (alpha <= 0) continue;
+      // they grow out of the button, each as a whole; the one picked swells a little as it goes
+      final float scale = (.8f + .2f * Tgx101MessageMenu.ENTER.getInterpolation(share)) * (1f + (pickedForOut == i ? .06f : -.06f) * out);
+      final RectF r = rects[i];
+      final Bitmap picture = picture(i, r, room);
+      picturePaint.setAlpha(alpha);
+      final int save = c.save();
+      c.scale(scale, scale, pickedForOut == i ? r.centerX() : buttonX, pickedForOut == i ? r.centerY() : buttonY);
+      c.drawBitmap(picture, Math.round(r.left) - room, Math.round(r.top) - room, picturePaint);
+      c.restoreToCount(save);
+    }
+  }
 
+  private Bitmap picture (int i, RectF r, int room) {
+    final int width = (int) Math.ceil(r.width()) + room * 2, height = (int) Math.ceil(r.height()) + room * 2;
+    Bitmap picture = pictures[i];
+    if (picture != null && (picture.getWidth() != width || picture.getHeight() != height)) picture = null;
+    if (picture != null && !pictureOld[i]) return picture;
+    if (picture == null) pictures[i] = picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888); else picture.eraseColor(0);
+    pictureOld[i] = false;
+    tgx101Pill.set(room, room, room + r.width(), room + r.height());
+    drawPill(new Canvas(picture), i, tgx101Pill);
+    return picture;
+  }
+
+  private final RectF tgx101Pill = new RectF();
+
+  private void drawPill (Canvas c, int i, RectF r) {
     int bg = Theme.getColor(ColorId.filling);
     int icon = Theme.getColor(ColorId.icon);
     int text = Theme.getColor(ColorId.text);
     int accent = Theme.getColor(ColorId.circleButtonRegular);
     int accentText = Theme.getColor(ColorId.circleButtonRegularIcon);
     int line = Theme.getColor(ColorId.separator);
-
-    float t = appear;
-    float out = finished ? 1f : 0f;
-    int alpha = (int) (255 * Math.min(1f, t * 1.6f));
     Paint.FontMetrics fm = textPaint.getFontMetrics();
-    for (int i = 0; i < 2; i++) {
-      RectF r = rects[i];
-      // each pill rises out of the button, the lower one first, with a light overshoot
-      float ti = Math.max(0f, Math.min(1f, (t - (i == REAR ? .12f : 0f)) / .88f));
-      if (ti <= 0f) continue;
-      int a = (int) (alpha * Math.min(1f, ti * 1.4f));
-      float overshoot = 1f + (float) Math.sin(ti * Math.PI) * .05f * (1f - out);
-      float sc = (.6f + .4f * ti) * overshoot;
-      float ty = (fromY - r.centerY()) * (1f - ti) * .35f;
-      float sf = selectFactor[i];
-      float pop = finished && pickedForOut == i ? (1f - appear) * .08f : 0f;
-
-      int save = c.save();
-      c.translate(0, ty);
-      c.scale(sc + pop, sc + pop, r.right - r.height() / 2f, r.centerY());
-      float rad = r.height() / 2f;
-      shadowPaint.setAlpha((int) (0x30 * (a / 255f)));
-      tgx101Tmp.set(r.left, r.top + Screen.dp(2f), r.right, r.bottom + Screen.dp(2f)); // the RectF form — the float one is Android 5+
-      c.drawRoundRect(tgx101Tmp, rad, rad, shadowPaint);
-      fillPaint.setColor(blend(bg, accent, sf));
-      fillPaint.setAlpha((int) (a * (.94f + .06f * sf)));
+    float sf = selectFactor[i];
+    float rad = r.height() / 2f;
+    shadowPaint.setAlpha(0x30);
+    tgx101Tmp.set(r.left, r.top + Screen.dp(2f), r.right, r.bottom + Screen.dp(2f)); // the RectF form — the float one is Android 5+
+    c.drawRoundRect(tgx101Tmp, rad, rad, shadowPaint);
+    fillPaint.setColor(blend(bg, accent, sf));
+    fillPaint.setAlpha((int) (255 * (.94f + .06f * sf)));
+    c.drawRoundRect(r, rad, rad, fillPaint);
+    if (sf < 1f) {
+      fillPaint.setColor(line);
+      fillPaint.setAlpha((int) (255 * (1f - sf)));
+      fillPaint.setStyle(Paint.Style.STROKE);
+      fillPaint.setStrokeWidth(Math.max(1, Screen.dp(.5f)));
       c.drawRoundRect(r, rad, rad, fillPaint);
-      if (sf < 1f) {
-        fillPaint.setColor(line);
-        fillPaint.setAlpha((int) (a * (1f - sf)));
-        fillPaint.setStyle(Paint.Style.STROKE);
-        fillPaint.setStrokeWidth(Math.max(1, Screen.dp(.5f)));
-        c.drawRoundRect(r, rad, rad, fillPaint);
-        fillPaint.setStyle(Paint.Style.FILL);
-      }
-
-      float contentLeft = r.centerX() - pillContentWidth() / 2f;
-      float cy = r.centerY();
-      Drawable d = icons[i];
-      if (d != null) {
-        float icx = contentLeft + Screen.dp(11f);
-        int iSave = c.save();
-        // coin turn of the picked icon
-        float flip = (float) Math.cos(flipFactor[i] * Math.PI * 2f);
-        c.scale(Math.max(.05f, Math.abs(flip)), 1f, icx, cy);
-        d.setColorFilter(new PorterDuffColorFilter(blend(icon, accentText, sf), PorterDuff.Mode.SRC_IN));
-        d.setAlpha(a);
-        int iw = d.getIntrinsicWidth(), ih = d.getIntrinsicHeight();
-        d.setBounds((int) (icx - iw / 2f), (int) (cy - ih / 2f), (int) (icx + iw / 2f), (int) (cy + ih / 2f));
-        d.draw(c);
-        c.restoreToCount(iSave);
-      }
-      textPaint.setColor(blend(text, accentText, sf));
-      textPaint.setAlpha(a);
-      c.drawText(titles[i], contentLeft + Screen.dp(32f), cy - (fm.ascent + fm.descent) / 2f, textPaint);
-      c.restoreToCount(save);
+      fillPaint.setStyle(Paint.Style.FILL);
     }
+    float contentLeft = r.centerX() - pillContentWidth() / 2f;
+    float cy = r.centerY();
+    Drawable d = icons[i];
+    if (d != null) {
+      float icx = contentLeft + Screen.dp(11f);
+      int iSave = c.save();
+      // coin turn of the picked icon
+      float flip = (float) Math.cos(flipFactor[i] * Math.PI * 2f);
+      c.scale(Math.max(.05f, Math.abs(flip)), 1f, icx, cy);
+      d.setColorFilter(new PorterDuffColorFilter(blend(icon, accentText, sf), PorterDuff.Mode.SRC_IN));
+      int iw = d.getIntrinsicWidth(), ih = d.getIntrinsicHeight();
+      d.setBounds((int) (icx - iw / 2f), (int) (cy - ih / 2f), (int) (icx + iw / 2f), (int) (cy + ih / 2f));
+      d.draw(c);
+      c.restoreToCount(iSave);
+    }
+    textPaint.setColor(blend(text, accentText, sf));
+    c.drawText(titles[i], contentLeft + Screen.dp(32f), cy - (fm.ascent + fm.descent) / 2f, textPaint);
   }
 
   private static int blend (int a, int b, float f) {

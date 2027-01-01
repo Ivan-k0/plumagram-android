@@ -5657,6 +5657,10 @@ public class ShareController extends TelegramViewController<ShareController.Args
    *  another app; a new share closes it first */
   private static @Nullable java.lang.ref.WeakReference<ShareController> tgx101OutsideOpen;
 
+  public boolean tgx101IsFromOutside () {
+    return getArguments() != null && getArguments().tgx101FromOutside;
+  }
+
   public void show (boolean overlayStatusBar) {
     org.thunderdog.challegram.Tgx101Diag.mark("share picker: open (overlay status bar " + overlayStatusBar + ")");
     if (getArguments() != null && getArguments().tgx101FromOutside) {
@@ -5666,6 +5670,7 @@ public class ShareController extends TelegramViewController<ShareController.Args
         old.popupLayout.hideWindow(false);
       }
       tgx101OutsideOpen = new java.lang.ref.WeakReference<>(this);
+      context().tgx101ClearForOutsideShare(); // opened while this was being made ready, or under the passcode
     }
     // TGx101 (user 2026-12-03 10:29, log 10:28:58 «chat jump caught»): text shared from a browser over a chat left with
     // the keyboard up — the chat under the picker kept the keyboard's room (1315 px, no keyboard), the sent message glided

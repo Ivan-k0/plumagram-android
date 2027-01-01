@@ -1694,8 +1694,8 @@ public final class Tgx101MessageMenu {
   // an even start (the first curve jumped most of the way in two frames — 0.2.32 recorded on the vivo)
   // (user 2026-12-16 «да, заметнее»: on .05/.7/.1/1 the card was 95 % grown in the first 40 ms — still «there at once»):
   // a gentler curve, the growth seen for ~0.2 s as the reference's
-  static final long ENTER_MS = PopupLayout.TGX101_MENU_IN_MS;
-  static final android.view.animation.Interpolator ENTER = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
+  public static final long ENTER_MS = PopupLayout.TGX101_MENU_IN_MS;
+  public static final android.view.animation.Interpolator ENTER = androidx.core.view.animation.PathInterpolatorCompat.create(.2f, 0f, 0f, 1f);
 
   private static final android.view.animation.Interpolator MORPH = androidx.core.view.animation.PathInterpolatorCompat.create(.4f, 0f, .2f, 1f);
 
