@@ -24,6 +24,7 @@ import android.os.Build;
 import android.view.View;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
 import org.thunderdog.challegram.config.Config;
@@ -36,6 +37,57 @@ public class CircleFrameLayout extends FrameLayoutFix {
 
   private boolean transparentOutline = true;
 
+  // TGx101 (user 2027-01-01): a round video in the shape of a heart, a hexagon… — see Tgx101RoundShape
+
+  /** a child that lies over the picture as it is: the progress ring */
+  public interface OverPicture { }
+
+  public interface RoundClock {
+    long roundTime ();
+  }
+
+  private @Nullable Tgx101RoundShape shape;
+  private @Nullable RoundClock clock;
+
+  public void setRoundShape (@Nullable Tgx101RoundShape shape, @Nullable RoundClock clock) {
+    this.clock = clock;
+    if (this.shape == shape) return;
+    this.shape = shape;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DEBUG_CLIPPING) {
+      setClipToOutline(shape == null);
+      setLayerType(shape != null ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, null);
+      invalidateOutline();
+    }
+    invalidate();
+  }
+
+  public @Nullable Tgx101RoundShape roundShape () {
+    return shape;
+  }
+
+  protected long roundTime () {
+    return clock != null ? clock.roundTime() : 0;
+  }
+
+  private void drawShaped (Canvas c) {
+    final Tgx101RoundShape shape = this.shape;
+    final long time = roundTime();
+    final int size = getMeasuredWidth();
+    if (shape == null || size <= 0) return;
+    final long drawingTime = getDrawingTime();
+    final int count = getChildCount();
+    for (int i = 0; i < count; i++) {
+      final View child = getChildAt(i);
+      if (child.getVisibility() != VISIBLE || child.getAlpha() == 0f) continue;
+      if (child instanceof OverPicture) {
+        drawChild(c, child, drawingTime);
+      } else {
+        shape.drawPictures(c, time, size, canvas -> drawChild(canvas, child, drawingTime));
+      }
+    }
+    shape.cut(c, time, 0, 0, size);
+  }
+
   public CircleFrameLayout (@NonNull Context context) {
     super(context);
 
@@ -47,6 +99,10 @@ public class CircleFrameLayout extends FrameLayoutFix {
         @Override
         @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
         public void getOutline (View view, android.graphics.Outline outline) {
+          if (shape != null) { // no shadow: it would be a circle's
+            outline.setEmpty();
+            return;
+          }
           final int viewWidth = view.getMeasuredWidth();
           outline.setRoundRect(0, 0, viewWidth, view.getMeasuredHeight(), viewWidth / 2);
           outline.setAlpha(transparentOutline ? 0f : 1f);
@@ -94,6 +150,10 @@ public class CircleFrameLayout extends FrameLayoutFix {
 
   @Override
   protected void dispatchDraw(Canvas c) {
+    if (shape != null) {
+      drawShaped(c);
+      return;
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !Config.DEBUG_CLIPPING) {
       super.dispatchDraw(c);
     } else {

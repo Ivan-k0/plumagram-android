@@ -27,13 +27,15 @@ import androidx.annotation.NonNull;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.util.RateLimiter;
+import org.thunderdog.challegram.widget.CircleFrameLayout;
+import org.thunderdog.challegram.widget.Tgx101RoundShape;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.core.ColorUtils;
 import me.vkryl.core.MathUtils;
 
-class RoundProgressView2 extends View {
+class RoundProgressView2 extends View implements CircleFrameLayout.OverPicture {
   private final BoolAnimator barOpacity = new BoolAnimator(this, AnimatorUtils.DECELERATE_INTERPOLATOR, 220L, true);
   private final BoolAnimator barOpacityReverse = new BoolAnimator(this, AnimatorUtils.DECELERATE_INTERPOLATOR, 220L, false);
 
@@ -103,6 +105,8 @@ class RoundProgressView2 extends View {
 
 
   private float lastDrawProgress;
+  private final android.graphics.Path ringPath = new android.graphics.Path(); // TGx101: along a shape's edge
+  private final float[] ringEnd = new float[2];
   private float lastDrawPointerX;
   private float lastDrawPointerY;
 
@@ -128,21 +132,39 @@ class RoundProgressView2 extends View {
       RectF rectF = Paints.getRectF();
       rectF.set(padding, padding, viewWidth - padding, viewHeight - padding);
 
+      final Tgx101RoundShape shape = controller != null ? controller.tgx101RoundShape() : null;
+
       final float revFactor = barOpacityReverse.getFloatValue();
       if (revFactor > 0f) {
         final int revColor = ColorUtils.alphaColor(revFactor, defaultColor);
         strokePaint.setColor(revColor);
+        if (shape != null) {
+          shape.ring(ringPath, controller.tgx101RoundTime(), viewWidth, padding, 1f);
+          c.drawPath(ringPath, strokePaint);
+        } else
         c.drawCircle(rectF.centerX(), rectF.centerY(), rectF.width() / 2f, strokePaint);
         // c.drawArc(rectF, angle, -90, false, strokePaint);
       }
 
       strokePaint.setColor(strokeColor);
-      c.drawArc(rectF, -90, angle, false, strokePaint);
+      if (shape != null) {
+        shape.ring(ringPath, controller.tgx101RoundTime(), viewWidth, padding, angle / 360f);
+        c.drawPath(ringPath, strokePaint);
+      } else {
+        c.drawArc(rectF, -90, angle, false, strokePaint);
+      }
 
       if (isPaused > 0f) {
         final double angleRad = Math.toRadians(angle - 90);
-        float x = lastDrawPointerX = (float) Math.cos(angleRad) * rectF.width() / 2f + rectF.centerX();
-        float y = lastDrawPointerY = (float) Math.sin(angleRad) * rectF.width() / 2f + rectF.centerY();
+        float x = (float) Math.cos(angleRad) * rectF.width() / 2f + rectF.centerX();
+        float y = (float) Math.sin(angleRad) * rectF.width() / 2f + rectF.centerY();
+        if (shape != null) {
+          shape.ringPoint(ringEnd, controller.tgx101RoundTime(), viewWidth, padding, angle / 360f);
+          x = ringEnd[0];
+          y = ringEnd[1];
+        }
+        lastDrawPointerX = x;
+        lastDrawPointerY = y;
         c.drawCircle(x, y, Screen.dp(6f * isPaused), Paints.fillingPaint(color));
       }
     }

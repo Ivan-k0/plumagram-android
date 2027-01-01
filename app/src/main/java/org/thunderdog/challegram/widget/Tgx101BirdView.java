@@ -113,7 +113,6 @@ public class Tgx101BirdView extends View {
   // the bird of the mockup, 24×24
   private static final String BIRD = "M22.96,9.56 L20.39,8.82 L18.58,7.12 L16.47,7.24 L14.19,9.11 L14.03,9.11 L11.42,4.31 L6.79,1.41 L6.46,1.29 L7.00,3.56 L6.95,3.89 L6.38,3.73 L1.95,1.87 L2.32,2.70 L8.15,13.08 L8.32,13.57 L1.25,22.30 L1.00,22.71 L16.47,14.23 L16.71,13.61 L17.91,9.31 L18.08,9.15 L18.66,9.15 L18.66,9.44 L18.24,10.84 L18.33,11.17 L22.26,12.21 L22.38,12.08 L23.00,9.77 Z";
 
-  private Drawable closeDrawable;
   private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   {
     ringPaint.setStyle(Paint.Style.STROKE);
@@ -539,7 +538,6 @@ public class Tgx101BirdView extends View {
   // других еле видны — крутится, как барабан»): «Досмотреть» and the folded mini apps on an outer arc beyond the ring
   private static final int DRUM_VISIBLE = 3;
   private float drumOffset, drumScroll; // the first shown one; the turn while the finger is at the drum's end
-  private int closeTarget = -1; // the folded mini app whose ✕ is under the finger
 
   private boolean isDrum (int i) {
     return isApp(i); // «Досмотреть» is one of the ring's own (user 2026-12-09: in Music's place, the ring takes six)
@@ -982,33 +980,7 @@ public class Tgx101BirdView extends View {
     return handled;
   }
 
-  private float closeX (int i) {
-    double a = Math.toRadians(drumAngle(i));
-    return ringCx + (float) Math.cos(a) * Screen.dp(drumR() + ITEM * .5f + 18f);
-  }
-
-  private float closeY (int i) {
-    double a = Math.toRadians(drumAngle(i));
-    return ringCy - (float) Math.sin(a) * Screen.dp(drumR() + ITEM * .5f + 18f);
-  }
-
   private void pick (int index) {
-    if (closeTarget >= 0 && closeTarget == index && items[index].id >= org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP) {
-      org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.VIRTUAL_KEY);
-      int id = items[index].id;
-      // (user 2026-12-09 «если я закрываю одну ссылку крестиком, барабан не должен закрываться»): the ring stays, waiting
-      // for a tap, with that one gone
-      if (callback != null) callback.onBirdAction(id - org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP + org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP_CLOSE);
-      Item[] fresh = callback != null ? callback.birdItems() : null;
-      if (fresh != null) setItems(fresh);
-      closeTarget = -1;
-      highlighted = -1;
-      ringByFinger = false;
-      drumOffset = Math.max(0f, Math.min(drumOffset, Math.max(0, drumCount() - DRUM_VISIBLE)));
-      if (items.length == 0) closeRing(false);
-      invalidate();
-      return;
-    }
     Item item = items[index];
     org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.VIRTUAL_KEY);
     if (accountsRing) {
@@ -1052,20 +1024,8 @@ public class Tgx101BirdView extends View {
       }
       if (drumScroll != 0f) postInvalidateOnAnimation();
     }
-    // a folded mini app under the finger shows its ✕ further out; the finger on it closes that one
-    if (highlighted >= 0 && isApp(highlighted) && items[highlighted].id >= org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP) {
-      float cx = closeX(highlighted), cy = closeY(highlighted);
-      boolean on = Math.hypot(fingerX - cx, fingerY - cy) < Screen.dp(20f);
-      int was = closeTarget;
-      closeTarget = on ? highlighted : -1;
-      if (on) {
-        if (was != closeTarget) { org.thunderdog.challegram.tool.Tgx101Haptics.feedback(this, HapticFeedbackConstants.CLOCK_TICK); invalidate(); }
-        return;
-      } else if (was >= 0) invalidate();
-    } else if (closeTarget >= 0) {
-      closeTarget = -1;
-      invalidate();
-    }
+    // (user 2027-01-01 «палец случайно прошёл дальше на крестик»): a link had its own ✕ right behind it — gone; the drum
+    // closes them all at once, one alone is closed from inside it
     if (d > Screen.dp(30f) || !ringByFinger) {
       float bestD = Float.MAX_VALUE;
       for (int i = 0; i < items.length; i++) {
@@ -1187,7 +1147,6 @@ public class Tgx101BirdView extends View {
     ringCx = restCx(right);
     drumOffset = 0f;
     drumScroll = 0f;
-    closeTarget = -1;
     if (!accounts && drumCount() > 0) {
       float rd = Screen.dp((twoRowsFor(false) ? RING_R_OUTER : RING_R) + ITEM + 10f + ITEM / 2f + 6f);
       float half = Math.min(rd, Screen.dp(ITEM * 1.5f + 14f) + (float) Math.sin(Math.toRadians(drumStep())) * Screen.dp(drumR()));
@@ -1460,19 +1419,6 @@ public class Tgx101BirdView extends View {
             c.restore();
             ip.setAlpha(old);
           }
-        }
-        if (i == highlighted && isApp(i) && items[i].id >= org.thunderdog.challegram.ui.Tgx101Bird.ACTION_MINIAPP && o > .5f) {
-          // its ✕, further out on the same line: the finger slides onto it to close this one
-          float cx = closeX(i), cy = closeY(i);
-          boolean on = closeTarget == i;
-          fill.setColor(((int) (alpha * (on ? 1f : .85f)) << 24) | (on ? 0xe53935 : 0x3a4756));
-          c.drawCircle(cx, cy, Screen.dp(on ? 15f : 13f), fill);
-          Paint ip = Paints.getPorterDuffPaint(0xffffffff);
-          if (closeDrawable == null) closeDrawable = Drawables.get(getResources(), org.thunderdog.challegram.R.drawable.baseline_close_24);
-          c.save();
-          c.scale(.75f, .75f, cx, cy);
-          Drawables.drawCentered(c, closeDrawable, cx, cy, ip);
-          c.restore();
         }
         // the name over the one under the finger (all of them in the accounts ring)
         float labelAlpha = accountsRing ? o : highlight[i];

@@ -73,6 +73,7 @@ import org.thunderdog.challegram.v.MessagesRecyclerView;
 import org.thunderdog.challegram.widget.CircleFrameLayout;
 import org.thunderdog.challegram.widget.ImageReceiverView;
 import org.thunderdog.challegram.widget.RectFrameLayout;
+import org.thunderdog.challegram.widget.Tgx101RoundShape;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
@@ -220,13 +221,59 @@ public class RoundVideoController extends BasePlaybackController implements
 
   private ImageFile previewFile;
 
+  // TGx101 (user 2027-01-01): a round video shaped as a heart, a hexagon…, with a second camera — the shape changes as it plays
+
+  private @Nullable Tgx101RoundShape tgx101Shape;
+  private long tgx101RoundTime;
+
+  private void tgx101SetShape (@Nullable TdApi.VideoNote videoNote) {
+    tgx101Shape = Tgx101RoundShape.of(videoNote);
+    tgx101RoundTime = 0;
+    mainPlayerView.setRoundShape(tgx101Shape, tgx101Shape != null ? this::tgx101RoundTime : null);
+    pipPlayerView.setRoundShape(tgx101Shape, tgx101Shape != null ? this::tgx101RoundTime : null);
+    handler.removeCallbacks(tgx101RoundTick);
+  }
+
+  @Nullable Tgx101RoundShape tgx101RoundShape () {
+    return tgx101Shape;
+  }
+
+  long tgx101RoundTime () {
+    return tgx101RoundTime;
+  }
+
+  private final Runnable tgx101RoundTick = this::tgx101CheckRoundTime;
+
+  private void tgx101CheckRoundTime () {
+    handler.removeCallbacks(tgx101RoundTick);
+    final Tgx101RoundShape shape = tgx101Shape;
+    if (shape == null || !shape.varies() || exoPlayer == null || !texturePrepared) return;
+    final long time = Math.max(0, exoPlayer.getCurrentPosition());
+    final boolean changed = shape.differs(tgx101RoundTime, time);
+    tgx101RoundTime = time;
+    if (targetView != null && targetView.getMessageView().getMessage() instanceof TGMessageVideo) {
+      ((TGMessageVideo) targetView.getMessageView().getMessage()).tgx101SetRoundTime(time); // what lies under the player
+    }
+    if (changed) {
+      mainPlayerView.invalidate();
+      mainProgressView.invalidate();
+      pipPlayerView.invalidate();
+      pipProgressView.invalidate();
+    }
+    if (isPlaying) {
+      long until = shape.untilChange(time);
+      handler.postDelayed(tgx101RoundTick, until == 0 ? (long) Math.max(4, 1000f / Screen.refreshRate()) : Math.max(4, Math.min(until, 200)));
+    }
+  }
+
   private void setPreview (@Nullable TdApi.VideoNote videoNote) {
+    tgx101SetShape(videoNote);
     int oldFileId = previewFile != null ? previewFile.getId() : 0;
     int newFileId = videoNote != null && videoNote.thumbnail != null ? videoNote.thumbnail.file.id : 0;
     if (oldFileId != newFileId) {
       this.previewFile = TGMessageVideo.newPreviewFile(tdlib, videoNote);
       if (texturePrepared) {
-        pipPreviewView.getReceiver().requestFile(previewFile);
+        pipPreviewView.getReceiver().requestFile(tgx101Shape != null && tgx101Shape.needsCrop() && !tgx101Shape.thumbnailIsFrame() ? null : previewFile);
       }
     }
   }
@@ -486,7 +533,12 @@ public class RoundVideoController extends BasePlaybackController implements
     }
     view.setTranslationX(fromTranslateX);
     view.setTranslationY(fromTranslateY);
+    view.setRoundShape(null, null);
     view.setBitmap(bitmap);
+    if (tgx101Shape != null) {
+      final long time = tgx101RoundTime;
+      view.setRoundShape(tgx101Shape, () -> time);
+    }
     view.setProgress(withProgress);
     FactorAnimator animator = new FactorAnimator(0, new FactorAnimator.Target() {
       @Override
@@ -1038,6 +1090,7 @@ public class RoundVideoController extends BasePlaybackController implements
       }
 
       setVisualProgress(MathUtils.clamp(progress));
+      tgx101CheckRoundTime();
     }
   }
 
@@ -1641,7 +1694,20 @@ public class RoundVideoController extends BasePlaybackController implements
     }
 
     @Override
+    protected void dispatchDraw (Canvas c) {
+      final Tgx101RoundShape shape = roundShape();
+      if (shape != null && U.isValidBitmap(bitmap) && getMeasuredWidth() > 0) {
+        final long time = roundTime();
+        shape.drawPictures(c, time, getMeasuredWidth(), canvas -> DrawAlgorithms.drawScaledBitmap(this, canvas, bitmap));
+        shape.cut(c, time, 0, 0, getMeasuredWidth());
+        return;
+      }
+      super.dispatchDraw(c);
+    }
+
+    @Override
     protected void onDraw (Canvas c) {
+      if (roundShape() != null) return;
       DrawAlgorithms.drawScaledBitmap(this, c, bitmap);
       if (progress != 0f) {
         RectF rectF = Paints.getRectF();

@@ -356,19 +356,26 @@ public final class Tgx101SavedKit {
     tdlib.send(new TdApi.DownloadFile(file.id, 8, 0, 0, true), (f, error) -> {
       if (f == null || !f.local.isDownloadingCompleted) return;
       org.thunderdog.challegram.core.Media.instance().post(() -> {
-        Bitmap b = decode(f.local.path, targetPx);
-        if (b == null) return;
-        thumbs.put(tdlib.id() + ":" + f.id, b);
+        float[] part = m.content.getConstructor() == TdApi.MessageVideoNote.CONSTRUCTOR ? org.thunderdog.challegram.widget.Tgx101RoundShape.thumbnailPart(((TdApi.MessageVideoNote) m.content).videoNote) : null;
+        Bitmap whole = decode(f.local.path, part != null ? (int) (targetPx / Math.max(.1f, part[2] - part[0])) : targetPx), b = whole;
+        if (whole == null) return;
+        if (part != null) { // a round video's frame with margins or with two cameras
+          int w = whole.getWidth(), h = whole.getHeight(), x = (int) Math.ceil(part[0] * w) + 1, y = (int) Math.ceil(part[1] * h) + 1;
+          int side = Math.min((int) (part[2] * w) - 1 - x, (int) (part[3] * h) - 1 - y);
+          if (side > 2) b = Bitmap.createBitmap(whole, x, y, side, side);
+        }
+        final Bitmap picture = b;
+        thumbs.put(tdlib.id() + ":" + f.id, picture);
         UI.post(() -> {
           if (!tag.equals(view.getTag(R.id.tgx101SavedThumb))) return;
           // (user 2026-10-17 «экран мигает на „Фото и видео“»): the blurred preview melts into the photo, no pop
           android.graphics.drawable.Drawable before = view.getDrawable();
           if (before == null || !view.isShown()) {
-            view.setImageBitmap(b);
+            view.setImageBitmap(picture);
             return;
           }
           android.graphics.drawable.TransitionDrawable melt = new android.graphics.drawable.TransitionDrawable(new android.graphics.drawable.Drawable[] {
-            before, new android.graphics.drawable.BitmapDrawable(view.getResources(), b)
+            before, new android.graphics.drawable.BitmapDrawable(view.getResources(), picture)
           });
           melt.setCrossFadeEnabled(true);
           view.setImageDrawable(melt);

@@ -154,6 +154,17 @@ public class MediaPreviewSimple extends MediaPreview {
     this(tdlib, size, cornerRadius, thumbnail, minithumbnail, IconType.NONE);
   }
 
+  /** TGx101: of a round video, whose thumbnail may hold more than what is shown */
+  public static MediaPreviewSimple tgx101Of (Tdlib tdlib, int size, TdApi.VideoNote videoNote, boolean needFireIcon) {
+    MediaPreviewSimple preview = new MediaPreviewSimple(tdlib, size, size / 2, videoNote.thumbnail, videoNote.minithumbnail, needFireIcon);
+    final float[] part = org.thunderdog.challegram.widget.Tgx101RoundShape.thumbnailPart(videoNote);
+    if (part != null) {
+      if (preview.previewImage != null) preview.previewImage.tgx101SetPart(part);
+      if (preview.targetImage != null) preview.targetImage.tgx101SetPart(part);
+    }
+    return preview;
+  }
+
   protected enum IconType {
     NONE,
     FIRE,

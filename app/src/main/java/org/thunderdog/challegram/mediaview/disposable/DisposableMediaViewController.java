@@ -102,6 +102,10 @@ public abstract class DisposableMediaViewController extends ViewController<Dispo
 
   abstract protected FrameLayoutFix onCreateContentView (Context context);
 
+  protected final long tgx101PlayPosition () {
+    return exoPlayer != null ? Math.max(0, exoPlayer.getCurrentPosition()) : 0;
+  }
+
   abstract protected void onExoPlayerCreated (ExoPlayer exoPlayer);
 
   public final void open () {

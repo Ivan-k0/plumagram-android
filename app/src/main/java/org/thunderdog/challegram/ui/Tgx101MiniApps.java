@@ -70,14 +70,6 @@ public final class Tgx101MiniApps {
     notifyChanged();
   }
 
-  public static void close (Tgx101Foldable c) {
-    if (apps.remove(c)) {
-      c.tgx101CloseFolded();
-      Tgx101Diag.mark("mini apps: one closed, " + apps.size() + " left");
-      notifyChanged();
-    }
-  }
-
   static void remove (Tgx101Foldable c) {
     if (apps.remove(c)) notifyChanged();
   }

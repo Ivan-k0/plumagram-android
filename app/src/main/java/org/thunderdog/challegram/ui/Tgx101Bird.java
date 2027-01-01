@@ -42,8 +42,7 @@ public final class Tgx101Bird {
     ACTION_HIDE = 99,
     ACTION_RESUME_VIDEO = 98,
     ACTION_MINIAPP_CLOSE_ALL = 97, // (mockup «Птичка» А) the row of folded mini apps: «close all» at its far end
-    ACTION_MINIAPP = 1000, // + the index in Tgx101MiniApps.all()
-    ACTION_MINIAPP_CLOSE = 2000; // + the index: its ✕ on the drum // (user 2026-11-27) «Досмотреть» — the last video left unfinished, while there is one // «×» under a new user's first ring: hide the bird (not in the ring's settings)
+    ACTION_MINIAPP = 1000; // + the index in Tgx101MiniApps.all()
   public static final int MAX = 6; // (user 2026-12-09) six, the seventh place is «Досмотреть»'s; earlier: // (user 2026-10-22 «7 возможных кнопок вместо 5, в два ряда — 4 и 3»)
 
   /** the order of the bits in {@link Settings#tgx101BirdRing()} */
@@ -184,7 +183,7 @@ public final class Tgx101Bird {
       else item.setSite(app.tgx101Icon(), app.tgx101Title());
       out.add(item);
     }
-    if (apps.size() > 1) {
+    if (apps.size() > 1) { // one alone is closed from inside it, as any of them: no ✕ for each on the drum (user 2027-01-01)
       out.add(new Tgx101BirdView.Item(ACTION_MINIAPP_CLOSE_ALL, R.drawable.baseline_delete_sweep_24, 0xffb4494b, /* (user 2026-12-09 «икс закрывает все вкладки»: its ✕ was taken for the one app's) */ Lang.getString(R.string.Tgx101MiniAppsCloseAll)));
     }
     return out.toArray(new Tgx101BirdView.Item[0]);
@@ -652,12 +651,6 @@ public final class Tgx101Bird {
     BaseActivity context = host.context();
     org.thunderdog.challegram.Tgx101Diag.mark("bird: action " + action);
     if (Settings.instance().tgx101BirdHideHint()) Settings.instance().setTgx101BirdHideHint(false); // «×» was there once
-    if (action >= ACTION_MINIAPP_CLOSE) {
-      List<Tgx101Foldable> apps = Tgx101MiniApps.all();
-      int k = action - ACTION_MINIAPP_CLOSE;
-      if (k < apps.size()) Tgx101MiniApps.close(apps.get(k));
-      return;
-    }
     if (action >= ACTION_MINIAPP) {
       List<Tgx101Foldable> apps = Tgx101MiniApps.all();
       int k = action - ACTION_MINIAPP;

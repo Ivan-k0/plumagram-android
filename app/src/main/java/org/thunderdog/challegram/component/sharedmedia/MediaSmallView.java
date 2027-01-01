@@ -251,6 +251,25 @@ public class MediaSmallView extends SparseDrawableView implements Destroyable, F
     return item == null ? null : imageReceiver.getCurrentFile() != null ? imageReceiver : gifReceiver;
   }
 
+  /** only this part of the picture, over the whole tile */
+  private void tgx101DrawPart (Canvas c, Receiver receiver, @Nullable float[] part) {
+    if (part == null) {
+      receiver.draw(c);
+      return;
+    }
+    final float aspect = item.tgx101FrameAspect(), width = receiver.getWidth(), height = receiver.getHeight();
+    // where the whole picture stands now: it is fitted into the tile
+    final float k = Math.min(width, height / aspect), left = receiver.getLeft() + (width - k) / 2f, top = receiver.getTop() + (height - k * aspect) / 2f;
+    final float scale = Math.max(width / ((part[2] - part[0]) * k), height / ((part[3] - part[1]) * k * aspect)) * 1.01f;
+    final int save = c.save();
+    c.clipRect(receiver.getLeft(), receiver.getTop(), receiver.getRight(), receiver.getBottom());
+    c.translate(receiver.centerX(), receiver.centerY());
+    c.scale(scale, scale);
+    c.translate(-(left + (part[0] + part[2]) / 2f * k), -(top + (part[1] + part[3]) / 2f * k * aspect));
+    receiver.draw(c);
+    c.restoreToCount(save);
+  }
+
   @Override
   protected void onDraw (Canvas c) {
     if (item == null) {
@@ -268,7 +287,8 @@ public class MediaSmallView extends SparseDrawableView implements Destroyable, F
     }
 
     Receiver receiver = findTargetReceiver();
-    final boolean scaled = receiver == gifReceiver && item != null && item.getType() == MediaItem.TYPE_VIDEO_MESSAGE;
+    final boolean tgx101Parts = item.getType() == MediaItem.TYPE_VIDEO_MESSAGE && item.tgx101Part(false) != null;
+    final boolean scaled = receiver == gifReceiver && item != null && item.getType() == MediaItem.TYPE_VIDEO_MESSAGE && !tgx101Parts;
     if (scaled) {
       c.save();
       c.clipRect(receiver.getLeft(), receiver.getTop(), receiver.getRight(), receiver.getBottom());
@@ -280,11 +300,11 @@ public class MediaSmallView extends SparseDrawableView implements Destroyable, F
         if (miniThumbnail.needPlaceholder()) {
           miniThumbnail.drawPlaceholder(c);
         }
-        miniThumbnail.draw(c);
+        tgx101DrawPart(c, miniThumbnail, tgx101Parts ? item.tgx101Part(true) : null);
       }
-      preview.draw(c);
+      tgx101DrawPart(c, preview, tgx101Parts ? item.tgx101Part(true) : null);
     }
-    receiver.draw(c);
+    tgx101DrawPart(c, receiver, tgx101Parts ? item.tgx101Part(receiver != gifReceiver) : null);
     if (scaled) {
       c.restore();
     }

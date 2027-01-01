@@ -107,6 +107,17 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
   private TdApi.Photo sourceCover;
   private TdApi.Document sourceDocument;
   private TdApi.VideoNote sourceVideoNote;
+  private @Nullable float[] tgx101ThumbnailPart, tgx101FramePart;
+
+  /** TGx101: a round video may show only a part of its frame (shares: left, top, right, bottom) */
+  public @Nullable float[] tgx101Part (boolean ofThumbnail) {
+    return ofThumbnail ? tgx101ThumbnailPart : tgx101FramePart;
+  }
+
+  /** the frame's (or its thumbnail's) height if the width is 1 */
+  public float tgx101FrameAspect () {
+    return sourceVideoNote != null && sourceVideoNote.frameWidth > 0 && sourceVideoNote.frameHeight > 0 ? sourceVideoNote.frameHeight / (float) sourceVideoNote.frameWidth : 1f;
+  }
   private TdApi.Animation sourceAnimation;
   private ImageGalleryFile sourceGalleryFile;
 
@@ -445,6 +456,8 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
     this.sourceDate = sourceDate;
 
     setMiniThumbnail(videoNote.videoNote.minithumbnail);
+    this.tgx101ThumbnailPart = org.thunderdog.challegram.widget.Tgx101RoundShape.thumbnailPart(sourceVideoNote);
+    this.tgx101FramePart = org.thunderdog.challegram.widget.Tgx101RoundShape.framePart(sourceVideoNote);
     if (videoNote.videoNote.thumbnail != null) {
       this.previewImageFile = TD.toImageFile(tdlib, videoNote.videoNote.thumbnail);
       if (this.previewImageFile != null) {

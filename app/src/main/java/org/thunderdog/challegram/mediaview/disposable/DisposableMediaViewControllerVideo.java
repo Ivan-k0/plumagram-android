@@ -68,6 +68,22 @@ class DisposableMediaViewControllerVideo extends DisposableMediaViewController {
     mainPlayerView = new CircleFrameLayout(context);
     mainPlayerView.setAlpha(getRevealFactor());
     mainPlayerView.setLayoutParams(FrameLayoutFix.newParams(textureSize, textureSize));
+    // TGx101: a heart, a hexagon… here too; the thumbnail under it is a circle and would stick out — it isn't shown then
+    final org.thunderdog.challegram.widget.Tgx101RoundShape shape = tgMessage instanceof org.thunderdog.challegram.data.TGMessageVideo ? ((org.thunderdog.challegram.data.TGMessageVideo) tgMessage).tgx101RoundShape() : null;
+    if (shape != null) {
+      mainPlayerView.setRoundShape(shape, this::tgx101PlayPosition);
+      previewReceiver.requestFile(null, null);
+      if (shape.varies()) {
+        mainPlayerView.postDelayed(new Runnable() {
+          @Override
+          public void run () {
+            if (mainPlayerView.getParent() == null) return;
+            mainPlayerView.invalidate();
+            mainPlayerView.postDelayed(this, shape.untilChange(tgx101PlayPosition()) == 0 ? 8 : 100);
+          }
+        }, 100);
+      }
+    }
     mainPlayerView.setPivotX(0);
     mainPlayerView.setPivotY(0);
 
@@ -237,7 +253,7 @@ class DisposableMediaViewControllerVideo extends DisposableMediaViewController {
       Drawables.drawCentered(canvas, drawable, revealPosition.centerX(), revealPosition.top - Screen.dp(38), PorterDuffPaint.get(ColorId.white, decorationsAlpha));
 
       previewReceiver.setAlpha(alpha);
-      if (previewReceiver.needPlaceholder()) {
+      if (previewReceiver.needPlaceholder() && mainPlayerView.roundShape() == null) {
         previewReceiver.drawPlaceholderRounded(canvas, revealPositionBounds.width() / 2f);
       }
       previewReceiver.draw(canvas);

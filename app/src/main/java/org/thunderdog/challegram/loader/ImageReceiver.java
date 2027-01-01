@@ -597,7 +597,7 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
         }
         bitmapRect.set(bitmapLeft, bitmapTop, bitmapRight, bitmapBottom);
       } else {
-        bitmapRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
+        tgx101WholeRect();
         if (croppedRect != null) {
           croppedRect.set(bitmapRect);
         }
@@ -755,6 +755,21 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
     }
   }
 
+  /** the whole picture, or the only part of it to be shown */
+  private void tgx101WholeRect () {
+    final int width = bitmap.getWidth(), height = bitmap.getHeight();
+    final float[] part = file != null ? file.tgx101Part() : null;
+    if (part == null) {
+      bitmapRect.set(0, 0, width, height);
+      return;
+    }
+    // a pixel less on each side: the edge holds a bit of what is next to it
+    int left = (int) Math.ceil(part[0] * width) + 1, top = (int) Math.ceil(part[1] * height) + 1;
+    int right = (int) (part[2] * width) - 1, bottom = (int) (part[3] * height) - 1;
+    if (right - left > 2 && bottom - top > 2) bitmapRect.set(left, top, right, bottom);
+    else bitmapRect.set(0, 0, width, height);
+  }
+
   private void setBitmap (Bitmap bitmap) {
     if (this.bitmap != bitmap) {
       this.bitmap = bitmap;
@@ -770,7 +785,7 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
       }
     }
     if (U.isValidBitmap(bitmap)) {
-      bitmapRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
+      tgx101WholeRect();
     } else {
       bitmapRect.set(0, 0, 1, 1);
     }
@@ -1272,6 +1287,10 @@ public class ImageReceiver implements Watcher, ValueAnimator.AnimatorUpdateListe
           }
         } else {
           c.concat(bitmapMatrix);
+          if (file.tgx101Part() != null) {
+            c.clipRect(0, 0, bitmapRect.width(), bitmapRect.height());
+            c.translate(-bitmapRect.left, -bitmapRect.top);
+          }
           drawBitmap(c, bitmap, 0, 0, needMirrorHorizontally, needMirrorVertically, paint);
           if (paintState != null) {
             c.clipRect(0, 0, bitmap.getWidth(), bitmap.getHeight());

@@ -32,6 +32,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
+import org.thunderdog.challegram.data.TGMessageVideo;
 import org.thunderdog.challegram.loader.gif.GifReceiver;
 import org.thunderdog.challegram.navigation.ViewController;
 import org.thunderdog.challegram.support.ViewSupport;
@@ -309,7 +310,20 @@ class VideoPlayerView extends CircleFrameLayout implements Destroyable, AttachDe
     return mutedVideoView;
   }
 
+  private TGMessage message;
+
+  /** the loop shows a new frame */
+  void onFrame () {
+    if (message instanceof TGMessageVideo) ((TGMessageVideo) message).tgx101OnLoopFrame(mutedVideoView.getReceiver().tgx101FrameNo());
+  }
+
   public void requestFiles (@Nullable TGMessage message) {
+    this.message = message;
+    final TGMessageVideo round = message instanceof TGMessageVideo ? (TGMessageVideo) message : null;
+    final org.thunderdog.challegram.widget.Tgx101RoundShape shape = round != null ? round.tgx101RoundShape() : null;
+    setRoundShape(shape, shape != null ? round::tgx101RoundTime : null);
+    mutedVideoView.setFrameAspect(shape != null && shape.needsCrop() ? shape.frameAspect() : 1f);
+    mutedVideoView.getReceiver().setUpdateListener(shape != null && shape.varies() ? receiver -> onFrame() : null);
     if (message == null) {
       mutedVideoView.getReceiver().requestFile(null);
     } else {
@@ -347,11 +361,23 @@ class MutedVideoView extends View implements AttachDelegate, Destroyable {
   @Override
   protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-    receiver.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+    receiver.setBounds(0, 0, getMeasuredWidth(), Math.round(getMeasuredHeight() * frameAspect));
+  }
+
+  private float frameAspect = 1f;
+
+  /** TGx101: a frame with two cameras' pictures isn't square — the whole of it goes into the square, stretched, the parent takes it apart */
+  void setFrameAspect (float aspect) {
+    if (frameAspect != aspect) {
+      frameAspect = aspect;
+      receiver.setBounds(0, 0, getMeasuredWidth(), Math.round(getMeasuredHeight() * frameAspect));
+      invalidate();
+    }
   }
 
   @Override
   protected void onDraw (Canvas c) {
+    if (frameAspect != 1f) c.scale(1f, 1f / frameAspect);
     receiver.draw(c);
   }
 

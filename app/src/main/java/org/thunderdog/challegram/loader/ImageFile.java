@@ -479,6 +479,25 @@ public class ImageFile {
     }
   }
 
+  // TGx101: only this part of the picture is shown (left, top, right, bottom as shares of it) — a round video's thumbnail
+  // holds the whole frame, with its margins or with both cameras
+
+  private float[] tgx101Part;
+
+  public @Nullable float[] tgx101Part () {
+    return tgx101Part;
+  }
+
+  /** after setSize / setDecodeSquare */
+  public ImageFile tgx101SetPart (@Nullable float[] part) {
+    this.tgx101Part = part;
+    if (part != null) {
+      setDecodeSquare(false); // it would cut the sides off
+      if (size > 0) setSize((int) Math.ceil(size / Math.max(.1f, Math.min(part[2] - part[0], part[3] - part[1]))));
+    }
+    return this;
+  }
+
   // Crop
 
   private CropState cropState;

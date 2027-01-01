@@ -59,6 +59,8 @@ import org.thunderdog.challegram.widget.FileProgressComponent;
 
 import java.io.File;
 
+import org.thunderdog.challegram.widget.Tgx101RoundShape;
+
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
@@ -94,8 +96,71 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
     Tgx101Transcription.addListener(this); // TGx101
   }
 
+  // TGx101 (user 2027-01-01): a heart, a hexagon, two cameras — the picture, the muted loop and the player all follow one clock
+
+  private @androidx.annotation.Nullable Tgx101RoundShape tgx101Shape;
+  private long tgx101RoundTime;
+
+  public @androidx.annotation.Nullable Tgx101RoundShape tgx101RoundShape () {
+    if (tgx101Shape != null) tgx101Shape.readTimescale(videoNote.video);
+    return tgx101Shape;
+  }
+
+  public long tgx101RoundTime () {
+    return tgx101RoundTime;
+  }
+
+  public void tgx101OnLoopFrame (long time) {
+    if (!isUnmuted) tgx101SetRoundTime(Math.max(0, time));
+  }
+
+  /** the player's or the loop's place in the video */
+  public void tgx101SetRoundTime (long time) {
+    if (tgx101Shape == null || tgx101RoundTime == time) return;
+    boolean changed = tgx101Shape.differs(tgx101RoundTime, time);
+    tgx101RoundTime = time;
+    if (changed) {
+      invalidate();
+      for (View view : currentViews) {
+        if (view.getParent() instanceof MessageViewGroup) ((MessageViewGroup) view.getParent()).getVideoPlayerView().invalidate();
+      }
+    }
+  }
+
+  private static final android.graphics.RectF tgx101FrameRect = new android.graphics.RectF();
+
+  private void tgx101DrawPreview (Canvas c, Receiver preview, int x, int y, int size) {
+    final Tgx101RoundShape shape = tgx101Shape;
+    if (shape == null) {
+      if (preview.needPlaceholder()) preview.drawPlaceholderRounded(c, size / 2f);
+      preview.draw(c);
+      return;
+    }
+    if (preview.needPlaceholder()) c.drawPath(shape.outline(tgx101RoundTime, x, y, size), Paints.fillingPaint(Theme.placeholderColor()));
+    if (shape.thumbnailIsFrame() && preview instanceof DoubleImageReceiver) {
+      // the thumbnail holds both cameras' pictures, a receiver would show the middle of it
+      android.graphics.Bitmap bitmap = ((DoubleImageReceiver) preview).getImageReceiver() != null ? ((DoubleImageReceiver) preview).getImageReceiver().getCurrentBitmap() : null;
+      if (!U.isValidBitmap(bitmap)) bitmap = ((DoubleImageReceiver) preview).getPreview().getCurrentBitmap();
+      if (!U.isValidBitmap(bitmap)) return;
+      final android.graphics.Bitmap frame = bitmap;
+      tgx101FrameRect.set(0, 0, size, size);
+      shape.draw(c, tgx101RoundTime, x, y, size, canvas -> canvas.drawBitmap(frame, null, tgx101FrameRect, Paints.getBitmapPaint()));
+      return;
+    }
+    int save = org.thunderdog.challegram.tool.Tgx101Compat.saveLayerAlpha(c, x - 1, y - 1, x + size + 1, y + size + 1, 255);
+    preview.draw(c);
+    shape.cut(c, tgx101RoundTime, x, y, size);
+    c.restoreToCount(save);
+  }
+
+  /** a view-once video is a blurred circle until it's opened: the frame's margins have no place in it */
+  private void tgx101HotPart (ImageFile file, TdApi.VideoNote videoNote) {
+    if (TD.isSelfDestructTypeImmediately(getMessage()) || isHot()) file.tgx101SetPart(Tgx101RoundShape.thumbnailPart(videoNote));
+  }
+
   private void setVideoNote (TdApi.VideoNote videoNote) {
     this.videoNote = videoNote;
+    this.tgx101Shape = Tgx101RoundShape.of(videoNote);
     this.fileProgress = new FileProgressComponent(context(), tdlib, TdlibFilesManager.DOWNLOAD_FLAG_VIDEO_NOTE, true, getChatId(), getId());
     this.fileProgress.setSimpleListener(this);
     this.fileProgress.setViewProvider(overlayViews);
@@ -107,12 +172,14 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
 
     if (videoNote.minithumbnail != null) {
       this.miniThumbnail = new ImageFileLocal(videoNote.minithumbnail);
+      tgx101HotPart(miniThumbnail, videoNote);
     }
     this.previewFile = newPreviewFile(tdlib, videoNote);
     if (isHot() && previewFile != null) {
       previewFile.setNeedBlur();
       previewFile.setSize(90);
       previewFile.setIsPrivate();
+      tgx101HotPart(previewFile, videoNote);
     }
 
     this.mutedVideoFile = new GifFile(tdlib, videoNote.video, GifFile.TYPE_MPEG4);
@@ -179,6 +246,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
         final var videoNote = ((TdApi.MessageVideoNote) newContent).videoNote;
         if (videoNote.minithumbnail != null) {
           this.miniThumbnail = new ImageFileLocal(videoNote.minithumbnail);
+          tgx101HotPart(miniThumbnail, videoNote);
           invalidatePreviewReceiver();
         }
       }
@@ -713,9 +781,8 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
     }
     if (clip != -1) Views.restore(c, clip);
     preview.setBounds(x, y, x + size, y + size);
-    preview.setRadius(size / 2);
-    if (preview.needPlaceholder()) preview.drawPlaceholderRounded(c, size / 2f);
-    preview.draw(c);
+    preview.setRadius(tgx101Shape != null ? 0 : size / 2);
+    tgx101DrawPreview(c, preview, x, y, size);
   }
 
   @Override
@@ -767,7 +834,8 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
   private void tgx101DrawTextParts (Canvas c, int x, int y) {
     int mini = Screen.dp(TM_MINI);
     float cx = x + mini / 2f, cy = y + mini / 2f;
-    c.drawCircle(cx, cy, mini / 2f, Paints.fillingPaint(0x33000000));
+    if (tgx101Shape != null) c.drawPath(tgx101Shape.outline(tgx101RoundTime, x, y, mini), Paints.fillingPaint(0x33000000));
+    else c.drawCircle(cx, cy, mini / 2f, Paints.fillingPaint(0x33000000));
     android.graphics.Path play = new android.graphics.Path();
     play.moveTo(cx - Screen.dp(4f), cy - Screen.dp(6.5f));
     play.lineTo(cx + Screen.dp(7f), cy);
@@ -1136,16 +1204,13 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
     }
     startX = getContentX();
     preview.setBounds(startX, startY, startX + videoSize, startY + videoSize);
-    preview.setRadius(getImageContentRadius(true));
-    if (preview.needPlaceholder()) {
-      preview.drawPlaceholderRounded(c, videoSize / 2f);
-    }
-
+    preview.setRadius(tgx101Shape != null ? 0 : getImageContentRadius(true));
     final boolean drawSpoiler = TD.isSelfDestructTypeImmediately(getMessage());
     final float radius = videoSize / 2f;
     final float cx = preview.centerX(), cy = preview.centerY();
 
     if (drawSpoiler) {
+      if (preview.needPlaceholder()) preview.drawPlaceholderRounded(c, videoSize / 2f);
       Receiver spoilerReceiver;
       if (preview instanceof DoubleImageReceiver) {
         spoilerReceiver = ((DoubleImageReceiver) preview).getPreview();
@@ -1159,7 +1224,7 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
 
       c.drawCircle(cx, cy, radius, Paints.fillingPaint(Theme.getColor(ColorId.spoilerMediaOverlay)));
     } else {
-      preview.draw(c);
+      tgx101DrawPreview(c, preview, startX, startY, videoSize);
     }
   }
 

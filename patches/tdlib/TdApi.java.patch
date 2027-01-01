@@ -1,0 +1,62 @@
+diff --git a/src/main/java/org/drinkless/tdlib/TdApi.java b/src/main/java/org/drinkless/tdlib/TdApi.java
+index 28d781c..5138707 100644
+--- a/src/main/java/org/drinkless/tdlib/TdApi.java
++++ b/src/main/java/org/drinkless/tdlib/TdApi.java
+@@ -13,7 +13,7 @@ import java.lang.annotation.RetentionPolicy;
+  * It has no inner classes, functions, or public members.
+  */
+ public class TdApi {
+-    private static final String GIT_COMMIT_HASH = "d18edaa2992e9caf2968d44b5fb8bec52ebd1e66";
++    private static final String GIT_COMMIT_HASH = "d18edaa2992e9caf2968d44b5fb8bec52ebd1e66-239";
+ 
+     private TdApi() {
+     }
+@@ -110227,6 +110227,18 @@ public class TdApi {
+          * File containing the video.
+          */
+         public File video;
++        /**
++         * Width of the video frame; differs from length only if the frame holds pictures of two cameras.
++         */
++        public int frameWidth;
++        /**
++         * Height of the video frame; differs from length only if the frame holds pictures of two cameras.
++         */
++        public int frameHeight;
++        /**
++         * Changes of the way the video is shown, ordered as received; empty for a plain circle. Each event is a sequence of numbers: time in ticks of the video track, 1 if the change is instant or 0 if it is animated, type of the event, number of the values, the values. Types: 1 - shape (0 - circle, 1 - heart, 2 - hexagon, 3 - squircle); 2 - places of the cameras in the frame in tenths of a pixel (x, y, width, height of the primary one and optionally the same for the secondary one); 3 - layout (1 if the cameras are swapped, 1 if the second camera is shown in a small window); 4 - center of the small window in tenths of a pixel (x, y); 5 - corner of the small window (1 if left, 1 if bottom).
++         */
++        public long[] displayEvents;
+ 
+         /**
+          * Describes a video note. The video must be equal in width and height, cropped to a circle, and stored in MPEG4 format.
+@@ -110244,8 +110256,11 @@ public class TdApi {
+          * @param thumbnail Video thumbnail in JPEG format; as defined by the sender; may be null.
+          * @param speechRecognitionResult Result of speech recognition in the video note; may be null.
+          * @param video File containing the video.
++         * @param frameWidth Width of the video frame.
++         * @param frameHeight Height of the video frame.
++         * @param displayEvents Changes of the way the video is shown.
+          */
+-        public VideoNote(int duration, byte[] waveform, int length, Minithumbnail minithumbnail, Thumbnail thumbnail, SpeechRecognitionResult speechRecognitionResult, File video) {
++        public VideoNote(int duration, byte[] waveform, int length, Minithumbnail minithumbnail, Thumbnail thumbnail, SpeechRecognitionResult speechRecognitionResult, File video, int frameWidth, int frameHeight, long[] displayEvents) {
+             this.duration = duration;
+             this.waveform = waveform;
+             this.length = length;
+@@ -110253,12 +110268,15 @@ public class TdApi {
+             this.thumbnail = thumbnail;
+             this.speechRecognitionResult = speechRecognitionResult;
+             this.video = video;
++            this.frameWidth = frameWidth;
++            this.frameHeight = frameHeight;
++            this.displayEvents = displayEvents;
+         }
+ 
+         /**
+          * Identifier uniquely determining type of the object.
+          */
+-        public static final int CONSTRUCTOR = 2062096581;
++        public static final int CONSTRUCTOR = -448817019;
+ 
+         /**
+          * @return this.CONSTRUCTOR

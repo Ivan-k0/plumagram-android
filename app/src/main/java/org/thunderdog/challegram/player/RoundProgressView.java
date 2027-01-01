@@ -22,13 +22,17 @@ import android.view.View;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
+import org.thunderdog.challegram.widget.CircleFrameLayout;
 import org.thunderdog.challegram.widget.ProgressComponent;
+import org.thunderdog.challegram.widget.Tgx101RoundShape;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.core.ColorUtils;
 
-class RoundProgressView extends View implements FactorAnimator.Target {
+class RoundProgressView extends View implements FactorAnimator.Target, CircleFrameLayout.OverPicture {
+  private final android.graphics.Path ringPath = new android.graphics.Path();
+
   private RoundVideoController controller;
 
   public RoundProgressView (Context context) {
@@ -151,6 +155,11 @@ class RoundProgressView extends View implements FactorAnimator.Target {
       int padding = Screen.dp(1.5f);
 
       rectF.set(padding, padding, viewWidth - padding, viewHeight - padding);
+      final Tgx101RoundShape shape = controller != null ? controller.tgx101RoundShape() : null;
+      if (shape != null) {
+        shape.ring(ringPath, controller.tgx101RoundTime(), viewWidth, padding, (1f - removeDegrees / 360f) * progress);
+        c.drawPath(ringPath, Paints.videoStrokePaint());
+      } else
       c.drawArc(rectF, -90, (360f - removeDegrees) * progress, false, Paints.videoStrokePaint());
     }
     if (this.progress != null) {

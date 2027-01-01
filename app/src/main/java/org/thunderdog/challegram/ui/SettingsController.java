@@ -1785,7 +1785,7 @@ public class SettingsController extends ViewController<Void> implements
         break;
       }
       case SourceCodeType.TDLIB: {
-        String tdlibCommitHash = Td.tdlibCommitHashFull();
+        String tdlibCommitHash = Td.tdlibCommitHashFull().replaceAll("-.*", ""); // TGx101: ours has a mark after it (layer 239)
         url = AppBuildInfo.tdlibCommitUrl(tdlibCommitHash);
         break;
       }

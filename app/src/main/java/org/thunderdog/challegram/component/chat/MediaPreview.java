@@ -274,7 +274,7 @@ public abstract class MediaPreview implements ListAnimator.Measurable {
             }
             case TdApi.LinkPreviewTypeVideoNote.CONSTRUCTOR: {
               TdApi.LinkPreviewTypeVideoNote videoNote = (TdApi.LinkPreviewTypeVideoNote) linkPreview.type;
-              return new MediaPreviewSimple(tdlib, size, size / 2, videoNote.videoNote.thumbnail, videoNote.videoNote.minithumbnail);
+              return MediaPreviewSimple.tgx101Of(tdlib, size, videoNote.videoNote, false);
             }
             case TdApi.LinkPreviewTypeVoiceNote.CONSTRUCTOR: {
               // TODO voice note preview?
@@ -427,7 +427,7 @@ public abstract class MediaPreview implements ListAnimator.Measurable {
       case TdApi.MessageVideoNote.CONSTRUCTOR: {
         TdApi.MessageVideoNote messageVideoNote = (TdApi.MessageVideoNote) message.content;
         TdApi.VideoNote videoNote = messageVideoNote.videoNote;
-        return new MediaPreviewSimple(tdlib, size, size / 2, videoNote.thumbnail, videoNote.minithumbnail, messageVideoNote.isSecret);
+        return MediaPreviewSimple.tgx101Of(tdlib, size, videoNote, messageVideoNote.isSecret);
       }
       case TdApi.MessageVoiceNote.CONSTRUCTOR: {
         // TODO voice note preview?

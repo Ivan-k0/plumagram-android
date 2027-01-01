@@ -900,6 +900,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     TdApi.Thumbnail thumbnail = null;
     TdApi.PhotoSize photoSize = null;
     TdApi.Minithumbnail miniThumbnail = null;
+    float[] tgx101Part = null; // a round video's thumbnail may hold more than what is shown
     boolean previewCircle = false;
     boolean hasSpoiler = false;
     //noinspection SwitchIntDef
@@ -959,6 +960,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
         TdApi.VideoNote videoNote = ((TdApi.MessageVideoNote) content).videoNote;
         miniThumbnail = videoNote.minithumbnail;
         thumbnail = videoNote.thumbnail;
+        tgx101Part = org.thunderdog.challegram.widget.Tgx101RoundShape.thumbnailPart(videoNote);
         previewCircle = true;
         break;
       }
@@ -1041,6 +1043,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
               TdApi.LinkPreviewTypeVideoNote videoNote = (TdApi.LinkPreviewTypeVideoNote) linkPreview.type;
               thumbnail = videoNote.videoNote.thumbnail;
               miniThumbnail = videoNote.videoNote.minithumbnail;
+              tgx101Part = org.thunderdog.challegram.widget.Tgx101RoundShape.thumbnailPart(videoNote.videoNote);
               previewCircle = true;
               break;
             }
@@ -1155,6 +1158,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
         preview.setDecodeSquare(true);
       }
       preview.setSize(height);
+      if (tgx101Part != null) preview.tgx101SetPart(tgx101Part);
       preview.setNoBlur();
       if (webp) {
         preview.setWebp();
@@ -1169,6 +1173,7 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
       miniPreview = new ImageFileLocal(miniThumbnail);
       miniPreview.setDecodeSquare(true);
       miniPreview.setScaleType(webp ? ImageFile.FIT_CENTER : ImageFile.CENTER_CROP);
+      if (tgx101Part != null) miniPreview.tgx101SetPart(tgx101Part);
     } else {
       miniPreview = null;
     }
