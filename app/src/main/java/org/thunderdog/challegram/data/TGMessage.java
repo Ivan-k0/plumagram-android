@@ -1053,11 +1053,16 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
     }
   }, AnimatorUtils.DECELERATE_INTERPOLATOR, 200l);
 
+  /** TGx101: the comments' row stands under the message whichever look it has now */
+  protected boolean tgx101CommentsUnderBubble () {
+    return false;
+  }
+
   protected final int getCommentButtonViewMode () {
     if (!needCommentButton()) {
       return TGCommentButton.VIEW_MODE_HIDDEN;
     }
-    if (useBubbles() && (!useBubble() || useCircleBubble())) {
+    if (useBubbles() && (!useBubble() || useCircleBubble() || tgx101CommentsUnderBubble())) {
       return TGCommentButton.VIEW_MODE_BUBBLE;
     }
     return TGCommentButton.VIEW_MODE_INLINE;
@@ -11370,7 +11375,12 @@ public abstract class TGMessage implements InvalidateContentProvider, TdlibDeleg
   /** TGx101: where the reactions in the bubble stand now, and where they would under a transparent (sticker) bubble */
   protected final int tgx101InlineReactionsX () { return (int) bubblePathRect.left + xReactionBubblePadding; }
   protected final int tgx101InlineReactionsY () { return bottomContentEdge - (int) messageReactions.getAnimatedHeight() - timeAddedHeight - xReactionBubblePaddingBottom; }
-  protected final int tgx101StickerReactionsY () { return (int) (tgx101ItemsBottomEdge() - messageReactions.getAnimatedHeight()) - Screen.dp(6); }
+  protected final int tgx101StickerReactionsY () {
+    int y = (int) (tgx101ItemsBottomEdge() - messageReactions.getAnimatedHeight()) - Screen.dp(6);
+    // above the comments' row, as they are drawn: without it they rode over the row and jumped up at the end of the move
+    if (commentButton.isVisible() && commentButton.isBubble()) y -= commentButton.getAnimatedHeight(Screen.dp(5), commentButton.getVisibility());
+    return y;
+  }
 
   /** «Journal»: the reactions or the comments button stand under a bubble of their own (a round video, a sticker) */
   private boolean tgx101JournalItemsUnderBubble () {

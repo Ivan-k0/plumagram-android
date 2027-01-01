@@ -981,6 +981,14 @@ public class TGMessageVideo extends TGMessage implements FileProgressComponent.S
     return Screen.dp(2f);
   }
 
+  // (user 2027-01-01 «как кружок сворачивается, заезжает, съезжает»; recording): with the text open any update of the post moved the
+  // comments' row into the bubble; folded back, it stood between the circle and its reactions until the next update. It is
+  // under the message in both looks
+  @Override
+  protected boolean tgx101CommentsUnderBubble () {
+    return true;
+  }
+
   @Override
   protected boolean useCircleBubble () {
     return tgx101TimePill || !tgx101TextMode();
