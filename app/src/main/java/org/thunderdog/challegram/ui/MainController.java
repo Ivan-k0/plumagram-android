@@ -3940,6 +3940,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
 
     BaseActivity activity = context();
     if (activity.isPasscodeShowing()) {
+      activity.tgx101ReleaseForShare("passcode");
       activity.addPasscodeListener(new BaseActivity.PasscodeListener() {
         @Override
         public void onPasscodeShowing (BaseActivity context, boolean isShowing) {
@@ -3954,6 +3955,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
       if (context().checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+        activity.tgx101ReleaseForShare("asks for the files");
         context().requestCustomPermissions(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE}, (code, permissions, grantResults, grantCount) -> {
           if (grantCount == permissions.length) {
             shareIntentImpl();
@@ -3991,6 +3993,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
           }
         } catch (Throwable t) {
           Log.e(t);
+          UI.post(() -> activity.tgx101ReleaseForShare("nothing to share"));
           UI.showToast(R.string.ShareContentUnsupported, Toast.LENGTH_SHORT);
         }
       };
@@ -3998,6 +4001,8 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         // TGx101: a shared WhatsApp chat export can be imported instead of sent as files
         if (!Tgx101ChatImport.tryHandle(this, tdlib, intent, share)) {
           share.run();
+        } else {
+          UI.post(() -> activity.tgx101ReleaseForShare("a chat to import"));
         }
       } finally {
         runnable.cancel();
@@ -4340,7 +4345,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
    */
   private void tgx101ShowOverKeyboard (ShareController c) {
     View focus = context.getCurrentFocus();
-    if (focus instanceof android.widget.EditText && context.isKeyboardVisible()) {
+    if (focus instanceof android.widget.EditText && context.isKeyboardVisible() && !context.tgx101IsHoldingForShare()) {
       org.thunderdog.challegram.Tgx101Diag.mark("share picker: keyboard was up, hidden first");
       org.thunderdog.challegram.tool.Keyboard.hide(focus);
       UI.post(c::show, 250);

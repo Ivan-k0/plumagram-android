@@ -1084,7 +1084,27 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   }
 
   public void updateWindowContextTheme() {
+    tgx101MatchSplash();
     getWindow().getContext().getTheme().applyStyle(Theme.isDark() ? R.style.AppTheme_Dark : R.style.AppTheme, true);
+  }
+
+  private static int tgx101SplashTheme = -1;
+
+  /** TGx101 (user 2027-01-01 «сплэш светлый, если светлая тема, либо тёмный, если тёмная»): Android 12+ — the system's launch
+   *  picture is light or dark by the app's theme; the system remembers it for the next launches. A theme that follows the
+   *  phone's leaves it to the phone: it may change while the app isn't running */
+  private void tgx101MatchSplash () {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+    final int theme = Settings.instance().getNightMode() == Settings.NIGHT_MODE_SYSTEM ? R.style.AppTheme :
+      Theme.isDark() ? R.style.Tgx101SplashDark : R.style.Tgx101SplashLight;
+    if (tgx101SplashTheme == theme) return;
+    tgx101SplashTheme = theme;
+    try {
+      getSplashScreen().setSplashScreenTheme(theme);
+      Tgx101Diag.mark("splash: " + (theme == R.style.AppTheme ? "by the phone" : Theme.isDark() ? "dark" : "light"));
+    } catch (Throwable t) {
+      Log.w(t);
+    }
   }
 
   /** The screen on top, when it draws its own ground under a see-through status bar: dark icons (true) or light; else null */
@@ -1672,7 +1692,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
         splashView.postOnAnimation(new Runnable() {
           @Override
           public void run () {
-            boolean ready = tgx101FirstScreenReady();
+            boolean ready = tgx101FirstScreenReady() && !tgx101HoldingForShare;
             if (!ready && android.os.SystemClock.uptimeMillis() < until) {
               splashView.postOnAnimation(this);
               return;
@@ -2491,6 +2511,56 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
       tgx101AfterEnter.remove(once);
       once.run();
     }, maxWaitMs);
+  }
+
+  // TGx101 (user 2027-01-01 «сразу же было открыто поделиться окно, чтобы не было видно, что оно выезжает», variant А): the app
+  // brought up by a share from another app draws nothing until the share window stands in its place — the launch picture (or
+  // the other app) stays on the screen meanwhile, and the first frame has the window open. If it takes longer than
+  // the longest wait, the app is shown without it and the window rises as before
+  private boolean tgx101HoldingForShare;
+  private int tgx101ShareHoldId;
+  private @Nullable View tgx101HiddenForShare;
+
+  public boolean tgx101IsHoldingForShare () {
+    return tgx101HoldingForShare;
+  }
+
+  protected void tgx101HoldForShare (long maxMs, boolean coldStart) {
+    final int id = ++tgx101ShareHoldId;
+    final View decor = getWindow().getDecorView();
+    // (emulator Android 4.2): before Android 12 the system's launch picture can't be told the app's theme — light over a dark
+    // app. So at a cold start the window comes in at once, empty, in the theme's colour, and not when the sheet is ready
+    final View content = coldStart && Build.VERSION.SDK_INT < Build.VERSION_CODES.S ? findViewById(android.R.id.content) : null;
+    if (content != null) {
+      tgx101HoldingForShare = true;
+      tgx101HiddenForShare = content;
+      content.setAlpha(0f);
+    } else if (!tgx101HoldingForShare) {
+      tgx101HoldingForShare = true;
+      decor.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+        @Override
+        public boolean onPreDraw () {
+          if (tgx101HoldingForShare && tgx101HiddenForShare == null) return false;
+          decor.getViewTreeObserver().removeOnPreDrawListener(this);
+          return true;
+        }
+      });
+    }
+    handler.postDelayed(() -> {
+      if (id == tgx101ShareHoldId) tgx101ReleaseForShare("not ready in " + maxMs + " ms");
+    }, maxMs);
+    Tgx101Diag.mark("share: first frame held for the share window");
+  }
+
+  public void tgx101ReleaseForShare (String why) {
+    if (!tgx101HoldingForShare) return;
+    tgx101HoldingForShare = false;
+    if (tgx101HiddenForShare != null) {
+      tgx101HiddenForShare.setAlpha(1f);
+      tgx101HiddenForShare = null;
+    }
+    getWindow().getDecorView().invalidate();
+    Tgx101Diag.mark("share: first frame let go — " + why);
   }
 
   /** runs {@code r} once the window, coming on the screen, has drawn its first frame (at once if it is already there) */
@@ -5141,6 +5211,7 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
   }
 
   private void checkAutoNightMode () {
+    tgx101MatchSplash();
     setRegisterLightSensor(activityState == UI.State.RESUMED && Settings.instance().getNightMode() == Settings.NIGHT_MODE_AUTO);
     setSystemNightMode(getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK);
   }

@@ -9,6 +9,17 @@
     <item name="android:windowSplashScreenAnimatedIcon">@drawable/tgx101_splash_icon</item>
   </style>
 
+  <!-- (user 2027-01-01, the share window from another app, variant А): the splash follows the app's own theme, see
+       BaseActivity.tgx101MatchSplash -->
+  <style name="Tgx101SplashLight" parent="@style/AppTheme">
+    <item name="android:windowSplashScreenBackground">#fff1f2f4</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/tgx101_splash_icon_light</item>
+  </style>
+  <style name="Tgx101SplashDark" parent="@style/AppTheme">
+    <item name="android:windowSplashScreenBackground">#ff1c1f24</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/tgx101_splash_icon_dark</item>
+  </style>
+
   <style name="AppTheme.Dark" parent="android:Theme.Holo.NoActionBar">
     <item name="android:windowContentOverlay">@null</item>
     <item name="android:windowActionBarOverlay">true</item>

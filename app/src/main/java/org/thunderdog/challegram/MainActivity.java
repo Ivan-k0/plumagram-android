@@ -175,6 +175,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
       navigation.initController(c);
       showExperimentalAlert();
     } else {
+      if (intent != null && tgx101IsShare(intent.getAction())) tgx101HoldForShare(android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ? 5000 : 1500, true); // TGx101: shown with the share window open
       initController(account.tdlib(), account.tdlib().authorizationStatus());
     }
 
@@ -686,6 +687,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
   }
 
   private void initUnauthorizedController () {
+    tgx101ReleaseForShare("not logged in"); // TGx101
     ViewController<?> c = generateUnauthorizedController(account.tdlib());
     if (c != null) {
       navigation.initController(c);
@@ -1121,6 +1123,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
         if (navigation.isEmpty()) {
           initMainController(null, null, null);
         }
+        if (!fromCreate && !tgx101VisibleAtIntent) tgx101HoldForShare(900, false); // TGx101: brought back by the share, nothing drawn yet
         tgx101ClearForOutsideShare(); // TGx101: a screenshot of a playing video shared back into the app showed the video again; so did an open menu
         // TGx101: something shared into the app over an open chat — unfocus its input before the window comes back,
         // otherwise Android restores the keyboard for a moment (it flashed) before the chat picker
@@ -1203,7 +1206,11 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
         // (user 2026-12-31 «окна сменяются очень резко»): the sheet was being built before the app's own first frame and held it
         // (the window came in empty) — it is built once that frame is out
         final RunnableData<TdlibAccount> share = consumer;
-        tgx101AfterFirstDraw(() -> share.runWithData(currentTdlib().account()));
+        if (tgx101IsHoldingForShare()) { // (2027-01-01): no frame goes out before the sheet stands
+          share.runWithData(currentTdlib().account());
+        } else {
+          tgx101AfterFirstDraw(() -> share.runWithData(currentTdlib().account()));
+        }
         return true;
       }
       performAs(text, actionText, consumer);
@@ -1410,6 +1417,10 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
   }
 
   // Sharing
+
+  private static boolean tgx101IsShare (@Nullable String action) {
+    return Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);
+  }
 
   private @Nullable String tgx101ShareAction;
   private @Nullable Intent tgx101ShareIntent;

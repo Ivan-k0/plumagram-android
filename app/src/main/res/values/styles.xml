@@ -2,6 +2,10 @@
 <resources>
   <style name="AppTheme" parent="@android:style/Theme.Light.NoTitleBar" />
   <style name="AppTheme.Dark" parent="@android:style/Theme.NoTitleBar" />
+  <!-- TGx101: the splash by the app's theme, Android 12+ (values-v31) -->
+  <style name="Tgx101SplashLight" parent="@style/AppTheme" />
+  <style name="Tgx101SplashDark" parent="@style/AppTheme" />
+
   <style name="DialogTheme" parent="@android:style/Theme.Dialog" />
   <style name="DialogThemeDark" parent="@android:style/Theme.Dialog" />
 

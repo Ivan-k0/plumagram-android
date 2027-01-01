@@ -5755,6 +5755,12 @@ public class ShareController extends TelegramViewController<ShareController.Args
         // the window to be in place, then rises in its own 400 ms
         // (2026-12-31): built and drawn unseen while the window still comes in, so nothing is left to wait for after it
         final PopupLayout popup = popupLayout;
+        if (context().tgx101IsHoldingForShare()) {
+          // (user 2027-01-01, variant А): the first frame on the screen already has it open
+          popup.tgx101StandsAtOnce = true;
+          popup.showSimplePopupView(getValue(), calculateTotalHeight());
+          return;
+        }
         popup.tgx101RealTimeIn = popup.tgx101RiseHeld = true;
         popup.showSimplePopupView(getValue(), calculateTotalHeight());
         context().tgx101RunWhenInPlace(() -> popup.tgx101RiseHeld = false, 700);

@@ -874,6 +874,8 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
 
   /** comes in at its own pace in real time, whatever the system's animation scale */
   public boolean tgx101RealTimeIn;
+  /** the screen's first frame is held for this sheet: no rise, it stands open in that frame */
+  public boolean tgx101StandsAtOnce;
   /** drawn unseen meanwhile, the sheet rises only once this is let go (see tgx101WarmUpThenRise) */
   public boolean tgx101RiseHeld;
 
@@ -1574,7 +1576,12 @@ public class PopupLayout extends RootFrameLayout implements FactorAnimator.Targe
       revealAnimationLaunched = true;
       switch (animationType) {
         case ANIMATION_TYPE_SIMPLE: {
-          if (tgx101RealTimeIn) tgx101WarmUpThenRise(); else animateRevealFactor(1f);
+          if (tgx101StandsAtOnce) {
+            setRevealFactor(1f);
+            onCustomShowComplete();
+            // two frames' time for the rows and the pictures already on the phone
+            postDelayed(() -> UI.getContext(getContext()).tgx101ReleaseForShare("the share window stands"), 32);
+          } else if (tgx101RealTimeIn) tgx101WarmUpThenRise(); else animateRevealFactor(1f);
           break;
         }
         case ANIMATION_TYPE_CUSTOM: {
