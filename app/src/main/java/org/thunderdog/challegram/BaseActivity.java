@@ -3307,6 +3307,15 @@ public abstract class BaseActivity extends FragmentActivity implements View.OnTo
     }
   }
 
+  /** the hold preview on the screen now: the question before sending goes on from it */
+  public @Nullable StickerPreviewView tgx101StickerPreview () {
+    return stickerPreview;
+  }
+
+  public @Nullable View tgx101StickerPreviewSource () {
+    return stickerPreview != null ? stickerPreviewControllerView : null;
+  }
+
   public void closeStickerPreview () {
     if (stickerPreviewWindow != null) {
       stickerPreviewWindow.hideWindow(true);

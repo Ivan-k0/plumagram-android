@@ -18038,6 +18038,11 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private boolean sendSticker (View view, TdApi.Sticker sticker, String emoji, boolean allowReply, TdApi.MessageSendOptions initialSendOptions) {
+    return sendSticker(view, sticker, emoji, allowReply, initialSendOptions, null);
+  }
+
+  /** {@code onSent}: once it has gone — after the answer «Send», when it is asked first */
+  private boolean sendSticker (View view, TdApi.Sticker sticker, String emoji, boolean allowReply, TdApi.MessageSendOptions initialSendOptions, @Nullable Runnable onSent) {
     if (sticker == null) {
       return false;
     }
@@ -18053,11 +18058,12 @@ public class MessagesController extends ViewController<MessagesController.Argume
       return false;
     }
     // TGx101 «Подтверждение» (user 2026-11-13): asked first when switched on
-    if (Tgx101SendConfirmSheet.ask(this, org.thunderdog.challegram.unsorted.Settings.CONFIRM_STICKER, getChatId(), null, !StringUtils.isEmpty(emoji) ? emoji : sticker.emoji, null,
-      () -> sendContent(view, RightId.SEND_OTHER_MESSAGES, R.string.ChatDisabledStickers, R.string.ChatRestrictedStickers, R.string.ChatRestrictedStickersUntil, allowReply, initialSendOptions, () -> new TdApi.InputMessageSticker(new TdApi.InputSticker(new TdApi.InputFileId(sticker.sticker.id), null, 0, 0), emoji)), null)) {
+    final Future<Boolean> send = () -> {
+      if (!sendContent(view, RightId.SEND_OTHER_MESSAGES, R.string.ChatDisabledStickers, R.string.ChatRestrictedStickers, R.string.ChatRestrictedStickersUntil, allowReply, initialSendOptions, () -> new TdApi.InputMessageSticker(new TdApi.InputSticker(new TdApi.InputFileId(sticker.sticker.id), null, 0, 0), emoji))) return false;
+      if (onSent != null) onSent.run();
       return true;
-    }
-    return sendContent(view, RightId.SEND_OTHER_MESSAGES, R.string.ChatDisabledStickers, R.string.ChatRestrictedStickers, R.string.ChatRestrictedStickersUntil, allowReply, initialSendOptions, () -> new TdApi.InputMessageSticker(new TdApi.InputSticker(new TdApi.InputFileId(sticker.sticker.id), null, 0, 0), emoji));
+    };
+    return Tgx101SendConfirmSheet.askSticker(this, getChatId(), sticker, view, send::getValue) || send.getValue();
   }
 
   private void sendSticker (String path, boolean allowReply, TdApi.MessageSendOptions initialSendOptions) {
@@ -18065,9 +18071,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
   }
 
   private boolean sendAnimation (View view, TdApi.Animation animation, boolean allowReply) {
-    if (Tgx101SendConfirmSheet.ask(this, org.thunderdog.challegram.unsorted.Settings.CONFIRM_GIF, getChatId(), null, null,
-      animation.duration > 0 ? "GIF · " + Strings.buildDuration(animation.duration) : "GIF",
-      () -> sendContent(view, RightId.SEND_OTHER_MESSAGES, R.string.ChatDisabledGifs, R.string.ChatRestrictedGifs, R.string.ChatRestrictedGifsUntil, allowReply, Td.newSendOptions(), () -> TD.toInputMessageContent(animation)), null)) {
+    if (Tgx101SendConfirmSheet.askGif(this, getChatId(), animation, view,
+      () -> sendContent(view, RightId.SEND_OTHER_MESSAGES, R.string.ChatDisabledGifs, R.string.ChatRestrictedGifs, R.string.ChatRestrictedGifsUntil, allowReply, Td.newSendOptions(), () -> TD.toInputMessageContent(animation)))) {
       return true;
     }
     return sendContent(view, RightId.SEND_OTHER_MESSAGES, R.string.ChatDisabledGifs, R.string.ChatRestrictedGifs, R.string.ChatRestrictedGifsUntil, allowReply, Td.newSendOptions(), () -> TD.toInputMessageContent(animation));
@@ -19514,7 +19519,7 @@ public class MessagesController extends ViewController<MessagesController.Argume
       int photos = files.length - videos;
       String detail = photos > 0 && videos > 0 ? Lang.getString(R.string.Tgx101ConfirmPhotos, photos) + " · " + Lang.getString(R.string.Tgx101ConfirmVideos, videos)
         : videos > 0 ? tgx101Capital(Lang.getString(R.string.Tgx101ConfirmVideos, videos)) : Lang.getString(R.string.Tgx101ConfirmPhotos, photos);
-      if (Tgx101SendConfirmSheet.ask(this, org.thunderdog.challegram.unsorted.Settings.CONFIRM_MEDIA, getChatId(), null, null, detail, () -> {
+      if (Tgx101SendConfirmSheet.ask(this, org.thunderdog.challegram.unsorted.Settings.CONFIRM_MEDIA, getChatId(), null, detail, () -> {
         tgx101MediaConfirmed = true;
         files[0].tgx101PaidStars = paidStars;
         try {
@@ -22071,12 +22076,8 @@ public class MessagesController extends ViewController<MessagesController.Argume
     return new StickerSmallView.StickerMovementCallback() {
       @Override
       public boolean onStickerClick (StickerSmallView view, View clickView, TGStickerObj sticker, boolean isMenuClick, TdApi.MessageSendOptions sendOptions) {
-        if (onSendStickerSuggestion(clickView, sticker, sendOptions)) {
-          hideEmojiAndStickerSuggestionsFinally();
-          return true;
-        }
-
-        return false;
+        // they go once it is sent, not while it is asked about: after «Cancel» another one is picked
+        return onSendStickerSuggestion(clickView, sticker, sendOptions);
       }
 
       @Override
@@ -22162,14 +22163,18 @@ public class MessagesController extends ViewController<MessagesController.Argume
     if (lastJunkTime == 0l || SystemClock.uptimeMillis() - lastJunkTime >= JUNK_MINIMUM_DELAY) {
       if (sticker.isCustomEmoji()) {
         inputView.onCustomEmojiSelected(sticker, true);
+        hideEmojiAndStickerSuggestionsFinally();
         return true;
       }
       if (showGifRestriction(view))
         return false;
       pickDateOrProceed(initialSendOptions, (modifiedSendOptions, disableMarkdown) -> {
-        if (sendSticker(view, sticker.getSticker(), sticker.getFoundByEmoji(), true, modifiedSendOptions)) {
-          lastJunkTime = SystemClock.uptimeMillis();
+        // (2027-01-01) cleared only once it is sent: «Cancel» in the question took what was typed with it
+        if (sendSticker(view, sticker.getSticker(), sticker.getFoundByEmoji(), true, modifiedSendOptions, () -> {
           inputView.setInput("", false, true);
+          hideEmojiAndStickerSuggestionsFinally();
+        })) {
+          lastJunkTime = SystemClock.uptimeMillis();
         }
       });
       return true;

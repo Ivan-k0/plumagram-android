@@ -173,8 +173,51 @@ public class StickerPreviewView extends FrameLayoutFix implements FactorAnimator
 
   private PopupLayout pendingPopup;
 
+  // TGx101 (2027-01-01): «Send sticker» here may ask first, with this very sticker big over the question. It was seen twice then:
+  // this one fell back into its cell while the other came in. Now the other one goes on from this one's place: this view keeps
+  // only the veil under it, without the sticker, till the other one is in
+  private boolean tgx101HandedOver, tgx101Taken;
+
+  /** Its sticker is about to be taken over: closing waits for it */
+  public void tgx101HandOver () {
+    tgx101HandedOver = true;
+    UI.post(() -> {
+      if (tgx101Taken || !tgx101HandedOver) return;
+      tgx101HandedOver = false; // nobody came: it closes the usual way
+      if (pendingPopup != null && pendingPopup.isWindowHidden()) launchHideAnimation(pendingPopup, null);
+    }, 700);
+  }
+
+  /** The sticker's place on the screen: centre and width */
+  public void tgx101GetStickerPlace (int[] out) {
+    getLocationOnScreen(out);
+    out[0] += getStickerCenterX();
+    out[1] += getStickerCenterY();
+    out[2] = stickerWidth;
+  }
+
+  /** From this frame on the sticker is drawn by the one who took it */
+  public void tgx101Take () {
+    if (!tgx101HandedOver || tgx101Taken) return;
+    tgx101Taken = true;
+    stickerView.invalidate();
+    stickerView.animate().alpha(0f).setDuration(120).start(); // the emoji over it
+    if (menu != null) menu.animate().alpha(0f).setDuration(120).start();
+  }
+
+  /** The one who took the sticker has a veil of its own now */
+  public void tgx101Release () {
+    if (!tgx101Taken) return;
+    if (pendingPopup != null && pendingPopup.isWindowHidden()) pendingPopup.onCustomHideAnimationComplete();
+    else closePreviewIfNeeded();
+  }
+
   @Override
   public boolean launchHideAnimation (PopupLayout popup, FactorAnimator ignored) {
+    if (tgx101HandedOver) {
+      pendingPopup = popup;
+      return true;
+    }
     animator.cancel();
     //animator.setInterpolator(Anim.DECELERATE_INTERPOLATOR);
     animator.setDuration(HIDE_DURATION);
@@ -806,6 +849,11 @@ public class StickerPreviewView extends FrameLayoutFix implements FactorAnimator
         if (saved) {
           c.restore();
         }
+      }
+
+      if (tgx101Taken) {
+        if (savedAppear) c.restore();
+        return;
       }
 
       final boolean savedReplace = replaceFactor != 0f;

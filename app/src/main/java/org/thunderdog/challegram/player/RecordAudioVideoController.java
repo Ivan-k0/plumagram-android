@@ -2189,7 +2189,7 @@ public class RecordAudioVideoController implements
     if (targetController == null || targetController.isDestroyed()) return;
     final boolean video = tgx101ConfirmVideo;
     org.thunderdog.challegram.ui.Tgx101SendConfirmSheet.ask(targetController, Settings.CONFIRM_VOICE, targetChatId,
-      Lang.getString(video ? R.string.Tgx101ConfirmRoundTitle : R.string.Tgx101ConfirmVoiceTitle), null,
+      Lang.getString(video ? R.string.Tgx101ConfirmRoundTitle : R.string.Tgx101ConfirmVoiceTitle),
       org.thunderdog.challegram.tool.Strings.buildDuration(tgx101ConfirmSeconds), () -> {
         if (targetController != null && !targetController.showSlowModeRestriction(sendButton, null)) {
           if (recordMode == RECORD_MODE_VIDEO_EDIT) {

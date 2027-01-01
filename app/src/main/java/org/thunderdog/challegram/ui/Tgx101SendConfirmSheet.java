@@ -52,13 +52,30 @@ public final class Tgx101SendConfirmSheet {
   private static final int[] ICONS = {R.drawable.baseline_mic_24, R.drawable.deproko_baseline_stickers_24, R.drawable.baseline_image_24, R.drawable.deproko_baseline_gif_24};
 
   /** true — the sheet is up and decides; false — this kind is sent without asking */
-  public static boolean ask (ViewController<?> c, int kind, long chatId, @Nullable CharSequence title, @Nullable CharSequence preview, @Nullable CharSequence detail, Runnable onSend, @Nullable Runnable onCancel) {
+  public static boolean ask (ViewController<?> c, int kind, long chatId, @Nullable CharSequence title, @Nullable CharSequence detail, Runnable onSend, @Nullable Runnable onCancel) {
     if (!Settings.instance().tgx101Confirm(kind)) return false;
-    show(c, kind, chatId, title, preview, detail, onSend, onCancel);
+    show(c, kind, chatId, title, detail, null, onSend, onCancel);
     return true;
   }
 
-  private static void show (ViewController<?> c, int kind, long chatId, @Nullable CharSequence titleText, @Nullable CharSequence preview, @Nullable CharSequence detail, Runnable onSend, @Nullable Runnable onCancel) {
+  /** the sticker itself over the question; {@code source} — the cell it was tapped in */
+  public static boolean askSticker (ViewController<?> c, long chatId, org.drinkless.tdlib.TdApi.Sticker sticker, @Nullable View source, Runnable onSend) {
+    if (!Settings.instance().tgx101Confirm(Settings.CONFIRM_STICKER)) return false;
+    Tgx101SendPreview big = Tgx101SendPreview.sticker(c.context(), c.tdlib(), sticker, source);
+    org.thunderdog.challegram.component.sticker.StickerPreviewView hold = c.context().tgx101StickerPreview();
+    if (hold != null) big.goOnFrom(hold, c.context().tgx101StickerPreviewSource());
+    show(c, Settings.CONFIRM_STICKER, chatId, null, null, big, onSend, null);
+    return true;
+  }
+
+  /** the GIF itself over the question */
+  public static boolean askGif (ViewController<?> c, long chatId, org.drinkless.tdlib.TdApi.Animation animation, @Nullable View source, Runnable onSend) {
+    if (!Settings.instance().tgx101Confirm(Settings.CONFIRM_GIF)) return false;
+    show(c, Settings.CONFIRM_GIF, chatId, null, null, Tgx101SendPreview.gif(c.context(), c.tdlib(), animation, source), onSend, null);
+    return true;
+  }
+
+  private static void show (ViewController<?> c, int kind, long chatId, @Nullable CharSequence titleText, @Nullable CharSequence detail, @Nullable Tgx101SendPreview big, Runnable onSend, @Nullable Runnable onCancel) {
     android.content.Context context = c.context();
     final String what = kind == Settings.CONFIRM_VOICE ? "voice" : kind == Settings.CONFIRM_STICKER ? "sticker" : kind == Settings.CONFIRM_MEDIA ? "media" : "gif";
     Tgx101Diag.mark("confirm: asked before sending " + what);
@@ -105,7 +122,7 @@ public final class Tgx101SendConfirmSheet {
     head.addView(where, whereParams);
     card.addView(head);
 
-    // what goes: a plate with its icon (or the sticker's emoji, big) and a word on it
+    // what goes: a plate with its icon and a word on it; a sticker or a GIF is seen itself over the card instead
     LinearLayout plate = new LinearLayout(context);
     plate.setOrientation(LinearLayout.HORIZONTAL);
     plate.setGravity(Gravity.CENTER_VERTICAL);
@@ -114,18 +131,10 @@ public final class Tgx101SendConfirmSheet {
     plateBg.setColor(ColorUtils.alphaColor(.1f, accent));
     plateBg.setCornerRadius(Screen.dp(14f));
     plate.setBackground(plateBg);
-    if (!TextUtils.isEmpty(preview)) {
-      TextView big = new TextView(context);
-      big.setText(preview);
-      big.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 40f);
-      big.setIncludeFontPadding(false);
-      plate.addView(big, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    } else {
-      ImageView icon = new ImageView(context);
-      icon.setImageResource(ICONS[kind]);
-      icon.setColorFilter(accent);
-      plate.addView(icon, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
-    }
+    ImageView icon = new ImageView(context);
+    icon.setImageResource(ICONS[kind]);
+    icon.setColorFilter(accent);
+    plate.addView(icon, new LinearLayout.LayoutParams(Screen.dp(24f), Screen.dp(24f)));
     TextView detailView = new TextView(context);
     detailView.setText(detail);
     detailView.setTextColor(Theme.textAccentColor());
@@ -137,7 +146,7 @@ public final class Tgx101SendConfirmSheet {
     if (!TextUtils.isEmpty(detail)) plate.addView(detailView, detailParams);
     LinearLayout.LayoutParams plateParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     plateParams.topMargin = Screen.dp(12f);
-    card.addView(plate, plateParams);
+    if (big == null) card.addView(plate, plateParams);
 
     // don't ask again for this kind
     final boolean[] never = {false};
@@ -179,6 +188,7 @@ public final class Tgx101SendConfirmSheet {
       answered[0] = true;
       if (never[0]) Settings.instance().setTgx101Confirm(kind, false);
       Tgx101Diag.mark("confirm: sent " + what + (never[0] ? ", not asked again" : ""));
+      if (big != null) big.sent = true;
       popup.hideWindow(true);
       onSend.run();
     });
@@ -190,11 +200,15 @@ public final class Tgx101SendConfirmSheet {
     card.addView(buttons, buttonsParams);
 
 
-    FrameLayout wrap = new FrameLayout(context);
+    FrameLayout wrap = big != null ? big : new FrameLayout(context);
     FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
     cardParams.leftMargin = cardParams.rightMargin = cardParams.bottomMargin = Screen.dp(8f);
-    cardParams.bottomMargin += Tgx101Sheet.tgx101NavigationInset(c);
-    wrap.addView(card, cardParams);
+    // (2027-01-01, a sticker suggested over the keyboard: the question lay under it): over the chat's keyboard, and down after it
+    final int bar = Tgx101Sheet.tgx101NavigationInset(c), gap = cardParams.bottomMargin, cover = Tgx101Sheet.tgx101KeyboardCover(c);
+    cardParams.bottomMargin += cover;
+    if (cover > bar) followKeyboard(c, popup, wrap, card, gap, cover);
+    if (big != null) big.overKeyboard = cover > bar;
+    if (big != null) big.setCard(card, cardParams, popup); else wrap.addView(card, cardParams);
     wrap.setClickable(true);
     wrap.setOnClickListener(v -> popup.hideWindow(true)); // a tap outside only closes the card
     popup.setDismissListener(p -> {
@@ -204,9 +218,47 @@ public final class Tgx101SendConfirmSheet {
       }
     });
     org.thunderdog.challegram.tool.Tgx101Haptics.play(org.thunderdog.challegram.tool.Tgx101Haptics.CLICK);
+    if (big != null) {
+      popup.setHideBackground(true); // it has a veil of its own, that of the hold preview
+      popup.showAnimatedPopupView(big, big);
+      return;
+    }
     int height = Screen.dp(8f + 14f + 22f + 12f + 60f + 6f + 40f + 6f + 46f + 12f);
     Tgx101Sheet.tgx101SwipeCloses(popup, wrap, card, null); // a swipe down closes it
     popup.showSimplePopupView(wrap, height);
+  }
+
+  private static void followKeyboard (ViewController<?> c, PopupLayout popup, FrameLayout wrap, View card, int gap, int from) {
+    final int[] target = {from};
+    final android.animation.ValueAnimator[] moving = {null};
+    final android.view.ViewTreeObserver.OnGlobalLayoutListener follow = () -> {
+      if (popup.isWindowHidden()) return;
+      final int cover = Tgx101Sheet.tgx101KeyboardCover(c);
+      if (target[0] == cover) return;
+      target[0] = cover;
+      if (moving[0] != null) moving[0].cancel();
+      if (wrap instanceof Tgx101SendPreview) ((Tgx101SendPreview) wrap).overKeyboard = cover > Tgx101Sheet.tgx101NavigationInset(c);
+      final FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) card.getLayoutParams();
+      android.animation.ValueAnimator a = moving[0] = android.animation.ValueAnimator.ofInt(params.bottomMargin, gap + cover);
+      a.setDuration(200);
+      a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+      a.addUpdateListener(v -> {
+        params.bottomMargin = (int) v.getAnimatedValue();
+        card.setLayoutParams(params);
+      });
+      a.start();
+    };
+    wrap.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      @Override
+      public void onViewAttachedToWindow (View v) {
+        v.getViewTreeObserver().addOnGlobalLayoutListener(follow);
+      }
+
+      @Override
+      public void onViewDetachedFromWindow (View v) {
+        v.getViewTreeObserver().removeGlobalOnLayoutListener(follow);
+      }
+    });
   }
 
   private static TextView button (android.content.Context context, String text, int fill, int textColor) {
