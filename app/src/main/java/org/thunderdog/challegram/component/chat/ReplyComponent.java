@@ -1345,6 +1345,9 @@ public class ReplyComponent implements Client.ResultHandler, Destroyable {
     Text pattern = tgx101Pattern;
     if (pattern == null || receiver == null || pattern.getWidth() <= 0) return;
     tgx101PatternColor = color;
+    // (user's screenshot 2027-01-01 20:00, stars on red circles in place of their question marks): the author became known
+    // after the reply's pictures were asked for, and with the emoji already at hand nothing asked for them again
+    if (!pattern.tgx101IsMediaRequested()) pattern.requestMedia(receiver, TGX101_PATTERN_KEY, 1);
     int saved = Views.save(c);
     c.clipPath(clip);
     float own = Math.max(1, pattern.getHeight());

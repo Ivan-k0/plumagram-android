@@ -3302,6 +3302,13 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     for (TextMedia m : media.values()) m.tgx101SetStill();
   }
 
+  /** TGx101: false while nobody asked for this text's pictures — drawn so, an emoji is a stand-in on a red circle */
+  public boolean tgx101IsMediaRequested () {
+    if (media == null) return true;
+    for (TextMedia m : media.values()) if (m.getDisplayMediaKey() == -1) return false;
+    return true;
+  }
+
   public int getMediaCount () {
     return hasMedia() ? media.size() : 0;
   }

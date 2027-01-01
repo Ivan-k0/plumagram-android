@@ -641,6 +641,8 @@ public final class TGCommentButton implements FactorAnimator.Target, TextColorSe
   }
 
   private @ColorInt int getBubbleBackgroundColor () {
+    // (user 2027-01-01 «плашка "комментов" сливается с фоном», «в цвет пузыря - да»): see-through black was lost on a dark chat
+    if (!useDarkTheme() && Theme.isDark() && !context.tgx101Journal()) return Theme.getColor(ColorId.bubbleIn_background);
     return useDarkTheme() ? 0x66000000 : context.getBubbleButtonBackgroundColor();
   }
 

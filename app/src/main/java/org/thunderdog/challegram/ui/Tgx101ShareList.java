@@ -802,7 +802,7 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
     PickedView (Context context, TGFoundChat chat, LinearLayout row, Runnable closeMenu) {
       super(context);
       this.chat = chat;
-      avatar.requestChat(tdlib, chat.getAnyId(), AvatarReceiver.Options.NONE);
+      avatar.requestChat(tdlib, chat.getAnyId(), AvatarReceiver.Options.NO_ANIMATION);
       if (android.os.Build.VERSION.SDK_INT >= 21) {
         setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ColorUtils.alphaColor(.12f, Theme.textAccentColor())), null, null));
       }
@@ -929,7 +929,7 @@ public class Tgx101ShareList extends FrameLayout implements org.thunderdog.chall
         checkAnimator.addUpdateListener(a -> { checkFactor = (float) a.getAnimatedValue(); invalidate(); });
         checkAnimator.start();
       }
-      avatar.requestChat(tdlib, chat.getAnyId(), AvatarReceiver.Options.NONE);
+      avatar.requestChat(tdlib, chat.getAnyId(), AvatarReceiver.Options.NO_ANIMATION);
       titleText = chat.isSelfChat() ? Lang.getString(R.string.SavedMessages) : chat.getFullTitle();
       layoutTitle();
       invalidate();

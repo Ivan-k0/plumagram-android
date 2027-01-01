@@ -280,12 +280,14 @@ public class VerticalChatView extends BaseView implements Destroyable, ChatListe
 
   private void updateChat (boolean isUpdate) {
     chat.updateChat();
+    // (user 2027-01-01 «в окне поделиться анимация аватарок не нужна»): the two-line cells are the share window's only
+    final int options = AvatarReceiver.Options.SHOW_ONLINE | (tgx101TwoLines ? AvatarReceiver.Options.NO_ANIMATION : 0);
     if (chat.getChatId() != 0) {
-      avatarReceiver.requestChat(tdlib, chat.getChatId(), AvatarReceiver.Options.SHOW_ONLINE);
+      avatarReceiver.requestChat(tdlib, chat.getChatId(), options);
     } else {
       TdApi.MessageSender senderId = chat.getSenderId();
       if (senderId != null) {
-        avatarReceiver.requestMessageSender(tdlib, senderId, AvatarReceiver.Options.SHOW_ONLINE);
+        avatarReceiver.requestMessageSender(tdlib, senderId, options);
       } else {
         avatarReceiver.clear();
       }
@@ -475,7 +477,7 @@ public class VerticalChatView extends BaseView implements Destroyable, ChatListe
   private boolean drawAnonymousSender = false;
 
   private void setMessageSender (TdApi.MessageSender sender, boolean forceAnonymousSender) {
-    identityAvatarReceiver.requestMessageSender(tdlib, sender, AvatarReceiver.Options.NONE);
+    identityAvatarReceiver.requestMessageSender(tdlib, sender, tgx101TwoLines ? AvatarReceiver.Options.NO_ANIMATION : AvatarReceiver.Options.NONE);
     hasMessageSender = sender != null && (!tdlib.isSelfSender(sender) || Td.isAnonymous(tdlib.chatStatus(chat.getChatId())));
     drawAnonymousSender = (sender == null && forceAnonymousSender) || (sender != null && !tdlib.isChannel(sender) && Td.isAnonymous(tdlib.chatStatus(chat.getChatId())));
     invalidate();

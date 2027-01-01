@@ -96,7 +96,8 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     Options.FORCE_FORUM,
     Options.NO_UPDATES,
     Options.SHOW_ONLINE,
-    Options.FORCE_IGNORE_FORUM
+    Options.FORCE_IGNORE_FORUM,
+    Options.NO_ANIMATION
   }, flag = true)
   public @interface Options {
     int
@@ -106,7 +107,8 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
       FORCE_FORUM = 1 << 2,
       NO_UPDATES = 1 << 3,
       SHOW_ONLINE = 1 << 4,
-      FORCE_IGNORE_FORUM = 1 << 5
+      FORCE_IGNORE_FORUM = 1 << 5,
+      NO_ANIMATION = 1 << 6 // TGx101: the photo stands still, even where moving avatars are on
     ;
   }
 
@@ -773,7 +775,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
   }
 
   private void loadAnimation (@Nullable TdApi.ChatPhoto photo, boolean allowAnimation, @Options int options) {
-    if (photo != null && allowAnimation && org.thunderdog.challegram.unsorted.Settings.instance().tgx101AnimatedAvatars()) {
+    if (photo != null && allowAnimation && !BitwiseUtils.hasFlag(options, Options.NO_ANIMATION) && org.thunderdog.challegram.unsorted.Settings.instance().tgx101AnimatedAvatars()) {
       boolean fullSize = BitwiseUtils.hasFlag(options, Options.FULL_SIZE);
       TdApi.AnimatedChatPhoto smallAnimation = photo.smallAnimation == null ? photo.animation : photo.smallAnimation;
       TdApi.AnimatedChatPhoto fullAnimation = photo.smallAnimation != null ? photo.animation : null;
