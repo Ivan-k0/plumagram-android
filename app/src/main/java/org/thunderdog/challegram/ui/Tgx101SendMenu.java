@@ -66,7 +66,7 @@ public final class Tgx101SendMenu extends Tgx101HoldMenu {
 
   private void foldersPage () {
     page(() -> {
-      back(R.string.Tgx101SavedToFolder);
+      back();
       for (Tgx101SavedStore.Folder f : Tgx101SavedStore.get(c.tdlib()).folders()) {
         row(0, f.color(), f.name, false, () -> pick(() -> toFolder(f)), null);
       }
@@ -82,7 +82,7 @@ public final class Tgx101SendMenu extends Tgx101HoldMenu {
 
   private void tagsPage () {
     page(() -> {
-      back(R.string.Tgx101SavedTag);
+      back();
       for (String t : Tgx101SavedStore.get(c.tdlib()).knownTags()) {
         row(0, Tgx101SavedListController.TAG_COLOR, "#" + t, false, () -> pick(() -> withTag(t)), null);
       }
@@ -96,7 +96,7 @@ public final class Tgx101SendMenu extends Tgx101HoldMenu {
 
   private void remindPage () {
     page(() -> {
-      back(R.string.Tgx101SavedRemind);
+      back();
       long[] at = Tgx101SavedActions.remindTimes();
       int[] names = Tgx101SavedActions.remindNames(at.length);
       for (int i = 0; i < at.length; i++) {

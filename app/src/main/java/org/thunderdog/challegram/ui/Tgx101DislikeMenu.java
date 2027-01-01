@@ -58,7 +58,7 @@ final class Tgx101DislikeMenu extends Tgx101HoldMenu {
 
   private void hiddenPage () {
     page(() -> {
-      back(R.string.Tgx101DislikeHidden);
+      back();
       final List<String> artists = taste().hiddenArtists();
       final List<String[]> tracks = taste().hiddenTracks();
       if (artists.isEmpty() && tracks.isEmpty()) {

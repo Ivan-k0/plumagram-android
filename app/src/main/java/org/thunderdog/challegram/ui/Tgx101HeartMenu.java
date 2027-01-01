@@ -65,7 +65,7 @@ final class Tgx101HeartMenu extends Tgx101HoldMenu {
 
   private void foldersPage () {
     page(() -> {
-      back(R.string.Tgx101SavedToFolder);
+      back();
       for (Tgx101SavedStore.Folder f : Tgx101SavedStore.get(c.tdlib()).folders()) {
         row(0, f.color(), f.name, false, () -> pick(() -> host.saveToFolder(f.id)), null);
       }
@@ -78,7 +78,7 @@ final class Tgx101HeartMenu extends Tgx101HoldMenu {
 
   private void tagsPage () {
     page(() -> {
-      back(R.string.Tgx101SavedTag);
+      back();
       for (String t : Tgx101SavedStore.get(c.tdlib()).knownTags()) {
         row(0, Tgx101SavedListController.TAG_COLOR, "#" + t, false, () -> pick(() -> host.withSavedCopy(saved -> Tgx101SavedActions.applyTag(c, saved, t, false))), null);
       }

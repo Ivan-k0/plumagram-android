@@ -2376,6 +2376,16 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
         question.setPadding(Screen.dp(18f), Screen.dp(4f), Screen.dp(18f), Screen.dp(6f));
         tgx101Head.addView(question, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       }
+      if ((b.headerItems == null || b.headerItems.isEmpty()) && !StringUtils.isEmpty(morph.title())) { // what is chosen here
+        TextView name = new TextView(context);
+        name.setText(morph.title());
+        name.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
+        name.setTextColor(Theme.getColor(ColorId.textLight));
+        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+        name.setGravity(Lang.gravity());
+        name.setPadding(Screen.dp(18f), Screen.dp(2f), Screen.dp(18f), Screen.dp(6f));
+        tgx101Head.addView(name, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      }
       tgx101Head.measure(View.MeasureSpec.makeMeasureSpec(morph.width(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
     } else {
       items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));

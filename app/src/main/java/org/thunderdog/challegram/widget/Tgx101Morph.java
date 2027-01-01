@@ -186,7 +186,8 @@ public final class Tgx101Morph {
 
   private boolean canGoBack;
 
-  /** the card's first row: «‹» and the words that were chosen, over the icons and the words of the menu. It turns back into the menu */
+  /** the card's first row, «‹ Back»: it turns back into the menu. (user 2027-01-01 «вверху должно быть разве не „назад“?»): it
+   *  said the chosen words, and «‹ Delete» over «Delete for everyone» read as one more way to delete */
   public View head (Context context, int textColor, int iconColor, @Nullable View end) {
     canGoBack = true;
     final boolean rtl = Lang.rtl();
@@ -195,15 +196,16 @@ public final class Tgx101Morph {
     line.setOrientation(LinearLayout.HORIZONTAL);
     line.setGravity(Gravity.CENTER_VERTICAL);
     line.setMinimumHeight(Settings.tgx101MenuRow(48f));
-    final int before = Screen.dp(14f), after = Screen.dp(14f), arrowSize = Math.round(Screen.dp(24f) * scale), gap = Screen.dp(10f);
+    final int before = Screen.dp(15f), after = Screen.dp(14f), arrowSize = Math.round(Screen.dp(24f) * scale), gap = Screen.dp(15f); // in line with the rows under it
     line.setPadding(rtl ? after : before, Screen.dp(2f), rtl ? before : after, 0);
     ImageView arrow = new ImageView(context);
     arrow.setImageResource(rtl ? R.drawable.round_keyboard_arrow_right_24 : R.drawable.round_keyboard_arrow_left_24);
     arrow.setColorFilter(iconColor);
     TextView words = new TextView(context);
-    words.setText(title);
+    final String back = Lang.getString(R.string.Tgx101MenuBack);
+    words.setText(back);
     words.setTextColor(textColor);
-    words.setTypeface(Fonts.getRobotoMedium());
+    words.setTypeface(Settings.instance().tgx101UiBold() ? Fonts.getRobotoMedium() : Fonts.getRobotoRegular()); // a row as the others
     words.setSingleLine(true);
     words.setEllipsize(TextUtils.TruncateAt.END);
     words.setGravity(Lang.gravity());
@@ -215,7 +217,7 @@ public final class Tgx101Morph {
       room -= end.getMeasuredWidth() + Screen.dp(20f);
     }
     words.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
-    while (size > 13f && words.getPaint().measureText(title.toString()) > room) words.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size -= .5f);
+    while (size > 13f && words.getPaint().measureText(back) > room) words.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size -= .5f);
     LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(arrowSize, arrowSize);
     LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     if (rtl) wp.rightMargin = gap; else wp.leftMargin = gap;
@@ -226,7 +228,7 @@ public final class Tgx101Morph {
     }
     line.addView(words, rtl ? line.getChildCount() : 0, wp);
     line.addView(arrow, rtl ? line.getChildCount() : 0, ap);
-    line.setContentDescription(Lang.getString(R.string.Tgx101MenuBack) + ", " + title);
+    line.setContentDescription(back + ", " + title);
     line.setId(R.id.btn_tgx101ChatMoreBack);
     org.thunderdog.challegram.tool.Views.setClickable(line);
     org.thunderdog.challegram.support.Tgx101PressBubble.set(line);

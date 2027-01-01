@@ -703,7 +703,7 @@ public final class Tgx101M3Sheets {
     CharSequence subtitle = options.title != null ? options.info : null;
     if (morph != null) {
       sheet.addView(morph.head(context, text, color(forcedTheme, ColorId.icon), null), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-      if (!TextUtils.isEmpty(title) && !title.toString().trim().equalsIgnoreCase(morph.title().toString().trim())) { // what the chosen words don't say
+      if (!TextUtils.isEmpty(title)) {
         TextView titleView = new TextView(context);
         titleView.setText(title);
         titleView.setTextColor(textLight);

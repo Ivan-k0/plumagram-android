@@ -229,8 +229,8 @@ abstract class Tgx101HoldMenu {
     }).start();
   }
 
-  protected final void back (int title) {
-    row(R.drawable.baseline_arrow_back_24, 0, Lang.getString(title), false, () -> page(this::mainPage), null);
+  protected final void back () {
+    row(R.drawable.baseline_arrow_back_24, 0, Lang.getString(R.string.Tgx101MenuBack), false, () -> page(this::mainPage), null);
     separator();
   }
 
