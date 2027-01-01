@@ -1914,6 +1914,7 @@ public class TGMessageRich extends TGMessage {
     }
 
     private void toggle () {
+      manager.tgx101KeepMessageTop(getId(), open.getValue() ? 0 : Math.round(contentHeight() * (1f - open.getFloatValue())), 300);
       open.toggleValue(true);
       invalidateContentReceiver(); // its photos start loading at once
       invalidateTextMediaReceiver();

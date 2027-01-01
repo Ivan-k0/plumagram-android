@@ -1234,13 +1234,13 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
   @Override
   public void onTranscriptionChanged (long chatId, long messageId) {
     if (chatId != getChatId() || isDestroyed()) return;
-    if (messageId == tgx101FollowTopId) manager().tgx101KeepMessageTop(messageId, TGX101_FOLD_MS + 100);
     boolean changed = false;
     for (CaptionedFile file : filesList) {
       if (file.messageId == messageId) {
         changed |= file.updateCaption(needAnimateChanges(), true);
       }
     }
+    if (messageId == tgx101FollowTopId) manager().tgx101KeepMessageTop(messageId, tgx101GrowthAhead(), TGX101_FOLD_MS + 100);
     if (changed) {
       // (user 2026-11-04 «анимации раскрытия нет», recorded: the whole height changed in one frame): a rebuild measures the file
       // at once and ended the move before it began; the text is already laid out, the file only measures itself animated
@@ -1263,6 +1263,16 @@ public class TGMessageFile extends TGMessage implements Tgx101Transcription.List
       }
     }
     invalidate(); // the "A" button state
+  }
+
+  /** How much taller the files are going to be than they are shown now */
+  private int tgx101GrowthAhead () {
+    int height = 0;
+    for (int i = 0; i < filesList.size(); i++) {
+      CaptionedFile file = filesList.get(i);
+      height += file.getSpacingStart(i == 0) + file.getHeight() + file.getSpacingEnd(i + 1 == filesList.size());
+    }
+    return height - getContentHeight();
   }
 
   private long tgx101DotsLoggedAt;

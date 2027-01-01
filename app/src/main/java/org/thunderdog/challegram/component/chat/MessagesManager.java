@@ -2220,10 +2220,26 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
   private long tgx101KeepTopId, tgx101KeepTopUntil;
 
-  /** For the next {@code durationMs} this message's height changes keep its top where it is */
-  public void tgx101KeepMessageTop (long messageId, long durationMs) {
+  // the whole move, planned at its first step: how much the message grows and how much of that lifts the chat
+  private int tgx101KeepGrowth, tgx101KeepGrown, tgx101KeepLift, tgx101KeepLifted;
+
+  /** For the next {@code durationMs} this message's height changes keep its top where it is; it grows by {@code growth} in all */
+  public void tgx101KeepMessageTop (long messageId, int growth, long durationMs) {
     tgx101KeepTopId = messageId;
+    tgx101KeepGrowth = growth;
+    tgx101KeepGrown = tgx101KeepLifted = 0;
+    tgx101KeepLift = -1;
     tgx101KeepTopUntil = android.os.SystemClock.uptimeMillis() + durationMs;
+  }
+
+  /** Called every frame of a move: the plan made at its start goes on */
+  public void tgx101KeepMessageTop (long messageId, long durationMs) {
+    long until = android.os.SystemClock.uptimeMillis() + durationMs;
+    if (messageId == tgx101KeepTopId && tgx101KeepTopUntil > android.os.SystemClock.uptimeMillis()) {
+      tgx101KeepTopUntil = Math.max(tgx101KeepTopUntil, until);
+    } else {
+      tgx101KeepMessageTop(messageId, 0, durationMs);
+    }
   }
 
   public void onMessageHeightChanged (final long chatId, final long messageId, final int oldHeight, final int newHeight) {
@@ -2266,16 +2282,27 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     // has nowhere to go, the rest of the growth goes up
     if (messageId == tgx101KeepTopId && android.os.SystemClock.uptimeMillis() < tgx101KeepTopUntil) {
       // (user 2026-11-04 15:25, 15:37, video of another client «как там, не нужно весь текст показывать, сделай красиво»): it opens
-      // downwards while it fits; then lifts the chat, but only until the message's top reaches about 40 % of the visible part,
-      // in one move — the rest of a long text goes under the field and is scrolled to as usual
+      // downwards while it fits; a text that doesn't lifts the chat, but only until the message's top reaches about 40 % of
+      // the visible part — the rest of a long text goes under the field and is scrolled to as usual
       RecyclerView list = controller.getMessagesView();
       int growth = -heightDiff;
       if (growth > 0 && list != null) {
-        int visibleTop = controller.getTopOffset(), visibleBottom = list.getHeight() - list.getPaddingBottom();
-        int stopAt = visibleTop + Math.round((visibleBottom - visibleTop) * .4f);
-        int overflow = Math.max(0, view.getBottom() + growth - visibleBottom);
-        int lift = Math.min(Math.min(growth, overflow), Math.max(0, view.getTop() - stopAt));
-        org.thunderdog.challegram.Tgx101Diag.mark("transcription move: height " + oldHeight + " → " + newHeight + ", top " + view.getTop() + ", bottom " + view.getBottom() + " of " + visibleBottom + ", stops at " + stopAt + ", lifts " + lift);
+        // (user 2027-01-01, video «почему-то прыгает… сделать похожим образом»): the chat stood still until the text reached the
+        // field and then leapt by the whole lift in a frame. The reference lifts it along with the opening, by the same curve
+        int whole = Math.max(growth, tgx101KeepGrowth);
+        if (tgx101KeepGrowth <= 0) { // not known ahead: each step by itself
+          tgx101KeepGrown = tgx101KeepLifted = 0;
+          tgx101KeepLift = -1;
+        }
+        if (tgx101KeepLift == -1) {
+          int visibleTop = controller.getTopOffset(), visibleBottom = list.getHeight() - list.getPaddingBottom();
+          int stopAt = visibleTop + Math.round((visibleBottom - visibleTop) * .4f);
+          tgx101KeepLift = Math.min(Math.max(0, view.getBottom() + whole - visibleBottom), Math.max(0, view.getTop() - stopAt));
+          org.thunderdog.challegram.Tgx101Diag.mark("transcription move: height " + oldHeight + " grows by " + whole + ", top " + view.getTop() + ", bottom " + view.getBottom() + " of " + visibleBottom + ", stops at " + stopAt + ", lifts " + tgx101KeepLift);
+        }
+        tgx101KeepGrown += growth;
+        int lift = Math.round(tgx101KeepLift * Math.min(1f, tgx101KeepGrown / (float) whole)) - tgx101KeepLifted;
+        tgx101KeepLifted += lift;
         scrollCompensation(view, -(growth - lift));
       } else {
         org.thunderdog.challegram.Tgx101Diag.mark("transcription move: height " + oldHeight + " → " + newHeight + ", top " + view.getTop() + ", bottom " + view.getBottom() + " (folding)");

@@ -430,6 +430,8 @@ public final class Tgx101MessageTextSelection {
       actions.add(new Tgx101SelectionBar.Action(Tgx101BarOrder.COPY, Lang.getString(R.string.Copy), () -> {
         UI.copyText(selectedCopyText(), R.string.CopiedText);
         close("copy");
+        // (user 2027-01-01 «когда копируешь, выделение должно сниматься»): the tick goes, as after a quote
+        controller.finishSelectMode(-1);
       }));
       actions.add(new Tgx101SelectionBar.Action(Tgx101BarOrder.QUOTE_SHARE, Lang.getString(R.string.Tgx101QuoteShare), () -> {
         // (user 2026-10-20 «скопировать чужой текст, часть или целиком, как цитату») the selected part with its formatting
