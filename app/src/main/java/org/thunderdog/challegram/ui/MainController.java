@@ -3994,7 +3994,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         } catch (Throwable t) {
           Log.e(t);
           UI.post(() -> activity.tgx101ReleaseForShare("nothing to share"));
-          UI.showToast(R.string.ShareContentUnsupported, Toast.LENGTH_SHORT);
+          UI.showToast(t instanceof Tgx101NothingShared ? R.string.Tgx101NothingShared : R.string.ShareContentUnsupported, Toast.LENGTH_SHORT);
         }
       };
       try {
@@ -4132,6 +4132,15 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         }
       }
 
+      // TGx101 (vivo 2027-01-01 21:05, Kinorium gave an empty text and «this type of media is not supported» was shown):
+      // the name given along with the text is sent then; without it — the plain truth
+      if (out.isEmpty() && StringUtils.isEmpty(sendingText) && uri == null) {
+        CharSequence title = intent.getCharSequenceExtra(Intent.EXTRA_TITLE);
+        sendingText = title != null ? title.toString().trim() : null;
+        org.thunderdog.challegram.Tgx101Diag.mark("share: no text, its title " + (StringUtils.isEmpty(sendingText) ? "is empty too" : "is sent instead"));
+        if (StringUtils.isEmpty(sendingText)) throw new Tgx101NothingShared();
+      }
+
       // If sendingText still unused, then add it to the beginning of send queue
       if (!StringUtils.isEmpty(sendingText)) {
         out.addAll(0, TD.explodeText(new TdApi.InputMessageText(new TdApi.FormattedText(sendingText, null), null, false), tdlib.maxMessageTextLength()));
@@ -4139,6 +4148,9 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     }
     shareContents(tdlib, type, out, false);
   }
+
+  /** the other app opened «Share» with nothing in it */
+  private static final class Tgx101NothingShared extends IllegalArgumentException { }
 
   private static String obtainText (Intent intent) {
     String text = intent.getStringExtra(Intent.EXTRA_TEXT);

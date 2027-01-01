@@ -6525,6 +6525,7 @@
   <string name="Tgx101SearchClose">Close the search</string>
   <string name="Tgx101SearchOnly">Only what is found</string>
   <string name="Tgx101MenuBack">Back</string>
+  <string name="Tgx101NothingShared">The app shared no text</string>
   <string name="Tgx101ChatMenuMore">More</string>
   <string name="Tgx101ChatPreview">Preview</string>
   <string name="Tgx101ChatMute">Mute</string>
