@@ -26,6 +26,13 @@ public class ScrollJumpCompensator implements ViewTreeObserver.OnGlobalLayoutLis
   private final @Nullable Runnable after;
   private int offset;
 
+  private static boolean shifting;
+
+  /** The list is being moved right now to make up for a height change: not a scroll of the user's (main thread only) */
+  public static boolean isShifting () {
+    return shifting;
+  }
+
   @Deprecated
   public ScrollJumpCompensator (RecyclerView r, View v, int offset) {
     this(r, v, offset, null);
@@ -45,7 +52,12 @@ public class ScrollJumpCompensator implements ViewTreeObserver.OnGlobalLayoutLis
   @Override
   public void onGlobalLayout () {
     if (offset != 0) {
-      recyclerView.scrollBy(0, offset);
+      shifting = true;
+      try {
+        recyclerView.scrollBy(0, offset);
+      } finally {
+        shifting = false;
+      }
       offset = 0;
       if (after != null) {
         after.run();

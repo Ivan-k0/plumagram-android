@@ -1914,7 +1914,11 @@ public class TGMessageRich extends TGMessage {
     }
 
     private void toggle () {
-      manager.tgx101KeepMessageTop(getId(), open.getValue() ? 0 : Math.round(contentHeight() * (1f - open.getFloatValue())), 300);
+      if (open.getValue()) {
+        manager.tgx101KeepMessageTop(getId(), 0, 300);
+      } else { // at the screen's foot it opened under the field, out of sight: the chat is lifted for it
+        manager.tgx101KeepMessageTop(getId(), Math.round(contentHeight() * (1f - open.getFloatValue())), Math.round(headerRect.top), Math.round(headerRect.top) + headerHeight() + contentHeight(), 300);
+      }
       open.toggleValue(true);
       invalidateContentReceiver(); // its photos start loading at once
       invalidateTextMediaReceiver();

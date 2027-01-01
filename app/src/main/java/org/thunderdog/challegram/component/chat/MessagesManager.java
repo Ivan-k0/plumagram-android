@@ -555,6 +555,11 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     if (dy == 0 || tgx101AutoScrolling) {
       return;
     }
+    // (2027-01-01): a message that opens downwards is held by moving the list — that counted as a scroll up, the arrow went
+    // away and a channel's «Follow» unfolded into the wide bar over the very text that was opening
+    if (org.thunderdog.challegram.util.ScrollJumpCompensator.isShifting()) {
+      return;
+    }
     if (controller.getMessagesView() != null && controller.getMessagesView().getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING) {
       controller.tgx101OnUserScroll();
     }
@@ -2222,6 +2227,7 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
 
   // the whole move, planned at its first step: how much the message grows and how much of that lifts the chat
   private int tgx101KeepGrowth, tgx101KeepGrown, tgx101KeepLift, tgx101KeepLifted;
+  private int tgx101KeepPartTop, tgx101KeepPartBottom = -1;
 
   /** For the next {@code durationMs} this message's height changes keep its top where it is; it grows by {@code growth} in all */
   public void tgx101KeepMessageTop (long messageId, int growth, long durationMs) {
@@ -2229,7 +2235,17 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
     tgx101KeepGrowth = growth;
     tgx101KeepGrown = tgx101KeepLifted = 0;
     tgx101KeepLift = -1;
+    tgx101KeepPartTop = 0;
+    tgx101KeepPartBottom = -1;
     tgx101KeepTopUntil = android.os.SystemClock.uptimeMillis() + durationMs;
+  }
+
+  /** The same for one part of a long message, a section of an article: the chat is lifted for this part to be seen, not for the
+   *  whole message. {@code partTop} and {@code partBottom}, once open, are counted from the message's top */
+  public void tgx101KeepMessageTop (long messageId, int growth, int partTop, int partBottom, long durationMs) {
+    tgx101KeepMessageTop(messageId, growth, durationMs);
+    tgx101KeepPartTop = partTop;
+    tgx101KeepPartBottom = partBottom;
   }
 
   /** Called every frame of a move: the plan made at its start goes on */
@@ -2297,7 +2313,8 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
         if (tgx101KeepLift == -1) {
           int visibleTop = controller.getTopOffset(), visibleBottom = list.getHeight() - list.getPaddingBottom();
           int stopAt = visibleTop + Math.round((visibleBottom - visibleTop) * .4f);
-          tgx101KeepLift = Math.min(Math.max(0, view.getBottom() + whole - visibleBottom), Math.max(0, view.getTop() - stopAt));
+          int endsAt = tgx101KeepPartBottom != -1 ? view.getTop() + tgx101KeepPartBottom : view.getBottom() + whole;
+          tgx101KeepLift = Math.min(Math.max(0, endsAt - visibleBottom), Math.max(0, view.getTop() + tgx101KeepPartTop - stopAt));
           org.thunderdog.challegram.Tgx101Diag.mark("transcription move: height " + oldHeight + " grows by " + whole + ", top " + view.getTop() + ", bottom " + view.getBottom() + " of " + visibleBottom + ", stops at " + stopAt + ", lifts " + tgx101KeepLift);
         }
         tgx101KeepGrown += growth;
