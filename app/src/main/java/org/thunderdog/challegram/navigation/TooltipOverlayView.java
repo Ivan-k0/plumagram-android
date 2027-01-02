@@ -85,18 +85,20 @@ public class TooltipOverlayView extends ViewGroup {
     void getTargetBounds (View targetView, Rect outRect);
   }
 
-  private static final float INNER_PADDING_LEFT = 8f;
-  private static final float INNER_PADDING_RIGHT = 8f;
+  private static final float INNER_PADDING_LEFT = 13f;
+  private static final float INNER_PADDING_RIGHT = 13f;
   private static final float INNER_PADDING_VERTICAL = 8f;
 
   private static final float ICON_SIZE = 24f;
-  private static final float ICON_HORIZONTAL_MARGIN = 8f;
-  private static final float INNER_PADDING_LEFT_WITH_ICON = 8f;
-  private static final float INNER_PADDING_RIGHT_WITH_ICON = 10f;
-  private static final float INNER_PADDING_VERTICAL_WITH_ICON = 11f;
-  private static final float PIVOT_HEIGHT = 5f;
-  private static final float PIVOT_WIDTH = 10f;
-  private static final float BACKGROUND_RADIUS = 6f;
+  private static final float ICON_HORIZONTAL_MARGIN = 5f;
+  private static final float INNER_PADDING_LEFT_WITH_ICON = 7f;
+  private static final float INNER_PADDING_RIGHT_WITH_ICON = 14f;
+  private static final float INNER_PADDING_VERTICAL_WITH_ICON = 6f;
+  private static final float INNER_PADDING_VERTICAL_LINES = 10f; // more than one line: the round corners need room
+  private static final float PIVOT_HEIGHT = 6f;
+  private static final float PIVOT_WIDTH = 16f;
+  private static final float BACKGROUND_RADIUS = 18f;
+  private static final float BACKGROUND_RADIUS_MIN = 4f; // the corner by the tail, when what it points to is at the edge
 
   public TooltipContentView newContent (Tdlib tdlib, CharSequence text, int textFlags) {
     TdApi.FormattedText formattedText = new TdApi.FormattedText(text.toString(), TD.toEntities(text, false));
@@ -355,6 +357,7 @@ public class TooltipOverlayView extends ViewGroup {
     private final Text.ClickCallback clickCallback;
     @Nullable
     private Drawable icon;
+    private int iconRes;
     @Nullable
     private final ImageFile previewFile, imageFile;
     @Nullable
@@ -423,6 +426,7 @@ public class TooltipOverlayView extends ViewGroup {
       this.allowSp = allowSp;
       this.clickCallback = clickCallback;
       this.icon = Drawables.get(iconRes);
+      this.iconRes = iconRes;
       this.previewFile = previewFile;
       this.imageFile = imageFile;
       this.gifFile = gifFile;
@@ -445,6 +449,7 @@ public class TooltipOverlayView extends ViewGroup {
     public void reset (TooltipContentView popupView, @DrawableRes int iconRes) {
       this.popupView = popupView;
       this.icon = Drawables.get(iconRes);
+      this.iconRes = iconRes;
       layout(parentView.getMeasuredWidth(), parentView.getMeasuredHeight());
       parentView.invalidate();
     }
@@ -674,10 +679,6 @@ public class TooltipOverlayView extends ViewGroup {
     }
 
     public boolean onTouchEvent (View v, MotionEvent e) {
-      boolean hasIcon = hasIcon();
-      int innerPaddingLeft = Screen.dp(hasIcon ? INNER_PADDING_LEFT_WITH_ICON : INNER_PADDING_LEFT);
-      int innerPaddingVertical = Screen.dp(hasIcon ? INNER_PADDING_VERTICAL_WITH_ICON : INNER_PADDING_VERTICAL);
-      int iconOffset = hasIcon ? Screen.dp(ICON_SIZE) + Screen.dp(ICON_HORIZONTAL_MARGIN) : 0;
       return popupView.onTouchEvent(this, v, e);
     }
 
@@ -686,67 +687,97 @@ public class TooltipOverlayView extends ViewGroup {
     private final RectF contentRect = new RectF();
     private final Path backgroundPath = new Path();
 
-    private void buildPath (Path backgroundPath, RectF contentRect) {
-      int pivotWidth = Screen.dp(PIVOT_WIDTH);
-      int backgroundRadius = Screen.dp(BACKGROUND_RADIUS);
-      int pivotHeight = Screen.dp(PIVOT_HEIGHT);
-
-      backgroundPath.reset();
-      backgroundPath.setFillType(Path.FillType.EVEN_ODD);
-      RectF rectF = Paints.getRectF();
+    // TGx101 (user 2027-01-02, «Плашка сильно чёрная и допотопная», mockup 1 «Белая» for the whole app): a white drop with a
+    // soft tail; the corner next to the tail gets smaller when the tail stands at the very edge
+    private void buildPath (Path path, RectF r) {
+      final float radius = Math.min(Screen.dp(BACKGROUND_RADIUS), r.height() / 2f);
+      path.reset();
       if (BitwiseUtils.hasFlag(flags, FLAG_NO_PIVOT)) {
-        backgroundPath.addRoundRect(contentRect, backgroundRadius, backgroundRadius, Path.Direction.CW);
-      } else if (alignBottom) {
-        backgroundPath.moveTo(contentRect.left, contentRect.top + backgroundRadius);
-
-        rectF.set(contentRect.left, contentRect.top, contentRect.left + backgroundRadius * 2, contentRect.top + backgroundRadius * 2);
-        backgroundPath.arcTo(rectF, -180, 90);
-
-        backgroundPath.lineTo(pivotX - pivotWidth / 2f, contentRect.top);
-        backgroundPath.rLineTo(pivotWidth / 2f, -pivotHeight);
-        backgroundPath.rLineTo(pivotWidth / 2f, pivotHeight);
-        backgroundPath.lineTo(contentRect.right - backgroundRadius, contentRect.top);
-
-        rectF.set(contentRect.right - backgroundRadius * 2, contentRect.top, contentRect.right, contentRect.top + backgroundRadius * 2f);
-        backgroundPath.arcTo(rectF, -90, 90);
-        backgroundPath.lineTo(contentRect.right, contentRect.bottom - backgroundRadius);
-
-        rectF.set(contentRect.right - backgroundRadius * 2, contentRect.bottom - backgroundRadius * 2, contentRect.right, contentRect.bottom);
-        backgroundPath.arcTo(rectF, 0, 90);
-        backgroundPath.lineTo(contentRect.left + backgroundRadius * 2, contentRect.bottom);
-
-        rectF.set(contentRect.left, contentRect.bottom - backgroundRadius * 2, contentRect.left + backgroundRadius * 2, contentRect.bottom);
-        backgroundPath.arcTo(rectF, 90, 90);
-        backgroundPath.lineTo(contentRect.left, contentRect.top + backgroundRadius);
-      } else {
-        backgroundPath.moveTo(contentRect.left + backgroundRadius, contentRect.bottom);
-
-        // Start from bottom-left corner
-        backgroundPath.lineTo(pivotX - pivotWidth / 2f, contentRect.bottom);
-        backgroundPath.rLineTo(pivotWidth / 2f, pivotHeight);
-        backgroundPath.rLineTo(pivotWidth / 2f, -pivotHeight);
-        backgroundPath.lineTo(contentRect.right - backgroundRadius, contentRect.bottom);
-
-        // Move from bottom to right side
-        rectF.set(contentRect.right - backgroundRadius * 2, contentRect.bottom - backgroundRadius * 2, contentRect.right, contentRect.bottom);
-        backgroundPath.arcTo(rectF, 90, -90);
-        backgroundPath.lineTo(contentRect.right, contentRect.top + backgroundRadius);
-
-        // Move from right to top
-        rectF.set(contentRect.right - backgroundRadius * 2, contentRect.top, contentRect.right, contentRect.top + backgroundRadius * 2);
-        backgroundPath.arcTo(rectF, 0, -90);
-        backgroundPath.lineTo(contentRect.left + backgroundRadius, contentRect.top);
-
-        // Move from top to left
-        rectF.set(contentRect.left, contentRect.top, contentRect.left + backgroundRadius * 2, contentRect.top + backgroundRadius * 2);
-        backgroundPath.arcTo(rectF, -90, -90);
-        backgroundPath.lineTo(contentRect.left, contentRect.bottom - backgroundRadius);
-
-        // Move from left to bottom. The end
-        rectF.set(contentRect.left, contentRect.bottom - backgroundRadius * 2, contentRect.left + backgroundRadius * 2, contentRect.bottom);
-        backgroundPath.arcTo(rectF, -180, -90);
+        path.addRoundRect(r, radius, radius, Path.Direction.CW);
+        return;
       }
-      backgroundPath.close();
+      final float half = Screen.dp(PIVOT_WIDTH) / 2f, tail = alignBottom ? -Screen.dp(PIVOT_HEIGHT) : Screen.dp(PIVOT_HEIGHT);
+      final float min = Screen.dp(BACKGROUND_RADIUS_MIN);
+      final float leftRadius = MathUtils.clamp(pivotX - half - r.left, min, radius);
+      final float rightRadius = MathUtils.clamp(r.right - pivotX - half, min, radius);
+      final float topLeft = alignBottom ? leftRadius : radius, topRight = alignBottom ? rightRadius : radius;
+      final float bottomLeft = alignBottom ? radius : leftRadius, bottomRight = alignBottom ? radius : rightRadius;
+      final RectF arc = Paints.getRectF();
+
+      path.moveTo(r.left + topLeft, r.top);
+      if (alignBottom) {
+        addTail(path, r.top, half, tail);
+      }
+      path.lineTo(r.right - topRight, r.top);
+      arc.set(r.right - topRight * 2, r.top, r.right, r.top + topRight * 2);
+      path.arcTo(arc, -90, 90);
+      arc.set(r.right - bottomRight * 2, r.bottom - bottomRight * 2, r.right, r.bottom);
+      path.arcTo(arc, 0, 90);
+      if (!alignBottom) {
+        addTail(path, r.bottom, -half, tail);
+      }
+      path.lineTo(r.left + bottomLeft, r.bottom);
+      arc.set(r.left, r.bottom - bottomLeft * 2, r.left + bottomLeft * 2, r.bottom);
+      path.arcTo(arc, 90, 90);
+      arc.set(r.left, r.top, r.left + topLeft * 2, r.top + topLeft * 2);
+      path.arcTo(arc, 180, 90);
+      path.close();
+    }
+
+    private void addTail (Path path, float y, float half, float tail) {
+      path.lineTo(pivotX - half, y);
+      path.cubicTo(pivotX - half * .5f, y, pivotX - half * .3f, y + tail, pivotX, y + tail);
+      path.cubicTo(pivotX + half * .3f, y + tail, pivotX + half * .5f, y, pivotX + half, y);
+    }
+
+    private int innerPaddingVertical () {
+      final int height = popupView.getHeight();
+      if (height > Screen.dp(ICON_SIZE)) return Screen.dp(INNER_PADDING_VERTICAL_LINES);
+      return Screen.dp(hasIcon() ? INNER_PADDING_VERTICAL_WITH_ICON : INNER_PADDING_VERTICAL);
+    }
+
+    private void drawShadow (Canvas c, float alpha) {
+      final Paint paint = parentView.paint;
+      paint.setStyle(Paint.Style.STROKE);
+      c.save();
+      c.translate(0, Screen.dp(1.5f));
+      for (int i = 3; i >= 1; i--) {
+        paint.setStrokeWidth(Screen.dp(3f) * i);
+        paint.setColor(ColorUtils.alphaColor(alpha * .045f, 0xff000000));
+        c.drawPath(backgroundPath, paint);
+      }
+      c.restore();
+      paint.setStyle(Paint.Style.FILL);
+    }
+
+    /** a sign that is round itself is only coloured, any other stands on a coloured circle */
+    private void drawIcon (Canvas c, int centerX, int centerY, float alpha) {
+      final int plate = colorProvider.tooltipColor();
+      int accent = quietIcon ? 0xff8490a0 : colorProvider.colorTheme().getColor(ColorId.circleButtonRegular);
+      if (Math.abs(luminance(accent) - luminance(plate)) < .12f) accent = colorProvider.defaultTextColor();
+      if (iconRes == R.drawable.baseline_info_24 || iconRes == R.drawable.baseline_error_24 || iconRes == R.drawable.baseline_cancel_24 || iconRes == R.drawable.baseline_warning_24) {
+        Drawables.draw(c, icon, centerX - icon.getMinimumWidth() / 2f, centerY - icon.getMinimumHeight() / 2f, Paints.getPorterDuffPaint(ColorUtils.alphaColor(alpha, accent)));
+        return;
+      }
+      parentView.paint.setColor(ColorUtils.alphaColor(alpha, accent));
+      c.drawCircle(centerX, centerY, Screen.dp(11f), parentView.paint);
+      c.save();
+      c.scale(.66f, .66f, centerX, centerY);
+      Drawables.draw(c, icon, centerX - icon.getMinimumWidth() / 2f, centerY - icon.getMinimumHeight() / 2f, Paints.getPorterDuffPaint(ColorUtils.alphaColor(alpha, luminance(accent) > .8f ? 0xff202020 : 0xffffffff)));
+      c.restore();
+    }
+
+    private float luminance (int color) {
+      return (Color.red(color) * .299f + Color.green(color) * .587f + Color.blue(color) * .114f) / 255f;
+    }
+
+    private boolean quietIcon;
+
+    /** the circle of the icon in grey: what the hint tells of is off */
+    public TooltipInfo tgx101QuietIcon (boolean quiet) {
+      this.quietIcon = quiet;
+      parentView.invalidate();
+      return this;
     }
 
     public void reposition () {
@@ -868,7 +899,6 @@ public class TooltipOverlayView extends ViewGroup {
       boolean hasIcon = hasIcon();
       int innerPaddingLeft = Screen.dp(hasIcon ? INNER_PADDING_LEFT_WITH_ICON : INNER_PADDING_LEFT);
       int innerPaddingRight = Screen.dp(hasIcon ? INNER_PADDING_RIGHT_WITH_ICON : INNER_PADDING_RIGHT);
-      int innerPaddingVertical = Screen.dp(hasIcon ? INNER_PADDING_VERTICAL_WITH_ICON : INNER_PADDING_VERTICAL);
       int verticalOffset = 0;
       int horizontalMargin = Screen.dp(8f);
       int iconOffset = hasIcon ? Screen.dp(ICON_SIZE) + Screen.dp(ICON_HORIZONTAL_MARGIN) : 0;
@@ -876,10 +906,11 @@ public class TooltipOverlayView extends ViewGroup {
 
       int maxWidth = Math.min(parentWidth - horizontalMargin * 2, parentHeight - horizontalMargin * 2);
       if (!fillWidth && this.maxWidthDp > 0) {
-        maxWidth = Math.min(Screen.dp(this.maxWidthDp), maxWidth);
+        maxWidth = Math.min(Screen.dp(this.maxWidthDp + 10f), maxWidth);
       }
       boolean textChanged = popupView.layout(this, parentWidth, parentHeight, maxWidth - innerPaddingLeft - innerPaddingRight - iconOffset);
 
+      int innerPaddingVertical = innerPaddingVertical();
       int triangleHeight = Screen.dp(12f);
       int totalHeight = popupView.getHeight() + innerPaddingVertical * 2 + triangleHeight;
 
@@ -914,7 +945,7 @@ public class TooltipOverlayView extends ViewGroup {
       }
       contentRect.offset(Math.max(0, horizontalMargin - contentRect.left), 0);
       contentRect.offset(Math.min(0, (parentWidth - horizontalMargin) - contentRect.right), 0);
-      int checkBound = Screen.dp(PIVOT_WIDTH) / 2 + Screen.dp(BACKGROUND_RADIUS);
+      int checkBound = Screen.dp(PIVOT_WIDTH) / 2 + Screen.dp(BACKGROUND_RADIUS_MIN);
       if (pivotX - checkBound < contentRect.left) {
         contentRect.offset((pivotX - checkBound) - contentRect.left, 0);
       } else if (pivotX + checkBound > contentRect.right) {
@@ -957,6 +988,7 @@ public class TooltipOverlayView extends ViewGroup {
       } else {
         saveCount = -1;
       }
+      drawShadow(c, alpha);
       int outlineColor = ColorUtils.alphaColor(alpha, Theme.tgx101WindowEdge(Theme.isDark())); // (user 2026-12-30 «на тёмном фоне их не видно») the line all windows have
       if (Color.alpha(outlineColor) > 0) {
         parentView.paint.setStyle(Paint.Style.STROKE);
@@ -975,7 +1007,7 @@ public class TooltipOverlayView extends ViewGroup {
       if (hasIcon) {
         innerPaddingLeft = Screen.dp(INNER_PADDING_LEFT_WITH_ICON);
         innerPaddingRight = Screen.dp(INNER_PADDING_RIGHT_WITH_ICON);
-        innerPaddingVertical = Screen.dp(INNER_PADDING_VERTICAL_WITH_ICON);
+        innerPaddingVertical = innerPaddingVertical();
         iconOffset = Screen.dp(ICON_SIZE) + Screen.dp(ICON_HORIZONTAL_MARGIN);
 
         verticalOffset = Math.max(0, Screen.dp(ICON_SIZE) / 2 - popupView.getHeight() / 2);
@@ -999,7 +1031,7 @@ public class TooltipOverlayView extends ViewGroup {
           gifReceiver.draw(c);
         }
         if (icon != null) {
-          Drawables.draw(c, icon, iconLeft, iconTop, Paints.getPorterDuffPaint(ColorUtils.alphaColor(alpha, colorProvider.defaultTextColor())));
+          drawIcon(c, iconCenterX, iconCenterY, alpha);
         }
         if (BitwiseUtils.hasFlag(flags, FLAG_NEED_BLINK)) {
           // TODO
@@ -1007,7 +1039,7 @@ public class TooltipOverlayView extends ViewGroup {
       } else {
         innerPaddingLeft = Screen.dp(INNER_PADDING_LEFT);
         innerPaddingRight = Screen.dp(INNER_PADDING_RIGHT);
-        innerPaddingVertical = Screen.dp(INNER_PADDING_VERTICAL);
+        innerPaddingVertical = innerPaddingVertical();
         iconOffset = verticalOffset = 0;
       }
       popupView.draw(c, colorProvider, (int) (contentRect.left + innerPaddingLeft + iconOffset), (int) (contentRect.top + innerPaddingVertical + verticalOffset), (int) (contentRect.right - innerPaddingRight), (int) (contentRect.bottom - innerPaddingVertical), alpha, iconReceiver);

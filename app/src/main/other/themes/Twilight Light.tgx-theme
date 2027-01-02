@@ -17,8 +17,9 @@ bubbleOut_progress, bubbleOut_separator, bubbleOut_time: #6A8CAB
 bubbleOut_waveformInactive, textSelectionHighlight, waveformInactive, togglerActiveBackground: #C5DAEC
 online: #3F8FD6
 messageSelection: #3F78AD10
-promo, textSearchQueryHighlight, tooltip_textLink, avatarArchive, avatarSavedMessages, avatarSavedMessages_big, avatarReplies, avatarReplies_big: #3F78AD
+promo, textSearchQueryHighlight, avatarArchive, avatarSavedMessages, avatarSavedMessages_big, avatarReplies, avatarReplies_big: #3F78AD
 unread, seekReady: #E3EEF8
 bubble_messageSelection, bubble_messageSelectionNoWallpaper: #3F78AD33
 background, chatBackground: #E4EDF5
 bubbleIn_fillingPositive_overlay, bubbleOut_fillingPositive_overlay: #3F78AD
+tooltip_textLink: #2C6AA3

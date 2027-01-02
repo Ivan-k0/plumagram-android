@@ -58,7 +58,6 @@ seekEmpty: #1B1C1D
 seekReady: #3C3D3F
 textSelectionHighlight: #494A4C
 togglerActiveBackground, togglerPositiveBackground: #547184
-tooltip: #000000EE
 tooltip_outline: #576B8120
 waveformActive: #404445
 fillingActive: #898B8C26
@@ -70,3 +69,6 @@ bubbleOut_fillingActiveContent: #FFFFFF
 blockQuoteText, blockQuoteLine: #B3B5B6
 bubbleIn_blockQuoteText, bubbleIn_blockQuoteLine: #9C9D9E
 bubbleOut_blockQuoteText, bubbleOut_blockQuoteLine: #B4C6D5
+tooltip: #444445
+tooltip_text: #FFFFFF
+tooltip_textLink: #7EA5C4

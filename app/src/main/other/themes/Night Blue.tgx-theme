@@ -57,7 +57,6 @@ seekEmpty: #131B24
 seekReady: #2A3E4E
 textSelectionHighlight: #35475D
 togglerActiveBackground, togglerPositiveBackground: #417597
-tooltip: #000E
 tooltip_outline: #456A9320
 waveformActive: #254C5E
 fillingActive: #7D8E9826
@@ -92,3 +91,6 @@ syntaxInserted: #629755
 syntaxDeleted: #F06A6A
 codeBlockRipple, bubbleIn_codeBlockRipple: #A8C8EB1F
 bubbleOut_codeBlockRipple: #B4D2F01F
+tooltip: #3A444E
+tooltip_text: #FFF
+tooltip_textLink: #61A9E1

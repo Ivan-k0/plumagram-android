@@ -362,8 +362,8 @@ public class RecordAudioVideoController implements
         public void onAttachChanged (View tick, boolean attach) {
           org.thunderdog.challegram.Tgx101Diag.mark("voice: with its text " + (attach ? "on" : "off"));
           if (tgx101AttachHint != null) tgx101AttachHint.hide(true);
-          tgx101AttachHint = context.tooltipManager().builder(tick).controller(targetController)
-            .show(tdlib, Lang.getString(attach ? R.string.Tgx101VoiceWithTextOn : R.string.Tgx101VoiceWithTextOff)).hideDelayed(2000, TimeUnit.MILLISECONDS);
+          tgx101AttachHint = context.tooltipManager().builder(tick).controller(targetController).icon(attach ? R.drawable.baseline_check_24 : R.drawable.baseline_mic_24)
+            .show(tdlib, Lang.getString(attach ? R.string.Tgx101VoiceWithTextOn : R.string.Tgx101VoiceWithTextOff)).tgx101QuietIcon(!attach).hideDelayed(2000, TimeUnit.MILLISECONDS);
         }
 
         @Override

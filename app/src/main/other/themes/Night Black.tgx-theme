@@ -17,7 +17,7 @@ bubble_messageCheckOutlineNoWallpaper: #6C6C6C
 bubble_messageSelection, iv_textReferenceOutlinePressed: #FFFFFF20
 bubble_messageSelectionNoWallpaper: #FFFFFF1A
 bubbleIn_pressed, bubbleOut_pressed: #00000020
-bubbleIn_textLink, bubbleOut_messageAuthor, bubbleOut_textLink, iv_textLink, iv_textMarkedLink, messageAuthor, textLink, textSearchQueryHighlight, tooltip_textLink: #7A7A7A
+bubbleIn_textLink, bubbleOut_messageAuthor, bubbleOut_textLink, iv_textLink, iv_textMarkedLink, messageAuthor, textLink, textSearchQueryHighlight: #7A7A7A
 bubbleIn_textLinkPressHighlight, bubbleOut_textLinkPressHighlight, iv_textLinkPressHighlight, iv_textMarkedLinkPressHighlight, seekReady, textLinkPressHighlight, tooltip_textLinkPressHighlight: #7A7A7A40
 bubbleOut_file, file, fileAttach, inputInactive: #3A3A3A
 bubbleOut_waveformActive, waveformActive: #CACACA
@@ -93,3 +93,6 @@ syntaxUrl: #287BDE
 syntaxInserted: #629755
 syntaxDeleted: #F06A6A
 codeBlockRipple, bubbleIn_codeBlockRipple, bubbleOut_codeBlockRipple: #FFFFFF14
+tooltip: #333333
+tooltip_text: #FFF
+tooltip_textLink: #B4B4B4
