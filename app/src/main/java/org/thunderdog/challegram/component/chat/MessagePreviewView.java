@@ -14,7 +14,13 @@ package org.thunderdog.challegram.component.chat;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.view.View;
@@ -82,6 +88,7 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
     public final Drawable drawable;
     public ComplexReceiver receiver;
     public TdlibAccentColor accentColor;
+    public int cutWidth; // TGx101: the text goes on past this width and melts there, 0 — it fits
 
     public TextEntry (Text text, Drawable drawable, ComplexReceiver receiver, TdlibAccentColor accentColor) {
       super(text);
@@ -553,7 +560,8 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
         }
         if (isLayout && !contentText.isEmpty()) {
           for (ListAnimator.Entry<TextEntry> entry : contentText) {
-            entry.item.content.changeMaxWidth(textWidth);
+            if (entry.item.content == null) continue;
+            tgx101FitContent(entry.item, textWidth);
             if (entry.item.receiver != null || entry.item.content.hasMedia()) {
               if (entry.item.receiver == null) {
                 entry.item.receiver = newComplexReceiver(true);
@@ -686,6 +694,7 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
     int iconRes = contentPreview != null && contentPreview.emoji != null ? contentPreview.emoji.iconRepresentation : 0;
     Text newText;
     ComplexReceiver receiver;
+    int cutWidth = 0;
     if (!Td.isEmpty(text)) {
       newText = new Text.Builder(tdlib,
         text, null, availWidth, Paints.robotoStyleProvider(TEXT_SIZE), tgx101OnHeader ? (TextColorSet) () -> ColorUtils.alphaColor(.85f, Theme.headerTextColor()) : TextColorSets.Regular.NORMAL, (text1, specificMedia) -> {
@@ -704,6 +713,7 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
        .ignoreContinuousNewLines()
        .addFlags(Text.FLAG_CUSTOM_LONG_PRESS)
        .build();
+      cutWidth = tgx101CutWidth(newText, availWidth);
       if (newText.hasMedia()) {
         receiver = newComplexReceiver(true);
         newText.requestMedia(receiver);
@@ -714,7 +724,54 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
       newText = null;
       receiver = null;
     }
-    this.contentText.replace(newText != null || iconRes != 0 ? new TextEntry(newText, getSparseDrawable(iconRes, ColorId.icon), receiver, null) : null, animated);
+    final TextEntry newEntry = newText != null || iconRes != 0 ? new TextEntry(newText, getSparseDrawable(iconRes, ColorId.icon), receiver, null) : null;
+    if (newEntry != null) newEntry.cutWidth = cutWidth;
+    this.contentText.replace(newEntry, animated);
+  }
+
+  // TGx101 (user 2027-01-02, mockup «Закреп», variant 2): a line that doesn't fit melts at its end instead of «…»
+
+  private static final float TGX101_MELT = 44f;
+  private @Nullable Paint tgx101MeltPaint;
+  private @Nullable Matrix tgx101MeltMatrix;
+
+  /** the text is laid out further than it's seen; right-to-left ones keep their «…» */
+  private static int tgx101CutWidth (Text text, int width) {
+    if (!text.isEllipsized() || text.getLastLineIsRtl()) return 0;
+    text.changeMaxWidth(width * 2);
+    if (text.getWidth() > width) return width;
+    text.changeMaxWidth(width);
+    return 0;
+  }
+
+  private static void tgx101FitContent (TextEntry entry, int width) {
+    entry.content.changeMaxWidth(width);
+    entry.cutWidth = tgx101CutWidth(entry.content, width);
+  }
+
+  private void tgx101DrawContent (Canvas c, TextEntry entry, int x, int y, float alpha) {
+    final Text text = entry.content;
+    final int end = entry.cutWidth > 0 ? x + entry.cutWidth : Integer.MAX_VALUE;
+    text.tgx101SetPlates(tgx101OnHeader ? ColorUtils.alphaColor(.17f, Theme.headerTextColor()) : 0, end);
+    if (entry.cutWidth <= 0) {
+      text.draw(c, x, y, null, alpha, entry.receiver);
+      return;
+    }
+    if (tgx101MeltPaint == null) {
+      tgx101MeltPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+      tgx101MeltPaint.setShader(new LinearGradient(0f, 0f, 1f, 0f, 0x00000000, 0xff000000, Shader.TileMode.CLAMP));
+      tgx101MeltPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+      tgx101MeltMatrix = new Matrix();
+    }
+    final float melt = Math.min(Screen.dp(TGX101_MELT), entry.cutWidth / 2f);
+    final int spread = Screen.dp(4f), top = y - spread, bottom = y + text.getLineHeight(false) + spread;
+    tgx101MeltMatrix.setScale(melt, 1f);
+    tgx101MeltMatrix.postTranslate(end - melt, 0f);
+    tgx101MeltPaint.getShader().setLocalMatrix(tgx101MeltMatrix);
+    final int saved = org.thunderdog.challegram.tool.Tgx101Compat.saveLayer(c, x - spread, top, end, bottom);
+    text.draw(c, x, y, null, alpha, entry.receiver);
+    c.drawRect(end - melt, top, end, bottom, tgx101MeltPaint);
+    c.restoreToCount(saved);
   }
 
   @Override
@@ -806,7 +863,7 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
         float textCenterY = titleY + (entry.item.content != null ? entry.item.content.getLineHeight(false) : Screen.dp(TEXT_SIZE)) / 2f;
         float iconX = textX + Math.max(
           (entry.item.content != null ? entry.item.content.getWidth() + Screen.dp(CORNER_PADDING) : 0),
-          contentText.getMetadata().getTotalWidth() - entry.item.drawable.getMinimumWidth()
+          Math.min(lastTextWidth, contentText.getMetadata().getTotalWidth()) - entry.item.drawable.getMinimumWidth()
         );
         Drawables.draw(c, entry.item.drawable, iconX, textCenterY - entry.item.drawable.getMinimumHeight() / 2f, PorterDuffPaint.get(entry.item.getNameColorId(ColorId.messageAuthor), entry.getVisibility()));
       }
@@ -816,7 +873,7 @@ public class MessagePreviewView extends BaseView implements AttachDelegate, Dest
         Drawables.draw(c, entry.item.drawable, textX, contextTextY + (entry.item.content != null ? entry.item.content.getLineHeight(false) : Screen.dp(TEXT_SIZE)) / 2f - entry.item.drawable.getMinimumHeight() / 2f, PorterDuffPaint.get(tgx101OnHeader ? ColorId.headerText : ColorId.icon, entry.getVisibility() * (tgx101OnHeader ? .85f : 1f))); // on the header: its text colour (2026-11-27: grey on blue)
       }
       if (entry.item.content != null) {
-        entry.item.content.draw(c, textX, contextTextY, null, entry.getVisibility(), entry.item.receiver);
+        tgx101DrawContent(c, entry.item, textX, contextTextY, entry.getVisibility());
       }
     }
   }

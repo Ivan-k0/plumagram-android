@@ -3452,6 +3452,22 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     }
   }
 
+  private int tgx101PlateColor, tgx101PlateEnd = Integer.MAX_VALUE;
+
+  /**
+   * @param color of the plates, 0 — by the text's colour
+   * @param end where the text stops being seen: a plate that goes past it isn't drawn, half a plate looks like a stain
+   */
+  public void tgx101SetPlates (int color, int end) {
+    tgx101PlateColor = color;
+    tgx101PlateEnd = end;
+  }
+
+  // nothing but the «…» the text was cut with (user 2027-01-02: «фон какой-то непонятный» under it)
+  private boolean tgx101IsOnlyEllipsis (int first, int last) {
+    return first == last && last == parts.size() - 1 && isEllipsized() && Strings.ELLIPSIS.contentEquals(parts.get(last).getLinePart().trim());
+  }
+
   private boolean tgx101IsPlated (@Nullable TextEntity entity) {
     return entity != null && entity.isMonospace() && !entity.isCodeBlock() && !entity.isFullWidth() && isClickable(entity);
   }
@@ -3492,7 +3508,7 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
         }
       }
       i = last;
-      if (rect.width() <= 0) continue;
+      if (rect.width() <= 0 || tgx101IsOnlyEllipsis(first, last)) continue;
       rect.left -= side;
       rect.right += side;
       plates.add(new Plate(rect, first, key));
@@ -3506,10 +3522,10 @@ public class Text implements Runnable, Emoji.CountLimiter, CounterTextPart, List
     boolean lightText = Color.red(text) * .3f + Color.green(text) * .59f + Color.blue(text) * .11f > 150f;
     int filling = org.thunderdog.challegram.theme.Theme.fillingColor();
     boolean black = Color.red(filling) + Color.green(filling) + Color.blue(filling) < 48; // darker than black there is nothing
-    int color = !lightText ? 0x17000000 : black ? 0x24ffffff : 0x40000000;
+    int color = tgx101PlateColor != 0 ? tgx101PlateColor : !lightText ? 0x17000000 : black ? 0x24ffffff : 0x40000000;
     final float radius = Screen.dp(4f);
     for (Plate plate : tgx101Plates) {
-      if (plate.block != block) continue;
+      if (plate.block != block || plate.rect.right > tgx101PlateEnd) continue;
       float partAlpha = tgx101PartAlpha(plate.part); // a folded quote's lines fade at its edge, their plates with them
       if (partAlpha <= 0f) continue;
       int clip = tgx101PartClip != null && plate.part < tgx101PartClip.length ? tgx101PartClip[plate.part] : Integer.MAX_VALUE;
