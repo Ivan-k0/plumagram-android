@@ -366,11 +366,11 @@ public class VoiceVideoButtonView extends View implements FactorAnimator.Target,
     tgx101ArrowHidden(true);
     tgx101Pills = Tgx101RoundCameraPills.show(this, new Tgx101RoundCameraPills.Callback() {
       @Override
-      public void onPicked (boolean front) {
+      public void onPicked (int camera) {
         tgx101Pills = null;
         tgx101ArrowHidden(false); // the recording keeps it hidden from here
-        org.thunderdog.challegram.Tgx101Diag.mark("round: camera picked " + (front ? "front" : "rear"));
-        UI.getContext(getContext()).getRecordAudioVideoController().tgx101StartRoundWithCamera(VoiceVideoButtonView.this, front);
+        org.thunderdog.challegram.Tgx101Diag.mark("round: camera picked " + (camera == Tgx101RoundCameraPills.BOTH ? "both" : camera == Tgx101RoundCameraPills.FRONT ? "front" : "rear"));
+        UI.getContext(getContext()).getRecordAudioVideoController().tgx101StartRoundWithCamera(VoiceVideoButtonView.this, camera);
       }
 
       @Override

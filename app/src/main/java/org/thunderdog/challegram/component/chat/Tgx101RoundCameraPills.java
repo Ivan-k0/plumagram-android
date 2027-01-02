@@ -38,11 +38,16 @@ import org.thunderdog.challegram.widget.PopupLayout;
 public class Tgx101RoundCameraPills extends View {
   private final android.graphics.RectF tgx101Tmp = new android.graphics.RectF();
   public interface Callback {
-    void onPicked (boolean front);
+    /** {@link #FRONT}, {@link #REAR} or {@link #BOTH} */
+    void onPicked (int camera);
     void onDismissed ();
   }
 
-  private static final int NONE = -1, FRONT = 0, REAR = 1;
+  // (user 2027-01-02 «там 2 кнопки… и добавится 3-я»): both at once, above the two; only on phones that can
+  public static final int FRONT = 0, REAR = 1, BOTH = 2;
+  private static final int NONE = -1, MOST = 3;
+
+  private final int count;
 
   private final Callback callback;
   private final View anchor;
@@ -51,13 +56,13 @@ public class Tgx101RoundCameraPills extends View {
   private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint tagPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF tagRect = new RectF();
-  private final Drawable[] icons = new Drawable[2];
-  private final String[] titles = new String[2];
-  private final RectF[] rects = {new RectF(), new RectF()};
-  private final float[] selectFactor = new float[2];
-  private final float[] flipFactor = {1f, 1f};
-  private final ValueAnimator[] selectAnimators = new ValueAnimator[2];
-  private final ValueAnimator[] flipAnimators = new ValueAnimator[2];
+  private final Drawable[] icons = new Drawable[MOST];
+  private final String[] titles = new String[MOST];
+  private final RectF[] rects = {new RectF(), new RectF(), new RectF()};
+  private final float[] selectFactor = new float[MOST];
+  private final float[] flipFactor = {1f, 1f, 1f};
+  private final ValueAnimator[] selectAnimators = new ValueAnimator[MOST];
+  private final ValueAnimator[] flipAnimators = new ValueAnimator[MOST];
   private final int[] anchorLoc = new int[2], selfLoc = new int[2];
 
   // (user 2027-01-01 «кнопки выезжают с рывками, особенно верхняя»; frames: the upper one's delay was taken out of an eased
@@ -67,8 +72,8 @@ public class Tgx101RoundCameraPills extends View {
   private float inMs; // how long ago they set off
   private float out; // 0 → 1
   private ValueAnimator appearAnimator;
-  private final Bitmap[] pictures = new Bitmap[2];
-  private final boolean[] pictureOld = {true, true};
+  private final Bitmap[] pictures = new Bitmap[MOST];
+  private final boolean[] pictureOld = {true, true, true};
   private final Paint picturePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
   private int selected = NONE;
   private boolean tracking = true; // the finger that opened the pills is still down
@@ -79,6 +84,7 @@ public class Tgx101RoundCameraPills extends View {
     super(context);
     this.anchor = anchor;
     this.callback = callback;
+    this.count = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && org.thunderdog.challegram.ui.camera.legacy.Tgx101DualCamera.isSupported(context) ? 3 : 2;
     this.textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     this.textPaint.setTypeface(Fonts.getRobotoMedium());
     this.textPaint.setTextSize(Screen.dp(14f));
@@ -86,9 +92,11 @@ public class Tgx101RoundCameraPills extends View {
     this.shadowPaint.setColor(0x33000000);
     titles[FRONT] = Lang.getString(R.string.Tgx101RoundFront);
     titles[REAR] = Lang.getString(R.string.Tgx101RoundRear);
+    titles[BOTH] = Lang.getString(R.string.Tgx101RoundBoth);
     icons[FRONT] = Drawables.get(getResources(), R.drawable.tgx101_o_face_24);
     icons[REAR] = Drawables.get(getResources(), R.drawable.tgx101_o_landscape_24);
-    for (int i = 0; i < 2; i++) {
+    icons[BOTH] = Drawables.get(getResources(), R.drawable.tgx101_o_both_cameras_24);
+    for (int i = 0; i < MOST; i++) {
       if (icons[i] != null) icons[i] = icons[i].mutate();
     }
   }
@@ -117,7 +125,7 @@ public class Tgx101RoundCameraPills extends View {
   private void animateAppear (boolean show) {
     if (appearAnimator != null) appearAnimator.cancel();
     if (show) {
-      final long total = Tgx101MessageMenu.ENTER_MS + LATER_MS;
+      final long total = Tgx101MessageMenu.ENTER_MS + LATER_MS * (count - 1);
       appearAnimator = ValueAnimator.ofFloat(0f, total);
       appearAnimator.setDuration(dur(total));
       appearAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
@@ -196,8 +204,6 @@ public class Tgx101RoundCameraPills extends View {
 
   // TGx101 (user 2026-11-25 «пилюли огромные… ставь друг над другом или переделай дизайн»): two round icons
   // in a column over the button — the front one nearer, the rear one above; a label only by the one under the finger
-  private final RectF capsule = new RectF();
-
   // (user 2026-11-25 «разнеси кнопки выше и дальше… вид не очень… или предложи свой вариант»): one see-through
   // capsule with both icons, lifted off the button and the screen edge; an accent circle slides to the one picked
   // (user 2026-12-09, mockup «Кружок: планка камеры», variant «Г» — «немножечко больше… раскидать дальше… повыше от
@@ -213,28 +219,33 @@ public class Tgx101RoundCameraPills extends View {
     right = Math.min(right, getWidth() - Screen.dp(8f));
     right = Math.max(right, w + Screen.dp(8f));
     float bottom = anchorLoc[1] - selfLoc[1] - Screen.dp(22f);
-    rects[FRONT].set(right - w, bottom - h, right, bottom);
-    rects[REAR].set(right - w, bottom - h * 2 - gap, right, bottom - h - gap);
-    capsule.set(right - w, rects[REAR].top, right, bottom);
+    for (int i = 0; i < count; i++) {
+      final float under = bottom - (h + gap) * i;
+      rects[i].set(right - w, under - h, right, under);
+    }
   }
 
   private float pillContentWidth () {
-    float tw = Math.max(textPaint.measureText(titles[FRONT]), textPaint.measureText(titles[REAR]));
+    float tw = 0;
+    for (int i = 0; i < count; i++) tw = Math.max(tw, textPaint.measureText(titles[i]));
     return Screen.dp(22f) + Screen.dp(10f) + tw;
   }
 
   private int pillAt (float x, float y, boolean forgiving) {
     float slop = Screen.dp(forgiving ? 14f : 6f);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < count; i++) {
       RectF r = rects[i];
       if (x >= r.left - slop && x <= r.right + slop && y >= r.top - slop && y <= r.bottom + slop) return i;
     }
     if (forgiving) {
-      // anywhere in the column above the button: the nearer of the two
+      // anywhere in the column above the button: the nearest one
       float cx = rects[FRONT].centerX();
-      if (Math.abs(x - cx) < rects[FRONT].width() / 2f + Screen.dp(40f) && y < rects[FRONT].bottom + Screen.dp(10f) && y > rects[REAR].top - Screen.dp(70f)) {
-        float mid = (rects[FRONT].top + rects[REAR].bottom) / 2f;
-        return y > mid ? FRONT : REAR;
+      if (Math.abs(x - cx) < rects[FRONT].width() / 2f + Screen.dp(40f) && y < rects[FRONT].bottom + Screen.dp(10f) && y > rects[count - 1].top - Screen.dp(70f)) {
+        int nearest = FRONT;
+        for (int i = 1; i < count; i++) {
+          if (Math.abs(y - rects[i].centerY()) < Math.abs(y - rects[nearest].centerY())) nearest = i;
+        }
+        return nearest;
       }
     }
     return NONE;
@@ -308,7 +319,7 @@ public class Tgx101RoundCameraPills extends View {
     }
     Tgx101Haptics.play(Tgx101Haptics.CLICK);
     animateAppear(false);
-    callback.onPicked(index == FRONT);
+    callback.onPicked(index);
   }
 
   public void dismiss () {
@@ -328,8 +339,8 @@ public class Tgx101RoundCameraPills extends View {
     layoutPills();
     final float buttonX = anchorLoc[0] - selfLoc[0] + anchor.getWidth() / 2f, buttonY = anchorLoc[1] - selfLoc[1] + anchor.getHeight() / 2f;
     final int room = Screen.dp(4f); // the shadow's
-    for (int i = 0; i < 2; i++) {
-      final float share = Math.max(0f, Math.min(1f, (inMs - (i == REAR ? LATER_MS : 0f)) / Tgx101MessageMenu.ENTER_MS));
+    for (int i = 0; i < count; i++) {
+      final float share = Math.max(0f, Math.min(1f, (inMs - LATER_MS * i) / Tgx101MessageMenu.ENTER_MS));
       if (share <= 0f) continue;
       final int alpha = Math.round(255 * PopupLayout.TGX101_DIM_CURVE.getInterpolation(Math.min(1f, share * 1.6f)) * (1f - out));
       if (alpha <= 0) continue;

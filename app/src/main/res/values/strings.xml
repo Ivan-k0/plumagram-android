@@ -6501,6 +6501,9 @@
   <string name="Tgx101SpeechPacksCount">Packs: %1$d</string>
   <string name="Tgx101SpeechPackMissing">The voice message is in %1$s: its pack isn\'t on the phone</string>
   <string name="Tgx101DictationSend">As text</string>
+  <string name="Tgx101VoiceWithText">Send the text with the voice</string>
+  <string name="Tgx101VoiceWithTextOn">The text will go with the voice</string>
+  <string name="Tgx101VoiceWithTextOff">Only the voice will go</string>
   <string name="Tgx101VoiceDraftElsewhere">A paused voice message is waiting in another chat — send or delete it first</string>
   <string name="Tgx101DictationHint">Voice input…</string>
   <string name="Tgx101DictationAuto">Auto</string>
@@ -8311,6 +8314,9 @@
   <string name="Tgx101SavedHashtagDesc">On: in your own messages a tag is written as a #hashtag — seen on all devices. Off: tags are kept by name on this phone only.</string>
   <string name="Tgx101RoundFront">Front</string>
   <string name="Tgx101RoundRear">Main</string>
+  <string name="Tgx101RoundBoth">Both</string>
+  <string name="Tgx101RoundBothHint">Shoot with both cameras</string>
+  <string name="Tgx101RoundBothFailed">The second camera did not turn on</string>
   <string name="Tgx101RoundAskCamera">Rounds — ask which camera</string>
   <string name="Tgx101QuoteShare">Quote to…</string>
   <string name="Tgx101RoundRememberCamera">Rounds — start with the camera of the last one</string>

@@ -60,7 +60,6 @@ import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.tool.Views;
 import org.thunderdog.challegram.ui.MessagesController;
-import org.thunderdog.challegram.ui.camera.CameraControlButton;
 import org.thunderdog.challegram.ui.camera.CameraController;
 import org.thunderdog.challegram.unsorted.Settings;
 import org.thunderdog.challegram.util.HapticMenuHelper;
@@ -110,9 +109,7 @@ public class RecordAudioVideoController implements
   private float tgx101CloseFactor;
   private VoiceVideoButtonView voiceVideoButtonView;
   private RecordLockView lockView;
-  private CameraControlButton switchCameraButton;
   private Tgx101RoundControls tgx101Controls; // TGx101 (user 2026-11-26): zoom and light of round videos
-  private RecordControllerButton switchCameraButtonWrap;
   private RecordDisposableSwitchButton disposableSwitchButton;
   private RecordDurationView durationView;
   private FrameLayoutFix inputOverlayView;
@@ -175,8 +172,8 @@ public class RecordAudioVideoController implements
     this.videoBackgroundView.setBackgroundColor(Theme.getColor(ColorId.previewBackground));
 
     this.cornerView.invalidate();
-    this.switchCameraButton.invalidate();
-    this.switchCameraButtonWrap.invalidate();
+    this.tgx101Controls.zoomBar.invalidate();
+    this.tgx101Controls.lightButton.invalidate();
     this.disposableSwitchButton.invalidate();
     this.videoTimelineView.invalidate();
     this.durationView.invalidate();
@@ -315,6 +312,26 @@ public class RecordAudioVideoController implements
         public void onControlsChanged () {
           updateLockY();
         }
+
+        @Override
+        public boolean canUseBothCameras () {
+          return tgx101CanDual();
+        }
+
+        @Override
+        public boolean isUsingBothCameras () {
+          return tgx101RoundDual;
+        }
+
+        @Override
+        public void pickCamera (int camera) {
+          tgx101PickCamera(camera);
+        }
+
+        @Override
+        public void swapCameras () {
+          tgx101SwapCameras();
+        }
       });
       this.rootLayout.addView(tgx101Controls.frontLight);
 
@@ -339,6 +356,14 @@ public class RecordAudioVideoController implements
         @Override
         public void onSendAsText (String text) {
           tgx101SendAsText(text);
+        }
+
+        @Override
+        public void onAttachChanged (View tick, boolean attach) {
+          org.thunderdog.challegram.Tgx101Diag.mark("voice: with its text " + (attach ? "on" : "off"));
+          if (tgx101AttachHint != null) tgx101AttachHint.hide(true);
+          tgx101AttachHint = context.tooltipManager().builder(tick).controller(targetController)
+            .show(tdlib, Lang.getString(attach ? R.string.Tgx101VoiceWithTextOn : R.string.Tgx101VoiceWithTextOff)).hideDelayed(2000, TimeUnit.MILLISECONDS);
         }
 
         @Override
@@ -449,37 +474,14 @@ public class RecordAudioVideoController implements
       });
       this.rootLayout.addView(recordBackground);
 
-      this.switchCameraButton = new CameraControlButton(context) {
-        @Override
-        public boolean onTouchEvent (MotionEvent event) {
-          return Views.isValid(this) && super.onTouchEvent(event);
-        }
-      };
-      this.switchCameraButton.setCameraIconRes(Settings.instance().tgx101RoundStartsFront());
-      /*this.switchCameraButton.setSpinCallback(new CameraControlButton.SpinCallback() {
-        @Override
-        public void onSpin (CameraControlButton v, float rotate, float scaleFactor) {
-          float scale = 1f + .1f * scaleFactor;
-          videoLayout.setRotationY(rotate);
-          videoLayout.setScaleX(scale);
-          videoLayout.setScaleY(scale);
-        }
-      });*/
-      this.switchCameraButton.setIsSmall();
-      this.switchCameraButtonWrap = new RecordControllerButton(context);
-      this.switchCameraButtonWrap.init(null);
-      this.switchCameraButtonWrap.setOnClickListener(v -> {
-        if (ownedCamera != null) {
-          ownedCamera.switchCamera();
-        }
-      });
-      this.switchCameraButtonWrap.addView(switchCameraButton);
-      this.rootLayout.addView(switchCameraButtonWrap);
       this.rootLayout.addView(tgx101Controls.lightButton);
 
       this.disposableSwitchButton = new RecordDisposableSwitchButton(context);
       this.disposableSwitchButton.init(null);
-      this.disposableSwitchButton.setOnClickListener(v -> disposableSwitchButton.toggleActive(true));
+      this.disposableSwitchButton.setOnClickListener(v -> {
+        disposableSwitchButton.toggleActive(true);
+        tgx101CheckAttach();
+      });
       this.rootLayout.addView(disposableSwitchButton);
 
       this.lockView = new RecordLockView(context);
@@ -495,6 +497,7 @@ public class RecordAudioVideoController implements
         if (recordMode == RECORD_MODE_AUDIO_EDIT) {
           resumeRecordingImpl(RECORD_MODE_AUDIO);
         } else if (recordMode == RECORD_MODE_VIDEO_EDIT) {
+          if (tgx101RoundIsFull()) return;
           resumeRecordingImpl(RECORD_MODE_VIDEO);
         } else if (isReleased) {
           finishRecording(true);
@@ -584,7 +587,7 @@ public class RecordAudioVideoController implements
       this.rootLayout.addView(progressView);
       this.rootLayout.addView(tgx101Controls.zoomBar);
       this.rootLayout.addView(tgx101Controls.drum);
-      this.videoLayout.setOnTouchListener((v, e) -> tgx101Controls.onCircleTouch(e));
+      this.videoLayout.setOnTouchListener((v, e) -> tgx101OnWindowTouch(v, e) || tgx101Controls.onCircleTouch(e));
 
       this.deleteButton = new ImageView(context) {
         @Override
@@ -724,6 +727,11 @@ public class RecordAudioVideoController implements
       setRecordFactor(0f);
     }
     return rootLayout;
+  }
+
+  /** the minute is over: there is nothing to go on with (resumed, the round stopped at once and its panel lost the bin) */
+  private boolean tgx101RoundIsFull () {
+    return recordMode == RECORD_MODE_VIDEO_EDIT && lastDuration >= MAX_ROUND_DURATION_MS - 500;
   }
 
   private float getRecordProgress () {
@@ -1006,7 +1014,6 @@ public class RecordAudioVideoController implements
 
     float columnX = cx - tgx101ButtonShift;
     lockView.setTranslationX(columnX - lockView.getMeasuredWidth() / 2);
-    switchCameraButtonWrap.setTranslationX(columnX - switchCameraButtonWrap.getMeasuredWidth() / 2f);
     tgx101Controls.lightButton.setTranslationX(columnX - tgx101Controls.lightButton.getMeasuredWidth() / 2f);
     disposableSwitchButton.setTranslationX(columnX - disposableSwitchButton.getMeasuredWidth() / 2f);
     updateLockY();
@@ -1061,8 +1068,6 @@ public class RecordAudioVideoController implements
 
     lockView.setScaleX(scale);
     lockView.setScaleY(scale);
-    switchCameraButtonWrap.setScaleX(scale);
-    switchCameraButtonWrap.setScaleY(scale);
     tgx101Controls.lightButton.setScaleX(scale);
     tgx101Controls.lightButton.setScaleY(scale);
     disposableSwitchButton.setScaleX(scale);
@@ -1080,7 +1085,7 @@ public class RecordAudioVideoController implements
 
     videoLayout.setTranslationY(y);
     progressView.setTranslationY(y - Screen.dp(RoundProgressView3.PADDING + 10));
-    tgx101Controls.layoutUnder(y + videoLayout.getMeasuredHeight());
+    tgx101Controls.layoutUnder(videoLayout.getLeft(), y + videoLayout.getMeasuredHeight(), bottom);
   }
 
   private void updateLockY () {
@@ -1091,15 +1096,6 @@ public class RecordAudioVideoController implements
     lockView.setTranslationY(y);
     y -= Screen.dp(5) + Screen.dp(50) * (recordingVideo ? lockView.getAlpha() : 1f);
     y += Screen.dp(24f) * (1f - MathUtils.clamp(recordFactor)) * (1f - releaseFactor);
-
-    switchCameraButtonWrap.setTranslationY(y);
-    if (recordMode == RECORD_MODE_VIDEO_EDIT) {
-      y -= switchCameraButtonWrap.getMeasuredHeight() * switchCameraButtonWrap.getAlpha();
-    } else {
-      if (Views.isValid(switchCameraButtonWrap)) {
-        y -= switchCameraButtonWrap.getMeasuredHeight();
-      }
-    }
 
     tgx101Controls.lightButton.setTranslationY(y);
     y -= tgx101Controls.lightButton.getMeasuredHeight() * tgx101Controls.lightButton.getAlpha();
@@ -1319,12 +1315,14 @@ public class RecordAudioVideoController implements
     tgx101Birds.reset();
     tgx101Wave.reset();
     setTranslations(0f, 0f);
-    switchCameraButton.setCameraIconRes(Settings.instance().tgx101RoundStartsFront());
+    tgx101Controls.reset();
+    tgx101Controls.updateCameras(false);
     progressView.reset();
     durationView.reset();
     lockView.setCollapseFactor(0f);
     disposableSwitchButton.setActive(false, false);
     disposableSwitchButton.setVisibility(canSendSelfDestructMessages() ? View.VISIBLE : View.GONE);
+    tgx101CheckAttach();
     recordBackground.setVolume(0f, false);
     editAnimator.setValue(false, false);
     videoPreviewView.performDestroy();
@@ -1341,7 +1339,6 @@ public class RecordAudioVideoController implements
   public void onCameraSwitched (boolean isForward, boolean toFrontFace) {
     tgx101RoundFront = toFrontFace;
     tgx101Controls.onCameraSwitched();
-    switchCameraButton.spinAround(isForward, toFrontFace);
   }
 
   private float translateX, translateY;
@@ -2019,8 +2016,11 @@ public class RecordAudioVideoController implements
   private MessagesController targetController;
 
   /** TGx101: a round from the camera menu — with that camera, at once hands-free (the finger is already up) */
-  public boolean tgx101StartRoundWithCamera (View view, boolean front) {
-    Settings.instance().tgx101SetRoundOneShotFront(front);
+  public boolean tgx101StartRoundWithCamera (View view, int camera) {
+    final boolean both = camera == org.thunderdog.challegram.component.chat.Tgx101RoundCameraPills.BOTH;
+    // both: the one rounds usually start with fills the circle
+    if (!both) Settings.instance().tgx101SetRoundOneShotFront(camera == org.thunderdog.challegram.component.chat.Tgx101RoundCameraPills.FRONT);
+    tgx101NextDual = both;
     boolean started = startRecording(view, false);
     if (started) {
       setReleased(true, true);
@@ -2029,6 +2029,7 @@ public class RecordAudioVideoController implements
       lockView.setCollapseFactor(1f);
     } else {
       Settings.instance().tgx101SetRoundOneShotFront(null);
+      tgx101NextDual = false;
     }
     return started;
   }
@@ -2376,7 +2377,7 @@ public class RecordAudioVideoController implements
     final float close = tgx101SendClose();
     inputOverlayView.setAlpha(tgx101BarGone ? 0f : close > 0f ? 1f - tgx101Part(close, TGX101_LEFT_AT, 1f) : editRange);
     tgx101HideUnder();
-    lockView.setAlpha(editRange);
+    lockView.setAlpha(tgx101RoundIsFull() ? editRange * (1f - editAnimator.getFloatValue()) : editRange);
 
     float videoRange = recordingVideo ? editRange : 0f;
     videoBackgroundView.setFactor(videoRange);
@@ -2391,7 +2392,6 @@ public class RecordAudioVideoController implements
     videoLayout.setScaleY(videoScale);
     progressView.setScaleX(videoScale);
     progressView.setScaleY(videoScale);
-    switchCameraButtonWrap.setAlpha(recordingVideo ? editRange : 0);
     tgx101Controls.setVisibility(videoRange, 1f - editAnimator.getFloatValue());
     disposableSwitchButton.setAlpha(editRange);
 
@@ -2468,7 +2468,7 @@ public class RecordAudioVideoController implements
   private MessagesController tgx101OverlayChat;
 
   private void onRecordRemoved () {
-    tgx101Controls.reset();
+    if (recordMode != RECORD_MODE_VIDEO_EDIT) tgx101Controls.reset(); // a pause keeps the zoom and the light
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR2) RoundVideoRecorder.tgx101AmplitudeListener = null;
     if (tgx101OverlayChat != null) {
       tgx101OverlayChat.tgx101SetRecordOverlay(false);
@@ -2600,7 +2600,8 @@ public class RecordAudioVideoController implements
       // TGx101 (user 2026-11-26 «начинаю на заднюю, пауза, продолжаю — а продолжает с фронтальной»): the round goes on
       // with the camera it was being shot with, not the one new rounds start with
       Settings.instance().tgx101SetRoundOneShotFront(tgx101RoundFront);
-      org.thunderdog.challegram.Tgx101Diag.mark("round: resumed with " + (tgx101RoundFront ? "front" : "rear"));
+      tgx101NextDual = tgx101RoundDual;
+      org.thunderdog.challegram.Tgx101Diag.mark("round: resumed with " + (tgx101RoundFront ? "front" : "rear") + (tgx101RoundDual ? " and the other one" : ""));
       prepareVideoRecording();
     }
     setRecordMode(mode, true);
@@ -2726,6 +2727,17 @@ public class RecordAudioVideoController implements
     });
   }
 
+  private @Nullable org.thunderdog.challegram.navigation.TooltipOverlayView.TooltipInfo tgx101AttachHint;
+
+  /** a voice heard once goes without a caption, and so does one of a secret chat */
+  private boolean tgx101CanAttachText () {
+    return !ChatId.isSecret(targetChatId) && obtainSelfDestructType() == null;
+  }
+
+  private void tgx101CheckAttach () {
+    if (tgx101Card != null) tgx101Card.setAttachAllowed(tgx101CanAttachText());
+  }
+
   private TdApi.MessageSelfDestructType obtainSelfDestructType () {
     return canSendSelfDestructMessages() && disposableSwitchButton != null && disposableSwitchButton.isActive() ?
       new TdApi.MessageSelfDestructTypeImmediately() : null;
@@ -2741,12 +2753,130 @@ public class RecordAudioVideoController implements
   /** the camera the current round is being shot with */
   private boolean tgx101RoundFront = true;
 
+  // TGx101 (user 2027-01-02, «двойной кружок», as the official app has it): the third button at the start, a button of its own
+  // while recording; the camera button then changes the two over, the window is tapped for the same or dragged to a corner
+
+  private boolean tgx101RoundDual, tgx101NextDual;
+
+  private boolean tgx101CanDual () {
+    return android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && org.thunderdog.challegram.ui.camera.legacy.Tgx101DualCamera.isSupported(context);
+  }
+
+  private void tgx101SetDualLook (boolean dual, boolean animated) {
+    tgx101RoundDual = dual;
+    if (tgx101WindowAnimator != null) tgx101WindowAnimator.cancel();
+    if (tgx101Controls != null) tgx101Controls.updateCameras(animated);
+  }
+
+  /** one of {@link Tgx101CameraSwitch}'s */
+  private void tgx101PickCamera (int camera) {
+    final boolean dual = camera == Tgx101CameraSwitch.BOTH;
+    final boolean front = dual ? tgx101RoundFront : camera == Tgx101CameraSwitch.FRONT;
+    if (recordMode == RECORD_MODE_VIDEO_EDIT) { // paused: the round goes on so
+      tgx101RoundFront = front;
+      tgx101SetDualLook(dual, true);
+      return;
+    }
+    if (ownedCamera == null || recordMode != RECORD_MODE_VIDEO) return;
+    if (!dual && !tgx101RoundDual) {
+      ownedCamera.switchCamera();
+      return;
+    }
+    if (!ownedCamera.getLegacyManager().tgx101ChooseCameras(dual, front)) return; // the last change isn't over
+    org.thunderdog.challegram.Tgx101Diag.mark("dual round: " + (dual ? "on" : front ? "off, front" : "off, rear"));
+    tgx101RoundFront = front;
+    tgx101SetDualLook(dual, true);
+    tgx101Controls.onCameraSwitched();
+  }
+
+  private void tgx101SwapCameras () {
+    if (recordMode == RECORD_MODE_VIDEO_EDIT) { // paused: the round goes on with the other one in the large picture
+      tgx101RoundFront = !tgx101RoundFront;
+      tgx101Controls.playSwap();
+      return;
+    }
+    if (ownedCamera == null || recordMode != RECORD_MODE_VIDEO || !ownedCamera.getLegacyManager().tgx101SwapDual()) return;
+    tgx101RoundFront = !tgx101RoundFront;
+    tgx101Controls.onCameraSwitched();
+    tgx101Controls.playSwap();
+  }
+
+  private void tgx101OnDualFailed () {
+    if (!tgx101RoundDual) return;
+    tgx101SetDualLook(false, true);
+    tgx101Controls.onCameraSwitched();
+    UI.showToast(R.string.Tgx101RoundBothFailed, Toast.LENGTH_SHORT);
+  }
+
+  // the small window under the finger
+
+  private static final float TGX101_CORNER = .46f;
+  private boolean tgx101WindowHeld, tgx101WindowMoved;
+  private float tgx101WindowDownX, tgx101WindowDownY, tgx101WindowFromX, tgx101WindowFromY;
+  private android.animation.ValueAnimator tgx101WindowAnimator;
+
+  private boolean tgx101OnWindowTouch (View v, MotionEvent e) {
+    final Tgx101DualLayout window = tgx101RoundDual && recordMode == RECORD_MODE_VIDEO && ownedCamera != null ? ownedCamera.getLegacyManager().tgx101DualLayout() : null;
+    if (window == null) {
+      tgx101WindowHeld = false;
+      return false;
+    }
+    final float radius = Math.max(1f, v.getWidth() / 2f);
+    final float x = (e.getX() - v.getWidth() / 2f) / radius, y = (v.getHeight() / 2f - e.getY()) / radius;
+    switch (e.getActionMasked()) {
+      case MotionEvent.ACTION_DOWN:
+        tgx101WindowHeld = window.isAt(x, y, Screen.dp(8f) / radius);
+        if (!tgx101WindowHeld) return false;
+        if (tgx101WindowAnimator != null) tgx101WindowAnimator.cancel();
+        tgx101WindowMoved = false;
+        tgx101WindowDownX = x;
+        tgx101WindowDownY = y;
+        tgx101WindowFromX = window.x();
+        tgx101WindowFromY = window.y();
+        v.getParent().requestDisallowInterceptTouchEvent(true);
+        return true;
+      case MotionEvent.ACTION_MOVE:
+        if (!tgx101WindowHeld) return false;
+        if (!tgx101WindowMoved && Math.hypot(x - tgx101WindowDownX, y - tgx101WindowDownY) * radius > Screen.getTouchSlop()) tgx101WindowMoved = true;
+        if (tgx101WindowMoved) window.move(tgx101WindowFromX + x - tgx101WindowDownX, tgx101WindowFromY + y - tgx101WindowDownY);
+        return true;
+      case MotionEvent.ACTION_UP:
+      case MotionEvent.ACTION_CANCEL:
+        if (!tgx101WindowHeld) return false;
+        tgx101WindowHeld = false;
+        if (tgx101WindowMoved) {
+          tgx101WindowToCorner(window);
+        } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+          tgx101SwapCameras();
+        }
+        return true;
+    }
+    return tgx101WindowHeld;
+  }
+
+  private void tgx101WindowToCorner (Tgx101DualLayout window) {
+    final float fromX = window.x(), fromY = window.y();
+    final float toX = fromX >= 0f ? TGX101_CORNER : -TGX101_CORNER, toY = fromY >= 0f ? TGX101_CORNER : -TGX101_CORNER;
+    final android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    a.setDuration(240L);
+    a.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+    a.addUpdateListener(v -> {
+      final float f = (float) v.getAnimatedValue();
+      window.move(fromX + (toX - fromX) * f, fromY + (toY - fromY) * f);
+    });
+    tgx101WindowAnimator = a;
+    a.start();
+  }
+
   private void setupCamera (boolean isOwned) {
     ownedCamera.getManager().setPreferFrontFacingCamera(Settings.instance().tgx101RoundStartsFront() && isOwned);
     if (isOwned) tgx101RoundFront = Settings.instance().tgx101RoundStartsFront();
     if (isOwned) Settings.instance().tgx101SetRoundOneShotFront(null); // the menu's choice is for this round only
     ownedCamera.getManager().setMaxResolution(isOwned ? Settings.roundCameraMaxResolution(Settings.instance().getRoundVideoQuality()) : 0);
     ownedCamera.getLegacyManager().setNoPreviewBlur(false);
+    tgx101SetDualLook(isOwned && tgx101NextDual && tgx101CanDual(), false);
+    tgx101NextDual = false;
+    ownedCamera.getLegacyManager().tgx101SetDual(tgx101RoundDual, isOwned ? this::tgx101OnDualFailed : null);
     ownedCamera.getLegacyManager().setUseRoundRender(isOwned);
     ownedCamera.getLegacyManager().getView().setIgnoreAspectRatio(isOwned);
     ownedCamera.getCameraLayout().setDisallowRatioChanges(isOwned);
@@ -3230,6 +3360,7 @@ public class RecordAudioVideoController implements
     tgx101SendDictation = d;
     tgx101SendTyped = null;
     tgx101SendKept = keptMs;
+    tgx101SendAttached = d != null && tgx101Card != null && tgx101CanAttachText() ? tgx101Card.textToAttach() : null;
     if (d != null) {
       d.pause();
       if (d.isEdited() && tgx101Card != null) tgx101SendTyped = tgx101Card.typedText();
@@ -3266,12 +3397,15 @@ public class RecordAudioVideoController implements
   }
 
   private boolean tgx101SentAsText;
+  private @Nullable String tgx101SendAttached; // see Tgx101DictationCard.textToAttach
 
   private void sendAudioNote (TdApi.InputMessageVoiceNote voiceNote, TdApi.MessageSendOptions initialSendOptions) {
     org.thunderdog.challegram.Tgx101FrameTrace.start(context, "voice"); // (user 2026-10-30, a blink after sending a voice at 11:52) diagnostics builds: the first frames
     final org.thunderdog.challegram.dictation.Tgx101LiveDictation dictation = tgx101SendDictation;
     final String typed = tgx101SendTyped;
     final java.util.List<int[]> kept = tgx101SendKept;
+    final String attached = tgx101SendAttached;
+    tgx101SendAttached = null;
     tgx101SendDictation = null;
     tgx101SendTyped = null;
     tgx101SendKept = null;
@@ -3287,6 +3421,22 @@ public class RecordAudioVideoController implements
           targetController.getInputSuggestedPostInfo(replyInfo),
           targetController.obtainSilentMode()
         );
+        if (dictation != null && attached != null) {
+          // the last words first: the caption goes with the voice
+          dictation.whenFinished(() -> {
+            final String text = attached.isEmpty() ? dictation.textFor(kept) : attached;
+            dictation.cancel();
+            final boolean fits = text.codePointCount(0, text.length()) <= tdlib.maxCaptionLength();
+            if (fits && !text.isEmpty()) voiceNote.caption = new TdApi.FormattedText(text, new TdApi.TextEntity[0]);
+            tdlib.sendMessage(chatId, topicId, replyTo, sendOptions, voiceNote, fits ? null : message -> tdlib.tgx101AfterSent(message, () -> {
+              for (TdApi.InputMessageContent part : TD.explodeText(new TdApi.InputMessageText(new TdApi.FormattedText(text, new TdApi.TextEntity[0]), null, false), tdlib.maxMessageTextLength())) {
+                tdlib.sendMessage(chatId, topicId, replyTo, sendOptions, part);
+              }
+            }));
+            org.thunderdog.challegram.Tgx101Diag.mark("voice: sent with its text, " + text.length() + " chars" + (fits ? "" : ", too long for a caption: right after it"));
+          });
+          return;
+        }
         if (dictation != null) {
           // (user 2026-12-11 «текст подпрыгивает снизу»): the text is there before the bubble is drawn, not a moment after
           String now = typed != null ? typed : dictation.textFor(kept);

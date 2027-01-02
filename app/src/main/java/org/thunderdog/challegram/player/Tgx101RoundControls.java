@@ -64,6 +64,10 @@ public class Tgx101RoundControls {
     boolean isFrontCamera ();
     @Nullable CameraManagerLegacy camera ();
     void onControlsChanged ();
+    boolean canUseBothCameras ();
+    boolean isUsingBothCameras ();
+    void pickCamera (int camera);
+    void swapCameras ();
   }
 
   private static final String KEY_LIGHT = "tgx101_round_light";
@@ -161,15 +165,36 @@ public class Tgx101RoundControls {
   public void setVisibility (float videoRange, float recording) {
     this.videoRange = videoRange;
     this.recordingRange = recording;
-    float zoomAlpha = videoRange * recording * (maxZoom() > 1.01f ? 1f : 0f);
-    zoomBar.setAlpha(zoomAlpha);
+    zoomBar.setAlpha(videoRange);
+    zoomBar.setZoomPart(recording * (maxZoom() > 1.01f ? 1f : 0f), recording);
     lightButton.setAlpha(videoRange);
     updateFrontLight();
   }
 
   /** the circle's bottom edge in the root's coordinates — the bar goes under it */
-  public void layoutUnder (float circleBottom) {
-    zoomBar.setTranslationY(circleBottom + Screen.dp(12f) - Screen.dp(ZoomBar.BADGE_AREA));
+  public void layoutUnder (float circleLeft, float circleBottom, float limit) {
+    final float under = circleBottom + Screen.dp(12f);
+    final float lowest = limit - Screen.dp(8f) - Screen.dp(ZoomBar.BAR + ZoomBar.GAP + Tgx101CameraSwitch.HEIGHT);
+    // a phone lying on its side has no room under the circle: the bars stand on its left then, or, with none there either, over its edge
+    final float side = Math.min(Screen.dp(ZoomBar.RULER), circleLeft - Screen.dp(24f));
+    zoomBar.setCenter(under > lowest && side >= Screen.dp(184f) ? circleLeft - Screen.dp(12f) - side / 2f : 0f, side);
+    zoomBar.setTranslationY(Math.min(under, lowest) - Screen.dp(ZoomBar.BADGE_AREA));
+  }
+
+  /** the cameras in use changed, or are to be shown anew */
+  public void updateCameras (boolean animated) {
+    zoomBar.cameras.set(host.isUsingBothCameras() ? Tgx101CameraSwitch.BOTH : host.isFrontCamera() ? Tgx101CameraSwitch.FRONT : Tgx101CameraSwitch.REAR, host.canUseBothCameras(), animated);
+    zoomBar.invalidate();
+  }
+
+  public void playSwap () {
+    zoomBar.cameras.playSwap();
+  }
+
+  private boolean hasCameraChoice () {
+    CameraManagerLegacy camera = host.camera();
+    int count = camera != null ? camera.getAvailableCameraCount() : -1;
+    return count != 0 && count != 1;
   }
 
   /** the camera came (back) — zoom and light as they were */
@@ -250,7 +275,8 @@ public class Tgx101RoundControls {
   }
 
   public class ZoomBar extends View {
-    static final int HEIGHT = 96, BADGE_AREA = 40, BAR = 46;
+    static final int BADGE_AREA = 40, BAR = 46, GAP = 8, RULER = 236;
+    static final int HEIGHT = BADGE_AREA + BAR + GAP + Tgx101CameraSwitch.HEIGHT + 4;
 
     private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -261,9 +287,60 @@ public class Tgx101RoundControls {
     private final float[] stops = new float[3];
     private final RectF[] stopRects = {new RectF(), new RectF(), new RectF()};
 
+    final Tgx101CameraSwitch cameras;
+    private float zoomPart, place = 1f;
+    private final CameraReader reader;
+
     ZoomBar (Context context) {
       super(context);
       textPaint.setTypeface(Fonts.getRobotoMedium());
+      cameras = new Tgx101CameraSwitch(this);
+      reader = new CameraReader(this);
+      androidx.core.view.ViewCompat.setAccessibilityDelegate(this, reader);
+    }
+
+    /** {@code place}: 1 — the cameras stand under the zoom, 0 (a pause, no zoom then) — in its place */
+    void setZoomPart (float zoomPart, float place) {
+      if (this.zoomPart != zoomPart || this.place != place) {
+        this.zoomPart = zoomPart;
+        this.place = place;
+        if (zoomPart < .5f && expanded) setExpanded(false);
+        invalidate();
+      }
+    }
+
+    private float center, sideWidth;
+
+    /** 0 — the middle of the screen */
+    void setCenter (float center, float sideWidth) {
+      if (this.center != center || this.sideWidth != sideWidth) {
+        this.center = center;
+        this.sideWidth = sideWidth;
+        invalidate();
+      }
+    }
+
+    private float centerX () {
+      return center != 0f ? center : getWidth() / 2f;
+    }
+
+    private void layoutCameras () {
+      cameras.layout(centerX(), barTop() + Screen.dp(BAR + GAP) * place);
+    }
+
+    @Override
+    protected boolean dispatchHoverEvent (MotionEvent event) {
+      return reader.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
+    }
+
+    void onCameraTap (int camera) {
+      if (camera == Tgx101CameraSwitch.BOTH && host.isUsingBothCameras()) {
+        Tgx101Haptics.play(Tgx101Haptics.CLICK);
+        host.swapCameras();
+      } else if (camera != cameras.camera()) {
+        Tgx101Haptics.play(Tgx101Haptics.CLICK);
+        host.pickCamera(camera);
+      }
     }
 
     void setExpanded (boolean expanded) {
@@ -294,7 +371,17 @@ public class Tgx101RoundControls {
     }
 
     private float rulerWidth () {
-      return Math.min(getWidth() - Screen.dp(40f), Screen.dp(236f)); // (user 2026-11-26 «сам барабан меньше сделай»): 320 → 236
+      if (center != 0f) return sideWidth;
+      return Math.min(getWidth() - Screen.dp(40f), Screen.dp(RULER)); // (user 2026-11-26 «сам барабан меньше сделай»): 320 → 236
+    }
+
+    /** both bars and the gap between them: a hold anywhere here zooms */
+    private boolean isOnBars (float x, float y) {
+      boolean choice = hasCameraChoice();
+      if (choice) layoutCameras();
+      if (zoomPart < .5f) return choice && cameras.rect.contains(x, y);
+      if (!choice) return rect.contains(x, y);
+      return x >= Math.min(rect.left, cameras.rect.left) && x <= Math.max(rect.right, cameras.rect.right) && y >= rect.top && y <= cameras.rect.bottom;
     }
 
     private float barTop () {
@@ -317,26 +404,26 @@ public class Tgx101RoundControls {
     protected void onDraw (Canvas c) {
       if (getAlpha() <= 0f) return;
       computeStops();
-      int surface = RecordLockView.tgx101Surface();
       int text = Theme.getColor(ColorId.text);
       int sub = Theme.getColor(ColorId.textLight);
       int accent = Theme.getColor(ColorId.circleButtonRegular);
       int accentText = Theme.getColor(ColorId.circleButtonRegularIcon);
 
-      float cx = getWidth() / 2f;
+      float cx = centerX();
       float top = barTop(), h = Screen.dp(BAR);
       float w = pillWidth() + (rulerWidth() - pillWidth()) * expandFactor;
       rect.set(cx - w / 2f, top, cx + w / 2f, top + h);
 
-      // the bar
-      paint.setColor(0x33000000);
-      c.drawRoundRect(tgx101Rect(rect.left, rect.top + Screen.dp(2f), rect.right, rect.bottom + Screen.dp(2f)), h / 2f, h / 2f, paint);
-      paint.setColor(surface);
-      c.drawRoundRect(rect, h / 2f, h / 2f, paint);
-      float edge = Theme.tgx101WindowEdgeWidth() / 2f;
-      c.drawRoundRect(tgx101Rect(rect.left + edge, rect.top + edge, rect.right - edge, rect.bottom - edge), h / 2f - edge, h / 2f - edge, org.thunderdog.challegram.tool.Paints.strokeSmallPaint(Theme.tgx101WindowEdge(Theme.isDark())));
+      if (hasCameraChoice()) {
+        layoutCameras();
+        cameras.draw(c, 1f - .6f * expandFactor * zoomPart); // steps back while the zoom is being set
+      }
+      if (zoomPart <= 0f) return;
 
-      float pill = 1f - expandFactor;
+      // the bar
+      Tgx101CameraSwitch.ZoomPlate.draw(c, rect, paint, zoomPart);
+
+      float pill = (1f - this.expandFactor) * zoomPart, expandFactor = this.expandFactor * zoomPart;
       if (pill > 0f) {
         // three stops; the one in use is an accent circle with «×»
         float slot = Screen.dp(44f);
@@ -348,7 +435,8 @@ public class Tgx101RoundControls {
           boolean on = Math.abs(stops[i] - zoom) < .05f;
           if (on) {
             paint.setColor(ColorUtils.alphaColor(pill, accent));
-            c.drawCircle(scx, cy, Screen.dp(19f), paint);
+            float r = Screen.dp(19f), corner = Screen.dp(Tgx101CameraSwitch.ZoomPlate.RADIUS - 4f);
+            c.drawRoundRect(tgx101Rect(scx - r, cy - r, scx + r, cy + r), corner, corner, paint);
           }
           textPaint.setTextSize(Screen.dp(on ? 14f : 15f));
           textPaint.setColor(ColorUtils.alphaColor(pill, on ? accentText : text));
@@ -393,10 +481,12 @@ public class Tgx101RoundControls {
       }
     }
 
-    private float downX, dragFromX, dragFromZoom;
-    private boolean dragging, touching;
+    private float downX, downY, dragFromX, dragFromZoom;
+    private boolean dragging, touching, tapLost;
     private final Runnable holdOpen = () -> {
       if (touching && !dragging) {
+        tapLost = true; // (user 2027-01-02): only a tap changes the camera, a hold over it zooms as well
+        if (zoomPart < .5f) return;
         dragging = true;
         dragFromX = downX;
         dragFromZoom = zoom;
@@ -410,8 +500,10 @@ public class Tgx101RoundControls {
       float x = e.getX(), y = e.getY();
       switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
-          if (!rect.contains(x, y)) return false;
+          if (!isOnBars(x, y)) return false;
           downX = x;
+          downY = y;
+          tapLost = false;
           dragging = false;
           touching = true;
           getParent().requestDisallowInterceptTouchEvent(true);
@@ -422,7 +514,8 @@ public class Tgx101RoundControls {
           return true;
         case MotionEvent.ACTION_MOVE:
           if (!touching) return false;
-          if (!dragging && Math.abs(x - downX) > Screen.getTouchSlop()) {
+          if (Math.hypot(x - downX, y - downY) > Screen.getTouchSlop()) tapLost = true;
+          if (!dragging && zoomPart >= .5f && Math.abs(x - downX) > Screen.getTouchSlop()) {
             removeCallbacks(holdOpen);
             dragging = true;
             dragFromX = x;
@@ -434,7 +527,7 @@ public class Tgx101RoundControls {
             // весь путь, у нас нужно два-три раза палец отрывать»): 1× → the top in a swipe of ~40 % of the screen
             float max = maxZoom();
             float f0 = max > 1f ? (float) (Math.log(dragFromZoom) / Math.log(max)) : 0f;
-            float f = Math.max(0f, Math.min(1f, f0 + (x - dragFromX) / (getWidth() * .4f)));
+            float f = Math.max(0f, Math.min(1f, f0 + (x - dragFromX) / (Math.min(getWidth(), Screen.dp(480f)) * .4f)));
             if (f <= 0f || f >= 1f) { // at an end: what goes past it counts back from the end at once
               dragFromX = x;
               dragFromZoom = f <= 0f ? 1f : max;
@@ -448,7 +541,11 @@ public class Tgx101RoundControls {
           removeCallbacks(holdOpen);
           if (dragging) {
             setExpanded(false);
-          } else {
+          } else if (tapLost) {
+            // neither: the finger went away up or down
+          } else if (hasCameraChoice() && cameras.rect.contains(x, y)) {
+            onCameraTap(cameras.at(x));
+          } else if (zoomPart >= .5f) {
             for (int i = 0; i < 3; i++) {
               if (stopRects[i].contains(x, y)) {
                 Tgx101Haptics.play(Tgx101Haptics.TICK);
@@ -465,6 +562,58 @@ public class Tgx101RoundControls {
           return true;
       }
       return touching;
+    }
+  }
+
+  /** the camera buttons for a screen reader */
+  private final class CameraReader extends androidx.customview.widget.ExploreByTouchHelper {
+    private final ZoomBar bar;
+    private final RectF slot = new RectF();
+    private final android.graphics.Rect bounds = new android.graphics.Rect();
+
+    CameraReader (ZoomBar bar) {
+      super(bar);
+      this.bar = bar;
+    }
+
+    private boolean isShown () {
+      return bar.getAlpha() >= .5f && hasCameraChoice();
+    }
+
+    @Override
+    protected int getVirtualViewAt (float x, float y) {
+      if (!isShown()) return INVALID_ID;
+      bar.layoutCameras();
+      return bar.cameras.rect.contains(x, y) ? bar.cameras.at(x) : INVALID_ID;
+    }
+
+    @Override
+    protected void getVisibleVirtualViews (java.util.List<Integer> ids) {
+      if (!isShown()) return;
+      ids.add(Tgx101CameraSwitch.REAR);
+      if (bar.cameras.canBoth()) ids.add(Tgx101CameraSwitch.BOTH);
+      ids.add(Tgx101CameraSwitch.FRONT);
+    }
+
+    @Override
+    protected void onPopulateNodeForVirtualView (int id, @androidx.annotation.NonNull androidx.core.view.accessibility.AccessibilityNodeInfoCompat node) {
+      bar.layoutCameras();
+      bar.cameras.slotBounds(id, slot);
+      slot.round(bounds);
+      if (bounds.isEmpty()) bounds.set(0, 0, 1, 1);
+      node.setBoundsInParent(bounds);
+      node.setClassName("android.widget.Button");
+      node.setContentDescription(org.thunderdog.challegram.core.Lang.getString(id == Tgx101CameraSwitch.REAR ? R.string.Tgx101RoundRear : id == Tgx101CameraSwitch.FRONT ? R.string.Tgx101RoundFront : R.string.Tgx101RoundBothHint));
+      node.setSelected(id == bar.cameras.camera());
+      node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK);
+    }
+
+    @Override
+    protected boolean onPerformActionForVirtualView (int id, int action, @Nullable android.os.Bundle arguments) {
+      if (action != androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK || !isShown()) return false;
+      bar.onCameraTap(id);
+      invalidateRoot();
+      return true;
     }
   }
 
@@ -498,6 +647,7 @@ public class Tgx101RoundControls {
 
   /** the camera switched: the light goes with it — the torch on the rear, the screen on the front */
   public void onCameraSwitched () {
+    updateCameras(videoRange > 0f);
     updateFrontLight();
     // the other camera is opened anew: zoom and torch once it is up
     frontLight.removeCallbacks(reapplyLater);

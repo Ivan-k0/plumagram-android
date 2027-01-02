@@ -5144,6 +5144,52 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     } : messageHandler());
   }
 
+  // the listeners' map holds them weakly
+  private final java.util.Set<MessageListener> tgx101Waiting = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
+  /**
+   * TGx101 (user 2027-01-02, a voice and a text too long for its caption): runs once the message is on the server, or has
+   * failed. Messages sent in a row don't wait for an upload: a text sent right after a voice comes before it.
+   * To be called from the result of {@link #sendMessage}, before the message's next update.
+   */
+  public void tgx101AfterSent (@Nullable TdApi.Message message, Runnable act) {
+    if (message == null || message.sendingState == null) {
+      act.run();
+      return;
+    }
+    final long chatId = message.chatId, messageId = message.id;
+    final MessageListener listener = new MessageListener() {
+      @Override
+      public void onMessageSendSucceeded (TdApi.Message sent, long oldMessageId) {
+        if (oldMessageId == messageId) done();
+      }
+
+      @Override
+      public void onMessageSendFailed (TdApi.Message failed, long oldMessageId, TdApi.Error error) {
+        if (oldMessageId == messageId) done();
+      }
+
+      @Override
+      public void onMessagesDeleted (long fromChatId, long[] messageIds) {
+        for (long id : messageIds) {
+          if (id == messageId) { // taken back before it was sent: so is what was to follow
+            tgx101Waiting.remove(this);
+            listeners().unsubscribeFromMessageUpdates(chatId, this);
+            return;
+          }
+        }
+      }
+
+      private void done () {
+        if (!tgx101Waiting.remove(this)) return;
+        listeners().unsubscribeFromMessageUpdates(chatId, this);
+        act.run();
+      }
+    };
+    tgx101Waiting.add(listener);
+    listeners().subscribeToMessageUpdates(chatId, listener);
+  }
+
   /** TGx101: failed messages sent again — together where TDLib re-sends them itself, the others one by one as new ones */
   public void tgx101ResendFailed (long chatId, java.util.List<TdApi.Message> messages) {
     me.vkryl.core.collection.LongSet retry = new me.vkryl.core.collection.LongSet();

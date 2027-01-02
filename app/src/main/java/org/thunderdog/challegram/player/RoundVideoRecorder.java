@@ -202,6 +202,87 @@ public class RoundVideoRecorder {
     doReinitToNextCamera();
   }
 
+  // TGx101 (user 2027-01-02, «двойной кружок»): the second camera's picture comes in a texture of its own; both are put
+  // into one frame, for the screen and for the file alike. The first camera's frames set the pace
+
+  /** what is drawn while both cameras shoot; made by the camera thread, lives until the cameras are closed */
+  public static final class Tgx101Dual {
+    final Tgx101DualLayout layout;
+    final Tgx101DualPainter.Source first, second;
+    final float[] base = new float[16];
+    final boolean firstFront;
+    private volatile SurfaceTexture surface;
+    private volatile boolean hasNew;
+
+    /** sizes of the upright pictures; {@code turn}: of the screen, in degrees */
+    public Tgx101Dual (Tgx101DualLayout layout, int firstWidth, int firstHeight, int secondWidth, int secondHeight, boolean firstFront, int turn) {
+      this.layout = layout;
+      this.first = new Tgx101DualPainter.Source(firstWidth, firstHeight);
+      this.second = new Tgx101DualPainter.Source(secondWidth, secondHeight);
+      this.firstFront = firstFront;
+      android.opengl.Matrix.setIdentityM(base, 0);
+      if (turn != 0) android.opengl.Matrix.rotateM(base, 0, turn, 0, 0, 1);
+    }
+
+    /** where the second camera draws; null until the GL thread has made it */
+    public SurfaceTexture secondTexture () {
+      return surface;
+    }
+
+    boolean mainIsFront () {
+      return firstFront != layout.swapped;
+    }
+
+    public boolean isMainFront () {
+      return mainIsFront();
+    }
+
+    public boolean layoutSwapped () {
+      return layout.swapped;
+    }
+  }
+
+  private volatile Tgx101Dual tgx101Dual;
+  private final Tgx101DualPainter tgx101PreviewPainter = new Tgx101DualPainter();
+
+  /** before the cameras are opened; ends by itself when they are closed */
+  public void tgx101SetDual (Tgx101Dual dual) {
+    if (!checkBackgroundThread()) {
+      backgroundHandler.sendMessage(Message.obtain(backgroundHandler, BG_ACTION_TGX101_DUAL, dual));
+      return;
+    }
+    tgx101Dual = dual;
+    if (initied && eglSurface != null && egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
+      tgx101MakeSecond();
+    } // else once GL is up
+  }
+
+  private void tgx101MakeSecond () {
+    final Tgx101Dual dual = tgx101Dual;
+    if (dual == null || dual.surface != null) return;
+    int[] texture = new int[1];
+    GLES20.glGenTextures(1, texture, 0);
+    GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture[0]);
+    GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+    GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+    GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+    GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+    dual.second.texture = texture[0];
+    SurfaceTexture surface = new SurfaceTexture(texture[0]);
+    surface.setOnFrameAvailableListener(t -> dual.hasNew = true);
+    dual.surface = surface;
+  }
+
+  /** the newest picture of the second camera, before a frame is drawn */
+  private void tgx101TakeSecond (Tgx101Dual dual) {
+    dual.first.texture = cameraTexture[0];
+    if (!dual.hasNew || dual.surface == null) return;
+    dual.hasNew = false;
+    dual.surface.updateTexImage();
+    dual.surface.getTransformMatrix(dual.second.matrix);
+    if (dual.layout.shownAt == 0) dual.layout.shownAt = SystemClock.uptimeMillis();
+  }
+
   private boolean isDestroyed;
 
   public void destroy () {
@@ -273,6 +354,7 @@ public class RoundVideoRecorder {
   private static final int BG_ACTION_CLOSE = 3;
   private static final int BG_ACTION_RENDER = 4;
   private static final int BG_ACTION_SET_SIZES = 5;
+  private static final int BG_ACTION_TGX101_DUAL = 6;
 
   private void handleBackgroundMessage (Message msg) { // Background thread (GL)
     switch (msg.what) {
@@ -293,6 +375,9 @@ public class RoundVideoRecorder {
         break;
       case BG_ACTION_SET_SIZES:
         setPreviewSizes(msg.arg1, msg.arg2, (Integer) msg.obj);
+        break;
+      case BG_ACTION_TGX101_DUAL:
+        tgx101SetDual((Tgx101Dual) msg.obj);
         break;
     }
   }
@@ -496,7 +581,7 @@ public class RoundVideoRecorder {
     }
   }
 
-  private static int loadShader (int type, String shaderCode) {
+  static int loadShader (int type, String shaderCode) {
     int shader = GLES20.glCreateShader(type);
     GLES20.glShaderSource(shader, shaderCode);
     GLES20.glCompileShader(shader);
@@ -671,13 +756,13 @@ public class RoundVideoRecorder {
 
     android.opengl.Matrix.setIdentityM(mMVPMatrix, 0);
 
+    tgx101MakeSecond();
     cameraSurface = new SurfaceTexture(cameraTexture[0]);
     cameraSurface.setOnFrameAvailableListener(surfaceTexture -> requestRender());
     createCamera(cameraSurface);
     int stabilizationMode = Settings.instance().getRoundStabilizationMode();
-    // Camera2 mode falls back to the gyroscope when the device couldn't use Camera2.
-    if (stabilizationMode == Settings.ROUND_STABILIZATION_GYRO ||
-      (stabilizationMode == Settings.ROUND_STABILIZATION_CAMERA2 && !context.hasHardwarePreviewStabilization())) {
+    // TGx101 2027-01-02: the Camera2 mode (can't be chosen any more) never got a round recorded: the gyroscope steadies for it
+    if (stabilizationMode == Settings.ROUND_STABILIZATION_GYRO || stabilizationMode == Settings.ROUND_STABILIZATION_CAMERA2) {
       stabilizer.start();
     }
     Log.i(Log.TAG_ROUND, "gl initied");
@@ -687,6 +772,11 @@ public class RoundVideoRecorder {
 
   public void finish() {
     stabilizer.stop();
+    final Tgx101Dual dual = tgx101Dual;
+    if (dual != null && dual.surface != null) {
+      dual.surface.setOnFrameAvailableListener(null);
+      dual.surface.release();
+    }
     if (eglSurface != null) {
       egl10.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT);
       egl10.eglDestroySurface(eglDisplay, eglSurface);
@@ -761,10 +851,27 @@ public class RoundVideoRecorder {
     }
 
     if (cameraSurface != null) {
-      cameraSurface.getTransformMatrix(moldSTMatrix);
+      // a camera that never got into the file (two at once that didn't start): what was under it stays
+      final boolean unseen = recording && oldCameraTexture[0] != 0 && cameraTextureAlpha == 0f;
+      if (!unseen) cameraSurface.getTransformMatrix(moldSTMatrix);
       cameraSurface.setOnFrameAvailableListener(null);
       cameraSurface.release();
-      oldCameraTexture[0] = cameraTexture[0];
+      // TGx101: the picture that filled the circle stays under the next camera's one until that is there
+      int kept = cameraTexture[0], dropped = 0;
+      final Tgx101Dual dual = tgx101Dual;
+      tgx101Dual = null;
+      if (dual != null && dual.surface != null) {
+        dual.surface.setOnFrameAvailableListener(null);
+        dropped = dual.second.texture;
+        if (dual.layout.swapped && !unseen) {
+          System.arraycopy(dual.second.matrix, 0, moldSTMatrix, 0, moldSTMatrix.length);
+          dropped = kept;
+          kept = dual.second.texture;
+        }
+        dual.surface.release();
+      }
+      if (dropped != 0) GLES20.glDeleteTextures(1, new int[] {dropped}, 0);
+      if (unseen) GLES20.glDeleteTextures(1, new int[] {kept}, 0); else oldCameraTexture[0] = kept;
       cameraTextureAlpha = 0.0f;
       cameraTexture[0] = 0;
     }
@@ -806,6 +913,8 @@ public class RoundVideoRecorder {
       }
     }
     cameraSurface.updateTexImage();
+    final Tgx101Dual dual = tgx101Dual;
+    if (dual != null) tgx101TakeSecond(dual);
 
     if (isCapturing()) {
       if (!recording) {
@@ -828,6 +937,15 @@ public class RoundVideoRecorder {
     }
 
     cameraSurface.getTransformMatrix(mSTMatrix);
+
+    if (dual != null) {
+      System.arraycopy(mSTMatrix, 0, dual.first.matrix, 0, mSTMatrix.length);
+      stabilizer.apply(previewMVPMatrix, dual.base, dual.mainIsFront(), cameraSurface.getTimestamp());
+      if (tgx101PreviewPainter.draw(dual.first, dual.second, dual.layout, dual.base, previewMVPMatrix, 1f, mSurfaceWidth)) {
+        egl10.eglSwapBuffers(eglDisplay, eglSurface);
+        return;
+      }
+    }
 
     GLES20.glUseProgram(drawProgram);
     GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
@@ -986,6 +1104,7 @@ public class RoundVideoRecorder {
     private int alphaHandle;
 
     private Integer lastCameraId = 0;
+    private final Tgx101DualPainter tgx101Painter = new Tgx101DualPainter();
 
     private AudioRecord audioRecorder;
 
@@ -1225,20 +1344,31 @@ public class RoundVideoRecorder {
           GLES20.glEnable(GLES20.GL_BLEND);
           blendEnabled = true;
         }
+        // TGx101: the shader gives colors already multiplied by alpha; multiplied twice, the picture went dark while one camera gave way to another
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
         GLES20.glUniformMatrix4fv(textureMatrixHandle, 1, false, moldSTMatrix, 0);
         GLES20.glUniform1f(alphaHandle, 1.0f);
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oldCameraTexture[0]);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
       }
-      GLES20.glUniformMatrix4fv(textureMatrixHandle, 1, false, mSTMatrix, 0);
-      GLES20.glUniform1f(alphaHandle, cameraTextureAlpha);
-      GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture[0]);
-      GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+      final Tgx101Dual dual = tgx101Dual;
+      boolean drawn = false;
+      if (dual != null && dual.first.texture != 0) {
+        stabilizer.apply(encoderMVPMatrix, dual.base, dual.mainIsFront(), timestampNanos);
+        drawn = tgx101Painter.draw(dual.first, dual.second, dual.layout, dual.base, encoderMVPMatrix, cameraTextureAlpha, videoWidth);
+        if (blendEnabled) GLES20.glEnable(GLES20.GL_BLEND);
+      }
+      if (!drawn) {
+        GLES20.glUniformMatrix4fv(textureMatrixHandle, 1, false, mSTMatrix, 0);
+        GLES20.glUniform1f(alphaHandle, cameraTextureAlpha);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture[0]);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
 
-      GLES20.glDisableVertexAttribArray(positionHandle);
-      GLES20.glDisableVertexAttribArray(textureHandle);
-      GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
-      GLES20.glUseProgram(0);
+        GLES20.glDisableVertexAttribArray(positionHandle);
+        GLES20.glDisableVertexAttribArray(textureHandle);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        GLES20.glUseProgram(0);
+      }
 
       // Log.i(Log.TAG_ROUND, "frame time = " + currentTimestamp);
       EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, currentTimestamp);

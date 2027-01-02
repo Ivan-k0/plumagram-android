@@ -243,7 +243,8 @@ public abstract class CameraApi {
     }
     if (isCameraActive) {
       try {
-        onTgx101Torch(on);
+        final Tgx101DualCamera pair = tgx101Pair;
+        if (pair != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) pair.setTorch(on); else onTgx101Torch(on);
       } catch (Throwable t) {
         Log.w(Log.TAG_CAMERA, "Cannot switch the torch", t);
       }
@@ -288,6 +289,104 @@ public abstract class CameraApi {
 
   public float getMaxZoom () {
     return mFeatures != null ? mFeatures.getMaxZoom() : 0f;
+  }
+
+  // TGx101 (user 2027-01-02, «двойной кружок»): both cameras at once, instead of this API's own one
+
+  private volatile @androidx.annotation.Nullable Tgx101DualCamera tgx101Pair;
+  private volatile @androidx.annotation.Nullable RoundVideoRecorder.Tgx101Dual tgx101PairPictures;
+
+  @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+  private boolean tgx101OpenPair (org.thunderdog.challegram.player.Tgx101DualLayout layout) {
+    final boolean front = (getRequestedCameraIndex() == 0) == manager.preferFrontFacingCamera();
+    final Tgx101DualCamera pair = new Tgx101DualCamera(context, front, new Tgx101DualCamera.Listener() {
+      @Override
+      public void onFirstFrame () {
+        manager.onRenderedFirstFrame();
+      }
+
+      @Override
+      public void onLost (Tgx101DualCamera camera) {
+        post(() -> {
+          if (tgx101Pair == camera) tgx101PairFailed();
+        }, 0);
+      }
+    });
+    boolean opened = false;
+    try {
+      opened = pair.prepare();
+    } catch (Throwable t) {
+      Log.w(Log.TAG_CAMERA, "Cannot open two cameras", t);
+    }
+    if (!opened) {
+      pair.close();
+      tgx101DropPairMode();
+      return false;
+    }
+    if (mNumberOfCameras < 2) setNumberOfCameras(2);
+    final android.util.Size first = pair.uprightSize(true), second = pair.uprightSize(false);
+    tgx101PairPictures = new RoundVideoRecorder.Tgx101Dual(layout, first.getWidth(), first.getHeight(), second.getWidth(), second.getHeight(), front, mDisplayOrientation);
+    tgx101Pair = pair;
+    tgx101ZoomRatios = pair.zoomRatios();
+    setCameraDeviceFeatures(pair.features());
+    manager.setAspectRatio(first.getWidth(), first.getHeight());
+    return true;
+  }
+
+  private void tgx101DropPairMode () {
+    org.thunderdog.challegram.Tgx101Diag.mark("dual round: failed, one camera goes on");
+    Tgx101DualCamera.noteResult(false);
+    manager.tgx101OnDualFailed();
+  }
+
+  /** the round goes on with one camera, the one that filled the circle */
+  private void tgx101PairFailed () {
+    final RoundVideoRecorder.Tgx101Dual pictures = tgx101PairPictures;
+    if (pictures != null && pictures.layoutSwapped()) setRequestedCameraIndex(getRequestedCameraIndex() == 0 ? 1 : 0);
+    tgx101DropPairMode();
+    setCameraActive(false);
+    setCameraActive(true);
+  }
+
+  /** the recorder is ready for other cameras */
+  public final boolean tgx101CanSwitch () {
+    final RoundVideoRecorder recorder = roundRecorder;
+    return isCameraActive && cameraOpened && recorder != null && recorder.canSwitchToNewCamera();
+  }
+
+  /** {@code layout}: both cameras, {@code front} fills the circle; null — only that one */
+  public final void tgx101ChooseCameras (@androidx.annotation.Nullable org.thunderdog.challegram.player.Tgx101DualLayout layout, boolean front) {
+    if (!checkCameraThread()) {
+      post(() -> tgx101ChooseCameras(layout, front), 0);
+      return;
+    }
+    if (isCameraActive) {
+      resetFlashMode();
+      resetZoom();
+      manager.resetRenderState(true);
+      setCameraActive(false);
+      setRequestedCameraIndex(front == manager.preferFrontFacingCamera() ? 0 : 1);
+      setCameraActive(true);
+    }
+  }
+
+  /** the cameras have changed places on the screen: zoom and light belong to the one that fills the circle */
+  public final void tgx101OnDualSwapped () {
+    if (!checkCameraThread()) {
+      post(this::tgx101OnDualSwapped, 0);
+      return;
+    }
+    final Tgx101DualCamera pair = tgx101Pair;
+    final RoundVideoRecorder.Tgx101Dual pictures = tgx101PairPictures;
+    if (pair == null || pictures == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+    try {
+      pair.setMainFront(pictures.isMainFront());
+    } catch (Throwable t) {
+      Log.w(Log.TAG_CAMERA, "dual: cannot change over", t);
+    }
+    mZoom = 0f;
+    tgx101ZoomRatios = pair.zoomRatios();
+    setCameraDeviceFeatures(pair.features());
   }
 
   private int getNextFlashMode () {
@@ -355,7 +454,13 @@ public abstract class CameraApi {
       boolean success = false;
       try {
         if (mFeatures == null || mFeatures.canZoom()) {
-          onZoomChanged(zoom);
+          final Tgx101DualCamera pair = tgx101Pair;
+          final int[] ratios = tgx101ZoomRatios;
+          if (pair != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (ratios != null && ratios.length > 0) pair.setZoom(ratios[Math.max(0, Math.min(ratios.length - 1, Math.round(zoom)))] / 100f);
+          } else {
+            onZoomChanged(zoom);
+          }
         }
         success = true;
       } catch (Throwable t) {
@@ -486,7 +591,7 @@ public abstract class CameraApi {
     synchronized (this) {
       if (this.mDisplayOrientation != degrees) {
         this.mDisplayOrientation = degrees;
-        onDisplayOrientationChanged();
+        if (tgx101Pair == null) onDisplayOrientationChanged(); // both cameras at once: turned by the recorder, the screen is locked meanwhile
       }
     }
   }
@@ -783,6 +888,25 @@ public abstract class CameraApi {
       return;
     }
     if (hasRoundRecorder() && this.roundRecorder == recorder && isCameraActive && !cameraOpened) {
+      final Tgx101DualCamera pair = tgx101Pair;
+      if (pair != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        final RoundVideoRecorder.Tgx101Dual pictures = tgx101PairPictures;
+        final SurfaceTexture second = pictures != null ? pictures.secondTexture() : null;
+        if (second == null) return; // asked again once the recorder has made it
+        boolean started = false;
+        try {
+          started = pair.start(recorder.getCameraTexture(), second);
+        } catch (Throwable t) {
+          Log.w(Log.TAG_CAMERA, "Cannot start two cameras", t);
+        }
+        if (started) {
+          cameraOpened = true;
+          Tgx101DualCamera.noteResult(true);
+        } else {
+          tgx101PairFailed();
+        }
+        return;
+      }
       try {
         openCamera(recorder.getCameraTexture());
         cameraOpened = true;
@@ -813,11 +937,6 @@ public abstract class CameraApi {
     }
   }
 
-  /** Whether frames already come stabilized by the camera (Camera2 preview stabilization). */
-  public boolean hasHardwarePreviewStabilization () {
-    return false;
-  }
-
   public final boolean isFrontFacing () {
     CameraFeatures features = mFeatures;
     return features != null && features.has(CameraFeatures.FEATURE_FACING_FRONT);
@@ -840,7 +959,8 @@ public abstract class CameraApi {
       boolean success = false;
       if (isActive) {
         try {
-          success = prepareCamera();
+          final org.thunderdog.challegram.player.Tgx101DualLayout dual = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && manager.useRoundRender() ? manager.tgx101DualLayout() : null;
+          success = dual != null && tgx101OpenPair(dual) || prepareCamera();
         } catch (Throwable t) {
           Log.w(Log.TAG_CAMERA, "Cannot prepare camera", t);
         }
@@ -856,10 +976,10 @@ public abstract class CameraApi {
             if (Config.ROUND_VIDEOS_RECORD_SUPPORTED && manager.useRoundRender()) {
               if (roundRecorder == null) {
                 roundRecorder = new RoundVideoRecorder(this, surface, mSurfaceWidth, mSurfaceHeight);
-                roundRecorder.setPreviewSizes(getCameraOutputWidth(), getCameraOutputHeight(), calculateDisplayOrientation());
+                tgx101SetRecorderSizes();
                 roundRecorder.openCamera();
               } else {
-                roundRecorder.setPreviewSizes(getCameraOutputWidth(), getCameraOutputHeight(), calculateDisplayOrientation());
+                tgx101SetRecorderSizes();
                 roundRecorder.switchToNewCamera();
               }
             } else {
@@ -875,7 +995,16 @@ public abstract class CameraApi {
       if (!isActive || !success) {
         try { setVideoCapturing(false); } catch (Throwable ignored) { }
         try {
-          closeCamera();
+          final Tgx101DualCamera pair = tgx101Pair;
+          if (pair != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            tgx101Pair = null;
+            tgx101PairPictures = null;
+            manager.resetRenderState(false);
+            pair.close();
+            setCameraDeviceFeatures(null);
+          } else {
+            closeCamera();
+          }
         } catch (Throwable t) {
           Log.w(Log.TAG_CAMERA, "Cannot close camera, but we ignore it.", t);
         }
@@ -893,9 +1022,19 @@ public abstract class CameraApi {
     }
   }
 
+  private void tgx101SetRecorderSizes () {
+    final Tgx101DualCamera pair = tgx101Pair;
+    if (pair != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      roundRecorder.setPreviewSizes(pair.width(), pair.height(), pair.orientation(mDisplayOrientation));
+      roundRecorder.tgx101SetDual(tgx101PairPictures);
+    } else {
+      roundRecorder.setPreviewSizes(getCameraOutputWidth(), getCameraOutputHeight(), calculateDisplayOrientation());
+    }
+  }
+
   // Round render
 
-  private RoundVideoRecorder roundRecorder;
+  private volatile RoundVideoRecorder roundRecorder;
 
   @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.JELLY_BEAN_MR2)
   private boolean hasRoundRecorder () {

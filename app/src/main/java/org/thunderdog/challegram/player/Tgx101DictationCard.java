@@ -52,6 +52,8 @@ import org.thunderdog.challegram.tool.Screen;
 public final class Tgx101DictationCard extends LinearLayout {
   public interface Callback {
     void onSendAsText (String text);
+    /** the tick in the corner was changed by hand */
+    void onAttachChanged (View tick, boolean attach);
     /** the text in {@code to}; {@code done} gets the translation (null: failed) on the main thread */
     void translate (String text, String to, me.vkryl.core.lambda.RunnableData<String> done);
   }
@@ -206,7 +208,130 @@ public final class Tgx101DictationCard extends LinearLayout {
     LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     fp.rightMargin = Screen.dp(60f); // the pause button stands there
     addView(scroll, fp);
+    attach = new AttachTick(context);
+    attach.setVisibility(INVISIBLE);
+    attach.setOnClickListener(v -> {
+      final boolean on = !attachText();
+      org.thunderdog.challegram.unsorted.Settings.instance().pmc().putBoolean(KEY_ATTACH, on);
+      attach.set(on, true);
+      callback.onAttachChanged(attach, on);
+    });
+    // over the text box's bottom corner, wherever its growing leaves it; takes no height of its own
+    LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(Screen.dp(TICK_BOX), Screen.dp(TICK_BOX));
+    ap.topMargin = -Screen.dp(TICK_BOX);
+    ap.gravity = Gravity.RIGHT;
+    ap.rightMargin = Screen.dp(60f);
+    addView(attach, ap);
     updateSend();
+  }
+
+  // (user 2027-01-02 «будем делать галочку, как в официальном»): a round tick in the corner of the text — ticked, the text goes
+  // with the voice, as its caption: one message, seen in any app. The choice is kept. Off at first: what was heard may be
+  // wrong, and everyone in the chat sees a caption
+
+  private static final String KEY_ATTACH = "tgx101_voice_with_text";
+  private static final float TICK_BOX = 44f, TICK_RADIUS = 11.5f;
+  private final AttachTick attach;
+  private boolean attachAllowed = true;
+
+  private static boolean attachText () {
+    return org.thunderdog.challegram.unsorted.Settings.instance().pmc().getBoolean(KEY_ATTACH, false);
+  }
+
+  /** false: a voice that can't have a caption */
+  public void setAttachAllowed (boolean allowed) {
+    if (attachAllowed == allowed) return;
+    attachAllowed = allowed;
+    updateSend();
+  }
+
+  /** the text that goes with the voice, null — none does; {@code ""}: the words as the dictation has them at the end */
+  public @Nullable String textToAttach () {
+    if (!attachAllowed || dictation == null || !attachText()) return null;
+    return translateTo != null || dictation.isEdited() ? typedText() : "";
+  }
+
+  private static final class AttachTick extends View {
+    private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Path tick = new android.graphics.Path(), drawn = new android.graphics.Path();
+    private final android.graphics.PathMeasure measure;
+    private float on;
+    private @Nullable android.animation.ValueAnimator animator;
+
+    AttachTick (Context context) {
+      super(context);
+      tick.moveTo(-Screen.dp(5f), Screen.dp(.4f));
+      tick.lineTo(-Screen.dp(1.6f), Screen.dp(3.7f));
+      tick.lineTo(Screen.dp(5.2f), -Screen.dp(3.4f));
+      measure = new android.graphics.PathMeasure(tick, false);
+      setContentDescription(Lang.getString(R.string.Tgx101VoiceWithText));
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        setElevation(Screen.dp(3f)); // over the text box
+        setOutlineProvider(null);
+      }
+      pressable(this);
+    }
+
+    void set (boolean checked, boolean animated) {
+      if (animator != null) animator.cancel();
+      animator = null;
+      setSelected(checked);
+      final float to = checked ? 1f : 0f;
+      if (!animated || on == to) {
+        on = to;
+        invalidate();
+        return;
+      }
+      android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(on, to);
+      a.setDuration(checked ? 260 : 180);
+      a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+      a.addUpdateListener(v -> {
+        on = (float) v.getAnimatedValue();
+        invalidate();
+      });
+      animator = a;
+      a.start();
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo (android.view.accessibility.AccessibilityNodeInfo info) {
+      super.onInitializeAccessibilityNodeInfo(info);
+      info.setClassName("android.widget.CheckBox");
+      info.setCheckable(true);
+      info.setChecked(isSelected());
+    }
+
+    @Override
+    protected void onDraw (android.graphics.Canvas c) {
+      final float r = Screen.dp(TICK_RADIUS);
+      c.save();
+      c.translate(getWidth() / 2f, getHeight() / 2f);
+      if (on < 1f) {
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(Screen.dp(1.5f));
+        paint.setColor(me.vkryl.core.ColorUtils.alphaColor(.6f * (1f - on), Theme.iconColor()));
+        c.drawCircle(0, 0, r - Screen.dp(.75f), paint);
+      }
+      if (on > 0f) {
+        paint.setStyle(android.graphics.Paint.Style.FILL);
+        paint.setColor(me.vkryl.core.ColorUtils.alphaColor(on, Theme.getColor(org.thunderdog.challegram.theme.ColorId.circleButtonRegular)));
+        c.drawCircle(0, 0, r * (.5f + .5f * on), paint);
+        final float way = Math.max(0f, (on - .3f) / .7f);
+        if (way > 0f) {
+          drawn.rewind();
+          drawn.moveTo(0, 0); // old Androids draw nothing of a bare segment otherwise
+          drawn.rewind();
+          measure.getSegment(0, measure.getLength() * way, drawn, true);
+          paint.setStyle(android.graphics.Paint.Style.STROKE);
+          paint.setStrokeWidth(Screen.dp(2f));
+          paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+          paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+          paint.setColor(Theme.getColor(org.thunderdog.challegram.theme.ColorId.circleButtonRegularIcon));
+          c.drawPath(drawn, paint);
+        }
+      }
+      c.restore();
+    }
   }
 
   private static GradientDrawable round (int radius) {
@@ -276,6 +401,11 @@ public final class Tgx101DictationCard extends LinearLayout {
     field.setAlpha(0f);
     field.animate().alpha(1f).setStartDelay(140).setDuration(200).start();
     playChips(150);
+    attach.animate().cancel();
+    attach.setAlpha(0f);
+    attach.setScaleX(1f);
+    attach.setScaleY(1f);
+    if (attach.getVisibility() == VISIBLE) attach.animate().alpha(1f).setStartDelay(200).setDuration(180).start();
   }
 
   private void playChips (long delay) {
@@ -548,6 +678,7 @@ public final class Tgx101DictationCard extends LinearLayout {
       if (ds[0] != null) ds[0].setColorFilter(new PorterDuffColorFilter(Theme.iconColor(), PorterDuff.Mode.SRC_IN));
     }
     setFieldLook(look); // the classic boxes take the filling colour anew too
+    attach.invalidate();
   }
 
   public void setDictation (@Nullable Tgx101LiveDictation d) {
@@ -597,6 +728,7 @@ public final class Tgx101DictationCard extends LinearLayout {
   /** «As text» shows once there is text (as in the reference), popping in */
   private void updateSend () {
     boolean has = hasText();
+    updateAttach(has && attachAllowed);
     if (has == (sendChip.getVisibility() == VISIBLE)) return;
     sendChip.animate().cancel();
     if (has) {
@@ -608,6 +740,22 @@ public final class Tgx101DictationCard extends LinearLayout {
     } else {
       sendChip.setVisibility(GONE);
     }
+  }
+
+  private void updateAttach (boolean shown) {
+    if (shown == (attach.getVisibility() == VISIBLE)) return;
+    attach.animate().cancel();
+    field.setPadding(Screen.dp(16f), Screen.dp(11f), Screen.dp(shown ? 40f : 16f), Screen.dp(11f)); // the words keep clear of it
+    if (!shown) {
+      attach.setVisibility(INVISIBLE);
+      return;
+    }
+    attach.set(attachText(), false);
+    attach.setVisibility(VISIBLE);
+    attach.setAlpha(0f);
+    attach.setScaleX(.6f);
+    attach.setScaleY(.6f);
+    attach.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(240).setInterpolator(new android.view.animation.OvershootInterpolator(1.6f)).start();
   }
 
   private String languageTitle () {

@@ -115,6 +115,47 @@ public class CameraManagerLegacy extends CameraManagerTexture {
     return api.tgx101HasTorch();
   }
 
+  // TGx101 (user 2027-01-02, «двойной кружок»)
+
+  private volatile @androidx.annotation.Nullable org.thunderdog.challegram.player.Tgx101DualLayout tgx101Dual;
+  private @androidx.annotation.Nullable Runnable tgx101DualFailed;
+
+  public @androidx.annotation.Nullable org.thunderdog.challegram.player.Tgx101DualLayout tgx101DualLayout () {
+    return tgx101Dual;
+  }
+
+  /** before the camera is opened: the round starts with both; {@code onFailed}: one camera is left */
+  @UiThread
+  public void tgx101SetDual (boolean dual, @androidx.annotation.Nullable Runnable onFailed) {
+    tgx101Dual = dual ? new org.thunderdog.challegram.player.Tgx101DualLayout() : null;
+    tgx101DualFailed = onFailed;
+  }
+
+  /** while a round is shot; false — the camera is not ready yet */
+  @UiThread
+  public boolean tgx101ChooseCameras (boolean dual, boolean front) {
+    if (!api.tgx101CanSwitch()) return false;
+    tgx101Dual = dual ? new org.thunderdog.challegram.player.Tgx101DualLayout() : null;
+    api.tgx101ChooseCameras(tgx101Dual, front);
+    return true;
+  }
+
+  @UiThread
+  public boolean tgx101SwapDual () {
+    final org.thunderdog.challegram.player.Tgx101DualLayout layout = tgx101Dual;
+    if (layout == null || !layout.swap()) return false;
+    api.tgx101OnDualSwapped();
+    return true;
+  }
+
+  @AnyThread
+  void tgx101OnDualFailed () {
+    tgx101Dual = null;
+    UI.post(() -> {
+      if (tgx101DualFailed != null) tgx101DualFailed.run();
+    });
+  }
+
   @Override
   @UiThread
   public void switchFlashMode () {
@@ -160,30 +201,6 @@ public class CameraManagerLegacy extends CameraManagerTexture {
         }
       }
     }
-    // Video messages can use Camera2 for its preview stabilization; everything else stays on Camera1.
-    if (useRoundRender && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-      Settings.instance().getRoundStabilizationMode() == Settings.ROUND_STABILIZATION_CAMERA2 &&
-      !(api instanceof CameraApiCamera2) && CameraApiCamera2.isAvailable(context)) {
-      replaceApi(new CameraApiCamera2(context, this));
-    } else if (!useRoundRender && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && api instanceof CameraApiCamera2) {
-      replaceApi(new CameraApiLegacy(context, this));
-    }
-  }
-
-  private void replaceApi (CameraApi newApi) {
-    if (!UI.inUiThread()) {
-      UI.post(() -> replaceApi(newApi));
-      return;
-    }
-    Log.i(Log.TAG_CAMERA, "Switching camera API to %s", newApi.getClass().getSimpleName());
-    destroy();
-    destroyedCamera = null;
-    api = newApi;
-    api.setDisplayOrientation(getDisplayRotation());
-    if (getSurfaceTexture() != null) {
-      api.onSurfaceTextureAvailable(getSurfaceTexture(), getTextureWidth(), getTextureHeight());
-    }
-    checkCameraState();
   }
 
   @Override

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGx101 (user 2027-01-02, round video with both cameras): a circle with the small window in its corner -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.7" android:strokeLineCap="round" android:pathData="M11.3,5 A8,8 0 1 0 19,12.7"/>
+  <path android:fillColor="#FF000000" android:pathData="M13.4,6.6 A4,4 0 1 0 21.4,6.6 A4,4 0 1 0 13.4,6.6"/>
+</vector>
