@@ -150,6 +150,16 @@ public class EmojiString {
     return layout.getLineBottom(0) - layout.getLineTop(0);
   }
 
+  /** TGx101: the height of what is drawn, two lines at most */
+  public int tgx101TextHeight () {
+    int lines = Math.min(2, layout.getLineCount());
+    return lines > 0 ? layout.getLineBottom(lines - 1) - layout.getLineTop(0) : 0;
+  }
+
+  public boolean tgx101TwoLines () {
+    return layout.getLineCount() > 1;
+  }
+
   public int getMaxWidth () {
     return maxWidth;
   }

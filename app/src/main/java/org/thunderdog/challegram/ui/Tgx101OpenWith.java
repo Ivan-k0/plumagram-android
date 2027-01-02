@@ -1,6 +1,5 @@
 package org.thunderdog.challegram.ui;
 
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -9,10 +8,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
@@ -127,57 +124,35 @@ public final class Tgx101OpenWith {
       } catch (Throwable ignored) { }
     }
     String current = remembered(kind);
-
-    LinearLayout list = new LinearLayout(context);
-    list.setOrientation(LinearLayout.VERTICAL);
-    list.setPadding(0, Screen.dp(4f), 0, Screen.dp(4f));
-    CheckBox remember = new CheckBox(context);
-    final AlertDialog[] dialog = new AlertDialog[1];
-
-    if (builtIn != null) {
-      addRow(list, context.getApplicationInfo().loadIcon(pm), Lang.getString(R.string.Tgx101OpenBuiltIn), current == null, v -> {
-        if (remember.isChecked()) Settings.instance().remove(KEY + kind);
-        Tgx101Diag.mark("open with: " + kind + " — built-in" + (remember.isChecked() ? ", remembered" : ""));
-        if (dialog[0] != null) dialog[0].dismiss();
-        builtIn.run();
-      });
-    }
-    for (ResolveInfo info : apps) {
-      final String pkg = info.activityInfo.packageName;
-      addRow(list, info.loadIcon(pm), String.valueOf(info.loadLabel(pm)), pkg.equals(current), v -> {
-        if (dialog[0] != null) dialog[0].dismiss();
-        if (!launch(context, file, mimeType, pkg)) {
-          org.thunderdog.challegram.tool.UI.showToast(R.string.NoAppToOpen, android.widget.Toast.LENGTH_SHORT);
-          return;
-        }
-        if (remember.isChecked()) Settings.instance().putString(KEY + kind, pkg);
-        Tgx101Diag.mark("open with: " + kind + " — another app" + (remember.isChecked() ? ", remembered" : ""));
-      });
-    }
-    if (apps.isEmpty()) {
-      TextView none = new TextView(context);
-      none.setText(Lang.getString(R.string.NoAppToOpen));
-      none.setTextColor(Theme.getColor(ColorId.textLight));
-      none.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
-      none.setPadding(Screen.dp(24f), Screen.dp(12f), Screen.dp(24f), Screen.dp(12f));
-      list.addView(none);
-    }
-
-    remember.setText(Lang.getString(R.string.Tgx101OpenRemember));
-    remember.setTextColor(Theme.getColor(ColorId.text));
-    remember.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
-    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    rp.leftMargin = Screen.dp(18f);
-    rp.topMargin = Screen.dp(6f);
-    list.addView(remember, rp);
-
-    ScrollView scroll = new ScrollView(context);
-    scroll.addView(list);
-    AlertDialog.Builder b = new AlertDialog.Builder(context, Theme.dialogTheme());
-    b.setTitle(Lang.getString(R.string.Tgx101OpenWith));
-    b.setView(scroll);
-    b.setNegativeButton(Lang.getString(R.string.Cancel), null);
-    dialog[0] = c.showAlert(b);
+    final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    final boolean[] always = new boolean[1];
+    h[0] = Tgx101Sheet.show(c, null, body -> {
+      body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101OpenWith)));
+      android.widget.GridLayout grid = tiles(context);
+      if (builtIn != null) {
+        grid.addView(appTile(context, context.getApplicationInfo().loadIcon(pm), Lang.getString(R.string.Tgx101OpenBuiltIn), v -> {
+          if (always[0]) Settings.instance().remove(KEY + kind);
+          Tgx101Diag.mark("open with: " + kind + " — built-in" + (always[0] ? ", remembered" : ""));
+          h[0].dismiss();
+          builtIn.run();
+        }));
+      }
+      for (ResolveInfo info : apps) {
+        final String pkg = info.activityInfo.packageName;
+        grid.addView(appTile(context, info.loadIcon(pm), String.valueOf(info.loadLabel(pm)), v -> {
+          h[0].dismiss();
+          if (!launch(context, file, mimeType, pkg)) {
+            org.thunderdog.challegram.tool.UI.showToast(R.string.NoAppToOpen, android.widget.Toast.LENGTH_SHORT);
+            return;
+          }
+          if (always[0]) Settings.instance().putString(KEY + kind, pkg);
+          Tgx101Diag.mark("open with: " + kind + " — another app" + (always[0] ? ", remembered" : ""));
+        }));
+      }
+      body.addView(grid);
+      if (apps.isEmpty()) body.addView(hint(context, R.string.NoAppToOpen, 15f));
+      body.addView(alwaysRow(context, R.string.Tgx101OpenRemember, always));
+    });
     Tgx101Diag.mark("open with: " + kind + " choice, " + apps.size() + " app(s), remembered " + (current != null ? "an app" : "none"));
   }
 
@@ -287,58 +262,47 @@ public final class Tgx101OpenWith {
     List<Option> apps = options(context, kind);
     boolean files = !KIND_LINK.equals(kind) && !KIND_IMAGE_SEARCH.equals(kind);
     String current = files ? remembered(kind) : rememberedChoice(kind);
-    LinearLayout list = new LinearLayout(context);
-    list.setOrientation(LinearLayout.VERTICAL);
-    list.setPadding(0, Screen.dp(4f), 0, Screen.dp(4f));
-    CheckBox remember = new CheckBox(context);
-    final AlertDialog[] dialog = new AlertDialog[1];
-    if (settings) {
-      android.graphics.drawable.Drawable first = files ? context.getApplicationInfo().loadIcon(context.getPackageManager()) : null;
-      addRow(list, first, Lang.getString(files ? R.string.Tgx101OpenBuiltIn : R.string.Tgx101OpenAsk), current == null, v -> {
-        forget(kind);
-        Tgx101Diag.mark("open with: " + kind + " — settings: " + (files ? "built-in" : "ask"));
-        if (dialog[0] != null) dialog[0].dismiss();
-        if (picked != null) picked.onPicked(null);
-      });
-    }
-    for (Option o : apps) {
-      addRow(list, o.icon != null ? o.icon : androidx.core.content.ContextCompat.getDrawable(context, R.drawable.baseline_more_horiz_24), String.valueOf(o.label), o.pkg.equals(current), v -> {
-        if (dialog[0] != null) dialog[0].dismiss();
-        if (settings || remember.isChecked()) Settings.instance().putString(KEY + kind, o.pkg);
-        Tgx101Diag.mark("open with: " + kind + " — an app" + (settings ? ", from the settings" : remember.isChecked() ? ", remembered" : ""));
-        if (picked != null) picked.onPicked(o.pkg);
-      });
-    }
-    if (apps.isEmpty()) {
-      TextView none = new TextView(context);
-      none.setText(Lang.getString(R.string.NoAppToOpen));
-      none.setTextColor(Theme.getColor(ColorId.textLight));
-      none.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
-      none.setPadding(Screen.dp(24f), Screen.dp(12f), Screen.dp(24f), Screen.dp(12f));
-      list.addView(none);
-    }
-    if (!settings) {
-      remember.setText(Lang.getString(R.string.Tgx101OpenRemember));
-      remember.setTextColor(Theme.getColor(ColorId.text));
-      remember.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
-      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      rp.leftMargin = Screen.dp(18f);
-      rp.topMargin = Screen.dp(6f);
-      list.addView(remember, rp);
-      TextView hint = new TextView(context);
-      hint.setText(Lang.getString(R.string.Tgx101OpenRememberHint));
-      hint.setTextColor(Theme.getColor(ColorId.textLight));
-      hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
-      hint.setPadding(Screen.dp(24f), Screen.dp(2f), Screen.dp(24f), Screen.dp(6f));
-      list.addView(hint);
-    }
-    ScrollView scroll = new ScrollView(context);
-    scroll.addView(list);
-    AlertDialog.Builder b = new AlertDialog.Builder(context, Theme.dialogTheme());
-    b.setTitle(title);
-    b.setView(scroll);
-    b.setNegativeButton(Lang.getString(R.string.Cancel), null);
-    dialog[0] = c.showAlert(b);
+    // (group 2027-01-02 «список браузеров, галочка из эпохи 4-го андроида»): the same sheet as the choice of an app for a site
+    final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
+    final boolean[] always = new boolean[1];
+    h[0] = Tgx101Sheet.show(c, null, body -> {
+      body.addView(Tgx101Sheet.title(context, title));
+      if (settings) {
+        android.graphics.drawable.Drawable first = files ? context.getApplicationInfo().loadIcon(context.getPackageManager()) : null;
+        addRow(body, first, Lang.getString(files ? R.string.Tgx101OpenBuiltIn : R.string.Tgx101OpenAsk), current == null, v -> {
+          forget(kind);
+          Tgx101Diag.mark("open with: " + kind + " — settings: " + (files ? "built-in" : "ask"));
+          h[0].dismiss();
+          if (picked != null) picked.onPicked(null);
+        });
+      }
+      android.widget.GridLayout grid = settings ? null : tiles(context);
+      for (Option o : apps) {
+        View.OnClickListener click = v -> {
+          h[0].dismiss();
+          boolean remembered = always[0];
+          if (settings || remembered) Settings.instance().putString(KEY + kind, o.pkg);
+          Tgx101Diag.mark("open with: " + kind + " — an app" + (settings ? ", from the settings" : remembered ? ", remembered" : ""));
+          if (picked != null) picked.onPicked(o.pkg);
+        };
+        android.graphics.drawable.Drawable icon = o.icon;
+        if (icon == null) {
+          icon = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.baseline_more_horiz_24);
+          if (icon != null) {
+            icon = icon.mutate();
+            icon.setColorFilter(Theme.getColor(ColorId.icon), android.graphics.PorterDuff.Mode.SRC_IN);
+          }
+        }
+        if (grid != null) grid.addView(appTile(context, icon, String.valueOf(o.label), click));
+        else addRow(body, icon, String.valueOf(o.label), o.pkg.equals(current), click);
+      }
+      if (grid != null) body.addView(grid);
+      if (apps.isEmpty()) body.addView(hint(context, R.string.NoAppToOpen, 15f));
+      if (!settings) {
+        body.addView(alwaysRow(context, R.string.Tgx101OpenRemember, always));
+        body.addView(hint(context, R.string.Tgx101OpenRememberHint, 13f));
+      }
+    });
     Tgx101Diag.mark("open with: " + kind + " choice" + (settings ? " (settings)" : "") + ", " + apps.size() + " option(s)");
   }
 
@@ -412,7 +376,7 @@ public final class Tgx101OpenWith {
     // apps as big icons, PlumaGram among them, a switch «Always open this way» instead of the old tick; a swipe or a tap
     // outside closes it with nothing opened
     final Tgx101Sheet.Handle[] h = new Tgx101Sheet.Handle[1];
-    final androidx.appcompat.widget.SwitchCompat[] always = new androidx.appcompat.widget.SwitchCompat[1];
+    final boolean[] always = new boolean[1];
     h[0] = Tgx101Sheet.show(c, null, body -> {
       body.addView(Tgx101Sheet.title(context, Lang.getString(R.string.Tgx101OpenSiteTitle, site)));
       TextView address = new TextView(context);
@@ -423,9 +387,7 @@ public final class Tgx101OpenWith {
       address.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
       address.setPadding(Screen.dp(20f), 0, Screen.dp(20f), Screen.dp(10f));
       body.addView(address);
-      android.widget.GridLayout grid = new android.widget.GridLayout(context);
-      grid.setColumnCount(4);
-      grid.setPadding(Screen.dp(8f), 0, Screen.dp(8f), Screen.dp(6f));
+      android.widget.GridLayout grid = tiles(context);
       for (Option o : apps) {
         grid.addView(appTile(context, o.icon, String.valueOf(o.label), v -> {
           h[0].dismiss();
@@ -434,35 +396,62 @@ public final class Tgx101OpenWith {
             here.run();
             return;
           }
-          if (always[0].isChecked()) rememberSite(site, o.pkg);
-          Tgx101Diag.mark("link: " + site + " — an app" + (always[0].isChecked() ? ", remembered" : ""));
+          if (always[0]) rememberSite(site, o.pkg);
+          Tgx101Diag.mark("link: " + site + " — an app" + (always[0] ? ", remembered" : ""));
         }));
       }
       grid.addView(appTile(context, context.getApplicationInfo().loadIcon(context.getPackageManager()), Lang.getString(R.string.Tgx101LinksPlumaGram), v -> {
         h[0].dismiss();
-        if (always[0].isChecked()) rememberSite(site, HERE);
-        Tgx101Diag.mark("link: " + site + " — the built-in browser" + (always[0].isChecked() ? ", remembered" : ""));
+        if (always[0]) rememberSite(site, HERE);
+        Tgx101Diag.mark("link: " + site + " — the built-in browser" + (always[0] ? ", remembered" : ""));
         here.run();
       }));
       body.addView(grid);
-      LinearLayout row = new LinearLayout(context);
-      row.setOrientation(LinearLayout.HORIZONTAL);
-      row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-      row.setPadding(Screen.dp(20f), Screen.dp(4f), Screen.dp(16f), Screen.dp(8f));
-      row.setMinimumHeight(Screen.dp(52f));
-      TextView label = new TextView(context);
-      label.setText(Lang.getString(R.string.Tgx101OpenAlways));
-      label.setTextColor(Theme.textAccentColor());
-      label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
-      row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-      always[0] = new androidx.appcompat.widget.SwitchCompat(context);
-      always[0].setChecked(false);
-      row.addView(always[0]);
-      row.setOnClickListener(v -> always[0].toggle());
-      body.addView(row);
+      body.addView(alwaysRow(context, R.string.Tgx101OpenAlways, always));
     });
     Tgx101Diag.mark("link: " + host + " — " + apps.size() + " app(s) take it, the choice shown");
     return true;
+  }
+
+  private static android.widget.GridLayout tiles (android.content.Context context) {
+    android.widget.GridLayout grid = new android.widget.GridLayout(context);
+    grid.setColumnCount(4);
+    grid.setPadding(Screen.dp(8f), 0, Screen.dp(8f), Screen.dp(6f));
+    return grid;
+  }
+
+  /** our switch: the system's one (SwitchCompat) has no look in this theme and crashed as the sheet was measured */
+  private static View alwaysRow (android.content.Context context, int text, boolean[] out) {
+    android.widget.FrameLayout row = new android.widget.FrameLayout(context);
+    org.thunderdog.challegram.tool.Views.setClickable(row);
+    org.thunderdog.challegram.support.RippleSupport.setTransparentSelector(row);
+    TextView label = new TextView(context);
+    label.setText(Lang.getString(text));
+    label.setTextColor(Theme.textAccentColor());
+    label.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
+    label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
+    android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL);
+    lp.leftMargin = Screen.dp(20f);
+    lp.rightMargin = Screen.dp(84f);
+    row.addView(label, lp);
+    org.thunderdog.challegram.component.base.TogglerView toggler = new org.thunderdog.challegram.component.base.TogglerView(context);
+    toggler.init(false);
+    android.widget.FrameLayout.LayoutParams tp = new android.widget.FrameLayout.LayoutParams(Screen.dp(74f), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+    tp.rightMargin = Screen.dp(6f);
+    row.addView(toggler, tp);
+    row.setOnClickListener(v -> toggler.setRadioEnabled(out[0] = !out[0], true));
+    row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(56f)));
+    return row;
+  }
+
+  private static TextView hint (android.content.Context context, int text, float size) {
+    TextView v = new TextView(context);
+    v.setText(Lang.getString(text));
+    v.setTextColor(Theme.textDecentColor());
+    v.setTypeface(org.thunderdog.challegram.tool.Fonts.getRobotoRegular());
+    v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
+    v.setPadding(Screen.dp(20f), 0, Screen.dp(20f), Screen.dp(6f));
+    return v;
   }
 
   private static View appTile (android.content.Context context, @Nullable android.graphics.drawable.Drawable icon, String label, View.OnClickListener click) {

@@ -232,6 +232,16 @@ public class EmojiStatusHelper implements Destroyable {
     return contrast >= 3. ? accent : ColorUtils.compositeColor(background, ColorUtils.alphaColor(.78f, nameColor));
   }
 
+  /**
+   * (group 2027-01-02 «анимированные эмодзи не затрагивают подарки, которые можно ставить в ник»): a status, a gift's too, moved by
+   * the name with «Animated Emoji» or «Animations in chats» off. Android 4 — see TextMedia.setIsEmojiStatus
+   */
+  public static boolean tgx101StatusesStill () {
+    org.thunderdog.challegram.unsorted.Settings settings = org.thunderdog.challegram.unsorted.Settings.instance();
+    return android.os.Build.VERSION.SDK_INT < 21 || settings.tgx101NoAnimation() ||
+      settings.getNewSetting(org.thunderdog.challegram.unsorted.Settings.SETTING_FLAG_NO_ANIMATED_EMOJI);
+  }
+
   public static int emojiSizeToTextSize (int emojiSize) {
     return emojiSize - 3;
   }
@@ -338,10 +348,14 @@ public class EmojiStatusHelper implements Destroyable {
           GifFile gifFile = new GifFile(null, sticker);
           gifFile.setScaleType(GifFile.FIT_CENTER);
           gifFile.setOptimizationMode(GifFile.OptimizationMode.EMOJI);
-          gifFile.setRepeatCount(2);
           gifFile.setRequestedSize(tgx101StatusSize(textSize));
           gifFile.tgx101SetExactSize();
-          gifFile.setPlayOnceId(sharedUsageId);
+          if (tgx101StatusesStill()) {
+            gifFile.setIsStill(true);
+          } else {
+            gifFile.setRepeatCount(2);
+            gifFile.setPlayOnceId(sharedUsageId);
+          }
           gifReceiver.requestFile(gifFile);
         } else {
           ImageFile imageFile = new ImageFile(null, sticker.sticker);

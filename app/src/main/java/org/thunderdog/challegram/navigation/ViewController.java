@@ -2134,6 +2134,21 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
     return org.thunderdog.challegram.unsorted.Settings.instance().isTgx101MessageMenuLeftHand();
   }
 
+  /** TGx101 (2027-01-02, «Profile photo next to a reaction»): an explanation counts as two lines; a longer one hid the last choice */
+  private int tgx101InfoExtra (List<ListItem> items, int width) {
+    int extra = 0;
+    for (ListItem item : items) {
+      if (item.getViewType() != ListItem.TYPE_INFO) continue;
+      org.thunderdog.challegram.widget.CustomTextView view = new org.thunderdog.challegram.widget.CustomTextView(context, tdlib);
+      view.setPadding(Screen.dp(16f), Screen.dp(12f), Screen.dp(16f), Screen.dp(12f)); // as in SettingHolder
+      view.setText(item.getString(), null, item.getHighlight(), false);
+      view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+      extra += view.getMeasuredHeight() - SettingHolder.measureHeightForType(ListItem.TYPE_INFO);
+      view.performDestroy();
+    }
+    return extra;
+  }
+
   private static int tgx101FooterHeight () {
     return OptionsLayout.TGX101_CARD ? Screen.dp(TGX101_BUTTON_TOP + TGX101_BUTTON_HEIGHT + TGX101_BUTTON_BOTTOM) : Screen.dp(56f);
   }
@@ -2725,7 +2740,15 @@ public abstract class ViewController<T> implements Future<View>, ThemeChangeList
       popupLayout.tgx101SetStrongDim(true); // the same dim as the menu and the sheets
       if (morph == null || !morph.overDim()) popupLayout.tgx101UseSheetBlur(); // and the same blur, when it is on (a menu's own blur is taken over in place of it)
       // a long list keeps to the screen (with room above and below) and scrolls inside the card
-      settingsLayout.tgx101CenterHeight = () -> Math.min(tgx101HeadHeight + settings.adapter.measureHeight(-1) + tgx101FooterHeight(), Screen.currentHeight() - Screen.dp(140f));
+      final int[] infoExtra = {-1, 0}; // for the width of the card
+      settingsLayout.tgx101CenterHeight = () -> {
+        int width = settingsLayout.tgx101Width > 0 ? settingsLayout.tgx101Width : Math.min(Screen.dp(360f), Screen.currentWidth() - Screen.dp(40f));
+        if (infoExtra[0] != width) {
+          infoExtra[0] = width;
+          infoExtra[1] = tgx101InfoExtra(settings.adapter.getItems(), width);
+        }
+        return Math.min(tgx101HeadHeight + settings.adapter.measureHeight(-1) + infoExtra[1] + tgx101FooterHeight(), Screen.currentHeight() - Screen.dp(140f));
+      };
       popupLayout.showAnimatedPopupView(settingsLayout, new PopupLayout.AnimatedPopupProvider() {
         @Override
         public void prepareShowAnimation () {

@@ -301,7 +301,9 @@ public class HeaderView extends FrameLayoutFix implements View.OnClickListener, 
         invalidateOutline();
       }
       if (isOwningStack) {
-        setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, getSize(true) + filling.getExtraHeight(), Gravity.TOP));
+        // TGx101 (2027-01-02): a video opened in landscape and turned upright had its date cut off — the status bar's height
+        // the screen knows may still be the lower one of landscape, the offset given here is the true one
+        setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(getSize(true), getSize()) + filling.getExtraHeight(), Gravity.TOP));
       } else {
         setLayoutParams(FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, Size.getMaximumHeaderSize() + getEffectiveTopOffset() + filling.getExtraHeight() + Size.getHeaderPortraitSize(), Gravity.TOP));
       }

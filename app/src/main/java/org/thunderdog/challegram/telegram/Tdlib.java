@@ -6840,7 +6840,13 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   void trackProxyUse () {
     int proxyId = connectedProxyId;
     if (proxyId != Settings.PROXY_ID_UNKNOWN) {
-      Settings.instance().trackProxyUse(proxyId, System.currentTimeMillis());
+      // (journal of a Lenovo S820, Android 4.2, 2027-01-01): written by the main thread as the app was left, it stood 553 ms
+      long now = System.currentTimeMillis();
+      if (UI.inUiThread()) {
+        org.thunderdog.challegram.core.Background.instance().post(() -> Settings.instance().trackProxyUse(proxyId, now));
+      } else {
+        Settings.instance().trackProxyUse(proxyId, now);
+      }
     }
   }
 

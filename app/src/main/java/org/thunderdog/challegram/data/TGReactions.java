@@ -295,7 +295,9 @@ public class TGReactions implements Destroyable, ReactionLoadListener {
       if (entry != null) {
         TdApi.MessageSender[] recentSenderIds = getRecentSenderIds(reaction, mode);
         recentSenderIds = limitSenders(recentSenderIds, reaction.totalCount > 3 ? 2 : 3);
-        entry.setCount(recentSenderIds, reaction.totalCount, reaction.isChosen, animated);
+        // (group 2027-01-02 «в личных чатах убрать счёт на эмодзи»): in a chat of two «1» says nothing, the two of you together — «2» — does
+        boolean alone = reaction.totalCount == 1 && parent.isUserChat();
+        entry.setCount(recentSenderIds, alone && (recentSenderIds == null || recentSenderIds.length == 0) ? 0 : reaction.totalCount, reaction.isChosen, animated);
       }
     }
   }

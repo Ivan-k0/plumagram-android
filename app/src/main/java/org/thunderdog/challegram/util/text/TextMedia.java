@@ -163,7 +163,7 @@ public class TextMedia implements Destroyable, TdlibEmojiManager.Watcher {
     // (Android 4.2 beside the plain Telegram X, 2026-12-30): every frame of the status by an author's name drew the whole
     // message anew, 50–80 ms each, for a second or two after a message came on screen — the chat stuttered as it was
     // scrolled. There the status stands still
-    if (android.os.Build.VERSION.SDK_INT < 21) {
+    if (EmojiStatusHelper.tgx101StatusesStill()) {
       tgx101SetStill();
       return;
     }

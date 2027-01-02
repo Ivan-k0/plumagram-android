@@ -207,7 +207,18 @@ public class TGInlineKeyboard {
   }
 
   public int getHeight () {
-    return keyboard != null ? keyboard.rows.length * getButtonHeight() + (keyboard.rows.length - 1) * getButtonSpacing() : 0;
+    if (keyboard == null) return 0;
+    int height = Math.max(0, keyboard.rows.length - 1) * getButtonSpacing();
+    for (int row = 0; row < keyboard.rows.length; row++) height += tgx101RowHeight(row);
+    return height;
+  }
+
+  // TGx101 (group 2027-01-02 «символы вылазят за пределы кнопки»): a name of two lines with emoji, or in a taller font, is
+  // higher than a button — its second line hung out under it. Such a row is as tall as its text needs
+  private int[] tgx101RowHeights;
+
+  private int tgx101RowHeight (int row) {
+    return tgx101RowHeights != null && row < tgx101RowHeights.length ? tgx101RowHeights[row] : getButtonHeight();
   }
 
   public boolean isEmpty () {
@@ -228,7 +239,10 @@ public class TGInlineKeyboard {
     int buttonCount = 0;
     final int preparedButtonCount = buttons.size();
     int buttonTextPadding = Screen.dp(12f);
+    int[] rowHeights = new int[keyboard.rows.length];
+    int rowIndex = 0;
     for (TdApi.InlineKeyboardButton[] row : keyboard.rows) {
+      int rowHeight = getButtonHeight();
       final int buttonWidth = (maxWidth - buttonSpacing * (row.length - 1)) / row.length;
       final int textWidth = Math.max(0, buttonWidth - buttonPadding * 2);
       for (TdApi.InlineKeyboardButton rawButton : row) {
@@ -249,9 +263,13 @@ public class TGInlineKeyboard {
         if (buttonWidth < minButtonWidth) {
           preferredMinWidth = Math.max(preferredMinWidth, minButtonWidth * row.length + buttonSpacing * (row.length - 1));
         }
+        int textHeight = button.wrapper.tgx101TextHeight();
+        if (textHeight + Screen.dp(6f) > rowHeight) rowHeight = textHeight + Screen.dp(10f);
         buttonCount++;
       }
+      rowHeights[rowIndex++] = rowHeight;
     }
+    this.tgx101RowHeights = rowHeights;
     if (buttonCount < buttons.size() - 1) {
       for (int i = buttonCount; i < buttons.size(); i++) {
         buttons.remove(i);
@@ -269,12 +287,11 @@ public class TGInlineKeyboard {
     this.lastStartX = startX;
     this.lastStartY = startY;
 
-    final int buttonHeight = getButtonHeight();
     final int buttonSpacing = getButtonSpacing();
     final int strokePadding = getStrokePadding();
 
     if (isCustom) {
-      buttons.get(0).draw(view, c, startX, startY, maxWidth, buttonHeight, disableCustomPadding ? 0 : strokePadding, rounder, 0, 0);
+      buttons.get(0).draw(view, c, startX, startY, maxWidth, getButtonHeight(), disableCustomPadding ? 0 : strokePadding, rounder, 0, 0);
       return;
     }
 
@@ -289,6 +306,7 @@ public class TGInlineKeyboard {
       int cx = startX;
       int buttonWidth = (maxWidth - buttonSpacing * (row.length - 1)) / row.length;
       int buttonColumn = 0;
+      final int buttonHeight = tgx101RowHeight(buttonRow);
       for (TdApi.InlineKeyboardButton ignored : row) {
         final Button button = buttons.get(buttonIndex);
         button.draw(view, c, cx, cy, buttonWidth, buttonHeight, strokePadding, rounder, buttonRow, buttonColumn);
@@ -346,11 +364,11 @@ public class TGInlineKeyboard {
     }
 
     final int buttonSpacing = getButtonSpacing();
-    final int buttonHeight = getButtonHeight();
     int cy = 0;
 
-    int i = 0;
+    int i = 0, rowIndex = 0;
     for (TdApi.InlineKeyboardButton[] row : keyboard.rows) {
+      final int buttonHeight = tgx101RowHeight(rowIndex++);
       final int buttonWidth = (maxWidth - buttonSpacing * (row.length - 1)) / row.length;
       int cx = 0;
       for (TdApi.InlineKeyboardButton ignored : row) {
@@ -370,10 +388,9 @@ public class TGInlineKeyboard {
 
   private int findButtonByPosition (int x, int y) {
     final int buttonSpacing = getButtonSpacing();
-    final int buttonHeight = getButtonHeight();
 
     if (isCustom) {
-      if (!buttons.isEmpty() && x >= 0 && x <= maxWidth && y >= 0 && y <= buttonHeight) {
+      if (!buttons.isEmpty() && x >= 0 && x <= maxWidth && y >= 0 && y <= getButtonHeight()) {
         return 0;
       }
       return -1;
@@ -384,9 +401,10 @@ public class TGInlineKeyboard {
     }
 
     int cy = 0;
-    int index = 0;
+    int index = 0, rowIndex = 0;
 
     for (TdApi.InlineKeyboardButton[] row : keyboard.rows) {
+      final int buttonHeight = tgx101RowHeight(rowIndex++);
       if (y < cy) {
         return -1;
       }
@@ -676,7 +694,7 @@ public class TGInlineKeyboard {
       final boolean tgx101InlineArrow = context.tgx101InPost && !tgx101IconOnly && type != null &&
         (type.getConstructor() == TdApi.InlineKeyboardButtonTypeUrl.CONSTRUCTOR || type.getConstructor() == TdApi.InlineKeyboardButtonTypeLoginUrl.CONSTRUCTOR);
       if (tgx101InlineArrow) textX -= Screen.dp(7f); // the arrow stands right after the words, the two are centred together
-      if (!tgx101IconOnly) wrapper.draw(c, textX, cy + (context.tgx101InPost ? Math.round((buttonHeight - wrapper.tgx101LineHeight()) / 2f) : Screen.dp(12f)), textColor, true);
+      if (!tgx101IconOnly) wrapper.draw(c, textX, cy + (context.tgx101InPost || wrapper.tgx101TwoLines() || buttonHeight > getButtonHeight() ? Math.round((buttonHeight - wrapper.tgx101LineHeight()) / 2f) : Screen.dp(12f)), textColor, true);
       if (tgx101InlineArrow) {
         float size = Screen.dp(7f), ax = textX + wrapper.getMaxWidth() / 2f + wrapper.getTextWidth() / 2f + Screen.dp(7f), ay = cy + buttonHeight / 2f - size / 2f;
         Paint line = Paints.getProgressPaint(textColor, Screen.dp(1.6f));

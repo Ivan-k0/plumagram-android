@@ -2182,4 +2182,5 @@
   <item name="btn_tgx101Support" type="id"/>
   <item name="btn_tgx101BirthdayGift" type="id"/>
   <item name="btn_tgx101BirthdayButtons" type="id"/>
+  <item name="btn_tgx101NoVideoAlert" type="id"/>
 </resources>

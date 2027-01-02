@@ -2967,6 +2967,19 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
     return b;
   }
 
+  /**
+   * (journal of a Lenovo S820, Android 4.2, 2027-01-01): a folded post shows nine lines, yet a long one was laid out whole, twice
+   * — 0.4–0.9 s in the middle of a scroll. No line holds more letters than counted here, so the fold is the same
+   */
+  private static CharSequence tgx101FoldedPart (@Nullable CharSequence text, TextView like, int width, int maxLines) {
+    if (text == null || width <= 0) return text;
+    int perLine = (int) Math.ceil(width / Math.max(1f, like.getTextSize() * .2f));
+    int end = perLine * (maxLines + 3);
+    if (text.length() <= end) return text;
+    if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
+    return text.subSequence(0, end);
+  }
+
   private static int lineCount (CharSequence text, TextView like, int width) {
     if (width <= 0 || text == null || text.length() == 0) return 0;
     android.text.StaticLayout layout = new android.text.StaticLayout(text, like.getPaint(), width, android.text.Layout.Alignment.ALIGN_NORMAL,
@@ -3683,6 +3696,7 @@ public class Tgx101GazetaController extends ViewController<Void> implements Menu
       int fold = Tgx101Gazeta.fold();
       int maxLines = sample ? 4 : post.expanded || fold == Tgx101Gazeta.FOLD_NONE ? Integer.MAX_VALUE : 9; // (user 2026-11-05) the settings' example: 3–4 lines are enough
       int fullWidth = width - pad * 2;
+      if (maxLines != Integer.MAX_VALUE && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.LOLLIPOP) str = tgx101FoldedPart(str, body, fullWidth, maxLines);
       boolean hasText = str != null && str.length() > 0;
       CharSequence top = str, below = null;
       int topLines = 0;

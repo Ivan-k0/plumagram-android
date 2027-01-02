@@ -5417,9 +5417,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       info,
       failure.otherDecoders,
       failure::describe,
-      failure.error
+      failure.error,
+      false
     );
   }
+
+  private static final String TGX101_NO_SOFTWARE_VIDEO_ALERT = "tgx101_no_software_video_alert";
 
   private boolean showVideoAlert (
     MediaItem item,
@@ -5427,7 +5430,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     String info,
     List<VideoDecoderOption> decoders,
     Future<String> details,
-    @Nullable Throwable error
+    @Nullable Throwable error,
+    boolean canMute
   ) {
     int decoderCount = decoders.size();
     IntList ids = new IntList(decoderCount + 3);
@@ -5444,6 +5448,12 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     titles.append(R.string.SoftwareVideoContinue);
     colors.append(OptionColor.NORMAL);
     icons.append(R.drawable.baseline_play_circle_filled_24_white);
+    if (canMute) {
+      ids.append(R.id.btn_tgx101NoVideoAlert);
+      titles.append(R.string.Tgx101DontShowAgain);
+      colors.append(OptionColor.NORMAL);
+      icons.append(R.drawable.baseline_notifications_off_24);
+    }
     ids.append(R.id.btn_view);
     titles.append(R.string.SoftwareVideoDetails);
     colors.append(OptionColor.RED);
@@ -5468,7 +5478,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
               U.getUsefulMetadata(tdlib) +
               (error != null ? "\n\n" + Log.toString(error, true) : "")
             );
-          } else if (id == R.id.btn_play || id == R.id.btn_videoDecoder) {
+          } else if (id == R.id.btn_play || id == R.id.btn_videoDecoder || id == R.id.btn_tgx101NoVideoAlert) {
+            if (id == R.id.btn_tgx101NoVideoAlert) Settings.instance().putBoolean(TGX101_NO_SOFTWARE_VIDEO_ALERT, true);
             if (stack.getCurrent() == item && mediaView.findCellForItem(item) == cell) {
               if (id == R.id.btn_videoDecoder) {
                 cell.chooseVideoDecoder((VideoDecoderOption) optionItemView.getTag());
@@ -5502,6 +5513,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     if (!canShowVideoAlert(item, cell)) {
       return false;
     }
+    // (group 2027-01-02 «данную ошибку показать один раз, а то каждое видео так»; «в менюшку… больше не показывать»)
+    if (Settings.instance().getBoolean(TGX101_NO_SOFTWARE_VIDEO_ALERT, false)) {
+      return true;
+    }
     String info;
     switch (softwareVideo.reason) {
       case START_FAILED:
@@ -5520,7 +5535,8 @@ public class MediaViewController extends ViewController<MediaViewController.Args
       info,
       Collections.emptyList(),
       softwareVideo::describe,
-      softwareVideo.error
+      softwareVideo.error,
+      true
     );
   }
 
@@ -9594,6 +9610,33 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     }
   }
 
+  // (2027-01-02, the check of every window with the phone's three buttons): in landscape they stand at the side, and the
+  // rotate button and both «⋮» lay under them. The picture stays full-screen, only the controls move in
+  private android.widget.ImageView tgx101RotateButton;
+
+  private void tgx101KeepClearOfSideBar () {
+    if (contentView == null) return;
+    androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(contentView);
+    if (insets == null) return;
+    androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+    if (headerView != null && (headerView.getPaddingLeft() != nav.left || headerView.getPaddingRight() != nav.right)) {
+      headerView.setPadding(nav.left, headerView.getPaddingTop(), nav.right, headerView.getPaddingBottom());
+    }
+    if (bottomWrap != null && (bottomWrap.getPaddingLeft() != nav.left || bottomWrap.getPaddingRight() != nav.right)) {
+      bottomWrap.setPadding(nav.left, bottomWrap.getPaddingTop(), nav.right, bottomWrap.getPaddingBottom());
+      bottomWrap.setClipToPadding(false);
+      if (captionWrapView instanceof MaxHeightScrollView && captionWrapView.getParent() == bottomWrap) {
+        // the dark strip under the caption goes to the screen's edges, its words don't
+        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) captionWrapView.getLayoutParams();
+        params.leftMargin = -nav.left;
+        params.rightMargin = -nav.right;
+        captionWrapView.setLayoutParams(params);
+        captionWrapView.setPadding(nav.left, captionWrapView.getPaddingTop(), nav.right, captionWrapView.getPaddingBottom());
+      }
+    }
+    if (tgx101RotateButton != null) Views.setRightMargin(tgx101RotateButton, Screen.dp(14f) + nav.right);
+  }
+
   private int bottomInnerMargin;
 
   public int getBottomInnerMargin () {
@@ -9646,6 +9689,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   @Override
   public void dispatchSystemInsets (View parentView, ViewGroup.MarginLayoutParams originalParams, Rect legacyInsets, Rect insets, Rect insetsWithoutIme, Rect systemInsets, Rect systemInsetsWithoutIme, boolean fitsSystemWindows) {
     super.dispatchSystemInsets(parentView, originalParams, legacyInsets, insets, insetsWithoutIme, systemInsets, systemInsetsWithoutIme, fitsSystemWindows);
+    tgx101KeepClearOfSideBar();
     int bottomInset = insets.bottom;
     boolean changed = this.bottomInnerMargin != bottomInset;
     this.bottomInnerMargin = bottomInset;
@@ -12700,6 +12744,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
     FrameLayoutFix.LayoutParams params = FrameLayoutFix.newParams(Screen.dp(42f), Screen.dp(42f), Gravity.TOP | Gravity.RIGHT);
     params.rightMargin = Screen.dp(14f);
     contentView.addView(button, params);
+    tgx101RotateButton = button;
     videoSliderView.tgx101SetCompanion(button);
   }
 

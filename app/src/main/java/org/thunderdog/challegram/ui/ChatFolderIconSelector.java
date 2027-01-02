@@ -57,6 +57,8 @@ public class ChatFolderIconSelector {
   private PopupLayout popupLayout;
   private static final float PACKS_HEIGHT = 52f;
 
+  private final int bottomInset;
+
   public ChatFolderIconSelector (ViewController<?> owner, @Nullable String selectedIconName, boolean isDefault, Delegate delegate) {
     this.context = owner.context();
     this.delegate = delegate;
@@ -122,6 +124,10 @@ public class ChatFolderIconSelector {
     RecyclerView recyclerView = new RecyclerView(context);
     recyclerView.setLayoutManager(layoutManager);
     recyclerView.setAdapter(popupAdapter);
+    // (group 2027-01-02 «опять навигация ведра загораживает интерфейс»): the last rows stood under the navigation bar
+    bottomInset = owner.context().getRootView().getSystemInsetsWithoutIme().bottom;
+    recyclerView.setPadding(0, 0, 0, bottomInset);
+    recyclerView.setClipToPadding(false);
     ViewSupport.setThemedBackground(recyclerView, ColorId.background);
 
     ShadowView shadowView = new ShadowView(context);
@@ -188,7 +194,7 @@ public class ChatFolderIconSelector {
     int itemCount = layoutManager.getItemCount();
     int spanCount = layoutManager.getSpanCount();
     int rowCount = (itemCount + spanCount - 1) / spanCount;
-    int popupHeight = rowCount * (Screen.currentWidth() / spanCount) + Screen.dp(7f + PACKS_HEIGHT);
+    int popupHeight = rowCount * (Screen.currentWidth() / spanCount) + Screen.dp(7f + PACKS_HEIGHT) + bottomInset;
 
     popupLayout = new PopupLayout(context) {
       @Override

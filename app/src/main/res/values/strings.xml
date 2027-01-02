@@ -8968,7 +8968,7 @@
   <string name="Tgx101TipChatMotion">GIFs, stickers, emoji and profile photos move. Off: they stand still, the phone works less and the battery lasts longer.</string>
   <string name="Tgx101MotionNote">The less moves, the less work for the phone and the battery.</string>
   <string name="Tgx101LoopStickers">Repeat sticker animation</string>
-  <string name="Tgx101TipAnimatedEmoji">Emoji sent as a message of their own move. Off: ordinary pictures.</string>
+  <string name="Tgx101TipAnimatedEmoji">Emoji sent as a message of their own and the icons by names move. Off: they stand still.</string>
   <string name="Tgx101TipLoopStickers">Animated stickers repeat all the time. Off: they play once.</string>
   <string name="Tgx101TipReduceMotion">Less movement when screens change and in headers. Easier for a weak phone.</string>
   <string name="Tgx101SecMedia">Photos and videos</string>
@@ -9120,4 +9120,5 @@
   <string name="Tgx101GiftTabAll">All</string>
   <string name="Tgx101GiftSend">Give for %1$s</string>
   <string name="Tgx101GiftDone">Gift sent</string>
+  <string name="Tgx101DontShowAgain">Don\'t show again</string>
 </resources>

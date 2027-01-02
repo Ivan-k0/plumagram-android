@@ -136,6 +136,7 @@ public class MainActivity extends BaseActivity implements GlobalAccountListener,
   @Override
   public void onCreate (Bundle savedInstanceState) {
     Tgx101Diag.mark("MainActivity.onCreate …"); // TGx101: diagnostics builds only
+    Tgx101ClassWarmUp.start(); // TGx101: old phones
     super.onCreate(savedInstanceState);
     Tgx101Diag.mark("MainActivity.onCreate: window ready");
     Tgx101FrameTrace.removeLeftovers(getApplicationContext()); // TGx101

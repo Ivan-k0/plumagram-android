@@ -265,6 +265,7 @@ public class DrawerController extends ViewController<Void> implements
     super.onActivityResume();
     checkSettingsClickBait();
     tgx101RecheckSignIns();
+    tgx101MakePictureLater(4000); // the system drops the pictures of an app that was left
   }
 
   /**
@@ -326,6 +327,12 @@ public class DrawerController extends ViewController<Void> implements
     contentView = new DrawerContentView(context) {
       @Override
       protected void onMeasure (int widthMeasureSpec, int heightMeasureSpec) {
+        if (tgx101Parked && getMeasuredWidth() > 0) {
+          // out of sight a keyboard doesn't squeeze it: measured again as it opens
+          tgx101MeasureDue = true;
+          setMeasuredDimension(getMeasuredWidth(), getMeasuredHeight());
+          return;
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         updateTranslation();
       }
@@ -1261,7 +1268,92 @@ public class DrawerController extends ViewController<Void> implements
     return shadowWidth;
   }
 
+  // TGx101 (journal of a Lenovo S820, Android 4.2, 2027-01-01): 11 of 12 openings of the side menu stood still for 0.1–0.9 s
+  // under the finger — closed, it threw its picture away and had it drawn anew by a slow graphics chip. On old phones it keeps
+  // the picture beside the screen's edge, and the first one is made while the phone is at rest
+  private boolean tgx101Parked, tgx101MeasureDue;
+
+  private static boolean tgx101KeepsPicture () {
+    return Views.HARDWARE_LAYER_ENABLED && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.LOLLIPOP;
+  }
+
+  private float tgx101AwayX () {
+    return Lang.rtl() ? getScreenWidth() : -currentWidth();
+  }
+
+  private void tgx101Park () {
+    tgx101Parked = true;
+    contentView.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+    contentView.setTranslationX(tgx101AwayX());
+  }
+
+  private void tgx101Unpark () {
+    if (!tgx101Parked) return;
+    tgx101Parked = false;
+    contentView.setAlpha(1f);
+    contentView.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+    if (tgx101MeasureDue) {
+      tgx101MeasureDue = false;
+      contentView.requestLayout();
+    }
+  }
+
+  private final Runnable tgx101MakePicture = new Runnable() {
+    @Override
+    public void run () {
+      if (contentView == null || isVisible || isAnimating || factor != 0f || isDestroyed()) return;
+      if (context().getActivityState() != UI.State.RESUMED) return; // asked again on the way back
+      if (!isNeeded() || context().isActivityBusyWithSomething() || context().isKeyboardVisible() || BaseActivity.tgx101RecentlyTouched(2500)) {
+        UI.post(this, 1500);
+        return;
+      }
+      if (!tgx101Parked && contentView.getVisibility() == View.VISIBLE) return; // held by a finger
+      long began = android.os.SystemClock.uptimeMillis();
+      Views.setLayerType(contentView, View.LAYER_TYPE_HARDWARE);
+      contentView.setVisibility(View.VISIBLE);
+      tgx101Park();
+      // one column of pixels on the screen, too faint to see: a view wholly outside isn't drawn at all
+      contentView.setAlpha(.004f);
+      contentView.setTranslationX(tgx101AwayX() + (Lang.rtl() ? -1f : 1f));
+      contentView.postDelayed(() -> {
+        if (!tgx101Parked) return; // opened meanwhile
+        contentView.setTranslationX(tgx101AwayX());
+        contentView.setAlpha(1f);
+        org.thunderdog.challegram.Tgx101Diag.mark("drawer: picture made ahead, " + (android.os.SystemClock.uptimeMillis() - began) + " ms");
+      }, 120);
+    }
+  };
+
+  /** old phones: the menu's picture made ahead, {@code delay} ms from now at the earliest */
+  public void tgx101MakePictureLater (long delay) {
+    if (!tgx101KeepsPicture()) return;
+    UI.removePendingRunnable(tgx101MakePicture);
+    UI.post(tgx101MakePicture, delay);
+  }
+
+  // the journal of «T»: how long the menu's first frames took, and whether its picture was there already
+  private void tgx101WatchOpening (boolean kept) {
+    if (!org.thunderdog.challegram.BuildConfig.TGX101_DIAG || !tgx101KeepsPicture()) return;
+    final long began = android.os.SystemClock.uptimeMillis();
+    final long[] last = {began, 0};
+    final int[] frames = {0};
+    android.view.Choreographer.getInstance().postFrameCallback(new android.view.Choreographer.FrameCallback() {
+      @Override
+      public void doFrame (long frameTimeNanos) {
+        long now = android.os.SystemClock.uptimeMillis();
+        last[1] = Math.max(last[1], now - last[0]);
+        last[0] = now;
+        if (++frames[0] < 8) {
+          android.view.Choreographer.getInstance().postFrameCallback(this);
+        } else {
+          org.thunderdog.challegram.Tgx101Diag.mark("drawer: opened with its picture " + (kept ? "kept" : "NOT made yet") + ", first 8 frames " + (now - began) + " ms, longest " + last[1] + " ms");
+        }
+      }
+    });
+  }
+
   private void showView () {
+    if (!isVisible) tgx101WatchOpening(tgx101Parked);
     tgx101MarkSeen = settingsClickBait != null;
     tgx101RecheckSignIns();
     if (headerView != null) {
@@ -1274,6 +1366,7 @@ public class DrawerController extends ViewController<Void> implements
       Views.setLayerType(contentView, View.LAYER_TYPE_HARDWARE);
     }
     contentView.setVisibility(View.VISIBLE);
+    tgx101Unpark();
     context().showOverlayView(TGX101_DEPTH && !Lang.rtl() ? Theme.getColor(ColorId.filling) : 0xff000000, OverlayView.OVERLAY_MODE_DRAWER);
     if (TGX101_DEPTH && !Lang.rtl() && context().getOverlayView() != null) context().getOverlayView().tgx101UseThemeColor(ColorId.filling);
     if (navigationController != null) {
@@ -1290,10 +1383,14 @@ public class DrawerController extends ViewController<Void> implements
       tgx101CountSignInMark();
       checkSettingsClickBait();
     }
-    if (Views.HARDWARE_LAYER_ENABLED) {
-      Views.setLayerType(contentView, View.LAYER_TYPE_NONE);
+    if (tgx101KeepsPicture()) {
+      tgx101Park();
+    } else {
+      if (Views.HARDWARE_LAYER_ENABLED) {
+        Views.setLayerType(contentView, View.LAYER_TYPE_NONE);
+      }
+      contentView.setVisibility(View.GONE);
     }
-    contentView.setVisibility(View.GONE);
     context().removeOverlayView();
   }
 

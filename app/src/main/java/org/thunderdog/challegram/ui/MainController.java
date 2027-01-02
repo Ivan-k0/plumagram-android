@@ -3138,17 +3138,13 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       }
       if (!classesReady && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.LOLLIPOP) {
         // (2026-12-29) the old runtime checks these big classes whole on their first use, longer than the screen itself is
-        // made: a step of its own, and the finger is answered between the two
+        // made. (2027-01-02, a journal of the same Lenovo): done here by the main thread it stood 741 ms — now a thread of its own
         classesReady = true;
-        try {
-          Class.forName(MessagesController.class.getName());
-          Class.forName(org.thunderdog.challegram.component.chat.MessagesManager.class.getName());
-          Class.forName(org.thunderdog.challegram.component.chat.InputView.class.getName());
-        } catch (ClassNotFoundException ignored) { }
-        UI.post(this, 300);
+        org.thunderdog.challegram.Tgx101ClassWarmUp.screens(() -> UI.post(this, 300));
         return;
       }
       ((MainActivity) context()).getMessagesController(tdlib, true);
+      if (context().getDrawer() != null) context().getDrawer().tgx101MakePictureLater(1000);
     }
   };
 
