@@ -80,11 +80,26 @@ public final class Tgx101DualCamera {
         if (together.contains(front) && together.contains(rear)) return true;
       }
       // some phones can but don't list the pair; if it doesn't open, the round goes on with one camera
-      return context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_CONCURRENT);
+      if (context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_CONCURRENT)) return true;
+      // (user 2027-01-02, vivo X100 Ultra): and some say nothing at all, though nothing of the two gets in each other's way.
+      // Tried where the cameras are of the full level; where it doesn't work, the button goes after a few failures
+      final int rearLevel = level(manager, rear), frontLevel = level(manager, front);
+      final boolean strong = isFull(rearLevel) && frontLevel != CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY;
+      Tgx101Diag.mark("dual round: the phone doesn't say it can, levels " + rearLevel + ", " + frontLevel + (strong ? ": to be tried" : ": not offered"));
+      return strong;
     } catch (Throwable t) {
       Log.w(Log.TAG_CAMERA, "dual: cannot ask about the cameras", t);
       return false;
     }
+  }
+
+  private static int level (CameraManager manager, String id) throws Throwable {
+    final Integer level = manager.getCameraCharacteristics(id).get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
+    return level != null ? level : CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY;
+  }
+
+  private static boolean isFull (int level) {
+    return level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL || level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3;
   }
 
   // two cameras at once may bring the whole phone down there
