@@ -901,7 +901,6 @@ public abstract class CameraApi {
         }
         if (started) {
           cameraOpened = true;
-          Tgx101DualCamera.noteResult(true);
         } else {
           tgx101PairFailed();
         }

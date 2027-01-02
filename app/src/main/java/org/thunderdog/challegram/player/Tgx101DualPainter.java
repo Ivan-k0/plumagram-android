@@ -3,7 +3,6 @@ package org.thunderdog.challegram.player;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.opengl.Matrix;
-import android.os.SystemClock;
 
 import org.thunderdog.challegram.Log;
 
@@ -110,10 +109,11 @@ final class Tgx101DualPainter {
    * @param base turns a camera's picture upright on the screen
    * @param main the same for the camera that fills the circle, steadied
    * @param side of the picture drawn, in pixels
+   * @param now the moment drawn, by {@link android.os.SystemClock#uptimeMillis}; even steps of it make even motion
    */
-  boolean draw (Source first, Source second, Tgx101DualLayout layout, float[] base, float[] main, float opacity, int side) {
+  boolean draw (Source first, Source second, Tgx101DualLayout layout, float[] base, float[] main, float opacity, int side, long now) {
     if (!prepare()) return false;
-    final long now = SystemClock.uptimeMillis(), shownAt = layout.shownAt;
+    final long shownAt = layout.shownAt;
     final boolean swapped = layout.swapped;
     final Source big = swapped ? second : first, small = swapped ? first : second;
     final float way = Math.min(1f, (now - layout.swapAt) / (float) Tgx101DualLayout.SWAP_MS);

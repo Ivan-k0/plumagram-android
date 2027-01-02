@@ -8,12 +8,15 @@ import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureFailure;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Range;
 import android.util.Size;
 import android.view.Surface;
@@ -23,6 +26,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
+import org.thunderdog.challegram.BuildConfig;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.Tgx101Diag;
 import org.thunderdog.challegram.ui.camera.CameraFeatures;
@@ -36,12 +40,13 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * TGx101 (user 2027-01-02): the front and the rear camera at once, for a round video. Android 11+, and only phones that say
- * they can do it ({@link #isSupported}). Everything but the cameras' answers runs on the camera thread.
+ * they can do it or are strong enough to try ({@link #isSupported}). Everything but the cameras' answers runs on the camera thread.
  */
 @RequiresApi(Build.VERSION_CODES.R)
 public final class Tgx101DualCamera {
-  private static final String KEY_FAILS = "tgx101_dual_round_fails", KEY_BUILD = "tgx101_dual_round_build";
+  private static final String KEY_FAILS = "tgx101_dual_round_fails", KEY_BUILD = "tgx101_dual_round_build", KEY_TRYING = "tgx101_dual_round_trying";
   private static final int MAX_FAILS = 3; // then the phone only says it can: no longer offered until its system changes
+  private static final long FRAMES_WAIT_MS = 4000; // a camera that has opened but shows nothing by then doesn't work
   private static final int MAX_SIDE = 720; // all that Android promises for two cameras at once
 
   // what the phone can
@@ -53,12 +58,25 @@ public final class Tgx101DualCamera {
   public static boolean isSupported (Context context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
     Boolean known = supported;
-    if (known == null) supported = known = ask(context.getApplicationContext());
+    if (known == null) {
+      if (Settings.instance().pmc().getBoolean(KEY_TRYING, false)) {
+        // the app or the whole phone went down while the two were being opened
+        Tgx101Diag.mark("dual round: the last try ended with the app gone");
+        setTrying(false);
+        noteResult(false);
+      }
+      supported = known = ask(context.getApplicationContext());
+      Tgx101Diag.mark("dual round: offered " + known + ", failures in a row " + Settings.instance().pmc().getInt(KEY_FAILS, 0) + (gaveUp() ? ", given up" : ""));
+    }
     return known && !gaveUp();
   }
 
   private static boolean gaveUp () {
     return Settings.instance().pmc().getInt(KEY_FAILS, 0) >= MAX_FAILS && Build.FINGERPRINT.equals(Settings.instance().pmc().getString(KEY_BUILD, ""));
+  }
+
+  private static void setTrying (boolean trying) {
+    if (trying) Settings.instance().pmc().putBoolean(KEY_TRYING, true); else Settings.instance().pmc().remove(KEY_TRYING);
   }
 
   static void noteResult (boolean works) {
@@ -150,7 +168,10 @@ public final class Tgx101DualCamera {
     volatile CameraCaptureSession session;
     Surface surface;
     float zoom = 1f;
-    boolean torch, seen;
+    boolean torch;
+    volatile boolean seen;
+    volatile int frames, lostFrames; // counted for the journal only
+    volatile long firstFrameAt;
 
     One (boolean front) {
       this.front = front;
@@ -170,6 +191,10 @@ public final class Tgx101DualCamera {
         if (size == null || better(s, size)) size = s;
       }
       return size != null;
+    }
+
+    String name () {
+      return (front ? "front" : "rear") + " camera " + id;
     }
 
     private int shortSide (Size s) {
@@ -193,6 +218,7 @@ public final class Tgx101DualCamera {
 
     @SuppressLint("MissingPermission") // asked before a round is started
     void open () throws Throwable {
+      step = "opening " + name();
       manager.openCamera(id, new CameraDevice.StateCallback() {
         @Override
         public void onOpened (@NonNull CameraDevice camera) {
@@ -203,16 +229,16 @@ public final class Tgx101DualCamera {
 
         @Override
         public void onDisconnected (@NonNull CameraDevice camera) {
-          lost("disconnected");
+          lost("disconnected, another app may have taken it");
         }
 
         @Override
         public void onError (@NonNull CameraDevice camera, int error) {
-          lost("error " + error);
+          lost("error " + error + (error == ERROR_MAX_CAMERAS_IN_USE ? " (too many cameras in use)" : error == ERROR_CAMERA_IN_USE ? " (in use)" : error == ERROR_CAMERA_DEVICE ? " (the camera itself)" : error == ERROR_CAMERA_SERVICE ? " (the camera service)" : error == ERROR_CAMERA_DISABLED ? " (disabled)" : ""));
         }
 
         private void lost (String why) {
-          Tgx101Diag.mark("dual round: " + (front ? "front" : "rear") + " camera " + why);
+          Tgx101Diag.mark("dual round: " + name() + " " + why + ", while " + step);
           broken = true;
           opened.countDown();
           configured.countDown();
@@ -234,6 +260,7 @@ public final class Tgx101DualCamera {
 
         @Override
         public void onConfigureFailed (@NonNull CameraCaptureSession made) {
+          Tgx101Diag.mark("dual round: " + name() + " refused the session " + size);
           configured.countDown();
         }
       }, answers());
@@ -249,13 +276,29 @@ public final class Tgx101DualCamera {
       if (fps != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps);
       if (zoom > 1f) request.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
       if (torch) request.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH);
-      session.setRepeatingRequest(request.build(), seen ? null : new CameraCaptureSession.CaptureCallback() {
+      session.setRepeatingRequest(request.build(), seen && !BuildConfig.TGX101_DIAG ? null : new CameraCaptureSession.CaptureCallback() {
         @Override
         public void onCaptureCompleted (@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) {
+          frames++;
           if (!seen) {
+            firstFrameAt = SystemClock.uptimeMillis();
             seen = true;
             if (One.this == first) listener.onFirstFrame();
+            if (first.seen && second.seen && !closed) {
+              setTrying(false);
+              noteResult(true);
+            }
           }
+        }
+
+        @Override
+        public void onCaptureFailed (@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull CaptureFailure failure) {
+          lostFrames++;
+        }
+
+        @Override
+        public void onCaptureBufferLost (@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull Surface target, long frameNumber) {
+          lostFrames++;
         }
       }, answers());
     }
@@ -296,8 +339,12 @@ public final class Tgx101DualCamera {
   private final One first, second; // first: the camera the round was with when the second one came
   private One main; // fills the circle now
   private volatile boolean broken, running, closed;
+  private volatile String step = "nothing"; // for the journal: what was being done when it went wrong
+  private final Context context;
+  private long openedAt, startedAt;
 
   Tgx101DualCamera (Context context, boolean mainFront, Listener listener) {
+    this.context = context;
     this.manager = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
     this.listener = listener;
     this.first = this.main = new One(mainFront);
@@ -306,29 +353,86 @@ public final class Tgx101DualCamera {
 
   /** both have to be open before either is set up, or the phone gives its all to the first one */
   boolean prepare () throws Throwable {
-    if (!first.find() || !second.find()) return false;
-    first.open();
-    second.open();
-    return first.opened.await(3, TimeUnit.SECONDS) && second.opened.await(3, TimeUnit.SECONDS) && !broken && first.device != null && second.device != null;
+    try {
+      step = "looking for the cameras";
+      if (!first.find() || !second.find()) {
+        Tgx101Diag.mark("dual round: no two cameras with a fitting picture, " + first.name() + " " + first.size + ", " + second.name() + " " + second.size);
+        return false;
+      }
+      openedAt = SystemClock.uptimeMillis();
+      setTrying(true);
+      first.open();
+      second.open();
+      step = "waiting for both to open";
+      final boolean opened = first.opened.await(3, TimeUnit.SECONDS) && second.opened.await(3, TimeUnit.SECONDS) && !broken && first.device != null && second.device != null;
+      Tgx101Diag.mark("dual round: " + first.name() + (first.device != null ? " open" : " NOT open") + ", " + second.name() + (second.device != null ? " open" : " NOT open") + " in " + (SystemClock.uptimeMillis() - openedAt) + " ms, " + heat());
+      return opened;
+    } catch (Throwable t) {
+      Tgx101Diag.mark("dual round: " + step + " failed: " + t);
+      throw t;
+    }
+  }
+
+  /** 0: cool, 3: the phone slows down, 4 and more: it turns things off */
+  private String heat () {
+    if (!BuildConfig.TGX101_DIAG) return "";
+    final PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+    return "heat " + (power != null ? power.getCurrentThermalStatus() : -1);
+  }
+
+  // opened and set up, but no picture comes: the round must not stay black
+  private final Runnable framesCheck = this::checkFrames;
+
+  private void checkFrames () {
+    if (closed || !running || (first.seen && second.seen)) return;
+    Tgx101Diag.mark("dual round: no picture in " + FRAMES_WAIT_MS + " ms from " + (first.seen ? "" : first.name()) + (first.seen || second.seen ? "" : " and ") + (second.seen ? "" : second.name()));
+    listener.onLost(this);
   }
 
   boolean start (SurfaceTexture firstTexture, SurfaceTexture secondTexture) throws Throwable {
     if (broken) return false;
-    first.start(firstTexture);
-    second.start(secondTexture);
-    if (!first.configured.await(3, TimeUnit.SECONDS) || !second.configured.await(3, TimeUnit.SECONDS) || broken || first.session == null || second.session == null) return false;
-    first.repeat();
-    second.repeat();
+    try {
+      step = "setting up " + first.name();
+      first.start(firstTexture);
+      step = "setting up " + second.name();
+      second.start(secondTexture);
+      step = "waiting for both to be set up";
+      if (!first.configured.await(3, TimeUnit.SECONDS) || !second.configured.await(3, TimeUnit.SECONDS) || broken || first.session == null || second.session == null) {
+        Tgx101Diag.mark("dual round: not set up, " + first.name() + " " + (first.session != null) + ", " + second.name() + " " + (second.session != null));
+        return false;
+      }
+      step = "asking " + first.name() + " for frames";
+      first.repeat();
+      step = "asking " + second.name() + " for frames";
+      second.repeat();
+    } catch (Throwable t) {
+      Tgx101Diag.mark("dual round: " + step + " failed: " + t);
+      throw t;
+    }
+    step = "shooting";
+    startedAt = SystemClock.uptimeMillis();
     running = true;
-    Tgx101Diag.mark("dual round: started, " + (first.front ? "front " : "rear ") + first.size + ", " + (second.front ? "front " : "rear ") + second.size);
+    answers().postDelayed(framesCheck, FRAMES_WAIT_MS);
+    Tgx101Diag.mark("dual round: started, " + (first.front ? "front " : "rear ") + first.size + ", " + (second.front ? "front " : "rear ") + second.size + ", frames asked " + first.fps() + ", " + second.fps() + ", " + (startedAt - openedAt) + " ms from the start");
     return !broken;
   }
 
   void close () {
+    if (BuildConfig.TGX101_DIAG && startedAt != 0 && !closed) {
+      Tgx101Diag.mark("dual round: closed after " + (SystemClock.uptimeMillis() - startedAt) + " ms, " + pace(first) + "; " + pace(second) + ", " + heat());
+    }
     closed = true;
     running = false;
+    answers().removeCallbacks(framesCheck);
     first.close();
     second.close();
+    setTrying(false);
+  }
+
+  private String pace (One one) {
+    if (!one.seen) return one.name() + " gave no picture";
+    final long time = Math.max(1, SystemClock.uptimeMillis() - one.firstFrameAt);
+    return one.name() + " " + Math.round(one.frames * 10000f / time) / 10f + " frames a second, first after " + (one.firstFrameAt - startedAt) + " ms, lost " + one.lostFrames;
   }
 
   void setMainFront (boolean front) throws Throwable {

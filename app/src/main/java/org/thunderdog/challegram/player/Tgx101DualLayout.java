@@ -17,6 +17,18 @@ public final class Tgx101DualLayout {
   volatile float x = lastX, y = lastY;
   volatile boolean swapped; // the camera the round was started with is in the window
   volatile long swapAt, shownAt;
+  private volatile long movedAt;
+  volatile Runnable onMotion; // something moves: the screen is to be drawn at its own pace, not at the camera's
+
+  boolean isMoving (long now) {
+    final long shown = shownAt;
+    return now - swapAt < SWAP_MS + 20 || (shown != 0 && now - shown < SHOW_MS + 20) || now - movedAt < 80;
+  }
+
+  private void noteMotion () {
+    final Runnable onMotion = this.onMotion;
+    if (onMotion != null) onMotion.run();
+  }
 
   /** the second camera has given its picture */
   public boolean isReady () {
@@ -49,6 +61,8 @@ public final class Tgx101DualLayout {
     }
     lastX = x = px;
     lastY = y = py;
+    movedAt = SystemClock.uptimeMillis();
+    noteMotion();
   }
 
   /** false: too early, the second camera has no picture yet or the last change is still on its way */
@@ -57,6 +71,7 @@ public final class Tgx101DualLayout {
     if (!isReady() || now - swapAt < SWAP_MS) return false;
     swapAt = now;
     swapped = !swapped;
+    noteMotion();
     return true;
   }
 }

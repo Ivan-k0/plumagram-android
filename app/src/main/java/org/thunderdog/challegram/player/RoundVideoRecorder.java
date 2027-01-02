@@ -35,7 +35,9 @@ import android.view.Surface;
 
 import androidx.annotation.RequiresApi;
 
+import org.thunderdog.challegram.BuildConfig;
 import org.thunderdog.challegram.Log;
+import org.thunderdog.challegram.Tgx101Diag;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.ui.camera.legacy.CameraApi;
@@ -252,6 +254,9 @@ public class RoundVideoRecorder {
       return;
     }
     tgx101Dual = dual;
+    if (dual != null) {
+      dual.layout.onMotion = () -> backgroundHandler.sendMessage(Message.obtain(backgroundHandler, BG_ACTION_TGX101_MOTION, dual));
+    }
     if (initied && eglSurface != null && egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
       tgx101MakeSecond();
     } // else once GL is up
@@ -281,6 +286,58 @@ public class RoundVideoRecorder {
     dual.surface.updateTexImage();
     dual.surface.getTransformMatrix(dual.second.matrix);
     if (dual.layout.shownAt == 0) dual.layout.shownAt = SystemClock.uptimeMillis();
+  }
+
+  // (user 2027-01-02: «будто бы там кадров не хватает»): the cameras give 30 frames a second, so a change-over was drawn in
+  // eleven steps. While something moves, the screen is drawn at its own rate; the cameras' frames only bring new pictures
+
+  private boolean tgx101Moving; // GL thread, as all of this
+  private int tgx101MotionFrames;
+  private long tgx101MotionStart, tgx101MotionNow, tgx101MotionGap;
+  private final android.view.Choreographer.FrameCallback tgx101MotionTick = this::tgx101OnMotionTick;
+  private final Runnable tgx101MotionDraw = this::tgx101DrawMotion;
+
+  private void tgx101StartMotion (Tgx101Dual dual) {
+    if (tgx101Moving || dual == null || dual != tgx101Dual || !dual.layout.isReady() || !initied || eglSurface == null) return;
+    tgx101Moving = true;
+    tgx101MotionFrames = 0;
+    tgx101MotionGap = tgx101MotionStart = tgx101MotionNow = 0;
+    android.view.Choreographer.getInstance().postFrameCallback(tgx101MotionTick);
+  }
+
+  // The view takes a picture at the very start of the screen's frame. Drawn then too, every second one came a moment late and
+  // was lost to the next (vivo, 120 Hz: 27 of 49 were seen), so each is drawn in the middle between two frames
+  private void tgx101OnMotionTick (long frameTimeNanos) {
+    final long now = frameTimeNanos / 1_000_000L, step = tgx101MotionNow != 0 ? now - tgx101MotionNow : 8;
+    if (tgx101MotionNow == 0) tgx101MotionStart = now; else tgx101MotionGap = Math.max(tgx101MotionGap, step);
+    tgx101MotionNow = now;
+    android.view.Choreographer.getInstance().postFrameCallback(tgx101MotionTick); // asked for now: after a slow drawing it'd be late for the next one
+    backgroundHandler.removeCallbacks(tgx101MotionDraw);
+    backgroundHandler.postAtTime(tgx101MotionDraw, now + Math.max(3, Math.min(8, step / 2)));
+  }
+
+  private void tgx101DrawMotion () {
+    final Tgx101Dual dual = tgx101Dual;
+    final long now = tgx101MotionNow;
+    final boolean shows = dual != null && dual.layout.isReady() && initied && eglSurface != null && !isDestroyed && tgx101MakeCurrent() && tgx101DrawDual(dual, now);
+    if (shows) tgx101MotionFrames++;
+    if (!shows || !dual.layout.isMoving(now)) {
+      tgx101Moving = false;
+      android.view.Choreographer.getInstance().removeFrameCallback(tgx101MotionTick);
+      if (BuildConfig.TGX101_DIAG) Tgx101Diag.mark("dual round: motion drawn in " + tgx101MotionFrames + " frames, " + (now - tgx101MotionStart) + " ms, longest step " + tgx101MotionGap + " ms");
+    }
+  }
+
+  private boolean tgx101MakeCurrent () {
+    if (eglContext.equals(egl10.eglGetCurrentContext()) && eglSurface.equals(egl10.eglGetCurrentSurface(EGL10.EGL_DRAW))) return true;
+    return egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext);
+  }
+
+  private boolean tgx101DrawDual (Tgx101Dual dual, long now) {
+    stabilizer.apply(previewMVPMatrix, dual.base, dual.mainIsFront(), cameraSurface.getTimestamp());
+    if (!tgx101PreviewPainter.draw(dual.first, dual.second, dual.layout, dual.base, previewMVPMatrix, 1f, mSurfaceWidth, now)) return false;
+    egl10.eglSwapBuffers(eglDisplay, eglSurface);
+    return true;
   }
 
   private boolean isDestroyed;
@@ -355,6 +412,7 @@ public class RoundVideoRecorder {
   private static final int BG_ACTION_RENDER = 4;
   private static final int BG_ACTION_SET_SIZES = 5;
   private static final int BG_ACTION_TGX101_DUAL = 6;
+  private static final int BG_ACTION_TGX101_MOTION = 7;
 
   private void handleBackgroundMessage (Message msg) { // Background thread (GL)
     switch (msg.what) {
@@ -378,6 +436,9 @@ public class RoundVideoRecorder {
         break;
       case BG_ACTION_TGX101_DUAL:
         tgx101SetDual((Tgx101Dual) msg.obj);
+        break;
+      case BG_ACTION_TGX101_MOTION:
+        tgx101StartMotion((Tgx101Dual) msg.obj);
         break;
     }
   }
@@ -940,9 +1001,10 @@ public class RoundVideoRecorder {
 
     if (dual != null) {
       System.arraycopy(mSTMatrix, 0, dual.first.matrix, 0, mSTMatrix.length);
-      stabilizer.apply(previewMVPMatrix, dual.base, dual.mainIsFront(), cameraSurface.getTimestamp());
-      if (tgx101PreviewPainter.draw(dual.first, dual.second, dual.layout, dual.base, previewMVPMatrix, 1f, mSurfaceWidth)) {
-        egl10.eglSwapBuffers(eglDisplay, eglSurface);
+      if (tgx101Moving) return; // drawn with the screen's next frame
+      final long now = SystemClock.uptimeMillis();
+      if (tgx101DrawDual(dual, now)) {
+        if (dual.layout.isMoving(now)) tgx101StartMotion(dual);
         return;
       }
     }
@@ -1104,6 +1166,7 @@ public class RoundVideoRecorder {
     private int alphaHandle;
 
     private Integer lastCameraId = 0;
+    private long tgx101ClockShift = Long.MAX_VALUE; // from the camera's clock to ours, by the quickest frame
     private final Tgx101DualPainter tgx101Painter = new Tgx101DualPainter();
 
     private AudioRecord audioRecorder;
@@ -1300,6 +1363,7 @@ public class RoundVideoRecorder {
       if (!lastCameraId.equals(cameraId)) {
         lastTimestamp = -1;
         lastCameraId = cameraId;
+        tgx101ClockShift = Long.MAX_VALUE;
       }
       if (lastTimestamp == -1) {
         lastTimestamp = timestampNanos;
@@ -1355,7 +1419,9 @@ public class RoundVideoRecorder {
       boolean drawn = false;
       if (dual != null && dual.first.texture != 0) {
         stabilizer.apply(encoderMVPMatrix, dual.base, dual.mainIsFront(), timestampNanos);
-        drawn = tgx101Painter.draw(dual.first, dual.second, dual.layout, dual.base, encoderMVPMatrix, cameraTextureAlpha, videoWidth);
+        // by the camera's clock: frames come here unevenly, the motion in the file must not
+        tgx101ClockShift = Math.min(tgx101ClockShift, SystemClock.uptimeMillis() - timestampNanos / 1_000_000L);
+        drawn = tgx101Painter.draw(dual.first, dual.second, dual.layout, dual.base, encoderMVPMatrix, cameraTextureAlpha, videoWidth, timestampNanos / 1_000_000L + tgx101ClockShift);
         if (blendEnabled) GLES20.glEnable(GLES20.GL_BLEND);
       }
       if (!drawn) {
